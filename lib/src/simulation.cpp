@@ -242,8 +242,20 @@ status simulation::initialize() noexcept
         h.flags.set(hierarchical_state_machine::option::use_source,
                     h.compute_is_using_source());
 
-    for (auto& mdl : models)
+    bool has_generator = false;
+    for (auto& mdl : models) {
         irt_check(make_initialize(mdl, t));
+        has_generator |= mdl.type == dynamics_type::generator;
+    }
+
+    // Only graphs using the original relative adjustments need the old
+    // generator recurrence. Ordinary clocks keep the parent time advance.
+    if (has_generator)
+        for (auto& port : output_ports)
+            port.for_each(models, nodes, [](model& dst, model_id, int input) {
+                if (dst.type == dynamics_type::generator and input >= generator::x_add_tr)
+                    get_dyn<generator>(dst).flags.set(generator::option::legacy_modulation, true);
+            });
 
     for (auto& obs : observers) {
         obs.reset();

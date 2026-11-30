@@ -1716,14 +1716,13 @@ struct json_reader {
     {
         auto_stack a(this, "dynamics simulation wrapper");
 
-        static constexpr std::string_view n[] = { "factors", "run-type",
-                                                  "selections", "sim", "scenario-results" };
+        static constexpr std::string_view n[] = {
+            "factors", "run-type", "scenario-results", "selections", "sim"
+        };
 
         const auto ret = for_members(
           val, n, [&](auto idx, const auto& value) noexcept {
               switch (idx) {
-              case 4:
-                  return read_real(value, p.reals[0]);
               case 0:
                   return read_temp_i64(value) &&
                          copy_i64_to(
@@ -1735,11 +1734,14 @@ struct json_reader {
                            p.integers[simulation_wrapper_tag::run]);
 
               case 2:
+                  return read_real(value, p.reals[0]);
+
+              case 3:
                   return read_temp_i64(value) &&
                          copy_i64_to(
                            p.integers[simulation_wrapper_tag::selections]);
 
-              case 3: {
+              case 4: {
                   auto c = undefined<component_id>();
                   if (read_component_path(value, files, ids, c)) {
                       p.integers[simulation_wrapper_tag::id] = static_cast<i64>(

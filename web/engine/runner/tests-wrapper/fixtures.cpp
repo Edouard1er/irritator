@@ -130,8 +130,8 @@ std::unique_ptr<fixture> make_pair(bool reset)
         const auto right = f->parent_targets.at("right/decision").model;
         const auto& wl = irt::get_dyn<irt::simulation_wrapper>(f->parent.sim.models.get(left));
         const auto& wr = irt::get_dyn<irt::simulation_wrapper>(f->parent.sim.models.get(right));
-        require(wl.sim_id == wr.sim_id, "Reproducer: project::set shares one descriptor resource");
-        std::cout << "NATIVE_SHARED_RESOURCE reproduced=1\n";
+        require(wl.sim_id != wr.sim_id, "project::set must allocate independent resources per occurrence");
+        std::cout << "NATIVE_SHARED_RESOURCE reproduced=0\n";
         for (int i = 0; i < 2; ++i) {
             const auto model = i == 0 ? left : right;
             const auto& w = irt::get_dyn<irt::simulation_wrapper>(f->parent.sim.models.get(model));

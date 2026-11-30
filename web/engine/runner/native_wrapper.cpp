@@ -321,7 +321,7 @@ wrapper_binding bind_wrapper(irt::simulation& parent, irt::model_id model,
         configure(resource.factors, resource.selections, resource.objective, source.pj, desc.targets, occurrence);
         resource.execution = occurrence.execution;
         resource.execution.delay_until_response = true;
-        resource.execution.selections_first = true;
+        resource.execution.legacy_result_contract = true;
         require(resource.trajectory_models.reserve(static_cast<int>(occurrence.trajectory_targets.size())), "Trajectory allocation failed");
         for (const auto& path : occurrence.trajectory_targets)
             resource.trajectory_models.push_back(resolve(source.pj, desc.targets, path).model);

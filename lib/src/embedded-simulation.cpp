@@ -1379,7 +1379,7 @@ static auto collect_response(const embedded_simulation& embed_sims,
         values.push_back(msg);
     }
 
-    if (not embed_sims.execution.selections_first)
+    if (not embed_sims.execution.legacy_result_contract)
         std::rotate(values.begin(),
                     values.begin() + embed_sims.selections.size(),
                     values.end());
@@ -1498,8 +1498,9 @@ static auto compute_embedded_simulation_results(
  * * * * * */
 
 static auto compute_weighted_sum_objective(
-  const embedded_simulation& embed_sims,
-  std::span<real>            objective_fn) noexcept
+  const embedded_simulation&  embed_sims,
+  const std::span<const real> objective_fn,
+  vector<real>&               normalized) noexcept
   -> expected<embedded_simulation::sub_id>
 {
     const pos_in_objective_function pos(embed_sims.selections.size());
@@ -1512,6 +1513,9 @@ static auto compute_weighted_sum_objective(
     sz valid_count = 0;
     for (const auto id : embed_sims.embedded_sims) if (scenario_valid(embed_sims, id)) ++valid_count;
     if (not valid_count) return undefined<embedded_simulation::sub_id>();
+
+    if (not normalized.resize(objective_fn.size()))
+        return make_error(simulation_errc::simulation_wrapper_not_enough_memory);
 
     // If min-max linearization
 
@@ -1540,13 +1544,13 @@ static auto compute_weighted_sum_objective(
                 for (const auto sub_id : embed_sims.embedded_sims) {
                     if (not scenario_valid(embed_sims, sub_id)) continue;
                     const auto idx    = pos(sub_id, obj_fn_id);
-                    objective_fn[idx] = (objective_fn[idx] - min_val) / div;
+                    normalized[idx] = (objective_fn[idx] - min_val) / div;
                 }
             } else {
                 for (const auto sub_id : embed_sims.embedded_sims) {
                     if (not scenario_valid(embed_sims, sub_id)) continue;
                     const auto idx    = pos(sub_id, obj_fn_id);
-                    objective_fn[idx] = (max_val - objective_fn[idx]) / div;
+                    normalized[idx] = (max_val - objective_fn[idx]) / div;
                 }
             }
         }
@@ -1574,18 +1578,19 @@ static auto compute_weighted_sum_objective(
             for (const auto sub_id : embed_sims.embedded_sims) {
                 if (not scenario_valid(embed_sims, sub_id)) continue;
                 const auto idx = pos(sub_id, obj_fn_id);
-                objective_fn[idx] = (is_max ? objective_fn[idx] - mean
-                                           : mean - objective_fn[idx]) / div;
+                normalized[idx] = (is_max ? objective_fn[idx] - mean
+                                          : mean - objective_fn[idx]) / div;
             }
         }
     }
 
-    const auto is_max = embed_sims.objective.type ==
-                        optimization_type::maximize;
-
+    // Native criteria already include their direction. The runner also
+    // applies the global direction as part of its historical result contract.
+    const bool minimize = embed_sims.execution.legacy_result_contract and
+                          embed_sims.objective.type == optimization_type::minimize;
     auto best_sub_id = undefined<embedded_simulation::sub_id>();
-    auto best_value  = is_max ? std::numeric_limits<real>::lowest()
-                              : std::numeric_limits<real>::max();
+    auto best_value  = minimize ? std::numeric_limits<real>::max()
+                                : std::numeric_limits<real>::lowest();
 
     for (const auto sub_id : embed_sims.embedded_sims) {
         if (not scenario_valid(embed_sims, sub_id)) continue;
@@ -1595,23 +1600,16 @@ static auto compute_weighted_sum_objective(
                              .weights[get_index(obj_fn_id)];
 
             const auto idx = pos(sub_id, obj_fn_id);
-            value += w * objective_fn[idx];
+            value += w * normalized[idx];
         }
 
         if (not std::isfinite(value))
             return make_error(
               simulation_errc::simulation_wrapper_embedded_simulation_observation_error);
 
-        if (is_max) {
-            if (value > best_value) {
-                best_value  = value;
-                best_sub_id = sub_id;
-            }
-        } else {
-            if (value < best_value) {
-                best_value  = value;
-                best_sub_id = sub_id;
-            }
+        if (minimize ? value < best_value : value > best_value) {
+            best_value  = value;
+            best_sub_id = sub_id;
         }
     }
 
@@ -1629,14 +1627,18 @@ static auto do_weighted_sum_optimization(const embedded_simulation& embed_sims,
     if (objective_fn_ret.has_error())
         return objective_fn_ret.error();
 
-    const auto best_sub_id = compute_weighted_sum_objective(embed_sims,
-                                                            *objective_fn_ret);
+    vector<real> normalized;
+    const auto best_sub_id = compute_weighted_sum_objective(
+      embed_sims, *objective_fn_ret, normalized);
 
     if (best_sub_id.has_error())
         return best_sub_id.error();
 
+    const std::span<const real> result = embed_sims.execution.legacy_result_contract
+                                         ? normalized
+                                         : *objective_fn_ret;
     return embed_sims.embedded_sims.exists(*best_sub_id)
-             ? collect_response(embed_sims, *best_sub_id, *objective_fn_ret, values)
+             ? collect_response(embed_sims, *best_sub_id, result, values)
              : success();
 }
 

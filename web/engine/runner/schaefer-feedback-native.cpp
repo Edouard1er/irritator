@@ -78,7 +78,8 @@ int main(int argc, char** argv) {
                         }
                 });
             }
-            if (std::find(s.immediate_models.begin(),s.immediate_models.end(),graph.bindings[0].wrapper)!=s.immediate_models.end() && wrapper.state == irt::simulation_wrapper::run_state::initialized && !resource.input_frames.empty() && init_sent[resource.input_frames.front().campaign] && bag>init_sent[resource.input_frames.front().campaign]) {
+            // Parallel DEVS delivers the init message within its emission step.
+            if (wrapper.state == irt::simulation_wrapper::run_state::initialized && !resource.input_frames.empty() && init_sent[resource.input_frames.front().campaign] == bag) {
                 const auto cycle = resource.input_frames.front().campaign;
                 if (!initialized.contains(cycle)) {
                     initialized[cycle] = bag;

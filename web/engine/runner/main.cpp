@@ -1,4 +1,5 @@
 #include <irritator/core.hpp>
+#include <irritator/helpers.hpp>
 #include <irritator/modeling.hpp>
 #include "native_wrapper.hpp"
 #include <memory>
@@ -132,7 +133,14 @@ void set_parameters(irt::parameter& target,const std::string& type,const V& p) {
         if(type=="campaign_aggregate") { target.integers[0]=static_cast<irt::i64>(p["operation"].GetDouble()); if(p.HasMember("streaming")) target.integers[1]=static_cast<irt::i64>(p["streaming"].GetDouble()); }
         if(type=="selection_priority") { target.reals[0]=p["primaryPriority"].GetDouble(); target.reals[1]=p["secondaryPriority"].GetDouble(); }
     }
-    else if(type=="generator") { target.set_generator_ta(p["period"].GetDouble()); target.reals[1]=p["value"].GetDouble(); }
+    else if(type=="generator") {
+        target.set_generator_ta(p["period"].GetDouble());
+        target.reals[irt::generator_tag::value]=p["value"].GetDouble();
+        auto& options=target.integers[irt::generator_tag::i_options];
+        irt::bitflags<irt::generator::option> flags(options);
+        flags.set(irt::generator::option::legacy_modulation, true);
+        options=static_cast<irt::i64>(flags.to_unsigned());
+    }
     else if(type=="constant") target.set_constant(p["value"].GetDouble(),p["offset"].GetDouble());
     else if(type=="qss1_integrator" || type=="qss2_integrator" || type=="qss3_integrator") target.set_integrator(p["X"].GetDouble(),p["dQ"].GetDouble());
     else if(type=="qss3_wsum_2") target.set_wsum2(p["coeff-0"].GetDouble(),p["coeff-1"].GetDouble());

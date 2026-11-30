@@ -232,10 +232,10 @@ void run_case(const std::string& name)
         const bool coupled = name == "coupled";
         auto f = make_affine(coupled);
         const auto& binding = f->bindings.front();
-        require(binding.after_set.complete == !coupled && binding.after_copy.complete == !coupled,
-                "Explicit audit of native copy resolution");
         std::cout << "COPY_AUDIT after_set=" << binding.after_set.complete << " after_copy=" << binding.after_copy.complete
                   << " factors=" << binding.after_copy.factors << " selections=" << binding.after_copy.selections << '\n';
+        require(binding.after_set.complete && binding.after_copy.complete,
+                "Native copy retains both factor and selection paths");
         f->initialize(); f->finish(); verify(*f, 3, 1, 1); audit_scenarios(*f, coupled);
     } else if (name == "pair" || name == "reset") pair_case(name == "reset");
     else if (name == "invalid") invalid_cases();

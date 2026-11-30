@@ -7,7 +7,7 @@ template<class T> void monadic(T&& start) {
     unsigned calls=0;
     auto r=std::forward<T>(start).and_then([&]() -> irt::status { ++calls;return irt::make_error(irt::simulation_errc::event_protocol_error); })
       .and_then([&]() -> irt::status { ++calls;return irt::success(); });
-    ensure(r.has_error() && r.error().value()==70 && calls==1,"and_then must propagate first failure and skip later preparation");
+    ensure(r.has_error() && r.error().value()==static_cast<int>(irt::simulation_errc::event_protocol_error) && calls==1,"and_then must propagate first failure and skip later preparation");
 }
 int main(int argc,char** argv) {
 #ifdef _MSC_VER
@@ -37,7 +37,7 @@ int main(int argc,char** argv) {
             std::ifstream file(argv[1]);std::string input((std::istreambuf_iterator<char>(file)),{});D doc;doc.Parse(input.c_str());D catalog;catalog.Parse(catalog_json);
             // Deliberately bypass the JSON preflight to prove native protection.
             json_wrappers graph(doc,catalog);graph.build();auto& sim=graph.parent->project->sim;
-            auto result=sim.initialize();ensure(result.has_error()&&result.error().value()==72,"invalid prospective rejected natively");
+            auto result=sim.initialize();ensure(result.has_error()&&result.error().value()==static_cast<int>(irt::simulation_errc::state_observer_source_error),"invalid prospective rejected natively");
             for(const auto& resource:sim.sims)ensure(resource.embedded_sims.size()==0,"no scenario copied from invalid prototype");
             auto& prototype=sim.sims.get(graph.bindings.front().resource).sim;
             irt::model_id source_id{},observer_id{};

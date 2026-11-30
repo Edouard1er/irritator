@@ -1956,7 +1956,7 @@ struct binary_access {
 
         ar(e.factors, e.selections, e.execution.enabled, e.execution.isolate,
            e.execution.collect_only, e.execution.delay_until_response,
-           e.execution.selections_first,
+           e.execution.legacy_result_contract,
            e.execution.max_child_run_calls,
            e.execution.max_campaign_run_calls, e.trajectory_models,
            e.max_trajectory_points, e.dynamic_capacity, e.dynamic_max_horizon);

@@ -49,9 +49,10 @@ int main(int argc,char** argv) {
                         }
                 });
             }
-            if(std::find(s.immediate_models.begin(),s.immediate_models.end(),graph.bindings[0].wrapper)!=s.immediate_models.end()&&wrapper.state==irt::simulation_wrapper::run_state::initialized&&!resource.input_frames.empty()) {
+            // Parallel DEVS delivers the init message within its emission step.
+            if(wrapper.state==irt::simulation_wrapper::run_state::initialized&&!resource.input_frames.empty()) {
                 const auto c=int(resource.input_frames.front().campaign);
-                if(initSent[c]&&bag>initSent[c]&&!initialized.contains(c)) {
+                if(initSent[c]==bag&&!initialized.contains(c)) {
                     initialized[c]=bag;size_t scenario=0;
                     irt_web::require(resource.embedded_sims.size()==6,"six native children required");
                     for(const auto child:resource.embedded_sims) {

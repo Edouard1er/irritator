@@ -2713,7 +2713,7 @@ struct embedded_simulation {
         bool isolate = false;
         bool collect_only = false;
         bool delay_until_response = false; // legacy runner contract
-        bool selections_first = false;    // legacy runner port layout
+        bool legacy_result_contract = false; // runner port layout and weighted results
         u64 max_child_run_calls = 0; // zero: no additional limit
         u64 max_campaign_run_calls = 0;
     } execution;
@@ -5233,7 +5233,8 @@ struct counter {
 struct generator {
     enum : u8 { x_value, x_t, x_add_tr, x_mult_tr };
 
-    enum class option : u8 { ta_use_source, value_use_source };
+    // A graph with a relative adjustment port retains the historical recurrence.
+    enum class option : u8 { ta_use_source, value_use_source, legacy_modulation };
 
     input_port     x[4] = {};
     output_port_id y[1] = {};
@@ -5359,7 +5360,7 @@ struct generator {
                 if (not std::isfinite(sigma) or std::signbit(sigma))
                     return make_error(simulation_errc::ta_abnormal);
             } else {
-                sigma = ta;
+                sigma = flags[option::legacy_modulation] ? sigma + ta : ta;
             }
         }
 

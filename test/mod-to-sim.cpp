@@ -3619,7 +3619,7 @@ int main()
         expect(fatal(mod.fill_components().has_value()));
 
         mod.ids.read([&](const auto& ids, auto) {
-            expect(eq(ids.ssize(), 4));
+            expect(eq(ids.ssize(), 9)); // Four upstream examples and five from diffusion.
 
             for (const auto id : ids)
                 expect(ids.components[id].file_status ==
@@ -4019,12 +4019,15 @@ int main()
         auto       json  = std::string(first.data(), first.size());
         expect(fatal(json_load_component(mod, json).has_value()));
 
-        // The generator has two input ports since the removal of add-tr and
-        // mult-tr: an old file connected to them is refused.
+        // Historical relative modulation is supported. Ports outside the
+        // full generator interface still fail at load time.
         const auto old_port = std::string(R"("port-destination": 1)");
         const auto pos      = json.find(old_port);
         expect(fatal(pos != std::string::npos));
-        json.replace(pos, old_port.size(), R"("port-destination": 2)");
+        constexpr auto legacy_port = R"("port-destination": 2)"sv;
+        json.replace(pos, old_port.size(), legacy_port);
+        expect(json_load_component(mod, json).has_value());
+        json.replace(pos, legacy_port.size(), R"("port-destination": 4)");
 
         const auto callback = std::exchange(irt::on_error_callback, nullptr);
         expect(not json_load_component(mod, json).has_value());
