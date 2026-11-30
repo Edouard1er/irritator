@@ -1,5 +1,10 @@
 const origins = ['http://localhost:3000', 'http://127.0.0.1:3000'];
 
+export function hasLocalGuiersPerimeter() {
+  return process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_GUIERS_PERIMETER === '1' &&
+    origins.includes(window.location.origin);
+}
+
 export function hasLocalGuiersProfile() {
   return process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_GUIERS_LOCAL === '1' &&
     origins.includes(window.location.origin);

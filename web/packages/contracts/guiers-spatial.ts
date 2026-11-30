@@ -49,6 +49,15 @@ export interface GuiersWaterParts {
   nodes: { id: string; cellId: string; waterAreaM2: number; neighbors: string[]; geometry: PolygonGeometry; labelPoint: Position }[];
   edges: { a: string; b: string; interfaceLengthM: number }[];
 }
+export interface GuiersExperimentPerimeter {
+  kind: 'irritator.guiers.experiment-perimeter'; version: 1; hydroSha256: string; sha: string;
+  geometry: PolygonGeometry; mask: PolygonGeometry; removed: PolygonGeometry; cut: Position[][];
+  grids: Record<GuiersResolution, GuiersGrid>;
+  provenance: {
+    source: string; method: string; status: 'candidate_manual_review_required'; crs: 'EPSG:32628';
+    southNorthingM: number; retainedKm2: number; removedKm2: number;
+  };
+}
 type ConnectivityKey = `${GuiersConfiguration}_${GuiersResolution}`;
 interface GuiersFishingDomain {
   geometry: PolygonGeometry;
@@ -102,7 +111,7 @@ function date(value: unknown) {
     new Date(value).toISOString().slice(0, 10) === value;
 }
 
-function validateGrid(input: unknown, resolution: GuiersResolution, villages?: Set<string>, reserves = false, typha = false): asserts input is GuiersGrid {
+export function validateGrid(input: unknown, resolution: GuiersResolution, villages?: Set<string>, reserves = false, typha = false): asserts input is GuiersGrid {
   const grid = fields(input, ['crs', 'originM', 'resolutionM', 'areaM2', 'cells', 'gridLines', 'displayBoundsIndices']);
   const square = resolution ** 2;
   requireSig(grid.crs === 'EPSG:32628' && array(grid.originM, 2, 2).every(n => n === 0) && grid.resolutionM === resolution &&

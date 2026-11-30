@@ -4,7 +4,7 @@ const experiment = 'Expérience logistique spatiale';
 export const isSimulation = (request: { method(): string; url(): string }) =>
   request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/simulations/run';
 
-export async function openExperiment(page: Page) {
+export async function openExperiment(page: Page, historicMode?: 'independent') {
   await page.goto('/');
   const levelOne = page.getByRole('button', { name: 'Niveau 1 — Atelier actuel', exact: true });
   await expect(levelOne).toBeVisible();
@@ -15,6 +15,7 @@ export async function openExperiment(page: Page) {
   await page.getByRole('button', { name: experiment, exact: true }).click();
   const panel = page.getByRole('region', { name: experiment, exact: true });
   await expect(panel).toBeVisible();
+  if (historicMode) await panel.getByRole('combobox', { name: 'Mode de l’expérience' }).selectOption(historicMode);
   return panel;
 }
 

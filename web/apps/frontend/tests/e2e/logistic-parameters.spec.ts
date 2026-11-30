@@ -35,6 +35,7 @@ async function openExperiment(page: Page) {
   await page.waitForLoadState('networkidle');
   const panel = page.getByRole('region', { name: experiment, exact: true });
   await expect(panel).toBeVisible();
+  await panel.getByRole('combobox', { name: 'Mode de l’expérience' }).selectOption('independent');
   await cell(panel, 'C11').click();
   return panel;
 }

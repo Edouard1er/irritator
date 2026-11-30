@@ -63,6 +63,12 @@ async function launch() {
   expect(await screen.findByText('Terminé')).toHaveAttribute('data-phase', 'completed');
 }
 
+function openIndependent() {
+  const view = render(<LogisticSpatialExperiment active />);
+  fireEvent.change(screen.getByRole('combobox', { name: 'Mode de l’expérience' }), { target: { value: 'independent' } });
+  return view;
+}
+
 it('compare les trois grilles natives au même instant et retrouve les paramètres du mode indépendant', async () => {
   const fetcher = vi.fn<typeof fetch>(async (_url, options) => {
     const request = requestBody(options);
@@ -73,7 +79,7 @@ it('compare les trois grilles natives au même instant et retrouve les paramètr
     return Response.json(body);
   });
   vi.stubGlobal('fetch', fetcher);
-  const { container } = render(<LogisticSpatialExperiment active />);
+  const { container } = openIndependent();
   const mode = screen.getByRole('combobox', { name: 'Mode de l’expérience' });
   const dimensions = screen.getByRole('combobox', { name: 'Dimensions de la grille' });
   expect(mode).toHaveDisplayValue('Populations indépendantes');
@@ -148,7 +154,7 @@ it('retire la comparaison si une grille échoue et relance les trois tailles', a
 it('garde les brouillons séparés et publie les paramètres de la seule cellule appliquée', async () => {
   const fetcher = vi.fn<typeof fetch>(async (_url, options) => completedRun(requestBody(options)));
   vi.stubGlobal('fetch', fetcher);
-  const { container } = render(<LogisticSpatialExperiment active />);
+  const { container } = openIndependent();
   await launch();
   expect(requestBody(fetcher.mock.calls[0]![1])).toEqual(spatialRequest());
 
@@ -198,7 +204,7 @@ it('bloque la saisie invalide, retire le résultat pendant le calcul et conserve
   const rejected = Promise.withResolvers<Response>();
   const fetcher = vi.fn<typeof fetch>(async (_url, options) => completedRun(requestBody(options)));
   vi.stubGlobal('fetch', fetcher);
-  render(<LogisticSpatialExperiment active />);
+  openIndependent();
   await launch();
   fireEvent.click(cell('C11'));
 
@@ -242,7 +248,7 @@ it('bloque la saisie invalide, retire le résultat pendant le calcul et conserve
 it('conserve les paramètres des cellules communes et attend une nouvelle simulation après redimensionnement', async () => {
   const fetcher = vi.fn<typeof fetch>(async (_url, options) => completedRun(requestBody(options)));
   vi.stubGlobal('fetch', fetcher);
-  const { container } = render(<LogisticSpatialExperiment active />);
+  const { container } = openIndependent();
   const dimensions = screen.getByRole('combobox', { name: 'Dimensions de la grille' });
   const slider = screen.getByRole('slider', { name: 'Temps simulé' });
   const compare = (id: string) => screen.getByRole('checkbox', { name: `Comparer ${id}` });

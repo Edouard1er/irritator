@@ -97,7 +97,9 @@ test('le paquet V2 ouvre le périmètre candidat, sans requête de simulation', 
   await expect(atlas.getByRole('button', { name: 'Simuler la croissance autonome' })).toBeDisabled();
   await atlas.getByLabel('Comparer les contours').check();
   await expect(atlas.locator('.geo-sig-removed')).toBeVisible();
-  await expect(atlas.locator('.geo-sig-cut')).toBeVisible();
+  // A horizontal SVG path has a zero-height bounding box even when its stroke is painted.
+  await expect(atlas.locator('.geo-sig-cut')).toHaveAttribute('d', /^M.+L/);
+  await expect(atlas.locator('.geo-sig-cut')).toHaveCSS('stroke-width', '3px');
   await expect(atlas.locator('.geo-sig-village-outside')).toHaveCount(1);
   await atlas.getByText('Connectivité aquatique géométrique', { exact: true }).click();
   await expect(atlas.getByText(/water_parts_v1/)).toBeVisible();

@@ -40,3 +40,15 @@ test('Croissance QSS3 autonome, indépendance des cellules, même densité que l
   assert.ok(Math.abs(total - expected) < 0.02, `${total} vs ${expected}`);
   assert.ok(Math.abs(total - aggregate.cells[0].samples.at(-1).value) < 0.02);
 });
+
+test('Masse uniforme et capacité surfacique différentes envoient une population vers le haut et l’autre vers le bas', async () => {
+  const cells = [{ ...grid.cells[0], waterAreaM2: 100000 }, grid.cells[1]];
+  const p = { ...guiersLogisticDefaults, distribution: 'biomass', days: 5 };
+  const result = await runGuiersLogistic({ ...grid, cells }, 'equal-biomass', p, run, 1);
+  assert.ok(result.cells.every(cell => cell.samples[0].value === 275));
+  assert.ok(result.cells[0].samples.at(-1).value < 275);
+  assert.ok(result.cells[1].samples.at(-1).value > 275);
+  assert.deepEqual(result.cells[0].samples.map(sample => sample.time), [0, 1, 2, 3, 4, 5]);
+  const zero = await runGuiersLogistic(grid, 'zero', { ...p, initialKgM2: 0 }, run, 1);
+  assert.ok(zero.cells.every(cell => cell.samples.length === 6 && cell.samples.every(sample => sample.value === 0)));
+});

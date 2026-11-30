@@ -20,6 +20,7 @@ $local = Join-Path $repo 'local-sig-guiers'
 $runtime = Join-Path $local 'runtime'
 $activeFile = Join-Path $runtime 'active.pid'
 $apiBuild = Join-Path $web 'build-guiers-api'
+$apiEntry = Join-Path $apiBuild 'apps/api/src/server.js'
 $supervisor = Join-Path $PSScriptRoot 'guiers/local-servers.mjs'
 
 function Invoke-Checked([string]$Exe, [string[]]$Arguments) {
@@ -56,13 +57,6 @@ if ($Stop) {
 if ((Invoke-Checked git @('-C', $repo, 'branch', '--show-current')) -ne 'modelisation-spatiale') {
     throw 'Ce lancement exige la branche modelisation-spatiale.'
 }
-if (!$EtienneRepo) { $EtienneRepo = Join-Path (Split-Path -Parent $repo) 'viabFishSng' }
-$EtienneRepo = (Resolve-Path -LiteralPath $EtienneRepo).Path
-$data = Join-Path $EtienneRepo 'data'
-$etienneGit = @('--no-optional-locks', '-c', "safe.directory=$($EtienneRepo.Replace('\', '/'))", '-C', $EtienneRepo)
-$head = Invoke-Checked git ($etienneGit + @('rev-parse', 'HEAD'))
-if (!(Test-Path -LiteralPath $data -PathType Container)) { throw 'Dossier data de viabFishSng absent.' }
-Write-Host "viabFishSng $head"
 $listeners = Get-NetTCPConnection -LocalPort 3000,3001 -State Listen -ErrorAction SilentlyContinue
 if ($listeners) {
     $occupied = foreach ($listener in $listeners) {
@@ -100,12 +94,6 @@ $referenceCommit = $manifest.viabFishSng.candidate_commit
 $pipelineInputs = Get-ChildItem -LiteralPath $pipeline -File |
     Where-Object Name -In @('audit_sig.py', 'map_comparison.py', 'source_manifest.json', 'requirements.txt')
 $pipelineKeys = @($pipelineInputs | Sort-Object Name | ForEach-Object { Get-Digest $_.FullName }) + @(Get-Digest $hydro)
-$datedAudit = Join-Path $local 'v2-recette/provenance.json'
-if (!$AcquiredAt -and (Test-Path -LiteralPath $datedAudit)) {
-    $AcquiredAt = (Get-Content -LiteralPath $datedAudit -Raw | ConvertFrom-Json).viabFishSng.lac.acquiredAt
-}
-if (!$AcquiredAt) { throw "Indiquez la date réelle d'acquisition des données avec -AcquiredAt (AAAA-MM-JJ)." }
-[void][DateOnly]::ParseExact($AcquiredAt, 'yyyy-MM-dd')
 $proofPath = Join-Path $local 'local-use-proof.txt'
 if (!$LocalUseProof) { $LocalUseProof = $env:GUIERS_LOCAL_USE_PROOF }
 if (!$LocalUseProof -and (Test-Path -LiteralPath $proofPath -PathType Leaf)) {
@@ -113,6 +101,14 @@ if (!$LocalUseProof -and (Test-Path -LiteralPath $proofPath -PathType Leaf)) {
 }
 if ($LocalUseProof) { $LocalUseProof = $LocalUseProof.Trim() }
 if ($Synthetic -and $PSBoundParameters.ContainsKey('LocalUseProof')) { throw 'Sélectionnez un seul profil SIG.' }
+if ($Synthetic -or $LocalUseProof) {
+    $datedAudit = Join-Path $local 'v2-recette/provenance.json'
+    if (!$AcquiredAt -and (Test-Path -LiteralPath $datedAudit)) {
+        $AcquiredAt = (Get-Content -LiteralPath $datedAudit -Raw | ConvertFrom-Json).viabFishSng.lac.acquiredAt
+    }
+    if (!$AcquiredAt) { throw "Indiquez la date réelle d'acquisition des données avec -AcquiredAt (AAAA-MM-JJ)." }
+    [void][DateOnly]::ParseExact($AcquiredAt, 'yyyy-MM-dd')
+}
 
 function Get-SigPython {
     if ($PythonPath) { return (Resolve-Path -LiteralPath $PythonPath).Path }
@@ -138,6 +134,13 @@ function Initialize-SigPython {
 
 $candidate = $null
 $profile = ''
+$perimeterScript = Join-Path $pipeline 'experiment_perimeter.py'
+$perimeterKey = Get-Key ($pipelineKeys + @((Get-Digest $perimeterScript)))
+$perimeterFolder = Get-AuditLocation "perimeter-v2-2-$($perimeterKey.Substring(0, 16))" @('perimeter.json')
+$perimeterFile = Join-Path $perimeterFolder 'perimeter.json'
+if (!(Test-Path -LiteralPath $perimeterFile)) {
+    Invoke-Checked (Initialize-SigPython) @('-B', $perimeterScript, '--hydro', $hydro, '--out', $perimeterFile)
+}
 $exports = @('candidate-local-v2.json', 'water-part-graphs.json', 'mask-local.geojson')
 if ($Synthetic) {
     $key = Get-Key ($pipelineKeys + @((Get-Digest (Join-Path $pipeline 'recipe_fixture.py')), $AcquiredAt))
@@ -147,7 +150,14 @@ if ($Synthetic) {
         Invoke-Checked (Initialize-SigPython) @('-B', (Join-Path $pipeline 'recipe_fixture.py'), $fixture, $AcquiredAt)
     }
     $profile = 'synthetic'
-} else {
+} elseif ($LocalUseProof) {
+    if (!$EtienneRepo) { $EtienneRepo = Join-Path (Split-Path -Parent $repo) 'viabFishSng' }
+    $EtienneRepo = (Resolve-Path -LiteralPath $EtienneRepo).Path
+    $data = Join-Path $EtienneRepo 'data'
+    $etienneGit = @('--no-optional-locks', '-c', "safe.directory=$($EtienneRepo.Replace('\', '/'))", '-C', $EtienneRepo)
+    $head = Invoke-Checked git ($etienneGit + @('rev-parse', 'HEAD'))
+    if (!(Test-Path -LiteralPath $data -PathType Container)) { throw 'Dossier data de viabFishSng absent.' }
+    Write-Host "viabFishSng $head"
     $files = @('README.md', 'modelv0.nlogo', 'modelv0_viab.nlogo', 'data')
     $dirty = Invoke-Checked git ($etienneGit + @('-c', 'core.excludesFile=', 'status', '--porcelain', '--') + $files)
     $snapshotCommit = @()
@@ -174,41 +184,38 @@ if ($Synthetic) {
         Sort-Object Name | ForEach-Object { "$($_.Name) $(Get-Digest $_.FullName)" }
     $key = Get-Key ($pipelineKeys + @($sourceKeys) + @($referenceCommit, $AcquiredAt, $LocalUseProof))
     $auditFiles = @('report.json', 'provenance.json', 'reference-H.json', 'connectivity-H.json',
-        'water-part-graphs.json', 'carte-comparative-hp-plus.svg', 'carte-detail-coupure.svg')
-    if ($LocalUseProof) { $auditFiles += $exports }
+        'carte-comparative-hp-plus.svg', 'carte-detail-coupure.svg') + $exports
     $audit = Get-AuditLocation "audit-v2-1-$($key.Substring(0, 16))" $auditFiles
     if (!(Test-Path -LiteralPath $audit)) {
         $auditArgs = @('-B', (Join-Path $pipeline 'audit_sig.py'), '--hydro', $hydro, '--etienne', $data,
-            '--acquired-at', $AcquiredAt, '--out', $audit) + $snapshotCommit
-        if ($LocalUseProof) { $auditArgs += @('--local-use-proof', $LocalUseProof) }
+            '--acquired-at', $AcquiredAt, '--out', $audit, '--local-use-proof', $LocalUseProof) + $snapshotCommit
         Invoke-Checked (Initialize-SigPython) $auditArgs
     }
     $report = Get-Content -LiteralPath (Join-Path $audit 'report.json') -Raw | ConvertFrom-Json
     if (!$report.fishingDomain -or ($report.sourceBlobChecks.PSObject.Properties.Value | Where-Object { !$_.matches })) {
         throw 'Empreintes du périmètre de référence divergentes.'
     }
-    if ($LocalUseProof) {
-        $bundle = Get-Content -LiteralPath (Join-Path $audit 'candidate-local-v2.json') -Raw | ConvertFrom-Json -AsHashtable
-        foreach ($layer in $layers | Where-Object { $_ -ne 'envelope' }) {
-            $source = $bundle.sources[$layer]
-            $components = Get-ChildItem -LiteralPath $data -File | Where-Object {
-                $_.BaseName -eq $layer -and $_.Extension -in @('.shp', '.shx', '.dbf', '.prj', '.cpg', '.qmd')
-            }
-            if ($source.files.Count -ne @($components).Count -or
-                ($components | Where-Object { $source.files[$_.Name] -ne (Get-Digest $_.FullName) })) {
-                throw "Les empreintes de la couche $layer divergent du paquet local."
-            }
+    $bundle = Get-Content -LiteralPath (Join-Path $audit 'candidate-local-v2.json') -Raw | ConvertFrom-Json -AsHashtable
+    foreach ($layer in $layers | Where-Object { $_ -ne 'envelope' }) {
+        $source = $bundle.sources[$layer]
+        $components = Get-ChildItem -LiteralPath $data -File | Where-Object {
+            $_.BaseName -eq $layer -and $_.Extension -in @('.shp', '.shx', '.dbf', '.prj', '.cpg', '.qmd')
         }
-        $candidate = $audit
-        $profile = 'authorized'
+        if ($source.files.Count -ne @($components).Count -or
+            ($components | Where-Object { $source.files[$_.Name] -ne (Get-Digest $_.FullName) })) {
+            throw "Les empreintes de la couche $layer divergent du paquet local."
+        }
     }
-    else { Write-Host "Aucune référence d'autorisation fournie. Démarrage avec HydroLAKES." }
+    $candidate = $audit
+    $profile = 'authorized'
+} else {
+    Write-Host "Expérience logistique : HydroLAKES tronqué, sans couches complémentaires."
 }
 
 $apiFiles = Get-ChildItem -Path (Join-Path $web 'apps/api'), (Join-Path $web 'packages/contracts'), (Join-Path $web 'examples') -File -Recurse
 $apiKey = Get-Key (@($apiFiles | Sort-Object FullName | ForEach-Object { "$($_.FullName) $(Get-Digest $_.FullName)" }) + @($nodeVersion))
 $apiStamp = Join-Path $apiBuild 'source.sha256'
-if (!(Test-Path -LiteralPath (Join-Path $apiBuild 'apps/api/src/server.js')) -or
+if (!(Test-Path -LiteralPath $apiEntry) -or
     (Get-Content -LiteralPath $apiStamp -Raw -ErrorAction SilentlyContinue) -ne $apiKey) {
     Invoke-Checked $NodePath @((Join-Path $web 'node_modules/typescript/bin/tsc'), '-p', (Join-Path $web 'apps/api/tsconfig.json'), '--outDir', $apiBuild)
     Set-Content -LiteralPath $apiStamp -Value $apiKey -NoNewline
@@ -246,6 +253,9 @@ $config = @{
     NODE_ENV = 'development'; HOST = '127.0.0.1'; PORT = '3001'; IRRITATOR_RUNNER = $runner
     IRRITATOR_API_URL = 'http://127.0.0.1:3001'; NEXT_TELEMETRY_DISABLED = '1'
     GUIERS_LOCAL_PROFILE = $profile; GUIERS_LOCAL_USE_PROOF = ''; NEXT_PUBLIC_GUIERS_LOCAL = ''
+    GUIERS_PERIMETER_FOLDER = [IO.Path]::GetRelativePath($local, $perimeterFolder)
+    GUIERS_PERIMETER_SHA = Get-Digest $perimeterFile
+    NEXT_PUBLIC_GUIERS_PERIMETER = '1'
 }
 if ($candidate) {
     $config.NEXT_PUBLIC_GUIERS_LOCAL = '1'

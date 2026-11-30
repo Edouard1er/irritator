@@ -62,16 +62,16 @@ export const lakeQuantumFraction = 3e-7;
 export type LakeQuantum = 'absolute' | 'proportional';
 const quantumBounds = catalog.components.find(atom => atom.type === 'qss3_integrator')!.parameters.dQ!;
 
-function sigmoidInitials(capacities: readonly number[], positions: readonly number[], alpha: number, total: number) {
-  const epsilon = 0.01;
+export function sigmoidInitials(capacities: readonly number[], positions: readonly number[], alpha: number, total: number, ratio = 0.5) {
+  const epsilon = Math.min(0.01, ratio / 2, (1 - ratio) / 2);
+  const centerAtUniform = Math.log((ratio - epsilon) / (1 - epsilon - ratio));
   const steepness = 12 * (alpha / lakeMaxAlpha) ** 2;
   const offsets = positions.map(y => steepness * (0.5 - y));
   const biomass = (capacity: number, offset: number, center: number) =>
     capacity * (epsilon + (1 - 2 * epsilon) / (1 + Math.exp(-(center + offset))));
 
-  // At the bracket endpoints every cell is strictly below or above half capacity.
-  let lower = -1 - steepness / 2;
-  let upper = 1 + steepness / 2;
+  let lower = centerAtUniform - 1 - steepness / 2;
+  let upper = centerAtUniform + 1 + steepness / 2;
   for (let step = 0; step < 60; step++) {
     const center = (lower + upper) / 2;
     const sum = capacities.reduce((value, capacity, index) => value + biomass(capacity, offsets[index]!, center), 0);
@@ -82,7 +82,7 @@ function sigmoidInitials(capacities: readonly number[], positions: readonly numb
   return capacities.map((capacity, index) => biomass(capacity, offsets[index]!, center));
 }
 
-function linearInitials(areas: readonly number[], positions: readonly number[], alpha: number, total: number, wet: boolean) {
+export function linearInitials(areas: readonly number[], positions: readonly number[], alpha: number, total: number, wet: boolean) {
   const weights = areas.map((area, index) => area * (1 + alpha * (0.5 - positions[index]!)));
   const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
   const initials = weights.map(weight => total * weight / totalWeight);

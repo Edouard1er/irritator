@@ -55,7 +55,7 @@ function recordError(errors: NumericalErrors, observed: number, expected: number
   errors.maxRelative = Math.max(errors.maxRelative, absolute / expected);
 }
 
-function restoreLakeSamples(samples: RunResult['observations'][number]['samples'], start: number, end: number,
+export function restoreLakeSamples(samples: RunResult['observations'][number]['samples'], start: number, end: number,
   interval: number, ticks: number, component: string) {
   const restored: typeof samples = [];
   let index = 0;

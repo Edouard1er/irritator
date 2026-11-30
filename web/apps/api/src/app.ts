@@ -18,7 +18,7 @@ export function buildApp(config: Config = readConfig(), engine: Engine = new Pro
     return reply.code(status).send({schemaVersion:1,status:'failed',error:{code,message},requestId:request.id});
   });
   routes(app,engine);
-  if (config.localGuiers) localGuiersRoutes(app, config.localGuiers, engine);
+  if (config.localGuiers || config.guiersPerimeter) localGuiersRoutes(app, engine, config);
   app.addHook('onClose',async()=>engine.close());
   return app;
 }

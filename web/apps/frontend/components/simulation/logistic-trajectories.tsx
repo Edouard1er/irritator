@@ -45,9 +45,11 @@ export function LogisticTrajectories({ series, time, start, end }: PlotPosition 
     }))} />;
 }
 
-export function LogisticTrajectoryPlot({ label, series, time, start, end }: PlotPosition & {
+export function LogisticTrajectoryPlot({ label, series, time, start, end, tokenMass = 't', tokenTime = 'mois' }: PlotPosition & {
   label: string;
   series: PlotSeries[];
+  tokenMass?: 't' | 'kg';
+  tokenTime?: 'mois' | 'j';
 }) {
   const target = useRef<HTMLDivElement>(null);
   const instance = useRef<typeof Plotly>(null);
@@ -85,8 +87,8 @@ export function LogisticTrajectoryPlot({ label, series, time, start, end }: Plot
           y: points.map(p => p.value),
           line: { color, dash, width: 2.5, shape: 'linear' },
           hovertemplate: constant
-            ? 'Équilibre maintenu · %{y} t<extra>%{fullData.name}</extra>'
-            : '%{y} t à %{x} mois<extra>%{fullData.name}</extra>',
+            ? `Équilibre maintenu · %{y} ${tokenMass}<extra>%{fullData.name}</extra>`
+            : `%{y} ${tokenMass} à %{x} ${tokenTime}<extra>%{fullData.name}</extra>`,
         };
         const marker: Plotly.Data = {
           type: 'scatter',
@@ -106,8 +108,8 @@ export function LogisticTrajectoryPlot({ label, series, time, start, end }: Plot
         plot_bgcolor: '#ffffff',
         margin: { l: 57, r: 20, t: 14, b: 48 },
         font: { family: 'Segoe UI, sans-serif', size: 11, color: '#456369' },
-        xaxis: { title: { text: 'Temps simulé (mois)' }, range: [start, end], gridcolor: '#edf3f1', fixedrange: true },
-        yaxis: { title: { text: 'Biomasse (t)' }, rangemode: 'tozero', gridcolor: '#edf3f1', fixedrange: true },
+        xaxis: { title: { text: `Temps simulé (${tokenTime})` }, range: [start, end], gridcolor: '#edf3f1', fixedrange: true },
+        yaxis: { title: { text: `Biomasse (${tokenMass})` }, rangemode: 'tozero', gridcolor: '#edf3f1', fixedrange: true },
         shapes: [{ type: 'line', x0: time, x1: time, yref: 'paper', y0: 0, y1: 1, line: { color: '#436669', dash: 'dot', width: 1.5 } }],
         showlegend: false,
         hovermode: 'closest',
@@ -117,7 +119,7 @@ export function LogisticTrajectoryPlot({ label, series, time, start, end }: Plot
       if (!disposed) setError(cause instanceof Error ? cause.message : 'Graphique indisponible.');
     });
     return () => { disposed = true; };
-  }, [series, time, start, end]);
+  }, [series, time, start, end, tokenMass, tokenTime]);
 
   return <div className={styles.chart} role="img" aria-label={label}
     data-time={time} data-series={series.map(item => item.name).join(',')}>

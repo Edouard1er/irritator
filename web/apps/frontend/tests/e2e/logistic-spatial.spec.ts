@@ -124,7 +124,7 @@ test('la grille présente les neuf séries du moteur natif avec leur provenance'
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  const panel = await openExperiment(page);
+  const panel = await openExperiment(page, 'independent');
   await expect(panel.getByText('Non lancé', { exact: true })).toBeVisible();
   await expect(panel.getByText(/grille fictive.*synthétiques/)).toBeVisible();
   await expect(panel.locator('[data-cell][data-biomass]')).toHaveCount(0);
@@ -187,7 +187,7 @@ test('la grille présente les neuf séries du moteur natif avec leur provenance'
 });
 
 test('une coupure réseau retire les résultats précédents et permet une nouvelle simulation', async ({ page, context }) => {
-  const panel = await openExperiment(page);
+  const panel = await openExperiment(page, 'independent');
   const result = await execute(page, panel);
   await showMonth(panel, result, 20);
 
@@ -212,7 +212,7 @@ test('une coupure réseau retire les résultats précédents et permet une nouve
 test('les grilles 2 × 2, 3 × 3 et 4 × 4 conservent les paramètres communs et demandent un nouveau calcul natif', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', request => { if (isSimulation(request)) requests.push(request.url()); });
-  const panel = await openExperiment(page);
+  const panel = await openExperiment(page, 'independent');
   await page.waitForLoadState('networkidle');
   const dimensions = panel.getByRole('combobox', { name: 'Dimensions de la grille', exact: true });
   const details = (id: string) => panel.getByRole('region', { name: `Paramètres de ${id}`, exact: true });
@@ -313,7 +313,7 @@ test('les grilles 2 × 2, 3 × 3 et 4 × 4 conservent les paramètres communs et
 test('le curseur et la lecture restent synchronisés jusqu’à la fin et après une relance', async ({ page }) => {
   let nativeRequests = 0;
   page.on('request', request => { if (isSimulation(request)) nativeRequests++; });
-  const panel = await openExperiment(page);
+  const panel = await openExperiment(page, 'independent');
   const result = await execute(page, panel);
   const position = slider(panel);
   const play = panel.getByRole('button', { name: /^(Lire|Reprendre)$/ });
@@ -366,7 +366,7 @@ test('le curseur et la lecture restent synchronisés jusqu’à la fin et après
 });
 
 test('le domaine constant présente les observations locales et les trois sommes natives', async ({ page }) => {
-  const panel = await openExperiment(page);
+  const panel = await openExperiment(page, 'independent');
   await page.waitForLoadState('networkidle');
   const mode = panel.getByRole('combobox', { name: 'Mode de l’expérience' });
   await expect(mode).toHaveValue('independent');

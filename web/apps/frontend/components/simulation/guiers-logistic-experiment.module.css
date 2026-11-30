@@ -1,0 +1,41 @@
+.experiment, .series { display: grid; gap: 14px; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(295px, 1fr); align-items: start; gap: 14px; }
+.card { min-width: 0; padding: 16px; background: #fff; border: 1px solid var(--line); border-radius: 12px; }
+.card h2 { margin: 0 0 10px; font-size: 19px; }
+.card p { margin: 8px 0; color: var(--muted); font-size: 14px; }
+.fields, .actions, .metrics { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; }
+.fields > label, .cellPicker { display: grid; gap: 4px; min-width: 0; font-size: 13px; font-weight: 600; }
+.fields input:not([type="range"]) { width: 10rem; max-width: 100%; }
+.fields select, .cellPicker select { max-width: 100%; }
+.fields :is(select, input:not([type="range"])), .cellPicker select { min-height: 36px; }
+.actions { align-items: center; font-size: 13px; }
+.actions > label { display: inline-flex; align-items: center; gap: 5px; }
+.actions button { min-height: 36px; }
+.actions input[type="checkbox"], .card input[type="range"] { accent-color: #17655e; }
+.metrics { margin: 0; gap: 8px 16px; }
+.metrics dt { color: var(--muted); font-size: 12px; }
+.metrics dd { margin: 2px 0 0; font-size: 17px; font-weight: 650; }
+.provenance { margin-top: 10px; overflow-wrap: anywhere; }
+.provenance summary, .cell summary { font-size: 14px; font-weight: 650; cursor: pointer; }
+.provenance ul, .cell ul { padding-left: 1.25rem; margin: 8px 0; font-size: 13px; }
+.card .notice { border-left: 3px solid #99722d; padding: 6px 9px; background: #fff5df; color: #60472b; }
+.map { margin-top: 10px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; }
+.map :global(.geo-map svg) { height: clamp(430px, 55vh, 680px); cursor: grab; }
+.map :global(.geo-map svg:active) { cursor: grabbing; }
+.map :global(.geo-sig-grid) { stroke-opacity: .36; }
+.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0; margin: 9px 0; font-size: 13px; }
+.legend li { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { display: inline-block; width: 14px; height: 14px; border: 1px solid #879ca4; border-radius: 3px; }
+.scrubber { flex: 1 1 155px; }
+.scrubber input { flex: 1; min-width: 50px; }
+.cellPicker { margin-top: 12px; }
+.cell { margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 9px; overflow-wrap: anywhere; }
+.cell h3 { font-size: 15px; }
+.series { margin: 10px 0; }
+@media (max-width: 950px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 540px) {
+  .card { padding: 10px; }
+  .map :global(.geo-map svg) { height: 430px; }
+}

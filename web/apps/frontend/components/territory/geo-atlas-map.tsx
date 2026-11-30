@@ -11,14 +11,14 @@ export interface AtlasMapLayers {
   removed?: WaterGeometry;
   cut?: Position[][];
   grid?: Position[][];
-  cells?: { id: string; corners: Position[] }[];
+  cells?: { id: string; corners: Position[]; geometry?: WaterGeometry }[];
   waterParts?: { id: string; geometry: WaterGeometry }[];
   waterLinks?: Position[][];
   clipAreasToWater?: boolean;
   areas: { id: string; geometry: WaterGeometry; kind: 'reserve' | 'typha'; label: string }[];
   points: { id: string; coordinates: Position; label: string; outside?: boolean }[];
   villageNames?: boolean;
-  density?: { id: string; corners: Position[]; kgM2: number; fill: string }[];
+  density?: { id: string; corners: Position[]; geometry?: WaterGeometry; kgM2: number; fill: string }[];
   legend: string;
 }
 export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertices=[], onPlace, layers}: {features:GeoAtlasFeature[]; selected?:string; onSelect:(id:string)=>void; mode?:DrawMode; vertices?:Position[]; onPlace?:(p:Position)=>void; layers?:AtlasMapLayers}) {
@@ -57,7 +57,8 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
         {layers.removed && <path d={path(layers.removed)} fillRule="evenodd" className="geo-sig-removed"><title>Eau hors du périmètre étudié</title></path>}
         <path d={path(layers.water)} fillRule="evenodd" className="geo-water"/>
         <g clipPath={`url(#${clipId})`}>
-          {layers.density?.map(cell=><path key={cell.id} d={line(cell.corners)+'Z'} fill={cell.fill}><title>{cell.id} · {cell.kgM2.toPrecision(4)} kg/m²</title></path>)}
+          {layers.density?.map(cell=><path key={cell.id} d={cell.geometry ? path(cell.geometry) : line(cell.corners)+'Z'}
+            fill={cell.fill} fillRule="evenodd"><title>{cell.id} · {cell.kgM2.toPrecision(4)} kg/m²</title></path>)}
           {layers.grid && <path className="geo-sig-grid" d={layers.grid.map(line).join(' ')}/>}
           {layers.waterParts?.length ? <path className="geo-sig-parts" fillRule="evenodd"
             d={layers.waterParts.map(part => path(part.geometry)).join(' ')}/> : null}
@@ -70,7 +71,8 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
         {layers.mask && <path d={path(layers.mask)} className="geo-sig-mask"><title>Limite du masque candidat</title></path>}
         {layers.cut && layers.cut.length > 0 && <path d={layers.cut.map(line).join(' ')} className="geo-sig-cut"><title>Interface aquatique coupée par le masque candidat</title></path>}
         <g clipPath={`url(#${clipId})`}>
-          {layers.cells?.map(cell => <path key={cell.id} data-feature={cell.id} d={line(cell.corners)+'Z'}
+          {layers.cells?.map(cell => <path key={cell.id} data-feature={cell.id}
+            d={cell.geometry ? path(cell.geometry) : line(cell.corners)+'Z'} fillRule="evenodd"
             className={cell.id === selected ? 'geo-sig-cell geo-sig-cell-selected' : 'geo-sig-cell'}><title>{cell.id}</title></path>)}
         </g>
         {layers.points.map(point=>{

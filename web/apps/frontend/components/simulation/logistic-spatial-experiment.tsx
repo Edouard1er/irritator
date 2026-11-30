@@ -11,6 +11,7 @@ import {
 } from '@/lib/simulation/spatial-experiment';
 import { LogisticLakeExperiment } from './logistic-lake-experiment';
 import { LogisticLakeInteractions } from './logistic-lake-interactions';
+import { GuiersLogisticExperiment } from './guiers-logistic-experiment';
 import { LogisticTrajectories, LogisticTrajectoryPlot, logisticSeriesColor } from './logistic-trajectories';
 import styles from './logistic-spatial.module.css';
 
@@ -69,7 +70,7 @@ function ratioColor(ratio: number | undefined) {
 }
 
 export function LogisticSpatialExperiment({ active }: { active: boolean }) {
-  const [mode, setMode] = useState<SpatialMode | 'lake' | 'interactions'>('independent');
+  const [mode, setMode] = useState<SpatialMode | 'guiers' | 'lake' | 'interactions'>('guiers');
   const [lakeVisited, setLakeVisited] = useState(false);
   const [interactionsVisited, setInteractionsVisited] = useState(false);
   return <section className={styles.experiment} aria-labelledby="logistic-spatial-heading">
@@ -84,15 +85,17 @@ export function LogisticSpatialExperiment({ active }: { active: boolean }) {
           const value = event.currentTarget.value;
           if (value === 'lake') setLakeVisited(true);
           if (value === 'interactions') setInteractionsVisited(true);
-          setMode(value === 'constant' || value === 'lake' || value === 'interactions' ? value : 'independent');
+          setMode(value === 'guiers' || value === 'constant' || value === 'lake' || value === 'interactions' ? value : 'independent');
         }}>
+          <option value="guiers">Silhouette du lac</option>
           <option value="independent">Populations indépendantes</option>
           <option value="constant">Domaine constant</option>
-          <option value="lake">Silhouette du lac</option>
+          <option value="lake">Silhouette du lac · démonstration historique</option>
           <option value="interactions">Interactions spatiales</option>
         </select>
       </label>
     </header>
+    {mode === 'guiers' && <GuiersLogisticExperiment active={active} />}
     <SpatialExperimentMode mode="independent" visible={mode === 'independent'} active={active && mode === 'independent'} />
     <SpatialExperimentMode mode="constant" visible={mode === 'constant'} active={active && mode === 'constant'} />
     {lakeVisited && <LogisticLakeExperiment visible={mode === 'lake'} active={active && mode === 'lake'} />}

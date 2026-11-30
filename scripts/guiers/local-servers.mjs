@@ -87,6 +87,13 @@ async function supervise() {
     start(resolve(web, 'build-guiers-api/apps/api/src/server.js'), [], web);
     const health = await ready('http://127.0.0.1:3001/api/v1/health');
     if (!health || !(await health.json()).runner?.available) throw new Error('Dialogue avec le runner natif indisponible.');
+    if (process.env.GUIERS_PERIMETER_SHA) {
+      const reference = await fetch('http://127.0.0.1:3001/local/guiers/perimeter/reference', {
+        headers: { Origin: 'http://localhost:3000' }, signal: AbortSignal.timeout(15000),
+      });
+      await reference.body?.cancel();
+      if (!reference.ok) throw new Error('Périmètre métrique local refusé par l’API.');
+    }
     if (process.env.GUIERS_LOCAL_PROFILE) {
       const reference = await fetch('http://127.0.0.1:3001/local/guiers/reference', {
         headers: { Origin: 'http://localhost:3000' }, signal: AbortSignal.timeout(15000),
