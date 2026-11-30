@@ -188,6 +188,10 @@ static constexpr inline const char* dynamics_type_names[] = {
     "hsm_wrapper",
     "simulation_wrapper",
     "zero_order_hold",
+    "logical_xor_2",
+    "logical_d_flipflop",
+    "logical_clock",
+    "logical_memory",
 };
 
 //! Try to get the dymamics type from a string. If the string is unknown,

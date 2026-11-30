@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <fstream>
 #include <numeric>
+#include <optional>
 #include <thread>
 
 #include <boost/ut.hpp>
@@ -752,10 +753,11 @@ int main()
         {
             irt::modeling                            mod;
             irt::project                             pj;
-            irt::small_vector<irt::component_id, 17> components;
+            irt::small_vector<irt::component_id, irt::internal_component_count>
+              components;
 
             mod.ids.write([&](auto& ids) {
-                for (auto i = 0; i < 17; ++i) {
+                for (auto i = 0; i < irt::internal_component_count; ++i) {
                     auto c_id = ids.alloc_generic_component();
 
                     expect(
@@ -765,7 +767,7 @@ int main()
                     components.push_back(c_id);
                 }
 
-                for (auto i = 0; i < 17; ++i) {
+                for (auto i = 0; i < irt::internal_component_count; ++i) {
                     pj.clear();
 
                     mod.files.read([&](const auto& fs, auto) {
@@ -782,6 +784,37 @@ int main()
                 }
             });
         }
+    };
+
+    "constant-source-larger-than-a-chunk"_test = [] {
+        irt::modeling mod;
+        irt::project  pj;
+
+        const auto id = mod.ids.write([&](auto& ids) {
+            const auto id    = ids.alloc_generic_component();
+            auto&      compo = ids.components[id];
+            auto&      gen   = ids.generic_components.get(compo.id.generic_id);
+            (void)gen.alloc(irt::dynamics_type::counter);
+
+            compo.srcs.data.reserve(1);
+            auto& cst = compo.srcs.alloc_constant_source("cst");
+            for (int i = 0; i < irt::external_source_chunk_size + 88; ++i)
+                cst.data.emplace_back(static_cast<irt::real>(i));
+
+            return id;
+        });
+
+        mod.ids.read([&](const auto& ids, auto) {
+            mod.files.read(
+              [&](const auto& fs, auto) { expect(!!pj.set(ids, fs, id)); });
+        });
+
+        expect(eq(pj.sim.srcs.constant_sources.ssize(), 1));
+
+        irt::constant_source* src = nullptr;
+        expect(fatal(pj.sim.srcs.constant_sources.next(src)));
+        expect(eq(src->length,
+                  static_cast<irt::u32>(irt::external_source_chunk_size)));
     };
 
     "easy"_test = [] {
@@ -1540,6 +1573,345 @@ int main()
         }
     };
 
+    "grid-with-an-empty-cell-connects-the-right-cell"_test = [] {
+        irt::modeling mod;
+        irt::project  pj;
+        irt::name_str target_name;
+
+        const auto root_id = mod.ids.write([&](auto& ids) {
+            const auto cell_id = ids.alloc_generic_component();
+            auto&      cell    = ids.components[cell_id];
+            auto& gen_cell     = ids.generic_components.get(cell.id.generic_id);
+            auto& cnt          = gen_cell.alloc(irt::dynamics_type::counter);
+            auto  cell_in      = cell.get_or_add_x("in");
+            expect(!!gen_cell.connect_input(
+              cell_in, cnt, irt::connection::port{ .model = 0 }));
+
+            const auto grid_id = ids.alloc_grid_component();
+            auto&      grid    = ids.components[grid_id];
+            auto&      g       = ids.grid_components.get(grid.id.grid_id);
+            g.resize(3, 3, cell_id);
+            g.children()[g.pos(0, 0)] = irt::undefined<irt::component_id>();
+            g.opts                    = irt::grid_component::options::none;
+            auto grid_in              = grid.get_or_add_x("in");
+            expect(!!g.connect_input(grid_in, 2, 2, cell_in));
+            target_name = g.make_unique_name_id(2, 2);
+
+            const auto root_id = ids.alloc_generic_component();
+            auto&      root    = ids.components[root_id];
+            auto& gen_root     = ids.generic_components.get(root.id.generic_id);
+            auto& cst          = gen_root.alloc(irt::dynamics_type::constant);
+            auto& ch_grid      = gen_root.alloc(grid_id);
+            expect(!!gen_root.connect(
+              cst, irt::connection::port{ .model = 0 }, ch_grid,
+              irt::connection::port{ .compo = grid_in }));
+
+            return root_id;
+        });
+
+        mod.ids.read([&](const auto& ids, auto) {
+            mod.files.read([&](const auto& fs, auto) {
+                expect(fatal(pj.set(ids, fs, root_id).has_value()));
+            });
+        });
+
+        int connected_counters = 0;
+        for (const auto& tn : pj.tree_nodes) {
+            for (const auto& ch : tn.children) {
+                if (not ch.is_model())
+                    continue;
+
+                const auto& mdl = pj.sim.models.get(ch.mdl);
+                if (mdl.type != irt::dynamics_type::counter)
+                    continue;
+
+                const auto nb = get_input_connection_number(pj.sim, ch.mdl, 0);
+                if (nb > 0) {
+                    ++connected_counters;
+                    expect(tn.unique_id == target_name);
+                }
+            }
+        }
+
+        expect(eq(connected_counters, 1));
+    };
+
+    "graph-with-a-removed-node-connects-the-right-node"_test = [] {
+        irt::modeling mod;
+        irt::project  pj;
+        irt::name_str target_name;
+
+        const auto root_id = mod.ids.write([&](auto& ids) {
+            const auto node_id = ids.alloc_generic_component();
+            auto&      node    = ids.components[node_id];
+            auto& gen_node     = ids.generic_components.get(node.id.generic_id);
+            auto& cnt          = gen_node.alloc(irt::dynamics_type::counter);
+            auto  node_in      = node.get_or_add_x("in");
+            expect(!!gen_node.connect_input(
+              node_in, cnt, irt::connection::port{ .model = 0 }));
+
+            const auto graph_id = ids.alloc_graph_component();
+            auto&      graph    = ids.components[graph_id];
+            auto&      g        = ids.graph_components.get(graph.id.graph_id);
+            g.g_type            = irt::graph_component::graph_type::dot_file;
+            expect(fatal(g.g.reserve(3, 0).has_value()));
+
+            std::array<irt::graph_node_id, 3> v{};
+            for (auto& id : v) {
+                const auto ret = g.g.alloc_node();
+                expect(fatal(ret.has_value()));
+                id                      = *ret;
+                g.g.node_components[id] = node_id;
+            }
+            g.g.nodes.free(v[0]);
+            g.g.node_components[v[2]] = irt::undefined<irt::component_id>();
+
+            auto graph_in = graph.get_or_add_x("in");
+            expect(fatal(g.connect_input(graph_in, v[1], node_in).has_value()));
+            target_name = g.make_unique_name_id(v[1]);
+
+            const auto root_id = ids.alloc_generic_component();
+            auto&      root    = ids.components[root_id];
+            auto& gen_root     = ids.generic_components.get(root.id.generic_id);
+            auto& cst          = gen_root.alloc(irt::dynamics_type::constant);
+            auto& ch_graph     = gen_root.alloc(graph_id);
+            expect(!!gen_root.connect(
+              cst, irt::connection::port{ .model = 0 }, ch_graph,
+              irt::connection::port{ .compo = graph_in }));
+
+            return root_id;
+        });
+
+        mod.ids.read([&](const auto& ids, auto) {
+            mod.files.read([&](const auto& fs, auto) {
+                expect(fatal(pj.set(ids, fs, root_id).has_value()));
+            });
+        });
+
+        int connected_counters = 0;
+        for (const auto& tn : pj.tree_nodes) {
+            for (const auto& ch : tn.children) {
+                if (not ch.is_model())
+                    continue;
+
+                const auto& mdl = pj.sim.models.get(ch.mdl);
+                if (mdl.type != irt::dynamics_type::counter)
+                    continue;
+
+                const auto nb = get_input_connection_number(pj.sim, ch.mdl, 0);
+                if (nb > 0) {
+                    ++connected_counters;
+                    expect(tn.unique_id == target_name);
+                }
+            }
+        }
+
+        expect(eq(connected_counters, 1));
+    };
+
+    "sum-ports-connect-every-end-once"_test = [] {
+        // Returns the number of qss3_sum_4, the number of connections they
+        // receive and the number of counters each receiving one connection.
+        const auto count = [](const irt::project& pj) {
+            int         sums = 0, sum_inputs = 0, fed_counters = 0;
+            const auto& sim = pj.sim;
+
+            for (const auto& mdl : sim.models) {
+                const auto id = sim.models.get_id(mdl);
+                if (mdl.type == irt::dynamics_type::qss3_sum_4) {
+                    ++sums;
+                    for (int p = 0; p < 4; ++p)
+                        sum_inputs += static_cast<int>(
+                          get_input_connection_number(sim, id, p));
+                } else if (mdl.type == irt::dynamics_type::counter) {
+                    if (get_input_connection_number(sim, id, 0) == 1u)
+                        ++fed_counters;
+                }
+            }
+
+            return std::array<int, 3>{ sums, sum_inputs, fed_counters };
+        };
+
+        const auto build = [](irt::modeling& mod, irt::project& pj,
+                              auto&& make_root) {
+            const auto root_id = mod.ids.write([&](auto& ids) {
+                // A: two constants summed on its output port.
+                const auto a_id = ids.alloc_generic_component();
+                auto&      a    = ids.components[a_id];
+                auto&      ga   = ids.generic_components.get(a.id.generic_id);
+                auto&      c1   = ga.alloc(irt::dynamics_type::constant);
+                auto&      c2   = ga.alloc(irt::dynamics_type::constant);
+                const auto a_y  = a.get_or_add_y("out");
+                a.y.template get<irt::port_option>(a_y) = irt::port_option::sum;
+                expect(!!ga.connect_output(
+                  a_y, c1, irt::connection::port{ .model = 0 }));
+                expect(!!ga.connect_output(
+                  a_y, c2, irt::connection::port{ .model = 0 }));
+
+                // B: a counter on its classic input port.
+                const auto b_id = ids.alloc_generic_component();
+                auto&      b    = ids.components[b_id];
+                auto&      gb   = ids.generic_components.get(b.id.generic_id);
+                auto&      cb   = gb.alloc(irt::dynamics_type::counter);
+                const auto b_x  = b.get_or_add_x("in");
+                expect(!!gb.connect_input(b_x, cb,
+                                          irt::connection::port{ .model = 0 }));
+
+                // D: two counters fed by its sum input port.
+                const auto d_id = ids.alloc_generic_component();
+                auto&      d    = ids.components[d_id];
+                auto&      gd   = ids.generic_components.get(d.id.generic_id);
+                auto&      cd1  = gd.alloc(irt::dynamics_type::counter);
+                auto&      cd2  = gd.alloc(irt::dynamics_type::counter);
+                const auto d_x  = d.get_or_add_x("in");
+                d.x.template get<irt::port_option>(d_x) = irt::port_option::sum;
+                expect(!!gd.connect_input(d_x, cd1,
+                                          irt::connection::port{ .model = 0 }));
+                expect(!!gd.connect_input(d_x, cd2,
+                                          irt::connection::port{ .model = 0 }));
+
+                const auto root_id = ids.alloc_generic_component();
+                auto&      root    = ids.components[root_id];
+                auto&      gr = ids.generic_components.get(root.id.generic_id);
+                make_root(gr, a_id, a_y, b_id, b_x, d_id, d_x);
+
+                return root_id;
+            });
+
+            mod.ids.read([&](const auto& ids, auto) {
+                mod.files.read([&](const auto& fs, auto) {
+                    expect(fatal(pj.set(ids, fs, root_id).has_value()));
+                });
+            });
+        };
+
+        {
+            // A.out (sum) -> B.in: one sum of the two constants feeds B.
+            irt::modeling mod;
+            irt::project  pj;
+            build(mod, pj,
+                  [](auto& gr, auto a_id, auto a_y, auto b_id, auto b_x, auto,
+                     auto) {
+                      auto& ca = gr.alloc(a_id);
+                      auto& cb = gr.alloc(b_id);
+                      expect(!!gr.connect(
+                        ca, irt::connection::port{ .compo = a_y }, cb,
+                        irt::connection::port{ .compo = b_x }));
+                  });
+
+            const auto [sums, sum_inputs, fed] = count(pj);
+            expect(eq(sums, 1));
+            expect(eq(sum_inputs, 2));
+            expect(eq(fed, 1));
+        }
+
+        {
+            // A.out (sum) -> two counters: the constants enter the sum once.
+            irt::modeling mod;
+            irt::project  pj;
+            build(
+              mod, pj,
+              [](auto& gr, auto a_id, auto a_y, auto, auto, auto, auto) {
+                  auto& ca = gr.alloc(a_id);
+                  auto& k1 = gr.alloc(irt::dynamics_type::counter);
+                  auto& k2 = gr.alloc(irt::dynamics_type::counter);
+                  expect(!!gr.connect(ca, irt::connection::port{ .compo = a_y },
+                                      k1, irt::connection::port{ .model = 0 }));
+                  expect(!!gr.connect(ca, irt::connection::port{ .compo = a_y },
+                                      k2, irt::connection::port{ .model = 0 }));
+              });
+
+            const auto [sums, sum_inputs, fed] = count(pj);
+            expect(eq(sums, 1));
+            expect(eq(sum_inputs, 2));
+            expect(eq(fed, 2));
+        }
+
+        {
+            // Two constants -> D.in (sum): the sum feeds both counters of D.
+            irt::modeling mod;
+            irt::project  pj;
+            build(mod, pj,
+                  [](auto& gr, auto, auto, auto, auto, auto d_id, auto d_x) {
+                      auto& k1 = gr.alloc(irt::dynamics_type::constant);
+                      auto& k2 = gr.alloc(irt::dynamics_type::constant);
+                      auto& cd = gr.alloc(d_id);
+                      expect(!!gr.connect(
+                        k1, irt::connection::port{ .model = 0 }, cd,
+                        irt::connection::port{ .compo = d_x }));
+                      expect(!!gr.connect(
+                        k2, irt::connection::port{ .model = 0 }, cd,
+                        irt::connection::port{ .compo = d_x }));
+                  });
+
+            const auto [sums, sum_inputs, fed] = count(pj);
+            expect(eq(sums, 1));
+            expect(eq(sum_inputs, 2));
+            expect(eq(fed, 2));
+        }
+    };
+
+    "freed-child-component-skips-its-connections"_test = [] {
+        irt::modeling mod;
+        irt::project  pj;
+
+        const auto root_id = mod.ids.write([&](auto& ids) {
+            // B: a counter behind an input port, freed below.
+            const auto b_id = ids.alloc_generic_component();
+            auto&      b    = ids.components[b_id];
+            auto&      gb   = ids.generic_components.get(b.id.generic_id);
+            auto&      cb   = gb.alloc(irt::dynamics_type::counter);
+            const auto b_x  = b.get_or_add_x("in");
+            expect(
+              !!gb.connect_input(b_x, cb, irt::connection::port{ .model = 0 }));
+
+            // C: forwards its input port to a B child.
+            const auto c_id = ids.alloc_generic_component();
+            auto&      c    = ids.components[c_id];
+            auto&      gc   = ids.generic_components.get(c.id.generic_id);
+            auto&      cc   = gc.alloc(b_id);
+            const auto c_x  = c.get_or_add_x("in");
+            expect(!!gc.connect_input(c_x, cc,
+                                      irt::connection::port{ .compo = b_x }));
+
+            const auto root_id = ids.alloc_generic_component();
+            auto&      root    = ids.components[root_id];
+            auto&      gr      = ids.generic_components.get(root.id.generic_id);
+            auto&      k       = gr.alloc(irt::dynamics_type::constant);
+            auto&      cnt     = gr.alloc(irt::dynamics_type::counter);
+            auto&      rb      = gr.alloc(b_id);
+            auto&      rc      = gr.alloc(c_id);
+            expect(!!gr.connect(k, irt::connection::port{ .model = 0 }, cnt,
+                                irt::connection::port{ .model = 0 }));
+            expect(!!gr.connect(k, irt::connection::port{ .model = 0 }, rb,
+                                irt::connection::port{ .compo = b_x }));
+            expect(!!gr.connect(k, irt::connection::port{ .model = 0 }, rc,
+                                irt::connection::port{ .compo = c_x }));
+
+            ids.free(b_id);
+
+            return root_id;
+        });
+
+        mod.ids.read([&](const auto& ids, auto) {
+            mod.files.read([&](const auto& fs, auto) {
+                expect(fatal(pj.set(ids, fs, root_id).has_value()));
+            });
+        });
+
+        int counters = 0;
+        for (const auto& mdl : pj.sim.models) {
+            if (mdl.type == irt::dynamics_type::counter) {
+                ++counters;
+                expect(eq(get_input_connection_number(
+                            pj.sim, pj.sim.models.get_id(mdl), 0),
+                          1u));
+            }
+        }
+
+        expect(eq(counters, 1));
+    };
+
     "grid-3x3-constant-model-init-port-all"_test = [] {
         irt::vector<char> buffer;
 
@@ -1623,7 +1995,7 @@ int main()
                   ordinal(dyn.type),
                   ordinal(irt::constant::init_type::incoming_component_all)));
                 expect(eq(dyn.port, 0u));
-                expect(neq(dyn.value, 0.0));
+                expect(eq(dyn.value, 1.0));
             }
         }
 
@@ -1722,7 +2094,7 @@ int main()
                 if (cst_mdl->type == irt::dynamics_type::constant) {
                     ++nb_constant_model;
                     auto& dyn = irt::get_dyn<irt::constant>(*cst_mdl);
-                    expect(neq(dyn.value, 0.0));
+                    expect(eq(dyn.value, 1.0));
                     expect(eq(
                       ordinal(dyn.type),
                       ordinal(irt::constant::init_type::incoming_component_n)));
@@ -2863,6 +3235,221 @@ int main()
         });
 
         expect(same_buffers(first, json_save_component(mod, *read)));
+    };
+
+    "json: the connections between incompatible ports are skipped"_test = [] {
+        irt::modeling mod;
+
+        const auto id = mod.ids.write([&](auto& ids) {
+            const auto id  = ids.alloc_generic_component();
+            auto&      gen = ids.generic_components.get(
+              ids.components[id].id.generic_id);
+
+            auto& sum = gen.alloc(irt::dynamics_type::qss1_sum_2);
+            auto& cst = gen.alloc(irt::dynamics_type::constant);
+            auto& lgc = gen.alloc(irt::dynamics_type::logical_and_2);
+
+            expect(!!gen.connect(cst, irt::connection::port{ .model = 0 }, lgc,
+                                 irt::connection::port{ .model = 1 }));
+
+            const auto callback = std::exchange(irt::on_error_callback,
+                                                nullptr);
+            const auto refused  = gen.connect(
+              sum, irt::connection::port{ .model = 0 }, lgc,
+              irt::connection::port{ .model = 0 });
+            irt::on_error_callback = callback;
+
+            expect(not refused.has_value());
+            expect(
+              refused.error() ==
+              irt::error_code(
+                irt::modeling_errc::generic_connection_compatibility_error));
+
+            // Written as a file from before the port types were checked.
+            gen.connections.alloc(
+              gen.children.get_id(sum), irt::connection::port{ .model = 0 },
+              gen.children.get_id(lgc), irt::connection::port{ .model = 0 });
+
+            return id;
+        });
+
+        const auto first = json_save_component(mod, id);
+
+        const auto callback = std::exchange(irt::on_error_callback, nullptr);
+        const auto read     = json_load_component(
+          mod, std::string_view(first.data(), first.size()));
+        irt::on_error_callback = callback;
+
+        expect(fatal(read.has_value()));
+
+        mod.ids.read([&](const auto& ids, auto) {
+            const auto& gen = ids.generic_components.get(
+              ids.components[*read].id.generic_id);
+            expect(eq(gen.children.size(), 3u));
+            expect(eq(gen.connections.size(), 1u));
+        });
+    };
+
+    "json: the positions of many children survive a round trip"_test = [] {
+        irt::modeling mod;
+        constexpr int children = 300;
+
+        const auto id = mod.ids.write([&](auto& ids) {
+            const auto id  = ids.alloc_generic_component();
+            auto&      gen = ids.generic_components.get(
+              ids.components[id].id.generic_id);
+
+            for (int i = 0; i < children; ++i) {
+                expect(fatal(gen.grow_children()));
+                auto& cst = gen.alloc(irt::dynamics_type::constant);
+                gen.children_positions[gen.children.get_id(cst)]
+                  .x = static_cast<float>(i);
+            }
+
+            return id;
+        });
+
+        const auto first = json_save_component(mod, id);
+        const auto read  = json_load_component(
+          mod, std::string_view(first.data(), first.size()));
+        expect(fatal(read.has_value()));
+
+        mod.ids.read([&](const auto& ids, auto) {
+            const auto& gen = ids.generic_components.get(
+              ids.components[*read].id.generic_id);
+            expect(fatal(eq(gen.children.ssize(), children)));
+            expect(eq(gen.children_positions.ssize(), gen.children.capacity()));
+
+            float sum = 0.f;
+            for (const auto& child : gen.children)
+                sum += gen.children_positions[gen.children.get_id(child)].x;
+            expect(eq(sum, static_cast<float>(children * (children - 1) / 2)));
+        });
+    };
+
+    "json: the connections of a large component survive a round trip"_test =
+      [] {
+          irt::modeling mod;
+          constexpr int children = 300;
+
+          const auto id = mod.ids.write([&](auto& ids) {
+              const auto id  = ids.alloc_generic_component();
+              auto&      c   = ids.components[id];
+              auto&      gen = ids.generic_components.get(c.id.generic_id);
+              const auto x   = c.get_or_add_x("in");
+              const auto y   = c.get_or_add_y("out");
+
+              // A chain of and gates: each one also reads the input and
+              // feeds the output of the component.
+              const auto grow = [](auto& connections) {
+                  return connections.can_alloc(1) or
+                         connections.template grow<2, 1>();
+              };
+
+              std::optional<irt::child_id> previous;
+              for (int i = 0; i < children; ++i) {
+                  expect(fatal(gen.grow_children()));
+                  expect(fatal(grow(gen.connections) and
+                               grow(gen.input_connections) and
+                               grow(gen.output_connections)));
+
+                  auto& gate = gen.alloc(irt::dynamics_type::logical_and_2);
+                  if (previous)
+                      expect(
+                        !!gen.connect(gen.children.get(*previous),
+                                      irt::connection::port{ .model = 0 }, gate,
+                                      irt::connection::port{ .model = 0 }));
+                  expect(!!gen.connect_input(
+                    x, gate, irt::connection::port{ .model = 1 }));
+                  expect(!!gen.connect_output(
+                    y, gate, irt::connection::port{ .model = 0 }));
+                  previous = gen.children.get_id(gate);
+              }
+
+              return id;
+          });
+
+          const auto first = json_save_component(mod, id);
+          const auto read  = json_load_component(
+            mod, std::string_view(first.data(), first.size()));
+          expect(fatal(read.has_value()));
+
+          mod.ids.read([&](const auto& ids, auto) {
+              const auto& gen = ids.generic_components.get(
+                ids.components[*read].id.generic_id);
+              expect(eq(gen.connections.ssize(), children - 1));
+              expect(eq(gen.input_connections.ssize(), children));
+              expect(eq(gen.output_connections.ssize(), children));
+          });
+      };
+
+    "json: the parameters of a logical_clock survive a round trip"_test = [] {
+        irt::modeling mod;
+
+        const auto id = mod.ids.write([&](auto& ids) {
+            const auto id  = ids.alloc_generic_component();
+            auto&      gen = ids.generic_components.get(
+              ids.components[id].id.generic_id);
+
+            auto& clk = gen.alloc(irt::dynamics_type::logical_clock);
+            gen.children_parameters[gen.children.get_id(clk)].set_logical_clock(
+              0.5, 2.0);
+
+            return id;
+        });
+
+        const auto first = json_save_component(mod, id);
+        const auto read  = json_load_component(
+          mod, std::string_view(first.data(), first.size()));
+        expect(fatal(read.has_value()));
+
+        mod.ids.read([&](const auto& ids, auto) {
+            const auto& gen = ids.generic_components.get(
+              ids.components[*read].id.generic_id);
+            expect(fatal(eq(gen.children.ssize(), 1)));
+
+            const auto& child = *gen.children.begin();
+            expect(child.id.mdl_type == irt::dynamics_type::logical_clock);
+
+            const auto& p = gen.children_parameters[gen.children.get_id(child)];
+            expect(eq(p.reals[irt::logical_clock_tag::period], 0.5));
+            expect(eq(p.reals[irt::logical_clock_tag::offset], 2.0));
+        });
+    };
+
+    "json: the logical_xor_2 survives a round trip"_test = [] {
+        irt::modeling mod;
+
+        const auto id = mod.ids.write([&](auto& ids) {
+            const auto id  = ids.alloc_generic_component();
+            auto&      gen = ids.generic_components.get(
+              ids.components[id].id.generic_id);
+
+            auto& cst = gen.alloc(irt::dynamics_type::constant);
+            auto& lxr = gen.alloc(irt::dynamics_type::logical_xor_2);
+            expect(!!gen.connect(cst, irt::connection::port{ .model = 0 }, lxr,
+                                 irt::connection::port{ .model = 1 }));
+
+            return id;
+        });
+
+        const auto first = json_save_component(mod, id);
+        const auto read  = json_load_component(
+          mod, std::string_view(first.data(), first.size()));
+        expect(fatal(read.has_value()));
+
+        mod.ids.read([&](const auto& ids, auto) {
+            const auto& gen = ids.generic_components.get(
+              ids.components[*read].id.generic_id);
+            expect(eq(gen.connections.size(), 1u));
+
+            int xor_number = 0;
+            for (const auto& child : gen.children)
+                if (child.type == irt::child_type::model and
+                    child.id.mdl_type == irt::dynamics_type::logical_xor_2)
+                    ++xor_number;
+            expect(eq(xor_number, 1));
+        });
     };
 
     "json: the hsm source and constants survive a round trip"_test = [] {

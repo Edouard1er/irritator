@@ -6,13 +6,16 @@
 #include <irritator/ext.hpp>
 #include <irritator/file.hpp>
 #include <irritator/io.hpp>
+#include <irritator/modeling-helpers.hpp>
 #include <irritator/modeling.hpp>
 #include <irritator/random.hpp>
 
 #include <fmt/format.h>
 
+#include <map>
 #include <numbers>
 #include <random>
+#include <vector>
 
 #include <cstdio>
 
@@ -272,6 +275,47 @@ int main()
         expect(nk3.second == 7u);
         expect(nk4.first == 268435455u);
         expect(nk4.second == 7u);
+    };
+
+    "model-buckets-group-the-models-by-type"_test = [] {
+        using irt::dynamics_type;
+        using irt::model_id;
+
+        irt::model_buckets b;
+        expect(b.types().empty());
+
+        expect(b.push(dynamics_type::logical_and_2, model_id{ 1 }));
+        expect(b.push(dynamics_type::logical_or_2, model_id{ 2 }));
+        expect(b.push(dynamics_type::logical_and_2, model_id{ 3 }));
+        expect(b.push(dynamics_type::logical_or_2, model_id{ 4 }));
+        expect(b.push(dynamics_type::logical_and_2, model_id{ 5 }));
+        expect(b.size() == 5u);
+
+        expect(fatal(b.types().size() == 2u));
+        expect(b.types()[0] == dynamics_type::logical_and_2);
+        expect(b.types()[1] == dynamics_type::logical_or_2);
+
+        const auto ands = b.models(dynamics_type::logical_and_2);
+        expect(fatal(ands.size() == 3u));
+        expect(ands[0] == model_id{ 1 });
+        expect(ands[1] == model_id{ 3 });
+        expect(ands[2] == model_id{ 5 });
+        expect(b.models(dynamics_type::logical_or_2).size() == 2u);
+        expect(b.models(dynamics_type::counter).empty());
+
+        const auto copy = b;
+        expect(copy.size() == 5u);
+        expect(copy.types().size() == 2u);
+
+        b.clear();
+        expect(b.size() == 0u);
+        expect(b.types().empty());
+        expect(b.models(dynamics_type::logical_and_2).empty());
+
+        expect(b.push(dynamics_type::counter, model_id{ 6 }));
+        expect(fatal(b.types().size() == 1u));
+        expect(b.types()[0] == dynamics_type::counter);
+        expect(copy.size() == 5u);
     };
 
     "better_sizeof_dynamics"_test = [] {
@@ -893,6 +937,31 @@ int main()
         static_assert(irt::has_output_port<irt::logical_and_2>);
         static_assert(irt::has_observation_function<irt::logical_and_2>);
 
+        static_assert(irt::has_initialize_function<irt::logical_xor_2>);
+        static_assert(irt::has_lambda_function<irt::logical_xor_2>);
+        static_assert(irt::has_transition_function<irt::logical_xor_2>);
+        static_assert(irt::has_input_port<irt::logical_xor_2>);
+        static_assert(irt::has_output_port<irt::logical_xor_2>);
+        static_assert(irt::has_observation_function<irt::logical_xor_2>);
+
+        static_assert(irt::has_initialize_function<irt::logical_memory>);
+        static_assert(irt::has_lambda_function<irt::logical_memory>);
+        static_assert(irt::has_transition_function<irt::logical_memory>);
+        static_assert(irt::has_input_port<irt::logical_memory>);
+        static_assert(irt::has_output_port<irt::logical_memory>);
+        static_assert(irt::has_observation_function<irt::logical_memory>);
+
+        // The bytes are outside of the model: a memory is not the largest
+        // dynamics and does not grow every model.
+        static_assert(sizeof(irt::logical_memory) < sizeof(irt::hsm_wrapper));
+
+        static_assert(irt::has_initialize_function<irt::logical_d_flipflop>);
+        static_assert(irt::has_lambda_function<irt::logical_d_flipflop>);
+        static_assert(irt::has_transition_function<irt::logical_d_flipflop>);
+        static_assert(irt::has_input_port<irt::logical_d_flipflop>);
+        static_assert(irt::has_output_port<irt::logical_d_flipflop>);
+        static_assert(irt::has_observation_function<irt::logical_d_flipflop>);
+
         static_assert(irt::has_initialize_function<irt::logical_invert>);
         static_assert(irt::has_lambda_function<irt::logical_invert>);
         static_assert(irt::has_transition_function<irt::logical_invert>);
@@ -941,6 +1010,19 @@ int main()
                irt::time_domain<irt::time>::zero);
         expect(irt::time_domain<irt::time>::zero >
                irt::time_domain<irt::time>::negative_infinity);
+
+        using td = irt::time_domain<irt::time>;
+        static_assert(td::is_infinity(td::infinity));
+        static_assert(td::is_infinity(td::negative_infinity));
+        static_assert(not td::is_infinity(td::zero));
+        static_assert(not td::is_infinity(1e308));
+        static_assert(
+          not td::is_infinity(std::numeric_limits<irt::time>::quiet_NaN()));
+
+        static_assert(irt::is_zero(0.0) and irt::is_zero(-0.0));
+        static_assert(not irt::is_zero(1.0) and not irt::is_zero(-1e-310));
+        static_assert(
+          not irt::is_zero(std::numeric_limits<double>::quiet_NaN()));
     };
 
     "path: extensions of the observation files"_test = [] {
@@ -955,6 +1037,14 @@ int main()
 
         p.replace_extension(file_type::data_file);
         expect(eq(p.sv(), std::string_view{ "dir/run-0-0001.csv" }));
+
+        p.replace_extension(file_type::binary_file);
+        expect(eq(p.sv(), std::string_view{ "dir/run-0-0001.bin" }));
+        expect(p.has_extension() == file_type::binary_file);
+        expect(irt::get_extension("program.bin") == file_type::binary_file);
+        expect(irt::has_extension("program.bin", file_type::binary_file));
+        expect(irt::get_extension("program.f64") == file_type::real_file);
+        expect(irt::has_extension("program.f64", file_type::real_file));
     };
 
     "message"_test = [] {
@@ -1036,16 +1126,8 @@ int main()
 
         expect(h.top() == i2);
 
-        h[i3].tn = -10;
-        h.insert(i3);
-        h[i1].tn = -1;
-        h.insert(i1);
-
-        // h[i3].tn = -10;
-        // h.insert(i3);
-
-        // h[i1].tn = -1;
-        // h.insert(i1);
+        h.reintegrate(-10, i3);
+        h.reintegrate(-1, i1);
 
         expect(h.top() == i3);
         h.pop();
@@ -1122,6 +1204,119 @@ int main()
             expect(h[h.top()].tn == static_cast<irt::real>(t));
             h.pop();
         }
+    };
+
+    "heap-random-operations-match-a-naive-reference"_test = [] {
+        irt::heap      h(256u);
+        std::mt19937   rng(7);
+        constexpr auto detached = std::numeric_limits<double>::quiet_NaN();
+
+        // The date of each handle, NaN for a detached handle, absent if free.
+        std::map<irt::u32, double> ref;
+
+        const auto check = [&]() {
+            auto in_tree = 0u;
+            auto min_tn  = std::numeric_limits<double>::infinity();
+            for (const auto& [handle, tn] : ref) {
+                expect(eq(h.is_in_tree(handle), not std::isnan(tn)));
+                if (not std::isnan(tn)) {
+                    ++in_tree;
+                    min_tn = std::min(min_tn, tn);
+                    expect(eq(h[handle].tn, tn));
+                }
+            }
+
+            expect(eq(h.size(), in_tree));
+            if (in_tree > 0)
+                expect(eq(h[h.top()].tn, min_tn));
+            else
+                expect(h.empty());
+        };
+
+        const auto pick = [&](const bool want_in_tree) -> irt::u32 {
+            std::vector<irt::u32> candidates;
+            for (const auto& [handle, tn] : ref)
+                if (std::isnan(tn) != want_in_tree)
+                    candidates.push_back(handle);
+
+            return candidates.empty() ? irt::invalid_heap_handle
+                                      : candidates[rng() % candidates.size()];
+        };
+
+        for (int step = 0; step != 10000; ++step) {
+            const auto tn = static_cast<double>(rng() % 64);
+
+            switch (rng() % 7) {
+            case 0:
+                if (not h.full() and ref.size() < 200u)
+                    ref[h.alloc(tn, irt::model_id{ 1 })] = tn;
+                break;
+            case 1:
+                if (const auto e = pick(true); e != irt::invalid_heap_handle) {
+                    h.remove(e);
+                    ref[e] = detached;
+                }
+                break;
+            case 2:
+                if (const auto e = pick(false); e != irt::invalid_heap_handle) {
+                    h.reintegrate(tn, e);
+                    ref[e] = tn;
+                }
+                break;
+            case 3:
+                if (const auto e = pick(true);
+                    e != irt::invalid_heap_handle and tn <= ref[e]) {
+                    h.decrease(tn, e);
+                    ref[e] = tn;
+                }
+                break;
+            case 4:
+                if (const auto e = pick(true);
+                    e != irt::invalid_heap_handle and tn >= ref[e]) {
+                    h.increase(tn, e);
+                    ref[e] = tn;
+                }
+                break;
+            case 5:
+                if (not h.empty()) {
+                    const auto min_tn = h[h.top()].tn;
+                    const auto e      = h.pop();
+                    expect(eq(ref[e], min_tn));
+                    ref[e] = detached;
+                }
+                break;
+            default:
+                if (const auto e = pick(false); e != irt::invalid_heap_handle) {
+                    h.destroy(e);
+                    ref.erase(e);
+                }
+                break;
+            }
+
+            check();
+        }
+    };
+
+    "heap-equal-dates-leave-in-the-order-of-the-model-index"_test = [] {
+        irt::heap h(16u);
+
+        const auto c = h.alloc(1.0, irt::model_id{ 3 });
+        const auto a = h.alloc(1.0, irt::model_id{ 1 });
+        const auto b = h.alloc(1.0, irt::model_id{ 2 });
+        h.alloc(0.5, irt::model_id{ 9 });
+        h.pop();
+
+        expect(eq(h.pop(), a));
+        expect(eq(h.pop(), b));
+        expect(eq(h.pop(), c));
+
+        h.reintegrate(2.0, c);
+        h.reintegrate(2.0, a);
+        h.reintegrate(3.0, b);
+        h.decrease(2.0, b);
+        expect(eq(h.pop(), a));
+        expect(eq(h.pop(), b));
+        expect(eq(h.pop(), c));
     };
 
     "heap-middle-decrease"_test = [] {
@@ -1209,6 +1404,60 @@ int main()
           mdl, []([[maybe_unused]] const auto& dyns) { return 579.0; });
 
         expect(eq(ret_2, 579.0));
+    };
+
+    "ports-compatibility"_test = [] {
+        using irt::dynamics_type;
+        using irt::is_ports_compatible;
+
+        static_assert(is_ports_compatible(dynamics_type::qss1_integrator, 0,
+                                          dynamics_type::qss1_sum_2, 1));
+        static_assert(is_ports_compatible(dynamics_type::constant, 0,
+                                          dynamics_type::logical_and_2, 0));
+        static_assert(is_ports_compatible(dynamics_type::qss2_cross, 1,
+                                          dynamics_type::logical_or_2, 1));
+        static_assert(is_ports_compatible(dynamics_type::logical_and_2, 0,
+                                          dynamics_type::counter, 0));
+        static_assert(is_ports_compatible(dynamics_type::logical_xor_2, 0,
+                                          dynamics_type::logical_and_2, 0));
+        static_assert(is_ports_compatible(dynamics_type::logical_d_flipflop, 0,
+                                          dynamics_type::logical_xor_2, 1));
+        static_assert(not is_ports_compatible(
+          dynamics_type::qss1_sum_2, 0, dynamics_type::logical_d_flipflop, 1));
+        static_assert(is_ports_compatible(dynamics_type::logical_invert, 0,
+                                          dynamics_type::qss1_flipflop, 1));
+        static_assert(is_ports_compatible(dynamics_type::generator, 0,
+                                          dynamics_type::qss3_integrator, 0));
+        static_assert(is_ports_compatible(
+          dynamics_type::constant, 0, dynamics_type::simulation_wrapper, 5));
+
+        static_assert(not is_ports_compatible(dynamics_type::qss1_sum_2, 0,
+                                              dynamics_type::logical_and_2, 0));
+        static_assert(not is_ports_compatible(dynamics_type::qss1_sqrt, 0,
+                                              dynamics_type::logical_and_3, 2));
+        static_assert(not is_ports_compatible(
+          dynamics_type::logical_or_2, 0, dynamics_type::qss1_integrator, 0));
+        static_assert(not is_ports_compatible(dynamics_type::qss1_cross, 2,
+                                              dynamics_type::logical_and_2, 0));
+        static_assert(not is_ports_compatible(
+          dynamics_type::constant, 0, dynamics_type::qss1_integrator, 2));
+        static_assert(not is_ports_compatible(dynamics_type::constant, 0,
+                                              dynamics_type::qss1_sum_2, -1));
+        static_assert(not is_ports_compatible(dynamics_type::counter, 0,
+                                              dynamics_type::qss1_sum_2, 0));
+
+        irt::simulation sim;
+        auto&           sum = sim.alloc<irt::qss1_sum_2>();
+        auto&           lgc = sim.alloc<irt::logical_and_2>();
+
+        // The refused connection is an expected error.
+        const auto callback    = std::exchange(irt::on_error_callback, nullptr);
+        const auto ret         = sim.connect_dynamics(sum, 0, lgc, 0);
+        irt::on_error_callback = callback;
+
+        expect(not ret.has_value());
+        expect(ret.error() ==
+               irt::error_code(irt::simulation_errc::connection_incompatible));
     };
 
     "constant_simulation"_test = [] {

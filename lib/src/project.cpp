@@ -127,6 +127,16 @@ constexpr void convert_mod_to_sim_source(
         }
     } break;
 
+    case dynamics_type::logical_memory: {
+        const auto mod_src = enum_cast<external_source_definition::id>(
+          p.integers[logical_memory_tag::source_content]);
+        if (const auto sim_src = convert_mod_to_sim_source_id(mapping, mod_src);
+            sim_src.has_value())
+            p.set_logical_memory(
+              sim_src->type, sim_src->sim_id,
+              static_cast<i32>(p.integers[logical_memory_tag::content_size]));
+    } break;
+
     case dynamics_type::hsm_wrapper: {
         const auto mod_src = enum_cast<external_source_definition::id>(
           p.integers[hsm_wrapper_tag::source_value]);
@@ -160,7 +170,9 @@ private:
     model_id mdl        = undefined<model_id>();
     int      port       = 0;
 
-    bool output_already_connected = false;
+    /** The models inside the component of the sum port: connected once
+     * whatever the number of connections on this port. */
+    bool inner_end_connected = false;
 
     status add_output_sum_model(simulation& sim) noexcept
     {
@@ -210,26 +222,29 @@ public:
         return tn == tn_ and id == p_id_;
     }
 
-    status add_output_connection(simulation&    sim,
-                                 const model_id dst,
-                                 int            port_dst) noexcept
+    /// The order of @c operator< against the key of a connection.
+    constexpr bool is_less(const tree_node* tn_,
+                           const port_id    p_id_) const noexcept
+    {
+        return tn == tn_ ? ordinal(id) < ordinal(p_id_)
+                         : std::less<const tree_node*>{}(tn, tn_);
+    }
+
+    status add_destination(simulation&    sim,
+                           const model_id dst,
+                           const int      port_dst) noexcept
     {
         if (is_undefined(output_mdl))
             if (auto ret = add_output_sum_model(sim); not ret)
                 return ret.error();
 
-        if (output_already_connected)
-            return success();
-
-        output_already_connected = true;
-
         return sim.connect(sim.models.get(output_mdl), 0, sim.models.get(dst),
                            port_dst);
     }
 
-    status add_source_connection(simulation& sim,
-                                 model_id    src,
-                                 int         port_src) noexcept
+    status add_source(simulation&    sim,
+                      const model_id src,
+                      const int      port_src) noexcept
     {
         if (is_undefined(output_mdl))
             if (auto ret = add_output_sum_model(sim); not ret)
@@ -244,6 +259,30 @@ public:
                            port++);
     }
 
+    /** For an input sum port, @c inner are the models fed by the port and
+     * @c outer the sources of one connection; for an output sum port, @c inner
+     * are the models feeding the port and @c outer the destinations of one
+     * connection. */
+    status add_connection(simulation&                 sim,
+                          const bool                  is_input_port,
+                          std::span<const model_port> inner,
+                          std::span<const model_port> outer) noexcept
+    {
+        if (not inner_end_connected) {
+            inner_end_connected = true;
+
+            for (const auto& m : inner)
+                irt_check(is_input_port ? add_destination(sim, m.mdl, m.port)
+                                        : add_source(sim, m.mdl, m.port));
+        }
+
+        for (const auto& m : outer)
+            irt_check(is_input_port ? add_source(sim, m.mdl, m.port)
+                                    : add_destination(sim, m.mdl, m.port));
+
+        return success();
+    }
+
     constexpr bool operator==(const sum_connection& other) const noexcept
     {
         return tn == other.tn and ordinal(id) == ordinal(other.id);
@@ -251,7 +290,7 @@ public:
 
     constexpr bool operator<(const sum_connection& other) const noexcept
     {
-        return tn == other.tn ? ordinal(id) < ordinal(other.id) : tn < other.tn;
+        return is_less(other.tn, other.id);
     }
 };
 
@@ -259,12 +298,21 @@ struct grid_component_cache {
     data_array<grid_component::child, child_id> cache;
     data_array<connection, connection_id>       cache_connections;
     vector<name_str>                            cache_names;
+
+    /** The child of each cell: the empty cells have no child, the identifiers
+     * of the cache do not follow the positions. */
+    vector<child_id> by_position;
 };
 
 struct graph_component_cache {
     data_array<graph_component::child, child_id> cache;
     data_array<connection, connection_id>        cache_connections;
     vector<name_str>                             cache_names;
+
+    /** The child of each node: the removed nodes and the nodes without
+     * component have no child, the identifiers of the cache do not follow
+     * the nodes. */
+    vector<child_id> by_node;
 };
 
 // using grid_cache_type  = table<grid_component_id, grid_component_cache>;
@@ -377,6 +425,15 @@ public:
 
             if (ret.has_error())
                 return make_error(project_errc::component_cache_error);
+
+            auto& value = grid_caches.data.back().value;
+            if (not value.by_position.resize(grid.cells_number(),
+                                             undefined<child_id>()))
+                return make_error(project_errc::memory_error);
+
+            for (const auto& ch : value.cache)
+                value.by_position[grid.pos(ch.row, ch.col)] = value.cache
+                                                                .get_id(ch);
         }
 
         for (const auto& graph : ids.graph_components) {
@@ -390,6 +447,14 @@ public:
 
             if (ret.has_error())
                 return make_error(project_errc::component_cache_error);
+
+            auto& value = graph_caches.data.back().value;
+            if (not value.by_node.resize(graph.g.node_components.size(),
+                                         undefined<child_id>()))
+                return make_error(project_errc::memory_error);
+
+            for (const auto& ch : value.cache)
+                value.by_node[ch.node_id] = value.cache.get_id(ch);
         }
 
         grid_caches.sort();
@@ -439,16 +504,9 @@ struct parent_t {
 static auto get_incoming_connection(const generic_component& gen,
                                     const port_id            id) noexcept -> int
 {
-    const auto nb_input = std::ranges::count_if(
+    return static_cast<int>(std::ranges::count_if(
       gen.input_connections,
-      [&](const auto& input) noexcept -> bool { return input.x == id; });
-
-    const auto nb_internal = std::ranges::count_if(
-      gen.connections, [&](const auto& internal) noexcept -> bool {
-          return internal.index_dst.compo == id;
-      });
-
-    return static_cast<int>(nb_input + nb_internal);
+      [&](const auto& input) noexcept -> bool { return input.x == id; }));
 }
 
 static auto get_incoming_connection(const component_access& ids,
@@ -495,16 +553,9 @@ static auto get_incoming_connection(const component_access& ids,
 static auto get_outcoming_connection(const generic_component& gen,
                                      const port_id id) noexcept -> int
 {
-    const auto nb_input = std::ranges::count_if(
+    return static_cast<int>(std::ranges::count_if(
       gen.output_connections,
-      [&](const auto& input) noexcept -> bool { return input.y == id; });
-
-    const auto nb_internal = std::ranges::count_if(
-      gen.connections, [&](const auto& internal) noexcept -> bool {
-          return internal.index_src.compo == id;
-      });
-
-    return static_cast<int>(nb_input + nb_internal);
+      [&](const auto& output) noexcept -> bool { return output.y == id; }));
 }
 
 static auto get_outcoming_connection(const component_access& ids,
@@ -721,15 +772,10 @@ static auto make_tree_leaf(project_to_simulation&          sc,
                            const generic_component::child& ch) noexcept
   -> expected<model_id>
 {
-    if (not sc.pj.sim.models.can_alloc()) {
-        const auto increase = sc.pj.sim.models.capacity() == 0
-                                ? 1024
-                                : sc.pj.sim.models.capacity();
-
-        if (not data_array_reserve_add(sc.pj.sim.models, increase) or
-            not vector_reserve_add(sc.pj.sim.parameters, increase))
-            return make_error(project_errc::memory_error);
-    }
+    // The parameters, the scheduller and the observers are indexed by the
+    // model identifier: they must grow with the models.
+    if (not sc.pj.sim.models.can_alloc() and not sc.pj.sim.grow_models<2, 1>())
+        return make_error(project_errc::memory_error);
 
     const auto ch_idx     = get_index(ch_id);
     auto&      new_mdl    = sc.pj.sim.models.alloc();
@@ -755,7 +801,8 @@ static auto make_tree_leaf(project_to_simulation&          sc,
           if constexpr (std::is_same_v<Dynamics, generator> or
                         std::is_same_v<Dynamics, priority_queue> or
                         std::is_same_v<Dynamics, dynamic_queue> or
-                        std::is_same_v<Dynamics, hsm_wrapper>) {
+                        std::is_same_v<Dynamics, hsm_wrapper> or
+                        std::is_same_v<Dynamics, logical_memory>) {
               if (auto* compo = sc.srcs_mod_to_sim.get(parent.id)) {
                   convert_mod_to_sim_source(
                     std::span(compo->data(), compo->size()), new_mdl.type,
@@ -1030,10 +1077,6 @@ static status external_source_copy(const file_access&                fs,
             n_res.name    = src_names[id];
             auto n_res_id = dst.constant_sources.get_id(n_res);
 
-            for (sz i = 0; i < n_src.data.size(); ++i)
-                n_res.buffer[i] = n_src.data[i];
-            n_res.length = static_cast<unsigned>(n_src.data.size());
-
             v.emplace_back(id, n_res_id);
         } break;
 
@@ -1191,6 +1234,32 @@ static status simulation_copy_connections(const vector<model_port>& inputs,
     return success();
 }
 
+static auto grid_child(const grid_component&       grid,
+                       const grid_component_cache& cache,
+                       const i32                   row,
+                       const i32                   col) noexcept -> child_id
+{
+    if (row < 0 or row >= grid.row() or col < 0 or col >= grid.column())
+        return undefined<child_id>();
+
+    const auto idx = grid.pos(row, col);
+
+    return std::cmp_less(idx, cache.by_position.size()) ? cache.by_position[idx]
+                                                        : undefined<child_id>();
+}
+
+static auto graph_child(const graph_component&       graph,
+                        const graph_component_cache& cache,
+                        const graph_node_id          v) noexcept -> child_id
+{
+    if (not graph.g.nodes.exists(v))
+        return undefined<child_id>();
+
+    return std::cmp_less(get_index(v), cache.by_node.size())
+             ? cache.by_node[v]
+             : undefined<child_id>();
+}
+
 static void get_input_models(vector<model_port>&          inputs,
                              const project_to_simulation& sc,
                              const component_access&      ids,
@@ -1216,8 +1285,7 @@ static void get_input_models(vector<model_port>&          inputs,
             debug::ensure(tn.children[con.dst].mdl);
 
             inputs.emplace_back(tn.children[con.dst].mdl, con.port.model);
-        } else {
-            debug::ensure(tn.children[con.dst].tn);
+        } else if (tn.children[con.dst].is_tree_node()) {
             get_input_models(inputs, sc, ids, *tn.children[con.dst].tn,
                              con.port.compo);
         }
@@ -1229,18 +1297,20 @@ static void get_input_models(vector<model_port>&          inputs,
                              const component_access&      ids,
                              const tree_node&             tn,
                              const graph_component&       graph,
+                             const graph_component_cache& cache,
                              const port_id                p) noexcept
 {
     for (const auto& con : graph.input_connections) {
         if (con.x != p)
             continue;
 
-        if (not graph.g.nodes.exists(con.v))
+        const auto ch_id = graph_child(graph, cache, con.v);
+        if (is_undefined(ch_id))
             continue;
 
-        const auto idx = get_index(con.v);
-        debug::ensure(tn.children[idx].tn);
-        get_input_models(inputs, sc, ids, *tn.children[idx].tn, con.id);
+        if (not tn.children[ch_id].is_tree_node())
+            continue;
+        get_input_models(inputs, sc, ids, *tn.children[ch_id].tn, con.id);
     }
 }
 
@@ -1249,18 +1319,20 @@ static void get_input_models(vector<model_port>&          inputs,
                              const component_access&      ids,
                              const tree_node&             tn,
                              const grid_component&        grid,
+                             const grid_component_cache&  cache,
                              const port_id                p) noexcept
 {
     for (const auto& con : grid.input_connections) {
         if (con.x != p)
             continue;
 
-        const auto idx = grid.pos(con.row, con.col);
-        if (is_undefined(grid.children()[idx]))
+        const auto ch_id = grid_child(grid, cache, con.row, con.col);
+        if (is_undefined(ch_id))
             continue;
 
-        debug::ensure(tn.children[idx].tn);
-        get_input_models(inputs, sc, ids, *tn.children[idx].tn, con.id);
+        if (not tn.children[ch_id].is_tree_node())
+            continue;
+        get_input_models(inputs, sc, ids, *tn.children[ch_id].tn, con.id);
     }
 }
 
@@ -1281,7 +1353,8 @@ static void get_input_pack_models(
             if (c.type == child_type::component and
                 c.id.compo_id == con.child_component) {
                 const auto idx = get_index(children.get_id(c));
-                debug::ensure(tn.children[idx].tn);
+                if (not tn.children[idx].is_tree_node())
+                    continue;
                 get_input_models(inputs, sc, ids, *tn.children[idx].tn,
                                  con.child_port);
             }
@@ -1305,7 +1378,8 @@ static void get_input_pack_models(
         for (const auto& c : children) {
             if (c.compo_id == con.child_component) {
                 const auto idx = get_index(children.get_id(c));
-                debug::ensure(tn.children[idx].tn);
+                if (not tn.children[idx].is_tree_node())
+                    continue;
                 get_input_models(inputs, sc, ids, *tn.children[idx].tn,
                                  con.child_port);
             }
@@ -1329,7 +1403,8 @@ static void get_input_pack_models(
         for (const auto& c : children) {
             if (c.compo_id == con.child_component) {
                 const auto idx = get_index(children.get_id(c));
-                debug::ensure(tn.children[idx].tn);
+                if (not tn.children[idx].is_tree_node())
+                    continue;
                 get_input_models(inputs, sc, ids, *tn.children[idx].tn,
                                  con.child_port);
             }
@@ -1360,7 +1435,7 @@ static void get_input_models(vector<model_port>&          inputs,
         if (auto* g = ids.graph_components.try_to_get(compo.id.graph_id)) {
             const auto* gcache = sc.graph_caches.get(compo.id.graph_id);
             fatal::ensure(gcache);
-            get_input_models(inputs, sc, ids, tn, *g, p);
+            get_input_models(inputs, sc, ids, tn, *g, *gcache, p);
             get_input_pack_models(inputs, sc, ids, tn, compo, p, gcache->cache);
         }
 
@@ -1370,7 +1445,7 @@ static void get_input_models(vector<model_port>&          inputs,
         if (auto* g = ids.grid_components.try_to_get(compo.id.grid_id)) {
             const auto* gcache = sc.grid_caches.get(compo.id.grid_id);
             fatal::ensure(gcache);
-            get_input_models(inputs, sc, ids, tn, *g, p);
+            get_input_models(inputs, sc, ids, tn, *g, *gcache, p);
             get_input_pack_models(inputs, sc, ids, tn, compo, p, gcache->cache);
         }
     } break;
@@ -1407,8 +1482,7 @@ static void get_output_models(vector<model_port>&          outputs,
             debug::ensure(tn.children[con.src].mdl);
 
             outputs.emplace_back(tn.children[con.src].mdl, con.port.model);
-        } else {
-            debug::ensure(tn.children[con.src].tn);
+        } else if (tn.children[con.src].is_tree_node()) {
             get_output_models(outputs, sc, ids, *tn.children[con.src].tn,
                               con.port.compo);
         }
@@ -1420,18 +1494,20 @@ static void get_output_models(vector<model_port>&          outputs,
                               const component_access&      ids,
                               const tree_node&             tn,
                               const graph_component&       graph,
+                              const graph_component_cache& cache,
                               const port_id                p) noexcept
 {
     for (const auto& con : graph.output_connections) {
         if (con.y != p)
             continue;
 
-        if (not graph.g.nodes.exists(con.v))
+        const auto ch_id = graph_child(graph, cache, con.v);
+        if (is_undefined(ch_id))
             continue;
 
-        const auto idx = get_index(con.v);
-        debug::ensure(tn.children[idx].tn);
-        get_output_models(outputs, sc, ids, *tn.children[idx].tn, con.id);
+        if (not tn.children[ch_id].is_tree_node())
+            continue;
+        get_output_models(outputs, sc, ids, *tn.children[ch_id].tn, con.id);
     }
 }
 
@@ -1440,18 +1516,20 @@ static void get_output_models(vector<model_port>&          outputs,
                               const component_access&      ids,
                               const tree_node&             tn,
                               const grid_component&        grid,
+                              const grid_component_cache&  cache,
                               const port_id                p) noexcept
 {
     for (const auto& con : grid.output_connections) {
         if (con.y != p)
             continue;
 
-        const auto idx = grid.pos(con.row, con.col);
-        if (is_undefined(grid.children()[idx]))
+        const auto ch_id = grid_child(grid, cache, con.row, con.col);
+        if (is_undefined(ch_id))
             continue;
 
-        debug::ensure(tn.children[idx].tn);
-        get_output_models(outputs, sc, ids, *tn.children[idx].tn, con.id);
+        if (not tn.children[ch_id].is_tree_node())
+            continue;
+        get_output_models(outputs, sc, ids, *tn.children[ch_id].tn, con.id);
     }
 }
 
@@ -1472,7 +1550,8 @@ static void get_output_pack_models(
             if (c.type == child_type::component and
                 c.id.compo_id == con.child_component) {
                 const auto idx = get_index(children.get_id(c));
-                debug::ensure(tn.children[idx].tn);
+                if (not tn.children[idx].is_tree_node())
+                    continue;
                 get_output_models(outputs, sc, ids, *tn.children[idx].tn,
                                   con.child_port);
             }
@@ -1496,7 +1575,8 @@ static void get_output_pack_models(
         for (const auto& c : children) {
             if (c.compo_id == con.child_component) {
                 const auto idx = get_index(children.get_id(c));
-                debug::ensure(tn.children[idx].tn);
+                if (not tn.children[idx].is_tree_node())
+                    continue;
                 get_output_models(outputs, sc, ids, *tn.children[idx].tn,
                                   con.child_port);
             }
@@ -1520,7 +1600,8 @@ static void get_output_pack_models(
         for (const auto& c : children) {
             if (c.compo_id == con.child_component) {
                 const auto idx = get_index(children.get_id(c));
-                debug::ensure(tn.children[idx].tn);
+                if (not tn.children[idx].is_tree_node())
+                    continue;
                 get_output_models(outputs, sc, ids, *tn.children[idx].tn,
                                   con.child_port);
             }
@@ -1551,7 +1632,7 @@ static void get_output_models(vector<model_port>&          outputs,
         if (auto* g = ids.graph_components.try_to_get(compo.id.graph_id)) {
             const auto* gcache = sc.graph_caches.get(compo.id.graph_id);
             fatal::ensure(gcache);
-            get_output_models(outputs, sc, ids, tn, *g, p);
+            get_output_models(outputs, sc, ids, tn, *g, *gcache, p);
             get_output_pack_models(outputs, sc, ids, tn, compo, p,
                                    gcache->cache);
         }
@@ -1561,7 +1642,7 @@ static void get_output_models(vector<model_port>&          outputs,
         if (auto* g = ids.grid_components.try_to_get(compo.id.grid_id)) {
             const auto* gcache = sc.grid_caches.get(compo.id.grid_id);
             fatal::ensure(gcache);
-            get_output_models(outputs, sc, ids, tn, *g, p);
+            get_output_models(outputs, sc, ids, tn, *g, *gcache, p);
             get_output_pack_models(outputs, sc, ids, tn, compo, p,
                                    gcache->cache);
         }
@@ -1587,14 +1668,6 @@ static auto prepare_sum_connections(
     sc.sum_input_connections.clear();
     sc.sum_output_connections.clear();
 
-    auto contains = [](const auto& vec, const auto* tn,
-                       const auto p_id) noexcept -> bool {
-        return std::ranges::any_of(vec,
-                                   [tn, p_id](const auto& e) noexcept -> bool {
-                                       return e.is_equal(tn, p_id);
-                                   });
-    };
-
     for (const auto& cnx : connections) {
         if (tree.is_tree_node(cnx.dst)) {
             const auto  dst_idx  = get_index(cnx.dst);
@@ -1609,8 +1682,7 @@ static auto prepare_sum_connections(
                         not sc.sum_input_connections.grow<2, 1>())
                         return make_error(project_errc::memory_error);
 
-                    if (not contains(sc.sum_input_connections, tn, port_id))
-                        sc.sum_input_connections.emplace_back(tn, port_id);
+                    sc.sum_input_connections.emplace_back(tn, port_id);
                 }
             }
         }
@@ -1628,11 +1700,18 @@ static auto prepare_sum_connections(
                         not sc.sum_output_connections.grow<2, 1>())
                         return make_error(project_errc::memory_error);
 
-                    if (not contains(sc.sum_output_connections, tn, port_id))
-                        sc.sum_output_connections.emplace_back(tn, port_id);
+                    sc.sum_output_connections.emplace_back(tn, port_id);
                 }
             }
         }
+    }
+
+    // Sorted and unique: a graph of a hundred thousand nodes has millions of
+    // connections, a linear search for each one is quadratic.
+    for (auto* vec :
+         { &sc.sum_input_connections, &sc.sum_output_connections }) {
+        std::sort(vec->begin(), vec->end());
+        vec->erase(std::unique(vec->begin(), vec->end()), vec->end());
     }
 
     return success();
@@ -1708,27 +1787,20 @@ static status simulation_copy_sum_connections(
   const vector<model_port>& outputs,
   const tree_node&          tn,
   const port_id             p_id,
+  const bool                is_input_port,
   vector<sum_connection>&   connections,
   simulation&               sim) noexcept
 {
-    if (auto it = std::ranges::find_if(
-          connections,
-          [&](auto& elem) noexcept { return elem.is_equal(&tn, p_id); });
-        it != connections.end()) {
+    auto it = std::ranges::partition_point(
+      connections,
+      [&](const auto& elem) noexcept { return elem.is_less(&tn, p_id); });
 
-        for (const auto& dst : inputs) {
-            if (auto ret = it->add_output_connection(sim, dst.mdl, dst.port);
-                not ret)
-                return ret.error();
-        }
+    debug::ensure(it != connections.end() and it->is_equal(&tn, p_id));
+    if (it == connections.end() or not it->is_equal(&tn, p_id))
+        return success();
 
-        for (const auto& src : outputs)
-            if (auto ret = it->add_source_connection(sim, src.mdl, src.port);
-                not ret)
-                return ret.error();
-    }
-
-    return success();
+    return is_input_port ? it->add_connection(sim, true, inputs, outputs)
+                         : it->add_connection(sim, false, outputs, inputs);
 }
 
 template<typename Child>
@@ -1757,65 +1829,57 @@ static status simulation_copy_connections(
         const auto src_idx = get_index(cnx.src);
         const auto dst_idx = get_index(cnx.dst);
 
-        auto       port        = undefined<port_id>();
+        // A child whose component was freed has no tree node: its
+        // connections are dropped and the rest of the project is built.
+        if (tree.children[src_idx].type == tree_node::child_node::type::empty or
+            tree.children[dst_idx].type == tree_node::child_node::type::empty) {
+            log(log_level::warning, [](auto& m) noexcept {
+                m = "project: skip a connection with an unknown component";
+            });
+            continue;
+        }
+
+        auto       src_port    = undefined<port_id>();
+        auto       dst_port    = undefined<port_id>();
         auto       input_type  = port_option::classic;
         auto       output_type = port_option::classic;
-        tree_node* tn          = nullptr;
+        tree_node* src_tn      = nullptr;
+        tree_node* dst_tn      = nullptr;
 
         if (tree.is_model(cnx.src)) {
             sc.outputs.emplace_back(tree.children[src_idx].mdl,
                                     cnx.index_src.model);
-
-            if (tree.is_model(cnx.dst)) {
-                sc.inputs.emplace_back(tree.children[dst_idx].mdl,
-                                       cnx.index_dst.model);
-            } else {
-                port = cnx.index_dst.compo;
-                tn   = tree.children[dst_idx].tn;
-                get_input_models(sc.inputs, sc, ids, *tn, port);
-
-                input_type = get_input_connection_type(ids, tn->id, port);
-            }
         } else {
-            port = cnx.index_src.compo;
-            tn   = tree.children[src_idx].tn;
-            get_output_models(sc.outputs, sc, ids, *tn, port);
+            src_port = cnx.index_src.compo;
+            src_tn   = tree.children[src_idx].tn;
+            get_output_models(sc.outputs, sc, ids, *src_tn, src_port);
+            output_type = get_output_connection_type(ids, src_tn->id, src_port);
+        }
 
-            output_type = get_output_connection_type(
-              ids, tree.children[src_idx].tn->id, cnx.index_src.compo);
-
-            if (tree.is_model(cnx.dst)) {
-                sc.inputs.emplace_back(tree.children[dst_idx].mdl,
-                                       cnx.index_dst.model);
-            } else {
-                port = cnx.index_dst.compo;
-                tn   = tree.children[dst_idx].tn;
-                get_input_models(sc.inputs, sc, ids, *tn, port);
-
-                input_type = get_input_connection_type(ids, tn->id, port);
-            }
+        if (tree.is_model(cnx.dst)) {
+            sc.inputs.emplace_back(tree.children[dst_idx].mdl,
+                                   cnx.index_dst.model);
+        } else {
+            dst_port = cnx.index_dst.compo;
+            dst_tn   = tree.children[dst_idx].tn;
+            get_input_models(sc.inputs, sc, ids, *dst_tn, dst_port);
+            input_type = get_input_connection_type(ids, dst_tn->id, dst_port);
         }
 
         if (input_type == port_option::sum and output_type == port_option::sum)
             return make_error(project_errc::connection_between_sum_ports);
 
-        if (input_type == port_option::classic) {
-            if (output_type == port_option::classic) {
-                irt_check(simulation_copy_connections(sc.inputs, sc.outputs,
-                                                      sc.pj.sim));
-            } else {
-                irt_check(simulation_copy_sum_connections(
-                  sc.inputs, sc.outputs, *tn, port, sc.sum_output_connections,
-                  sc.pj.sim));
-            }
+        if (input_type == port_option::sum) {
+            irt_check(simulation_copy_sum_connections(
+              sc.inputs, sc.outputs, *dst_tn, dst_port, true,
+              sc.sum_input_connections, sc.pj.sim));
+        } else if (output_type == port_option::sum) {
+            irt_check(simulation_copy_sum_connections(
+              sc.inputs, sc.outputs, *src_tn, src_port, false,
+              sc.sum_output_connections, sc.pj.sim));
         } else {
-            if (output_type == port_option::classic) {
-                irt_check(simulation_copy_sum_connections(
-                  sc.inputs, sc.outputs, *tn, port, sc.sum_input_connections,
-                  sc.pj.sim));
-            } else {
-                return make_error(project_errc::connection_between_sum_ports);
-            }
+            irt_check(
+              simulation_copy_connections(sc.inputs, sc.outputs, sc.pj.sim));
         }
     }
 
@@ -2208,8 +2272,9 @@ status project::set(const component_access& ids,
         return make_error(project_errc::memory_error);
 
     sim.clear();
-    sim.grow_models_to(req.model_nb);
-    sim.grow_connections_to(req.model_nb * 8);
+    if (not sim.grow_models_to(req.model_nb) or
+        not sim.grow_connections_to(req.model_nb * 8))
+        return make_error(project_errc::memory_error);
 
     log(log_level::debug, [&](auto& m) {
         format(m,
@@ -2259,6 +2324,7 @@ void project::clear() noexcept
     variable_observers.clear();
     grid_observers.clear();
     graph_observers.clear();
+    memory_observers.clear();
     parameters.clear();
 }
 
@@ -2423,15 +2489,29 @@ void project::build_unique_id_path(const tree_node& model_unique_id_parent,
                                             model_unique_id, out);
 }
 
-auto project::get_model_path(const unique_id_path& path) const noexcept
-  -> std::optional<std::pair<tree_node_id, model_id>>
+/// The paths built by @c build_unique_id_path() start with the unique id of
+/// the head when the model or the tree node is not the head.
+static auto project_path_from_head(const tree_node&      head,
+                                   const unique_id_path& path) noexcept
+  -> std::span<const name_str>
 {
     std::span<const name_str> stack{ path.begin(), path.end() };
 
+    if (stack.size() > 1 and stack.front().sv() == head.unique_id.sv())
+        stack = stack.subspan(1);
+
+    return stack;
+}
+
+auto project::get_model_path(const unique_id_path& path) const noexcept
+  -> std::optional<std::pair<tree_node_id, model_id>>
+{
     if (const auto* head = tree_nodes.try_to_get(m_tn_head)) {
+        auto stack = project_path_from_head(*head, path);
+
         while (not stack.empty()) {
             if (stack.size() == 1) {
-                const auto mdl = head->get_model_id(path[0].sv());
+                const auto mdl = head->get_model_id(stack.front().sv());
                 if (mdl.has_value()) {
                     const auto tn_id  = tree_nodes.get_id(*head);
                     const auto mdl_id = *mdl;
@@ -2458,30 +2538,24 @@ auto project::get_model_path(const unique_id_path& path) const noexcept
 auto project::get_tn_id(const unique_id_path& path) const noexcept
   -> tree_node_id
 {
-    std::span<const name_str> stack{ path.begin(), path.end() };
+    const auto* head = tree_nodes.try_to_get(m_tn_head);
+    if (not head or path.empty())
+        return undefined<tree_node_id>();
 
-    if (const auto* head = tree_nodes.try_to_get(m_tn_head)) {
-        switch (path.size()) {
-        case 0:
+    if (path.size() == 1)
+        return m_tn_head;
+
+    for (const auto& uid : project_path_from_head(*head, path)) {
+        const auto sub = head->get_tree_node_id(uid.sv());
+        if (not sub.has_value())
             return undefined<tree_node_id>();
 
-        case 1:
-            return m_tn_head;
-
-        default:
-            while (stack.size() > 1) {
-                const auto sub = head->get_tree_node_id(stack.front().sv());
-                if (sub.has_value()) {
-                    head  = tree_nodes.try_to_get(*sub);
-                    stack = stack.subspan(1);
-                } else {
-                    return undefined<tree_node_id>();
-                }
-            }
-        }
+        head = tree_nodes.try_to_get(*sub);
+        if (not head)
+            return undefined<tree_node_id>();
     }
 
-    return undefined<tree_node_id>();
+    return tree_nodes.get_id(*head);
 }
 
 auto project::get_parameter(const tree_node_id tn_id,
@@ -2560,6 +2634,47 @@ graph_observer& project::alloc_graph_observer() noexcept
     auto& obs = graph_observers.alloc();
     assign_name(graph_observers, obs.name);
     return obs;
+}
+
+memory_observer& project::alloc_memory_observer() noexcept
+{
+    debug::ensure(memory_observers.can_alloc());
+
+    auto& obs = memory_observers.alloc();
+    assign_name(memory_observers, obs.name);
+    return obs;
+}
+
+status memory_observer::init(const project& pj) noexcept
+{
+    const auto* mdl = pj.sim.models.try_to_get(mdl_id);
+    const auto  len = static_cast<i64>(rows) * cols;
+
+    if (not mdl or mdl->type != dynamics_type::logical_memory or rows <= 0 or
+        cols <= 0 or address + len > memory_bank::size)
+        return make_error(project_errc::memory_observer_error);
+
+    if (not values.resize(static_cast<sz>(len)))
+        return make_error(project_errc::memory_error);
+
+    std::ranges::fill(values, zero);
+
+    return success();
+}
+
+void memory_observer::update(const project& pj) noexcept
+{
+    const auto* mdl = pj.sim.models.try_to_get(mdl_id);
+    if (not mdl or mdl->type != dynamics_type::logical_memory)
+        return;
+
+    const auto* bank = pj.sim.memories.try_to_get(
+      get_dyn<logical_memory>(*mdl).id);
+    if (not bank or bank->bytes.ssize() < memory_bank::size)
+        return;
+
+    for (sz i = 0; i < values.size(); ++i)
+        values[i] = bank->bytes[address + static_cast<int>(i)];
 }
 
 } // namespace irt

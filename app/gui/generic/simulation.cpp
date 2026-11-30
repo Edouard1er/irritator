@@ -515,6 +515,15 @@ static void show_dynamics_values(application& /*app*/,
 
 static void show_dynamics_values(application& /*app*/,
                                  project_editor& /*sim*/,
+                                 const logical_xor_2& dyn)
+{
+    ImGui::LabelFormat("value", "{}", dyn.is_valid);
+    ImGui::LabelFormat("value-1", "{}", dyn.values[0]);
+    ImGui::LabelFormat("value-2", "{}", dyn.values[1]);
+}
+
+static void show_dynamics_values(application& /*app*/,
+                                 project_editor& /*sim*/,
                                  const logical_and_3& dyn)
 {
     ImGui::LabelFormat("value", "{}", dyn.is_valid);
@@ -538,6 +547,32 @@ static void show_dynamics_values(application& /*app*/,
                                  const logical_invert& dyn)
 {
     ImGui::LabelFormat("value", "{}", dyn.value);
+}
+
+static void show_dynamics_values(application& /*app*/,
+                                 project_editor& /*sim*/,
+                                 const logical_memory& dyn)
+{
+    ImGui::LabelFormat("address", "{}", dyn.address);
+    ImGui::LabelFormat("data", "{}", dyn.data);
+    ImGui::LabelFormat("we", "{}", dyn.we);
+    ImGui::LabelFormat("q", "{}", dyn.out);
+}
+
+static void show_dynamics_values(application& /*app*/,
+                                 project_editor& /*sim*/,
+                                 const logical_clock& dyn)
+{
+    ImGui::LabelFormat("value", "{}", dyn.value);
+}
+
+static void show_dynamics_values(application& /*app*/,
+                                 project_editor& /*sim*/,
+                                 const logical_d_flipflop& dyn)
+{
+    ImGui::LabelFormat("d", "{}", dyn.d);
+    ImGui::LabelFormat("clk", "{}", dyn.clk);
+    ImGui::LabelFormat("q", "{}", dyn.q);
 }
 
 static auto get_state_name(application&       app,
@@ -913,8 +948,12 @@ static int connect(project_editor&                                pj_ed,
     const auto port_out = static_cast<int>(req.out.port);
     const auto port_in  = static_cast<int>(req.in.port);
 
-    if (not is_ports_compatible(*out, port_out, *in, port_in))
+    if (not is_ports_compatible(*out, port_out, *in, port_in)) {
+        log(log_level::error, [](auto& msg) noexcept {
+            msg = "simulation: the ports are not compatible";
+        });
         return 0;
+    }
 
     return push_command(pj_ed,
                         command{ .type = command_type::new_connection,
@@ -1034,11 +1073,19 @@ static int show_menu_edit(project_editor&    pj_ed,
         r +=
           popup_menu(pj_ed, current, dynamics_type::logical_and_2, click_pos);
         r += popup_menu(pj_ed, current, dynamics_type::logical_or_2, click_pos);
+        r += popup_menu(pj_ed, current, dynamics_type::logical_xor_2,
+                        click_pos);
         r +=
           popup_menu(pj_ed, current, dynamics_type::logical_and_3, click_pos);
         r += popup_menu(pj_ed, current, dynamics_type::logical_or_3, click_pos);
         r +=
           popup_menu(pj_ed, current, dynamics_type::logical_invert, click_pos);
+        r += popup_menu(pj_ed, current, dynamics_type::logical_d_flipflop,
+                        click_pos);
+        r += popup_menu(pj_ed, current, dynamics_type::logical_clock,
+                        click_pos);
+        r += popup_menu(pj_ed, current, dynamics_type::logical_memory,
+                        click_pos);
         ImGui::EndMenu();
     }
 

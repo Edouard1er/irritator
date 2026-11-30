@@ -118,6 +118,10 @@ enum class simulation_errc : std::int16_t {
     time_func_offset_error,
     time_func_timestep_error,
 
+    clock_period_error, /**< The period of a clock is not strictly positive. */
+    clock_offset_error, /**< The offset of a clock is negative. */
+    memory_content_error, /**< The initial content of a memory is invalid. */
+
     simulation_wrapper_not_enough_memory,
     simulation_wrapper_too_many_embedded_simulation_error,
     simulation_wrapper_input_error,
@@ -159,6 +163,9 @@ enum class project_errc : std::int16_t {
     journal_model_error,  /**< A journal names a model or a tree node that
                              the project does not have, or a model of
                              another type. */
+
+    memory_observer_error, /**< A memory observer does not observe a
+                              logical_memory or its area leaves the memory. */
 };
 
 enum class modeling_errc : std::int16_t {

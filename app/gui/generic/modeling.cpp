@@ -1136,9 +1136,13 @@ static bool show_popup_menuitem(const component_access&        ids,
         if (ImGui::BeginMenu("Logical")) {
             u += show_menu(gen, dynamics_type::logical_and_2, click_pos);
             u += show_menu(gen, dynamics_type::logical_or_2, click_pos);
+            u += show_menu(gen, dynamics_type::logical_xor_2, click_pos);
             u += show_menu(gen, dynamics_type::logical_and_3, click_pos);
             u += show_menu(gen, dynamics_type::logical_or_3, click_pos);
             u += show_menu(gen, dynamics_type::logical_invert, click_pos);
+            u += show_menu(gen, dynamics_type::logical_d_flipflop, click_pos);
+            u += show_menu(gen, dynamics_type::logical_clock, click_pos);
+            u += show_menu(gen, dynamics_type::logical_memory, click_pos);
             ImGui::EndMenu();
         }
 
@@ -1189,6 +1193,12 @@ static void error_not_connection_auth() noexcept
     });
 }
 
+static void error_incompatible_ports() noexcept
+{
+    log(log_level::error,
+        [&](auto& m) { m = "modeling: the ports are not compatible"; });
+}
+
 static bool connect(const component_access&         ids,
                     generic_component&              gen,
                     editor_data&                    data,
@@ -1225,7 +1235,16 @@ static bool connect(const component_access&         ids,
     auto&      dst      = gen.children.get(in.child);
     const auto port_dst = child_port(ids, dst, req.in.port, true);
 
-    return port_dst and gen.connect(src, *port_src, dst, *port_dst).has_value();
+    if (not port_dst)
+        return false;
+
+    const auto ret = gen.connect(src, *port_src, dst, *port_dst);
+    if (not ret and
+        ret.error() ==
+          error_code(modeling_errc::generic_connection_compatibility_error))
+        error_incompatible_ports();
+
+    return ret.has_value();
 }
 
 static bool show_component_editor(component_editor&       ed,

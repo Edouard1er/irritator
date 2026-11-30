@@ -18,6 +18,7 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <type_traits>
@@ -411,10 +412,13 @@ enum class file_type : u8 {
     project_file,      // .pirt
     irb_file,          // .irb
     irt_manifest_file, // .manifest.jsonl
+    binary_file,       // .bin, the bytes of a binary file source
+    real_file,         // .f64, the reals of a binary file source
 };
 
 constexpr static inline std::string_view file_type_names[] = {
-    "", ".irt", ".dot", ".desc", ".csv", ".pirt", ".irb", ".manifest.jsonl"
+    "",     ".irt", ".dot", ".desc", ".csv", ".pirt", ".irb", ".manifest.jsonl",
+    ".bin", ".f64"
 };
 
 /// Capacity: 1024 is generous on Linux/macOS/Android (typical PATH_MAX).
@@ -477,15 +481,18 @@ struct time_domain<time> {
       negative_infinity              = -std::numeric_limits<real>::infinity();
     static constexpr const real zero = 0;
 
-    static bool is_infinity(time t) noexcept
+    // std::isinf is not constexpr before C++23.
+    static constexpr bool is_infinity(const time t) noexcept
     {
-        return std::fpclassify(t) == FP_INFINITE;
+        return t == infinity or t == negative_infinity;
     }
 };
 
-inline bool is_zero(const std::floating_point auto x) noexcept
+/** True for +0 and -0, as std::fpclassify(x) == FP_ZERO but in one
+ * comparison: it is called for each message of the logical models. */
+constexpr bool is_zero(const std::floating_point auto x) noexcept
 {
-    return std::fpclassify(x) == FP_ZERO;
+    return x == decltype(x){ 0 };
 }
 
 /*****************************************************************************
@@ -532,6 +539,7 @@ enum class random_source_id : u32;
 enum class factor_id : u32;
 enum class selection_id : u32;
 enum class embedded_simulation_id : u32;
+enum class memory_id : u32;
 
 /*****************************************************************************
  *
@@ -727,6 +735,9 @@ public:
 //! external_source_chunk_size reals: the client @c i reads the chunks @c i, @c
 //! i + max_clients, @c i + 2 * max_clients etc.
 //!
+//! A @c .bin file holds one byte per value instead, as the output of an
+//! assembler: its size is free and its last chunk can be incomplete.
+//!
 //! source::chunk_id[0] is used to store the client identifier.
 //! source::chunk_id[1] is used to store the position (in real) of the chunk
 //! currently in the buffer of the client.
@@ -740,8 +751,9 @@ public:
     //! Number of clients. If zero, @c init() computes the number of clients
     //! from the size of the file (one client by chunk with a maximum of @c
     //! default_max_client_number).
-    u32 max_clients = 1;
-    u64 max_reals   = 0; // number of real in the file.
+    u32  max_clients = 1;
+    u64  max_reals   = 0;     // number of real in the file.
+    bool bytes       = false; // a .bin file: one byte per real.
 
     path          file_path;
     std::ifstream ifs;
@@ -943,6 +955,7 @@ struct simulation_reserve_definition {
     clamped_value<int, 512, INT_MAX>  models{};
     clamped_value<int, 1024, INT_MAX> connections{};
     clamped_value<int, 16, INT_MAX>   hsms{};
+    clamped_value<int, 4, INT_MAX>    memories{};
     clamped_value<int, 256, INT_MAX>  dated_messages{};
 };
 
@@ -1155,14 +1168,66 @@ enum class dynamics_type : u8 {
     hsm_wrapper,
     simulation_wrapper,
     zero_order_hold,
+    logical_xor_2,
+    logical_d_flipflop,
+    logical_clock,
+    logical_memory,
 };
 
 constexpr int dynamics_type_last() noexcept
 {
-    return static_cast<int>(dynamics_type::zero_order_hold);
+    return static_cast<int>(dynamics_type::logical_memory);
 }
 
 constexpr int dynamics_type_size() noexcept { return dynamics_type_last() + 1; }
+
+/** The kind of data a port reads or sends. A dynamics declares the type of its
+ * ports in @c x_types and @c y_types; the ports without declaration are @c qss.
+ */
+enum class port_type : u8 {
+    qss,     //!< A value and its derivatives.
+    scalar,  //!< A single value.
+    boolean, //!< A single value, false if null.
+    ping,    //!< Only the arrival of the message counts.
+};
+
+/** @return true if an output port of type @c out can feed an input port of
+ * type @c in. */
+constexpr bool is_convertible(const port_type out, const port_type in) noexcept
+{
+    // A qss value is not a logical value: only a single value (a constant, a
+    // compare or a cross output) can feed a boolean port, and a boolean only
+    // feeds a boolean port or a port where the arrival alone counts.
+    constexpr bool table[4][4] = {
+        //   qss   scalar boolean ping
+        { true, true, false, true },   // qss
+        { true, true, true, true },    // scalar
+        { false, false, true, true },  // boolean
+        { false, false, false, true }, // ping
+    };
+
+    return table[static_cast<u8>(out)][static_cast<u8>(in)];
+}
+
+template<std::size_t N>
+constexpr auto repeat_port_type(const port_type type) noexcept
+  -> std::array<port_type, N>
+{
+    std::array<port_type, N> ret;
+    ret.fill(type);
+    return ret;
+}
+
+template<std::size_t N, std::size_t M>
+constexpr auto concat_port_types(const std::array<port_type, N>& lhs,
+                                 const std::array<port_type, M>& rhs) noexcept
+  -> std::array<port_type, N + M>
+{
+    std::array<port_type, N + M> ret;
+    std::copy_n(lhs.begin(), N, ret.begin());
+    std::copy_n(rhs.begin(), M, ret.begin() + N);
+    return ret;
+}
 
 /*****************************************************************************
  *
@@ -1225,6 +1290,15 @@ struct parameter {
     parameter& set_power(real expoonent) noexcept;
     parameter& set_integrator(real X, real dQ) noexcept;
     parameter& set_time_func(real offset, real timestep, int type) noexcept;
+    parameter& set_logical_clock(real period, real offset = zero) noexcept;
+
+    /** The first @a size bytes of a @c logical_memory are read from the
+     * source, each value must be an integer in [0, 255]. */
+    parameter& set_logical_memory(const source_type   type,
+                                  const source_any_id id,
+                                  i32                 size) noexcept;
+    parameter& set_logical_memory(const external_source_definition::id id,
+                                  i32 size) noexcept;
     parameter& set_wsum2(real coeff1, real coeff2) noexcept;
     parameter& set_wsum3(real coeff1, real coeff2, real coeff3) noexcept;
     parameter& set_wsum4(real coeff1,
@@ -1617,10 +1691,12 @@ private:
 static inline constexpr u32 invalid_heap_handle = 0xffffffff;
 
 /**
-   A pairing heap is a type of heap data structure with relatively simple
-   implementation and excellent practical amortized performance, introduced
-   by Michael Fredman, Robert Sedgewick, Daniel Sleator, and Robert Tarjan
-   in 1986.
+   An indexed 4-ary implicit heap of the @c time-next dates of the models.
+
+   A handle is stable from @c alloc() to @c destroy() and leaves the heap with
+   @c pop() or @c remove() (detached) until @c reintegrate(). The four
+   children of an entry share a cache line and the top levels stay in the
+   cache: the scheduler moves one entry per date change.
  */
 template<typename A = allocator<new_delete_memory_resource>>
 class heap
@@ -1629,31 +1705,51 @@ public:
     using this_container = heap<A>;
     using allocator_type = A;
     using index_type     = u32;
+    using handle         = u32;
 
+    /// The date of a handle in the heap (infinity for a detached handle) and
+    /// its model.
     struct node {
         time     tn;
         model_id id;
-
-        u32 prev;
-        u32 next;
-        u32 child;
     };
 
 private:
     friend struct binary_access;
 
-    node* nodes{ nullptr };
-    u32   m_size{ 0 };
-    u32   max_size{ 0 };
-    u32   capacity{ 0 };
-    u32   free_list{ invalid_heap_handle };
-    u32   root{ invalid_heap_handle };
+    // The index of the model breaks the ties of dates: the order of the
+    // simultaneous models does not depend on the history of the heap. It uses
+    // the padding of the entry.
+    struct entry {
+        time tn;
+        u32  handle;
+        u32  key;
+    };
+
+    static constexpr bool less(const entry& a, const entry& b) noexcept
+    {
+        return a.tn < b.tn or (a.tn == b.tn and a.key < b.key);
+    }
+
+    static constexpr u32 arity = 4;
+
+    /// A free handle stores @c free_tag with the next free handle in @c m_pos,
+    /// @c free_end ends the list: free_tag | free_end differs from
+    /// invalid_heap_handle, the position of a detached handle.
+    static constexpr u32 free_tag = 0x80000000u;
+    static constexpr u32 free_end = 0x7ffffffeu;
+
+    entry*    m_entries{ nullptr }; // the implicit heap, m_size entries.
+    model_id* m_ids{ nullptr };     // the model of each handle.
+    u32*      m_pos{ nullptr };     // the entry of each handle.
+    u32       m_size{ 0 };
+    u32       max_size{ 0 };
+    u32       capacity{ 0 };
+    u32       free_list{ invalid_heap_handle };
 
     [[no_unique_address]] allocator_type m_alloc;
 
 public:
-    using handle = u32;
-
     heap() noexcept = default;
 
     explicit constexpr heap(
@@ -1669,7 +1765,7 @@ public:
     /** Clear and free the allocated buffer. */
     constexpr void destroy() noexcept;
 
-    /** Clear the buffer. Root equals null. */
+    /** Clear the buffer: no handle remains. */
     constexpr void clear() noexcept;
 
     /**
@@ -1682,14 +1778,11 @@ public:
      */
     constexpr bool reserve(std::integral auto new_capacity) noexcept;
 
-    /**
-       Allocate a new node into the heap and insert the @c model_id and the
-       @c time into the tree.
-     */
+    /** Allocate a new handle for the model @c id and insert it at @c tn. */
     constexpr handle alloc(time tn, model_id id) noexcept;
 
+    /** Free a detached handle. */
     constexpr void   destroy(handle elem) noexcept;
-    constexpr void   insert(handle elem) noexcept;
     constexpr void   reintegrate(time tn, handle elem) noexcept;
     constexpr void   remove(handle elem) noexcept;
     constexpr handle pop() noexcept;
@@ -1704,15 +1797,18 @@ public:
 
     constexpr handle top() const noexcept;
 
-    constexpr const node& operator[](handle h) const noexcept;
-    constexpr node&       operator[](handle h) noexcept;
+    /// The smallest date of the heap, which must not be empty.
+    constexpr time top_tn() const noexcept;
+
+    constexpr node operator[](handle h) const noexcept;
 
 private:
-    constexpr handle merge(handle a, handle b) noexcept;
-    constexpr handle merge_right(handle a) noexcept;
-    constexpr handle merge_left(handle a) noexcept;
-    constexpr handle merge_subheaps(handle a) noexcept;
-    constexpr void   detach_subheap(handle elem) noexcept;
+    static constexpr std::size_t buffer_bytes(u32 cap) noexcept;
+
+    constexpr void place(u32 pos, const entry e) noexcept;
+    constexpr void sift_up(u32 pos, const entry e) noexcept;
+    constexpr void sift_down(u32 pos, const entry e) noexcept;
+    constexpr void erase_at(u32 pos) noexcept;
 };
 
 /*****************************************************************************
@@ -1730,10 +1826,8 @@ private:
    model is allocate, you must allocate a node before using the scheduler.
    If a model is delete, you must free the node to free memory.
 
-   A node is detached from the heap if the handle `node::child`,
-   `node::next` and `node::prev` are null (`irt::invalid_heap_handle`). To
-   detach a node, you can use the `heap::pop()` or `heap::remove()`
-   functions.
+   A node is detached from the heap (`heap::is_in_tree()` is false) after
+   `heap::pop()` or `heap::remove()` and until `heap::reintegrate()`.
  */
 template<typename A = allocator<new_delete_memory_resource>>
 class scheduller
@@ -1794,6 +1888,14 @@ public:
        the node is in the tree.
      */
     void update(model& mdl, time tn) noexcept;
+
+    /**
+       Move the node of @c mdl, in the tree, to the date @c tn earlier or
+       later than its current date in the heap. Unlike @c update, @c mdl.tn
+       can already hold the new date.
+     */
+    void reschedule(model& mdl, time tn) noexcept;
+
     void increase(model& mdl, time tn) noexcept;
     void decrease(model& mdl, time tn) noexcept;
 
@@ -1886,7 +1988,8 @@ struct output_port {
      * and/or from the @c output_port::next linked list. All nodes without valid
      * model are remove, all @c block_node empty are remove and if @c
      * output_port::connection have free space, we merge nodes from @c
-     * output_port::next linked list. */
+     * output_port::next linked list. The @c Function is called with
+     * `(model&, model_id, port_index, args...)`. */
     template<typename Function, typename... Args>
     void for_each(data_array<model, model_id>&           models,
                   data_array<block_node, block_node_id>& nodes,
@@ -2105,10 +2208,80 @@ struct watched_event {
     real     value; ///< The first real of the message, or the new value.
 };
 
+/** The bytes of a @c logical_memory, stored in the simulation outside of the
+ * model: a model stays as small as the largest dynamics. */
+struct memory_bank {
+    static constexpr int size = 1 << 16;
+
+    vector<u8> bytes;
+};
+
+/// The models of a simulation step grouped by dynamics type, in insertion
+/// order inside a type. Running the transitions of a type one after the other
+/// makes the indirect call of the dispatch predictable.
+class model_buckets
+{
+public:
+    /// @return false if the bucket of @c type cannot grow.
+    bool push(dynamics_type type, model_id id) noexcept
+    {
+        auto& bucket = m_buckets[ordinal(type)];
+        if (bucket.empty() and not m_used.emplace_back(type))
+            return false;
+
+        return bucket.emplace_back(id) != nullptr;
+    }
+
+    /// Empties the used buckets only and keeps their capacity.
+    void clear() noexcept
+    {
+        for (const auto type : m_used)
+            m_buckets[ordinal(type)].clear();
+        m_used.clear();
+    }
+
+    /// Releases the memory of all the buckets.
+    void destroy() noexcept
+    {
+        for (auto& bucket : m_buckets)
+            bucket.destroy();
+        m_used.destroy();
+    }
+
+    /// The types of the non-empty buckets, in the order of their first use.
+    std::span<const dynamics_type> types() const noexcept
+    {
+        return std::span(m_used.data(), m_used.size());
+    }
+
+    /// The models of @c type, in insertion order.
+    std::span<const model_id> models(dynamics_type type) const noexcept
+    {
+        const auto& bucket = m_buckets[ordinal(type)];
+        return std::span(bucket.data(), bucket.size());
+    }
+
+    std::size_t size() const noexcept
+    {
+        std::size_t n = 0;
+        for (const auto type : m_used)
+            n += m_buckets[ordinal(type)].size();
+        return n;
+    }
+
+private:
+    std::array<vector<model_id>, dynamics_type_size()> m_buckets;
+    vector<dynamics_type>                              m_used;
+};
+
 class simulation
 {
 public:
-    vector<model_id>       immediate_models;
+    vector<model_id> immediate_models;
+
+    /// The imminent and the receiving models of the step, grouped by type
+    /// for the transitions.
+    model_buckets transitions;
 
     /** The models with a null time advance: they run at the next step
      * without going through the scheduler. */
@@ -2116,12 +2289,23 @@ public:
     vector<output_port_id> active_output_ports;
     vector<message>        active_output_messages;
     vector<message>        message_buffer;
+
+    /** The input port and the message of each connection of the active output
+     * ports, recorded by the first pass of run(): the second pass fills the
+     * message buffer without looking for the models again. */
+    struct delivery {
+        input_port* port;
+        u32         message;
+    };
+    vector<delivery> deliveries;
+
     vector<parameter>      parameters;
     vector<observer_id>    immediate_observers;
 
     data_array<model, model_id>                             models;
     data_array<hierarchical_state_machine, hsm_id>          hsms;
     data_array<embedded_simulation, embedded_simulation_id> sims;
+    data_array<memory_bank, memory_id>                      memories;
 
     observers_type observers;
 
@@ -2738,6 +2922,8 @@ template<>
 struct abstract_integrator<1> {
     input_port     x[2] = {};
     output_port_id y[1] = {};
+    static constexpr port_type x_types[] = { port_type::qss,
+                                             port_type::scalar };
 
     real dQ;
     real X;
@@ -2863,6 +3049,8 @@ template<>
 struct abstract_integrator<2> {
     input_port     x[2] = {};
     output_port_id y[1] = {};
+    static constexpr port_type x_types[] = { port_type::qss,
+                                             port_type::scalar };
 
     real dQ;
     real X;
@@ -3032,6 +3220,8 @@ template<>
 struct abstract_integrator<3> {
     input_port     x[2] = {};
     output_port_id y[1] = {};
+    static constexpr port_type x_types[] = { port_type::qss,
+                                             port_type::scalar };
 
     real dQ;
     real X;
@@ -4132,6 +4322,7 @@ struct abstract_compare {
 
     input_port     x[2] = {};
     output_port_id y[1] = {};
+    static constexpr port_type y_types[] = { port_type::scalar };
 
     std::array<real, QssLevel> a;
     std::array<real, QssLevel> b;
@@ -4743,6 +4934,7 @@ using qss3_cos = abstract_cos<3>;
 
 struct counter {
     input_port x[1] = {};
+    static constexpr port_type x_types[] = { port_type::ping };
 
     /// Enumeration mainly used in @c observation function to output the
     /// correct number
@@ -4823,6 +5015,9 @@ struct generator {
 
     input_port     x[2] = {};
     output_port_id y[1] = {};
+    static constexpr port_type x_types[] = { port_type::scalar,
+                                             port_type::scalar };
+    static constexpr port_type y_types[] = { port_type::scalar };
 
     time sigma = time_domain<time>::infinity;
     time ta    = one;
@@ -4967,6 +5162,7 @@ struct generator {
 
 struct constant {
     output_port_id y[1] = {};
+    static constexpr port_type y_types[] = { port_type::scalar };
     time           sigma;
 
     enum class init_type : u8 {
@@ -5075,6 +5271,8 @@ struct abstract_min_max_hold {
 
     input_port     x[2] = {};
     output_port_id y[1] = {};
+    static constexpr port_type x_types[] = { port_type::qss,
+                                             port_type::scalar };
 
     std::array<real, QssLevel> value;
     real                       extremum;
@@ -5250,6 +5448,7 @@ struct abstract_sample_hold {
 
     input_port     x[1] = {};
     output_port_id y[1] = {};
+    static constexpr port_type y_types[] = { port_type::scalar };
 
     std::array<real, QssLevel> value;
     real                       sample;
@@ -5322,6 +5521,7 @@ using qss3_sample_hold = abstract_sample_hold<3>;
 struct zero_order_hold {
     input_port     x[1] = {};
     output_port_id y[1] = {};
+    static constexpr port_type y_types[] = { port_type::scalar };
 
     real held;
     time sigma;
@@ -5373,6 +5573,7 @@ struct abstract_quantizer {
 
     input_port     x[1] = {};
     output_port_id y[1] = {};
+    static constexpr port_type y_types[] = { port_type::scalar };
 
     std::array<real, QssLevel> value;
     real                       q;
@@ -5469,6 +5670,9 @@ struct abstract_integrate_and_fire {
 
     input_port     x[2] = {};
     output_port_id y[1] = {};
+    static constexpr port_type x_types[] = { port_type::qss,
+                                             port_type::scalar };
+    static constexpr port_type y_types[] = { port_type::scalar };
 
     std::array<real, QssLevel> value;
     real                       acc;
@@ -5563,6 +5767,9 @@ struct abstract_threshold_crossing {
 
     input_port     x[2] = {};
     output_port_id y[1] = {};
+    static constexpr port_type x_types[] = { port_type::qss,
+                                             port_type::scalar };
+    static constexpr port_type y_types[] = { port_type::scalar };
 
     std::array<real, QssLevel> value;
     real                       threshold;
@@ -5661,6 +5868,7 @@ struct abstract_pwm {
 
     input_port     x[1] = {};
     output_port_id y[1] = {};
+    static constexpr port_type y_types[] = { port_type::scalar };
 
     std::array<real, QssLevel> value;
     real                       period;
@@ -6679,6 +6887,7 @@ struct abstract_sign {
 
     input_port     x[1] = {};
     output_port_id y[1] = {};
+    static constexpr port_type y_types[] = { port_type::scalar };
 
     std::array<real, QssLevel> value;
     time                       sigma;
@@ -6776,6 +6985,7 @@ struct abstract_hysteresis {
 
     input_port     x[1] = {};
     output_port_id y[1] = {};
+    static constexpr port_type y_types[] = { port_type::scalar };
 
     std::array<real, QssLevel> value;
     real                       lower;    // param (down threshold)
@@ -7265,10 +7475,21 @@ struct abstract_or_check {
     }
 };
 
+struct abstract_xor_check {
+    template<typename Iterator>
+    bool operator()(Iterator begin, Iterator end) const noexcept
+    {
+        return std::count(begin, end, true) % 2 == 1;
+    }
+};
+
 template<typename AbstractLogicalTester, std::size_t PortNumber>
 struct abstract_logical {
     input_port     x[PortNumber];
     output_port_id y[1];
+    static constexpr auto x_types = repeat_port_type<PortNumber>(
+      port_type::boolean);
+    static constexpr port_type y_types[] = { port_type::boolean };
 
     std::array<bool, PortNumber> values;
     time                         sigma = time_domain<time>::infinity;
@@ -7329,10 +7550,13 @@ using logical_and_2 = abstract_logical<abstract_and_check, 2>;
 using logical_and_3 = abstract_logical<abstract_and_check, 3>;
 using logical_or_2  = abstract_logical<abstract_or_check, 2>;
 using logical_or_3  = abstract_logical<abstract_or_check, 3>;
+using logical_xor_2 = abstract_logical<abstract_xor_check, 2>;
 
 struct logical_invert {
     input_port     x[1] = {};
     output_port_id y[1] = {};
+    static constexpr port_type x_types[] = { port_type::boolean };
+    static constexpr port_type y_types[] = { port_type::boolean };
 
     time sigma         = time_domain<time>::infinity;
     bool value         = false;
@@ -7342,9 +7566,11 @@ struct logical_invert {
 
     status initialize(simulation& /*sim*/) noexcept
     {
-        sigma         = time_domain<time>::infinity;
+        // The output starts true: it is sent at once, the models fed by this
+        // inverter start false and would miss it until the input changes.
+        sigma         = time_domain<time>::zero;
         value         = false;
-        value_changed = false;
+        value_changed = true;
 
         return success();
     }
@@ -7376,6 +7602,269 @@ struct logical_invert {
     raw_sample observation(time t, time /*e*/) const noexcept
     {
         return { t, value ? zero : one };
+    }
+};
+
+/** A D flip-flop: @c q takes the value of @c d on a rising edge of @c clk.
+ * When @c d and the edge arrive at the same date, @c q takes the value @c d had
+ * before this date, as the hold time of an electronic flip-flop: a register
+ * fed by its own output through zero delay gates does not race the clock. */
+struct logical_d_flipflop {
+    input_port                 x[2]      = {};
+    output_port_id             y[1]      = {};
+    static constexpr port_type x_types[] = { port_type::boolean,
+                                             port_type::boolean };
+    static constexpr port_type y_types[] = { port_type::boolean };
+
+    enum : u8 { port_d, port_clk };
+
+    time sigma     = time_domain<time>::infinity;
+    bool d         = false;
+    bool clk       = false;
+    bool q         = false;
+    bool q_changed = false;
+
+    logical_d_flipflop() noexcept = default;
+
+    status initialize(simulation& /*sim*/) noexcept
+    {
+        sigma     = time_domain<time>::infinity;
+        d         = false;
+        clk       = false;
+        q         = false;
+        q_changed = false;
+
+        return success();
+    }
+
+    status lambda(simulation& sim) noexcept
+    {
+        if (q_changed)
+            return send_message(sim, y[0], q ? one : zero);
+
+        return success();
+    }
+
+    status transition(simulation& sim, time, time, time) noexcept
+    {
+        q_changed = false;
+
+        if (const auto lst = get_message(sim, x[port_clk]); not lst.empty()) {
+            const auto received = have_true_message(lst);
+            if (received and not clk) {
+                q_changed = q != d;
+                q         = d;
+            }
+            clk = received;
+        }
+
+        if (const auto lst = get_message(sim, x[port_d]); not lst.empty())
+            d = have_true_message(lst);
+
+        sigma = q_changed ? time_domain<time>::zero
+                          : time_domain<time>::infinity;
+        return success();
+    }
+
+    raw_sample observation(time t, time /*e*/) const noexcept
+    {
+        return { t, q ? one : zero };
+    }
+};
+
+/** A memory of 64 KiB addressed bit by bit: q follows the byte at the address
+ * a, and d is written at this address on a rising edge of clk if we (write
+ * enable) is true. As the D flip-flop, the write uses the address, the data
+ * and we before the edge. The bytes are in @c simulation::memories. */
+struct logical_memory {
+    enum : u8 { port_a = 0, port_d = 16, port_we = 24, port_clk = 25 };
+
+    input_port            x[26]   = {};
+    output_port_id        y[8]    = {};
+    static constexpr auto x_types = repeat_port_type<26>(port_type::boolean);
+    static constexpr auto y_types = repeat_port_type<8>(port_type::boolean);
+
+    memory_id id = undefined<memory_id>();
+    source    content; ///< Bytes loaded from address 0 at initialization.
+    i32       content_size = 0;
+    time      sigma        = time_domain<time>::infinity;
+    u16       address      = 0;
+    u8        data    = 0;
+    u8        out     = 0;
+    u8        changed = 0;
+    bool      we      = false;
+    bool      clk     = false;
+
+    logical_memory() noexcept = default;
+
+    /** A copy has its own bytes, allocated at its initialization. */
+    logical_memory(const logical_memory& other) noexcept
+      : content(other.content)
+      , content_size(other.content_size)
+    {}
+
+    status initialize(simulation& sim) noexcept
+    {
+        auto* bank = sim.memories.try_to_get(id);
+        if (not bank) {
+            if (not sim.memories.can_alloc(1) and not sim.memories.grow<2, 1>())
+                return make_error(simulation_errc::memory_error);
+
+            bank = &sim.memories.alloc();
+            id   = sim.memories.get_id(*bank);
+        }
+
+        if (not bank->bytes.resize(memory_bank::size))
+            return make_error(simulation_errc::memory_error);
+
+        std::fill(bank->bytes.begin(), bank->bytes.end(), u8{ 0 });
+
+        if (content_size < 0 or content_size > memory_bank::size)
+            return make_error(simulation_errc::memory_content_error);
+
+        if (content_size > 0)
+            irt_check(load_content(sim, *bank));
+
+        // The q outputs start false: the bits of the byte at address 0 are
+        // sent at once.
+        address = 0;
+        data    = 0;
+        out     = bank->bytes[0];
+        changed = out;
+        sigma = changed ? time_domain<time>::zero : time_domain<time>::infinity;
+        we    = false;
+        clk   = false;
+
+        return success();
+    }
+
+    status load_content(simulation& sim, memory_bank& bank) noexcept
+    {
+        // finalize_source() clears the source: the model keeps it for
+        // parameter_init().
+        source      src(content);
+        source_data data;
+        if (sim.srcs.initialize_source(*this, src, data).has_error())
+            return make_error(simulation_errc::memory_content_error);
+
+        for (int i = 0; i < content_size; ++i) {
+            if (src.is_empty() and
+                sim.srcs.update_source(src, data).has_error())
+                return make_error(simulation_errc::memory_content_error);
+
+            const auto value = src.next();
+            if (not(value >= 0.0 and value <= 255.0) or
+                value != std::floor(value))
+                return make_error(simulation_errc::memory_content_error);
+
+            bank.bytes[i] = static_cast<u8>(value);
+        }
+
+        return sim.srcs.finalize_source(src, data);
+    }
+
+    status lambda(simulation& sim) noexcept
+    {
+        for (int i = 0; i < 8; ++i)
+            if (changed & (1u << i))
+                irt_check(
+                  send_message(sim, y[i], (out >> i) & 1u ? one : zero));
+
+        return success();
+    }
+
+    status transition(simulation& sim, time, time, time) noexcept
+    {
+        auto* bank = sim.memories.try_to_get(id);
+        if (not bank)
+            return make_error(simulation_errc::memory_error);
+
+        const auto old_address = address;
+        const auto old_data    = data;
+        const auto old_we      = we;
+
+        const auto read_bit = [&](const int port, auto& value, const int bit) {
+            if (const auto lst = get_message(sim, x[port]); not lst.empty()) {
+                using value_type = std::remove_reference_t<decltype(value)>;
+                const auto mask  = static_cast<value_type>(1u << bit);
+                value            = have_true_message(lst)
+                                     ? static_cast<value_type>(value | mask)
+                                     : static_cast<value_type>(value & ~mask);
+            }
+        };
+
+        for (int i = 0; i < 16; ++i)
+            read_bit(port_a + i, address, i);
+        for (int i = 0; i < 8; ++i)
+            read_bit(port_d + i, data, i);
+
+        if (const auto lst = get_message(sim, x[port_we]); not lst.empty())
+            we = have_true_message(lst);
+
+        if (const auto lst = get_message(sim, x[port_clk]); not lst.empty()) {
+            const auto received = have_true_message(lst);
+            if (received and not clk and old_we)
+                bank->bytes[old_address] = old_data;
+            clk = received;
+        }
+
+        const auto value = bank->bytes[address];
+        changed          = static_cast<u8>(value ^ out);
+        out              = value;
+
+        sigma = changed ? time_domain<time>::zero : time_domain<time>::infinity;
+        return success();
+    }
+
+    raw_sample observation(time t, time /*e*/) const noexcept
+    {
+        return { t, static_cast<real>(out) };
+    }
+};
+
+/** A clock: false until @c offset, then a rising edge at @c offset and the
+ * output toggles every half @c period. */
+struct logical_clock {
+    output_port_id             y[1]      = {};
+    static constexpr port_type y_types[] = { port_type::boolean };
+
+    time period = one;
+    time offset = zero;
+    time sigma  = time_domain<time>::infinity;
+    bool value  = false;
+
+    logical_clock() noexcept = default;
+
+    status initialize(simulation& /*sim*/) noexcept
+    {
+        if (not std::isfinite(period) or period <= zero)
+            return make_error(simulation_errc::clock_period_error);
+
+        if (not std::isfinite(offset) or offset < zero)
+            return make_error(simulation_errc::clock_offset_error);
+
+        value = false;
+        sigma = offset;
+
+        return success();
+    }
+
+    status lambda(simulation& sim) noexcept
+    {
+        return send_message(sim, y[0], value ? zero : one);
+    }
+
+    status transition(simulation& /*sim*/, time, time, time) noexcept
+    {
+        value = not value;
+        sigma = period / two;
+
+        return success();
+    }
+
+    raw_sample observation(time t, time /*e*/) const noexcept
+    {
+        return { t, value ? one : zero };
     }
 };
 
@@ -7991,6 +8480,14 @@ struct hsm_wrapper {
 
     input_port     x[4] = {};
     output_port_id y[4] = {};
+    static constexpr port_type x_types[] = { port_type::scalar,
+                                             port_type::scalar,
+                                             port_type::scalar,
+                                             port_type::scalar };
+    static constexpr port_type y_types[] = { port_type::scalar,
+                                             port_type::scalar,
+                                             port_type::scalar,
+                                             port_type::scalar };
 
     hsm::execution exec;
 
@@ -8030,6 +8527,11 @@ struct simulation_wrapper {
     /** y[0..] send the factors values of the best sub-simulation, then the
      * results of its selections. */
     small_vector<output_port_id, 12> y;
+
+    static constexpr port_type x_types[] = { port_type::ping, port_type::ping };
+    static constexpr port_type x_extra_type                = port_type::scalar;
+    static constexpr std::array<port_type, 0> y_types      = {};
+    static constexpr port_type                y_extra_type = port_type::scalar;
 
     /** Identifier of the source of the simulation to run. This
      * identifier references simulation in simulation::sims member. */
@@ -8086,6 +8588,9 @@ struct simulation_wrapper {
 template<std::size_t PortNumber>
 struct accumulator {
     input_port x[2u * PortNumber] = {};
+    static constexpr auto x_types            = concat_port_types(
+      repeat_port_type<PortNumber>(port_type::boolean),
+      repeat_port_type<PortNumber>(port_type::scalar));
     time       sigma;
     real       number;
     real       numbers[PortNumber];
@@ -8144,6 +8649,10 @@ struct abstract_cross {
 
     input_port     x[2] = {};
     output_port_id y[2] = {};
+    static constexpr port_type x_types[] = { port_type::qss,
+                                             port_type::scalar };
+    static constexpr port_type y_types[] = { port_type::scalar,
+                                             port_type::scalar };
 
     std::array<real, 2>        output_values;
     std::array<real, QssLevel> value;
@@ -8279,6 +8788,7 @@ struct abstract_flipflop {
 
     input_port     x[2] = {};
     output_port_id y[1] = {};
+    static constexpr port_type x_types[] = { port_type::qss, port_type::ping };
 
     std::array<real, QssLevel> value;
     time                       sigma = zero;
@@ -8360,6 +8870,7 @@ using qss3_flipflop = abstract_flipflop<3>;
 
 struct time_func {
     output_port_id y[1] = {};
+    static constexpr port_type y_types[] = { port_type::scalar };
 
     enum class function_type : u8 { sine, square, linear };
     constexpr static u8 function_type_count = ordinal(function_type::linear);
@@ -8754,7 +9265,11 @@ using dynamics_list = type_list<qss1_integrator,
                                 logical_invert,
                                 hsm_wrapper,
                                 simulation_wrapper,
-                                zero_order_hold>;
+                                zero_order_hold,
+                                logical_xor_2,
+                                logical_d_flipflop,
+                                logical_clock,
+                                logical_memory>;
 
 template<typename T, typename... Ts>
 consteval int type_list_index(type_list<Ts...>) noexcept
@@ -8818,6 +9333,126 @@ static_assert(dynamics_typeof<qss3_wrap>() == dynamics_type::qss3_wrap);
 static_assert(dynamics_typeof<counter>() == dynamics_type::counter);
 static_assert(dynamics_typeof<zero_order_hold>() ==
               dynamics_type::zero_order_hold);
+
+namespace detail {
+
+template<typename Ports>
+consteval int port_count() noexcept
+{
+    // The ports of a simulation_wrapper are only known at run time.
+    if constexpr (std::is_array_v<Ports>)
+        return static_cast<int>(std::extent_v<Ports>);
+    else
+        return std::numeric_limits<int>::max();
+}
+
+template<typename Dynamics>
+consteval bool have_one_type_per_port() noexcept
+{
+    if constexpr (requires { Dynamics::x_types; })
+        if constexpr (std::is_array_v<decltype(Dynamics::x)>)
+            static_assert(std::size(Dynamics::x_types) ==
+                          std::extent_v<decltype(Dynamics::x)>);
+
+    if constexpr (requires { Dynamics::y_types; })
+        if constexpr (std::is_array_v<decltype(Dynamics::y)>)
+            static_assert(std::size(Dynamics::y_types) ==
+                          std::extent_v<decltype(Dynamics::y)>);
+
+    return true;
+}
+
+} // namespace detail
+
+static_assert([]<typename... Ts>(type_list<Ts...>) {
+    return (detail::have_one_type_per_port<Ts>() and ...);
+}(dynamics_list{}));
+
+/** @return the type of the input port @c port of @c Dynamics or @c nullopt if
+ * this port does not exist. */
+template<typename Dynamics>
+constexpr auto get_input_port_type(const int port) noexcept
+  -> std::optional<port_type>
+{
+    if constexpr (not requires { Dynamics::x; }) {
+        return std::nullopt;
+    } else {
+        if (port < 0 or port >= detail::port_count<decltype(Dynamics::x)>())
+            return std::nullopt;
+
+        if constexpr (requires { Dynamics::x_types; })
+            if (port < std::ssize(Dynamics::x_types))
+                return Dynamics::x_types[port];
+
+        if constexpr (requires { Dynamics::x_extra_type; })
+            return Dynamics::x_extra_type;
+        else
+            return port_type::qss;
+    }
+}
+
+/** @return the type of the output port @c port of @c Dynamics or @c nullopt
+ * if this port does not exist. */
+template<typename Dynamics>
+constexpr auto get_output_port_type(const int port) noexcept
+  -> std::optional<port_type>
+{
+    if constexpr (not requires { Dynamics::y; }) {
+        return std::nullopt;
+    } else {
+        if (port < 0 or port >= detail::port_count<decltype(Dynamics::y)>())
+            return std::nullopt;
+
+        if constexpr (requires { Dynamics::y_types; })
+            if (port < std::ssize(Dynamics::y_types))
+                return Dynamics::y_types[port];
+
+        if constexpr (requires { Dynamics::y_extra_type; })
+            return Dynamics::y_extra_type;
+        else
+            return port_type::qss;
+    }
+}
+
+namespace detail {
+
+using port_type_function = std::optional<port_type> (*)(int) noexcept;
+
+template<typename... Ts>
+constexpr auto make_input_port_types(type_list<Ts...>) noexcept
+{
+    return std::array<port_type_function, sizeof...(Ts)>{
+        &get_input_port_type<Ts>...
+    };
+}
+
+template<typename... Ts>
+constexpr auto make_output_port_types(type_list<Ts...>) noexcept
+{
+    return std::array<port_type_function, sizeof...(Ts)>{
+        &get_output_port_type<Ts>...
+    };
+}
+
+inline constexpr auto input_port_types = make_input_port_types(dynamics_list{});
+inline constexpr auto output_port_types = make_output_port_types(
+  dynamics_list{});
+
+} // namespace detail
+
+constexpr auto get_input_port_type(const dynamics_type type,
+                                   const int           port) noexcept
+  -> std::optional<port_type>
+{
+    return detail::input_port_types[ordinal(type)](port);
+}
+
+constexpr auto get_output_port_type(const dynamics_type type,
+                                    const int           port) noexcept
+  -> std::optional<port_type>
+{
+    return detail::output_port_types[ordinal(type)](port);
+}
 
 /// One function per dynamics, called through a table indexed by the
 /// @c dynamics_type: a single indirect call, as a jump table of a switch, and
@@ -8920,196 +9555,17 @@ constexpr const model& get_model(const Dynamics& d) noexcept
 //                                                block_node_id*& p)
 //                                                noexcept;
 
-inline bool is_ports_compatible(const dynamics_type mdl_src,
-                                const int           o_port_index,
-                                const dynamics_type mdl_dst,
-                                const int /*i_port_index*/) noexcept
+/** @return true if the output port @c o_port_index of a @c mdl_src dynamics
+ * can feed the input port @c i_port_index of a @c mdl_dst dynamics. */
+constexpr bool is_ports_compatible(const dynamics_type mdl_src,
+                                   const int           o_port_index,
+                                   const dynamics_type mdl_dst,
+                                   const int           i_port_index) noexcept
 {
-    // @TODO replace this function with a more readable large boolean
-    // table?
+    const auto out = get_output_port_type(mdl_src, o_port_index);
+    const auto in  = get_input_port_type(mdl_dst, i_port_index);
 
-    switch (mdl_src) {
-    case dynamics_type::qss1_integrator:
-    case dynamics_type::qss1_multiplier:
-    case dynamics_type::qss1_power:
-    case dynamics_type::qss1_flipflop:
-    case dynamics_type::qss1_max_hold:
-    case dynamics_type::qss1_min_hold:
-    case dynamics_type::qss1_square:
-    case dynamics_type::qss1_sum_2:
-    case dynamics_type::qss1_sum_3:
-    case dynamics_type::qss1_sum_4:
-    case dynamics_type::qss1_wsum_2:
-    case dynamics_type::qss1_wsum_3:
-    case dynamics_type::qss1_wsum_4:
-    case dynamics_type::qss1_inverse:
-    case dynamics_type::qss2_integrator:
-    case dynamics_type::qss2_multiplier:
-    case dynamics_type::qss2_power:
-    case dynamics_type::qss2_flipflop:
-    case dynamics_type::qss2_max_hold:
-    case dynamics_type::qss2_min_hold:
-    case dynamics_type::qss2_square:
-    case dynamics_type::qss2_sum_2:
-    case dynamics_type::qss2_sum_3:
-    case dynamics_type::qss2_sum_4:
-    case dynamics_type::qss2_wsum_2:
-    case dynamics_type::qss2_wsum_3:
-    case dynamics_type::qss2_wsum_4:
-    case dynamics_type::qss2_inverse:
-    case dynamics_type::qss3_integrator:
-    case dynamics_type::qss3_multiplier:
-    case dynamics_type::qss3_power:
-    case dynamics_type::qss3_flipflop:
-    case dynamics_type::qss3_max_hold:
-    case dynamics_type::qss3_min_hold:
-    case dynamics_type::qss3_square:
-    case dynamics_type::qss3_sum_2:
-    case dynamics_type::qss3_sum_3:
-    case dynamics_type::qss3_sum_4:
-    case dynamics_type::qss3_wsum_2:
-    case dynamics_type::qss3_wsum_3:
-    case dynamics_type::qss3_wsum_4:
-    case dynamics_type::qss3_inverse:
-        if (any_equal(mdl_dst, dynamics_type::logical_and_2,
-                      dynamics_type::logical_and_3, dynamics_type::logical_or_2,
-                      dynamics_type::logical_or_3,
-                      dynamics_type::logical_invert))
-            return false;
-        return true;
-
-    case dynamics_type::counter:
-    case dynamics_type::queue:
-    case dynamics_type::dynamic_queue:
-    case dynamics_type::priority_queue:
-    case dynamics_type::generator:
-    case dynamics_type::time_func:
-    case dynamics_type::hsm_wrapper:
-    case dynamics_type::simulation_wrapper:
-    case dynamics_type::accumulator_2:
-    case dynamics_type::qss1_sample_hold:
-    case dynamics_type::qss2_sample_hold:
-    case dynamics_type::qss3_sample_hold:
-    case dynamics_type::zero_order_hold:
-    case dynamics_type::qss1_sqrt:
-    case dynamics_type::qss2_sqrt:
-    case dynamics_type::qss3_sqrt:
-    case dynamics_type::qss1_atan:
-    case dynamics_type::qss2_atan:
-    case dynamics_type::qss3_atan:
-    case dynamics_type::qss1_tan:
-    case dynamics_type::qss2_tan:
-    case dynamics_type::qss3_tan:
-    case dynamics_type::qss1_tanh:
-    case dynamics_type::qss2_tanh:
-    case dynamics_type::qss3_tanh:
-    case dynamics_type::qss1_sigmoid:
-    case dynamics_type::qss2_sigmoid:
-    case dynamics_type::qss3_sigmoid:
-    case dynamics_type::qss1_division:
-    case dynamics_type::qss2_division:
-    case dynamics_type::qss3_division:
-    case dynamics_type::qss1_atan2:
-    case dynamics_type::qss2_atan2:
-    case dynamics_type::qss3_atan2:
-    case dynamics_type::qss1_saturation:
-    case dynamics_type::qss2_saturation:
-    case dynamics_type::qss3_saturation:
-    case dynamics_type::qss1_dead_zone:
-    case dynamics_type::qss2_dead_zone:
-    case dynamics_type::qss3_dead_zone:
-    case dynamics_type::qss1_abs:
-    case dynamics_type::qss2_abs:
-    case dynamics_type::qss3_abs:
-    case dynamics_type::qss1_sign:
-    case dynamics_type::qss2_sign:
-    case dynamics_type::qss3_sign:
-    case dynamics_type::qss1_hysteresis:
-    case dynamics_type::qss2_hysteresis:
-    case dynamics_type::qss3_hysteresis:
-    case dynamics_type::qss1_minimum:
-    case dynamics_type::qss2_minimum:
-    case dynamics_type::qss3_minimum:
-    case dynamics_type::qss1_maximum:
-    case dynamics_type::qss2_maximum:
-    case dynamics_type::qss3_maximum:
-    case dynamics_type::qss1_priority_2:
-    case dynamics_type::qss1_priority_3:
-    case dynamics_type::qss1_priority_4:
-    case dynamics_type::qss2_priority_2:
-    case dynamics_type::qss2_priority_3:
-    case dynamics_type::qss2_priority_4:
-    case dynamics_type::qss3_priority_2:
-    case dynamics_type::qss3_priority_3:
-    case dynamics_type::qss3_priority_4:
-    case dynamics_type::qss1_wrap:
-    case dynamics_type::qss2_wrap:
-    case dynamics_type::qss3_wrap:
-    case dynamics_type::qss1_quantizer:
-    case dynamics_type::qss2_quantizer:
-    case dynamics_type::qss3_quantizer:
-    case dynamics_type::qss1_integrate_and_fire:
-    case dynamics_type::qss2_integrate_and_fire:
-    case dynamics_type::qss3_integrate_and_fire:
-    case dynamics_type::qss1_threshold_crossing:
-    case dynamics_type::qss2_threshold_crossing:
-    case dynamics_type::qss3_threshold_crossing:
-    case dynamics_type::qss1_pwm:
-    case dynamics_type::qss2_pwm:
-    case dynamics_type::qss3_pwm:
-    case dynamics_type::qss1_compare:
-    case dynamics_type::qss2_compare:
-    case dynamics_type::qss3_compare:
-    case dynamics_type::qss1_gain:
-    case dynamics_type::qss2_gain:
-    case dynamics_type::qss3_gain:
-    case dynamics_type::qss1_sin:
-    case dynamics_type::qss2_sin:
-    case dynamics_type::qss3_sin:
-    case dynamics_type::qss1_cos:
-    case dynamics_type::qss2_cos:
-    case dynamics_type::qss3_cos:
-    case dynamics_type::qss1_log:
-    case dynamics_type::qss2_log:
-    case dynamics_type::qss3_log:
-    case dynamics_type::qss1_exp:
-    case dynamics_type::qss2_exp:
-    case dynamics_type::qss3_exp:
-        return true;
-
-    case dynamics_type::constant:
-        return true;
-
-    case dynamics_type::qss2_cross:
-    case dynamics_type::qss3_cross:
-    case dynamics_type::qss1_cross:
-        if (o_port_index == 2) {
-            return any_equal(
-              mdl_dst, dynamics_type::counter, dynamics_type::hsm_wrapper,
-              dynamics_type::logical_and_2, dynamics_type::logical_and_3,
-              dynamics_type::logical_or_2, dynamics_type::logical_or_3,
-              dynamics_type::logical_invert);
-        } else {
-            return !any_equal(
-              mdl_dst, dynamics_type::logical_and_2,
-              dynamics_type::logical_and_3, dynamics_type::logical_or_2,
-              dynamics_type::logical_or_3, dynamics_type::logical_invert);
-        }
-        return true;
-
-    case dynamics_type::logical_and_2:
-    case dynamics_type::logical_and_3:
-    case dynamics_type::logical_or_2:
-    case dynamics_type::logical_or_3:
-    case dynamics_type::logical_invert:
-        if (any_equal(
-              mdl_dst, dynamics_type::counter, dynamics_type::logical_and_2,
-              dynamics_type::logical_and_3, dynamics_type::logical_or_2,
-              dynamics_type::logical_or_3, dynamics_type::logical_invert))
-            return true;
-    }
-
-    return false;
+    return out.has_value() and in.has_value() and is_convertible(*out, *in);
 }
 
 inline bool is_ports_compatible(const model& mdl_src,
@@ -9403,6 +9859,13 @@ inline auto get_hierarchical_state_machine(simulation&  sim,
 //
 
 template<typename A>
+constexpr std::size_t heap<A>::buffer_bytes(const u32 cap) noexcept
+{
+    return static_cast<std::size_t>(cap) *
+           (sizeof(entry) + sizeof(model_id) + sizeof(u32));
+}
+
+template<typename A>
 constexpr heap<A>::heap(clamped_value<int, 512, INT_MAX> pcapacity) noexcept
 {
     reserve(pcapacity.value());
@@ -9411,27 +9874,26 @@ constexpr heap<A>::heap(clamped_value<int, 512, INT_MAX> pcapacity) noexcept
 template<typename A>
 constexpr heap<A>::heap(const heap<A>& other) noexcept
 {
-    if (other.capacity > 0) {
-        if (reserve(other.capacity)) {
-            std::uninitialized_copy_n(other.nodes, other.max_size, nodes);
+    if (other.capacity > 0 and reserve(other.capacity)) {
+        std::copy_n(other.m_entries, other.m_size, m_entries);
+        std::copy_n(other.m_ids, other.max_size, m_ids);
+        std::copy_n(other.m_pos, other.max_size, m_pos);
 
-            m_size    = other.m_size;
-            max_size  = other.max_size;
-            capacity  = other.capacity;
-            free_list = other.free_list;
-            root      = other.root;
-        }
+        m_size    = other.m_size;
+        max_size  = other.max_size;
+        free_list = other.free_list;
     }
 }
 
 template<typename A>
 constexpr heap<A>::heap(heap<A>&& other) noexcept
-  : nodes(std::exchange(other.nodes, nullptr))
+  : m_entries(std::exchange(other.m_entries, nullptr))
+  , m_ids(std::exchange(other.m_ids, nullptr))
+  , m_pos(std::exchange(other.m_pos, nullptr))
   , m_size(std::exchange(other.m_size, 0))
   , max_size(std::exchange(other.max_size, 0))
   , capacity(std::exchange(other.capacity, 0))
   , free_list(std::exchange(other.free_list, invalid_heap_handle))
-  , root(std::exchange(other.root, invalid_heap_handle))
 {}
 
 template<typename A>
@@ -9449,14 +9911,15 @@ template<typename A>
 constexpr heap<A>& heap<A>::operator=(heap<A>&& other) noexcept
 {
     if (&other != this) {
-        clear();
+        destroy();
 
-        nodes     = std::exchange(other.nodes, nullptr);
+        m_entries = std::exchange(other.m_entries, nullptr);
+        m_ids     = std::exchange(other.m_ids, nullptr);
+        m_pos     = std::exchange(other.m_pos, nullptr);
         m_size    = std::exchange(other.m_size, 0);
         max_size  = std::exchange(other.max_size, 0);
         capacity  = std::exchange(other.capacity, 0);
         free_list = std::exchange(other.free_list, invalid_heap_handle);
-        root      = std::exchange(other.root, invalid_heap_handle);
     }
 
     return *this;
@@ -9471,55 +9934,60 @@ constexpr heap<A>::~heap() noexcept
 template<typename A>
 constexpr void heap<A>::destroy() noexcept
 {
-    if (nodes)
-        A::deallocate(nodes, sizeof(node) * capacity);
+    if (m_entries)
+        A::deallocate(m_entries, buffer_bytes(capacity));
 
-    nodes     = nullptr;
+    m_entries = nullptr;
+    m_ids     = nullptr;
+    m_pos     = nullptr;
     m_size    = 0;
     max_size  = 0;
     capacity  = 0;
     free_list = invalid_heap_handle;
-    root      = invalid_heap_handle;
 }
 
 template<typename A>
 constexpr void heap<A>::clear() noexcept
 {
-    if (nodes) {
-        constexpr node node_empty{};
-        std::fill_n(nodes, capacity, node_empty);
-    }
-
     m_size    = 0;
     max_size  = 0;
     free_list = invalid_heap_handle;
-    root      = invalid_heap_handle;
 }
 
 template<typename A>
 constexpr bool heap<A>::reserve(std::integral auto new_capacity) noexcept
 {
-    debug::ensure(
-      std::cmp_less(new_capacity, std::numeric_limits<index_type>::max()));
-
     if (std::cmp_less_equal(new_capacity, capacity))
         return true;
 
-    if (std::cmp_less_equal(new_capacity, max_size))
+    if (std::cmp_less_equal(new_capacity, max_size) or
+        std::cmp_greater_equal(new_capacity, free_end))
         return false;
 
-    auto* new_data = reinterpret_cast<node*>(
-      A::allocate(sizeof(node) * new_capacity));
-    if (not new_data)
+    const auto cap = static_cast<u32>(new_capacity);
+
+    // One buffer for the three arrays: the entries first for their alignment.
+    auto* buffer = reinterpret_cast<std::byte*>(A::allocate(buffer_bytes(cap)));
+    if (not buffer)
         return false;
 
-    if (nodes) {
-        std::uninitialized_copy_n(nodes, max_size, new_data);
-        A::deallocate(nodes, sizeof(node) * capacity);
+    auto* entries = reinterpret_cast<entry*>(buffer);
+    auto* ids     = reinterpret_cast<model_id*>(buffer +
+                                                sizeof(entry) * std::size_t{ cap });
+    auto* pos     = reinterpret_cast<u32*>(
+      buffer + (sizeof(entry) + sizeof(model_id)) * std::size_t{ cap });
+
+    if (m_entries) {
+        std::copy_n(m_entries, m_size, entries);
+        std::copy_n(m_ids, max_size, ids);
+        std::copy_n(m_pos, max_size, pos);
+        A::deallocate(m_entries, buffer_bytes(capacity));
     }
 
-    nodes    = reinterpret_cast<node*>(new_data);
-    capacity = static_cast<index_type>(new_capacity);
+    m_entries = entries;
+    m_ids     = ids;
+    m_pos     = pos;
+    capacity  = cap;
 
     return true;
 }
@@ -9530,19 +9998,18 @@ constexpr typename heap<A>::handle heap<A>::alloc(time tn, model_id id) noexcept
     u32 new_node;
 
     if (free_list != invalid_heap_handle) {
-        new_node  = free_list;
-        free_list = nodes[free_list].next;
+        new_node        = free_list;
+        const auto next = m_pos[new_node] & ~free_tag;
+        free_list       = next == free_end ? invalid_heap_handle : next;
     } else {
+        debug::ensure(max_size < capacity);
         new_node = max_size++;
     }
 
-    nodes[new_node].tn    = tn;
-    nodes[new_node].id    = id;
-    nodes[new_node].prev  = invalid_heap_handle;
-    nodes[new_node].next  = invalid_heap_handle;
-    nodes[new_node].child = invalid_heap_handle;
+    m_ids[new_node] = id;
+    m_pos[new_node] = invalid_heap_handle;
 
-    insert(new_node);
+    reintegrate(tn, new_node);
 
     return new_node;
 }
@@ -9550,38 +10017,83 @@ constexpr typename heap<A>::handle heap<A>::alloc(time tn, model_id id) noexcept
 template<typename A>
 constexpr void heap<A>::destroy(handle elem) noexcept
 {
-    debug::ensure(elem != invalid_heap_handle);
-    debug::ensure(not is_in_tree(elem));
+    debug::ensure(elem < max_size);
+    debug::ensure(m_pos[elem] == invalid_heap_handle);
 
-    nodes[elem].prev  = invalid_heap_handle;
-    nodes[elem].child = invalid_heap_handle;
-    nodes[elem].id    = static_cast<model_id>(0);
-    nodes[elem].next  = free_list;
-
+    m_ids[elem] = static_cast<model_id>(0);
+    m_pos[elem] = free_tag |
+                  (free_list == invalid_heap_handle ? free_end : free_list);
     free_list = elem;
+}
+
+template<typename A>
+constexpr void heap<A>::place(const u32 pos, const entry e) noexcept
+{
+    m_entries[pos]  = e;
+    m_pos[e.handle] = pos;
+}
+
+template<typename A>
+constexpr void heap<A>::sift_up(u32 pos, const entry e) noexcept
+{
+    while (pos > 0) {
+        const auto parent = (pos - 1u) / arity;
+        if (not less(e, m_entries[parent]))
+            break;
+
+        place(pos, m_entries[parent]);
+        pos = parent;
+    }
+
+    place(pos, e);
+}
+
+template<typename A>
+constexpr void heap<A>::sift_down(u32 pos, const entry e) noexcept
+{
+    for (;;) {
+        const auto first = pos * arity + 1u;
+        if (first >= m_size)
+            break;
+
+        const auto last = std::min(first + arity, m_size);
+        auto       best = first;
+        for (auto c = first + 1u; c < last; ++c)
+            if (less(m_entries[c], m_entries[best]))
+                best = c;
+
+        if (not less(m_entries[best], e))
+            break;
+
+        place(pos, m_entries[best]);
+        pos = best;
+    }
+
+    place(pos, e);
+}
+
+template<typename A>
+constexpr void heap<A>::erase_at(const u32 pos) noexcept
+{
+    m_pos[m_entries[pos].handle] = invalid_heap_handle;
+
+    if (--m_size == pos)
+        return;
+
+    const auto last = m_entries[m_size];
+    if (pos > 0 and less(last, m_entries[(pos - 1u) / arity]))
+        sift_up(pos, last);
+    else
+        sift_down(pos, last);
 }
 
 template<typename A>
 constexpr void heap<A>::reintegrate(time tn, handle elem) noexcept
 {
-    debug::ensure(elem != invalid_heap_handle);
+    debug::ensure(elem < max_size);
+    debug::ensure(m_pos[elem] == invalid_heap_handle);
 
-    nodes[elem].tn = tn;
-
-    insert(elem);
-}
-
-template<typename A>
-constexpr void heap<A>::insert(handle elem) noexcept
-{
-    debug::ensure(not is_in_tree(elem));
-
-    ++m_size;
-
-    if (root == invalid_heap_handle)
-        root = elem;
-    else
-        root = merge(elem, root);
+    sift_up(m_size++, entry{ tn, elem, g_get_index(m_ids[elem]) });
 }
 
 template<typename A>
@@ -9589,27 +10101,8 @@ constexpr void heap<A>::remove(handle elem) noexcept
 {
     debug::ensure(elem != invalid_heap_handle);
 
-    if (elem == root) {
-        pop();
-        return;
-    }
-
-    /* If the node `elem` is not already `pop()`, we detach the
-     * node and merge children. */
-    if (is_in_tree(elem)) {
-        m_size--;
-        const auto old_elem = elem;
-        detach_subheap(elem);
-
-        if (nodes[elem].child != invalid_heap_handle) {
-            elem = merge_subheaps(elem);
-            root = merge(root, elem);
-        }
-
-        nodes[old_elem].child = invalid_heap_handle;
-        nodes[old_elem].prev  = invalid_heap_handle;
-        nodes[old_elem].next  = invalid_heap_handle;
-    }
+    if (is_in_tree(elem))
+        erase_at(m_pos[elem]);
 }
 
 template<typename A>
@@ -9617,18 +10110,8 @@ constexpr typename heap<A>::handle heap<A>::pop() noexcept
 {
     debug::ensure(m_size > 0);
 
-    m_size--;
-
-    const auto old_root = root;
-
-    if (nodes[root].child == invalid_heap_handle) {
-        root = invalid_heap_handle;
-    } else {
-        root                  = merge_subheaps(old_root);
-        nodes[old_root].child = invalid_heap_handle;
-        nodes[old_root].next  = invalid_heap_handle;
-        nodes[old_root].prev  = invalid_heap_handle;
-    }
+    const auto old_root = m_entries[0].handle;
+    erase_at(0);
 
     return old_root;
 }
@@ -9636,22 +10119,19 @@ constexpr typename heap<A>::handle heap<A>::pop() noexcept
 template<typename A>
 constexpr void heap<A>::decrease(time tn, handle elem) noexcept
 {
-    nodes[elem].tn = tn;
+    debug::ensure(is_in_tree(elem));
 
-    if (nodes[elem].prev == invalid_heap_handle)
-        return;
-
-    detach_subheap(elem);
-    root = merge(root, elem);
+    const auto pos = m_pos[elem];
+    sift_up(pos, entry{ tn, elem, m_entries[pos].key });
 }
 
 template<typename A>
 constexpr void heap<A>::increase(time tn, handle elem) noexcept
 {
-    nodes[elem].tn = tn;
+    debug::ensure(is_in_tree(elem));
 
-    remove(elem);
-    insert(elem);
+    const auto pos = m_pos[elem];
+    sift_down(pos, entry{ tn, elem, m_entries[pos].key });
 }
 
 template<typename A>
@@ -9669,123 +10149,37 @@ constexpr bool heap<A>::full() const noexcept
 template<typename A>
 constexpr bool heap<A>::empty() const noexcept
 {
-    return root == invalid_heap_handle;
+    return m_size == 0;
 }
 
 template<typename A>
 constexpr bool heap<A>::is_in_tree(handle h) const noexcept
 {
-    if (h == invalid_heap_handle)
-        return false;
-
-    if (h == root)
-        return true;
-
-    return nodes[h].child != invalid_heap_handle or
-           nodes[h].prev != invalid_heap_handle or
-           nodes[h].next != invalid_heap_handle;
+    return h < max_size and m_pos[h] < free_tag;
 }
 
 template<typename A>
 constexpr typename heap<A>::handle heap<A>::top() const noexcept
 {
-    return root;
+    return m_size == 0 ? invalid_heap_handle : m_entries[0].handle;
 }
 
 template<typename A>
-constexpr const typename heap<A>::node& heap<A>::operator[](
-  handle h) const noexcept
+constexpr time heap<A>::top_tn() const noexcept
 {
-    return nodes[h];
+    debug::ensure(m_size > 0);
+
+    return m_entries[0].tn;
 }
 
 template<typename A>
-constexpr typename heap<A>::node& heap<A>::operator[](handle h) noexcept
+constexpr typename heap<A>::node heap<A>::operator[](handle h) const noexcept
 {
-    return nodes[h];
-}
+    debug::ensure(h < max_size);
 
-template<typename A>
-constexpr typename heap<A>::handle heap<A>::merge(handle a, handle b) noexcept
-{
-    if (nodes[a].tn < nodes[b].tn) {
-        if (nodes[a].child != invalid_heap_handle)
-            nodes[nodes[a].child].prev = b;
-
-        if (nodes[b].next != invalid_heap_handle)
-            nodes[nodes[b].next].prev = a;
-
-        nodes[a].next  = nodes[b].next;
-        nodes[b].next  = nodes[a].child;
-        nodes[a].child = b;
-        nodes[b].prev  = a;
-
-        return a;
-    }
-
-    if (nodes[b].child != invalid_heap_handle)
-        nodes[nodes[b].child].prev = a;
-
-    if (nodes[a].prev != invalid_heap_handle && nodes[nodes[a].prev].child != a)
-        nodes[nodes[a].prev].next = b;
-
-    nodes[b].prev  = nodes[a].prev;
-    nodes[a].prev  = b;
-    nodes[a].next  = nodes[b].child;
-    nodes[b].child = a;
-
-    return b;
-}
-
-template<typename A>
-constexpr typename heap<A>::handle heap<A>::merge_right(handle a) noexcept
-{
-    u32 b = invalid_heap_handle;
-
-    for (; a != invalid_heap_handle; a = nodes[b].next) {
-        if ((b = nodes[a].next) == invalid_heap_handle)
-            return a;
-
-        b = merge(a, b);
-    }
-
-    return b;
-}
-
-template<typename A>
-constexpr typename heap<A>::handle heap<A>::merge_left(handle a) noexcept
-{
-    u32 b = nodes[a].prev;
-
-    for (; b != invalid_heap_handle; b = nodes[a].prev)
-        a = merge(b, a);
-
-    return a;
-}
-
-template<typename A>
-constexpr typename heap<A>::handle heap<A>::merge_subheaps(handle a) noexcept
-{
-    nodes[nodes[a].child].prev = invalid_heap_handle;
-
-    const u32 e = merge_right(nodes[a].child);
-
-    return merge_left(e);
-}
-
-template<typename A>
-constexpr void heap<A>::detach_subheap(handle elem) noexcept
-{
-    if (nodes[nodes[elem].prev].child == elem)
-        nodes[nodes[elem].prev].child = nodes[elem].next;
-    else
-        nodes[nodes[elem].prev].next = nodes[elem].next;
-
-    if (nodes[elem].next != invalid_heap_handle)
-        nodes[nodes[elem].next].prev = nodes[elem].prev;
-
-    nodes[elem].prev = invalid_heap_handle;
-    nodes[elem].next = invalid_heap_handle;
+    return node{ is_in_tree(h) ? m_entries[m_pos[h]].tn
+                               : time_domain<time>::infinity,
+                 m_ids[h] };
 }
 
 //
@@ -9868,6 +10262,18 @@ inline void scheduller<A>::update(model& mdl, time tn) noexcept
 }
 
 template<typename A>
+inline void scheduller<A>::reschedule(model& mdl, time tn) noexcept
+{
+    debug::ensure(m_heap.is_in_tree(mdl.handle));
+
+    const auto old = m_heap[mdl.handle].tn;
+    if (tn < old)
+        m_heap.decrease(tn, mdl.handle);
+    else if (old < tn)
+        m_heap.increase(tn, mdl.handle);
+}
+
+template<typename A>
 inline void scheduller<A>::decrease(model& mdl, time tn) noexcept
 {
     debug::ensure(mdl.handle != invalid_heap_handle);
@@ -9899,7 +10305,7 @@ inline void scheduller<A>::pop(vector<model_id>& out) noexcept
 template<typename A>
 inline time scheduller<A>::tn() const noexcept
 {
-    return m_heap[m_heap.top()].tn;
+    return m_heap.top_tn();
 }
 
 template<typename A>
@@ -9969,10 +10375,12 @@ inline simulation::simulation(
   , active_output_ports(res.models.value())
   , active_output_messages(res.models.value())
   , message_buffer(res.connections.value())
+  , deliveries(res.connections.value(), reserve_tag)
   , parameters(res.models.value())
   , immediate_observers(res.models.value())
   , models(res.models.value())
   , hsms(res.hsms.value())
+  , memories(res.memories.value())
   , observers(res.models.value())
   , nodes(res.connections.value())
   , output_ports(res.connections.value())
@@ -9983,15 +10391,18 @@ inline simulation::simulation(
 
 inline simulation::simulation(const simulation& other) noexcept
   : immediate_models(other.immediate_models)
+  , transitions(other.transitions)
   , zero_ta_models(other.zero_ta_models)
   , active_output_ports(other.active_output_ports)
   , active_output_messages(other.active_output_messages)
   , message_buffer(other.message_buffer)
+  , deliveries(other.deliveries.capacity(), reserve_tag)
   , parameters(other.parameters)
   , immediate_observers(other.immediate_observers)
   , models(other.models)
   , hsms(other.hsms)
   , sims(other.sims)
+  , memories(other.memories)
   , observers(other.observers)
   , nodes(other.nodes)
   , output_ports(other.output_ports)
@@ -10012,11 +10423,14 @@ inline simulation& simulation::operator=(const simulation& other) noexcept
     active_output_ports = other.active_output_ports;
     active_output_messages = other.active_output_messages;
     message_buffer      = other.message_buffer;
+    deliveries.clear();
+    transitions         = other.transitions;
     parameters          = other.parameters;
     immediate_observers = other.immediate_observers;
     models              = other.models;
     hsms                = other.hsms;
     sims                = other.sims;
+    memories               = other.memories;
     observers           = other.observers;
     nodes               = other.nodes;
     output_ports        = other.output_ports;
@@ -10082,11 +10496,14 @@ inline void simulation::destroy() noexcept
     active_output_ports.destroy();
     active_output_messages.destroy();
     message_buffer.destroy();
+    deliveries.destroy();
+    transitions.destroy();
     parameters.destroy();
     immediate_observers.destroy();
 
     models.destroy();
     hsms.destroy();
+    memories.destroy();
     observers.destroy();
     nodes.destroy();
     output_ports.destroy();
@@ -10118,6 +10535,8 @@ inline void simulation::clean() noexcept
     active_output_ports.clear();
     active_output_messages.clear();
     message_buffer.clear();
+    deliveries.clear();
+    transitions.clear();
     immediate_observers.clear();
 
     dated_messages.clear();
@@ -10133,6 +10552,7 @@ inline void simulation::clear() noexcept
 
     models.clear();
     hsms.clear();
+    memories.clear();
     observers.clear();
     nodes.clear();
     output_ports.clear();
@@ -10388,36 +10808,6 @@ inline bool simulation::is_watched(const model_id id) const noexcept
     return models.try_to_get(id) and is_watched_index(get_index(id));
 }
 
-inline status simulation::watch(const model_id id) noexcept
-{
-    auto* mdl = models.try_to_get(id);
-    if (not mdl)
-        return make_error(simulation_errc::watch_model_error);
-
-    const auto can_tell = dispatch(*mdl, []<typename Dynamics>(Dynamics&) {
-        return has_output_port<Dynamics> or
-               has_watched_value_function<Dynamics>;
-    });
-
-    if (not can_tell)
-        return make_error(simulation_errc::watch_model_error);
-
-    const auto index = get_index(id);
-    const auto word  = index >> 6;
-
-    if (std::cmp_greater_equal(word, m_watched.size()) and
-        not m_watched.resize(word + 1u, u64{ 0 }))
-        return make_error(simulation_errc::watched_events_full);
-
-    const auto bit = u64{ 1 } << (index & 63u);
-    if ((m_watched[word] & bit) == 0u) {
-        m_watched[word] |= bit;
-        ++m_watched_count;
-    }
-
-    return success();
-}
-
 inline void simulation::unwatch(const model_id id) noexcept
 {
     const auto index = get_index(id);
@@ -10451,64 +10841,12 @@ inline status simulation::push_watched_event(const model_id id,
     return success();
 }
 
-inline status simulation::make_watched_lambda(model& mdl) noexcept
-{
-    const auto id = models.get_id(mdl);
-
-    return dispatch(mdl, [&]<typename Dynamics>(Dynamics& dyn) -> status {
-        if constexpr (has_lambda_function<Dynamics> and
-                      has_output_port<Dynamics>) {
-            // A message to an output port without connection is dropped by
-            // send_message(): the watched outputs get a port, even after a
-            // rewind to a snapshot taken before the watch.
-            for (auto& y : dyn.y) {
-                if (not output_ports.try_to_get(y)) {
-                    if (not output_ports.can_alloc(1) and
-                        not output_ports.grow<2, 1>())
-                        return make_error(
-                          simulation_errc::output_ports_container_full);
-
-                    y = output_ports.get_id(output_ports.alloc());
-                }
-            }
-
-            const auto first = active_output_ports.size();
-            irt_check(dyn.lambda(*this));
-
-            for (auto i = first, e = active_output_ports.size(); i != e; ++i)
-                for (i32 p = 0, n = length(dyn.y); p != n; ++p)
-                    if (dyn.y[p] == active_output_ports[i])
-                        irt_check(push_watched_event(
-                          id, p, active_output_messages[i][0]));
-        }
-
-        return success();
-    });
-}
-
 inline void simulation::unobserve(model& mdl) noexcept
 {
     if (observers.exists(mdl.obs_id))
         observers.free(mdl.obs_id);
 
     mdl.obs_id = undefined<observer_id>();
-}
-
-inline void simulation::deallocate(model_id id) noexcept
-{
-    auto* mdl = models.try_to_get(id);
-    debug::ensure(mdl);
-
-    unwatch(id);
-
-    unobserve(*mdl);
-
-    dispatch(*mdl, [this]<typename Dynamics>(Dynamics& dyn) {
-        this->do_deallocate<Dynamics>(dyn);
-    });
-
-    sched.free(*mdl);
-    models.free(*mdl);
 }
 
 template<typename Dynamics>
@@ -10539,46 +10877,17 @@ void simulation::do_deallocate(Dynamics& dyn) noexcept
         }
     }
 
+    if constexpr (std::is_same_v<Dynamics, logical_memory>) {
+        if (auto* bank = memories.try_to_get(dyn.id))
+            memories.free(*bank);
+    }
+
     std::destroy_at(&dyn);
 }
 
 inline bool simulation::can_connect(int number) const noexcept
 {
     return nodes.can_alloc(number);
-}
-
-inline status simulation::connect(model&       src,
-                                  int          port_src,
-                                  const model& dst,
-                                  int          port_dst) noexcept
-{
-    if (not is_ports_compatible(src, port_src, dst, port_dst))
-        return make_error(simulation_errc::connection_incompatible);
-
-    if (not can_connect(src, port_src, dst, port_dst))
-        return make_error(simulation_errc::connection_already_exists);
-
-    auto ret = dispatch(dst, [&]<typename Dynamics>(Dynamics& dyn) -> status {
-        if constexpr (has_input_port<Dynamics>) {
-            if (0 <= port_dst and port_dst < length(dyn.x))
-                return success();
-
-            return make_error(simulation_errc::input_port_error);
-        }
-
-        irt::unreachable();
-    });
-
-    if (ret.has_error())
-        return ret.error();
-
-    return dispatch(src, [&]<typename Dynamics>(Dynamics& dyn) -> status {
-        if constexpr (has_output_port<Dynamics>) {
-            return connect(dyn.y[port_src], get_id(dst), port_dst);
-        }
-
-        irt::unreachable();
-    });
 }
 
 inline status simulation::connect(output_port& port,
@@ -10654,34 +10963,6 @@ inline status simulation::connect(output_port_id& port,
     return connect(*y, dst, port_dst);
 }
 
-inline bool simulation::can_connect(const model& src,
-                                    int          port_src,
-                                    const model& dst,
-                                    int          port_dst) const noexcept
-{
-    return dispatch(src, [&]<typename Dynamics>(Dynamics& dyn) -> bool {
-        if constexpr (has_output_port<Dynamics>) {
-            if (const auto* y = output_ports.try_to_get(dyn.y[port_src])) {
-                for (const auto& elem : y->connections)
-                    if (elem.model == get_id(dst) and
-                        elem.port_index == port_dst)
-                        return false;
-
-                for (const auto* block = nodes.try_to_get(y->next); block;
-                     block             = nodes.try_to_get(block->next)) {
-
-                    for (const auto& elem : block->nodes)
-                        if (elem.model == get_id(dst) and
-                            elem.port_index == port_dst)
-                            return false;
-                }
-            }
-        }
-
-        return true;
-    });
-}
-
 template<typename DynamicsSrc, typename DynamicsDst>
 status simulation::connect_dynamics(DynamicsSrc& src,
                                     int          port_src,
@@ -10689,101 +10970,6 @@ status simulation::connect_dynamics(DynamicsSrc& src,
                                     int          port_dst) noexcept
 {
     return connect(get_model(src), port_src, get_model(dst), port_dst);
-}
-
-inline void simulation::disconnect(model& src,
-                                   int    port_src,
-                                   model& dst,
-                                   int    port_dst) noexcept
-{
-    dispatch(src, [&]<typename Dynamics>(Dynamics& dyn) noexcept {
-        if constexpr (has_output_port<Dynamics>) {
-            if (auto* y = output_ports.try_to_get(dyn.y[port_src])) {
-                for (auto it = y->connections.begin();
-                     it != y->connections.end();) {
-                    if (it->model == models.get_id(dst) and
-                        it->port_index == port_dst) {
-                        y->connections.swap_pop_back(it);
-                        return;
-                    } else {
-                        ++it;
-                    }
-                }
-
-                block_node* prev = nullptr;
-
-                for (auto* block = nodes.try_to_get(y->next); block;
-                     block       = nodes.try_to_get(block->next)) {
-
-                    auto connection_deleted = false;
-                    for (auto it = block->nodes.begin();
-                         it != block->nodes.end();) {
-                        if (it->model == models.get_id(dst) &&
-                            it->port_index == port_dst) {
-                            block->nodes.swap_pop_back(it);
-                            connection_deleted = true;
-                            break;
-                        } else {
-                            ++it;
-                        }
-                    }
-
-                    if (connection_deleted and block->nodes.empty()) {
-                        if (prev != nullptr) {
-                            prev->next = block->next;
-                            nodes.free(*block);
-                            block = prev;
-                        } else {
-                            if (auto* next_block = nodes.try_to_get(
-                                  block->next)) {
-                                block->nodes = next_block->nodes;
-                                block->next  = next_block->next;
-                                nodes.free(*next_block);
-                            } else {
-                                nodes.free(*block);
-                                y->next = undefined<block_node_id>();
-                                break;
-                            }
-                        }
-                    } else {
-                        prev = block;
-                    }
-                }
-            }
-        }
-    });
-}
-
-inline status simulation::initialize() noexcept
-{
-    last_valid_t = limits.begin();
-    t            = limits.begin();
-
-    clean();
-
-    for (auto& h : hsms)
-        h.flags.set(hierarchical_state_machine::option::use_source,
-                    h.compute_is_using_source());
-
-    for (auto& mdl : models)
-        irt_check(make_initialize(mdl, t));
-
-    for (auto& obs : observers) {
-        obs.reset();
-        observers.get<resampler>(observers.get_id(obs)).reset();
-
-        if (auto* mdl = models.try_to_get(obs.model())) {
-            dispatch(*mdl, [&]<typename Dynamics>(Dynamics& dyn) {
-                if constexpr (has_observation_function<Dynamics>) {
-                    obs.observe(dyn.observation(t, t - mdl->tl));
-                }
-            });
-        } else {
-            observers.free(observers.get_id(obs));
-        }
-    }
-
-    return success();
 }
 
 template<typename Dynamics>
@@ -10823,14 +11009,6 @@ status simulation::make_initialize(model& mdl, Dynamics& dyn, time t) noexcept
     }
 
     return success();
-}
-
-inline status simulation::make_initialize(model& mdl, time t) noexcept
-{
-    return dispatch(
-      mdl, [this, &mdl, t]<typename Dynamics>(Dynamics& dyn) -> status {
-          return this->make_initialize(mdl, dyn, t);
-      });
 }
 
 template<typename Dynamics>
@@ -10894,34 +11072,23 @@ status simulation::make_transition(model& mdl, Dynamics& dyn, time t) noexcept
     if (dyn.sigma != 0 && mdl.tn == t)
         mdl.tn = std::nextafter(t, t + irt::one);
 
-    debug::ensure(not sched.is_in_tree(mdl.handle));
-    if (dyn.sigma == zero)
+    // The imminent models are out of the scheduler, the receivers are still
+    // in it with their previous date.
+    const bool in_tree = sched.is_in_tree(mdl.handle);
+    if (dyn.sigma == zero) {
+        if (in_tree)
+            sched.remove(mdl);
         zero_ta_models.emplace_back(models.get_id(mdl));
-    else if (not time_domain<time>::is_infinity(mdl.tn))
+    } else if (time_domain<time>::is_infinity(mdl.tn)) {
+        if (in_tree)
+            sched.remove(mdl);
+    } else if (in_tree) {
+        sched.reschedule(mdl, mdl.tn);
+    } else {
         sched.reintegrate(mdl, mdl.tn);
+    }
 
     return success();
-}
-
-inline status simulation::make_transition(model& mdl, time t) noexcept
-{
-    return dispatch(mdl, [this, &mdl, t]<typename Dynamics>(Dynamics& dyn) {
-        return this->make_transition(mdl, dyn, t);
-    });
-}
-
-inline status simulation::make_lambda(model& mdl) noexcept
-{
-    if (m_watched_count > 0 and is_watched_index(get_index(models.get_id(mdl))))
-        return make_watched_lambda(mdl);
-
-    return dispatch(mdl, [this]<typename Dynamics>(Dynamics& dyn) -> status {
-        if constexpr (has_lambda_function<Dynamics> and
-                      has_output_port<Dynamics>)
-            return dyn.lambda(*this);
-        else
-            return success();
-    });
 }
 
 template<typename Dynamics>
@@ -10949,25 +11116,6 @@ status simulation::make_finalize(Dynamics& dyn, observer* obs, time t) noexcept
 
     if constexpr (has_finalize_function<Dynamics>) {
         irt_check(dyn.finalize(*this));
-    }
-
-    return success();
-}
-
-inline status simulation::finalize() noexcept
-{
-    debug::ensure(std::isfinite(t.load()));
-
-    for (auto& mdl : models) {
-        observer* obs = nullptr;
-        if (is_defined(mdl.obs_id))
-            obs = observers.try_to_get(mdl.obs_id);
-
-        auto ret = dispatch(mdl, [&]<typename Dynamics>(Dynamics& dyn) {
-            return this->make_finalize(dyn, obs, t);
-        });
-
-        irt_check(ret);
     }
 
     return success();
@@ -11009,130 +11157,6 @@ inline void sort_bag(std::span<message> bag) noexcept
 }
 
 } // namespace detail
-
-inline status simulation::run() noexcept
-{
-    debug::ensure(std::isfinite(t.load()));
-
-    immediate_models.clear();
-    immediate_observers.clear();
-
-    last_valid_t = t;
-    t            = next_time();
-
-    if (limits.expired(t)) {
-        t = limits.end();
-        return success();
-    }
-
-    for (const auto id : zero_ta_models)
-        immediate_models.emplace_back(id);
-    zero_ta_models.clear();
-
-    if (not sched.empty() and sched.tn() == t)
-        sched.pop(immediate_models);
-
-    if (immediate_models.empty())
-        return success();
-
-    // A step of Parallel DEVS: the outputs of all the imminent models, the
-    // routing of the messages, then one transition for each imminent or
-    // receiving model with its bag.
-    active_output_ports.clear();
-    active_output_messages.clear();
-    for (const auto id : immediate_models)
-        if (auto* mdl = models.try_to_get(id); mdl)
-            irt_check(make_lambda(*mdl));
-
-    // First, we compute the input_port::capacity.
-
-    u32 global_messages_number = 0;
-
-    for (const auto y_id : active_output_ports) {
-        if (auto* y = output_ports.try_to_get(y_id)) {
-            y->for_each(
-              models, nodes,
-              [](model& mdl, const auto port_index,
-                 auto& global_messages_number) noexcept {
-                  dispatch(
-                    mdl,
-                    []<typename Dynamics>(
-                      Dynamics& dyn, const auto port_index,
-                      auto& global_messages_number) noexcept {
-                        if constexpr (has_input_port<Dynamics>) {
-                            dyn.x[port_index].capacity += 1u;
-                            dyn.x[port_index].position = 0u;
-                            dyn.x[port_index].size     = 0u;
-
-                            global_messages_number += 1;
-                        }
-                    },
-                    port_index, global_messages_number);
-              },
-              global_messages_number);
-        }
-    }
-
-    // Then, we copy the @c active_output_messages on the @c message_buffer
-    // vector according to the @c input_port::capacity, index and position.
-    // A receiver still in the scheduler is not imminent: it leaves the
-    // scheduler to make its transition in this step.
-
-    message_buffer.resize(global_messages_number);
-    u32 global_position = 0;
-
-    for (auto i = 0; i < active_output_ports.ssize(); ++i) {
-        if (auto* y = output_ports.try_to_get(active_output_ports[i])) {
-            y->for_each(
-              models, nodes,
-              [this, &global_position](auto& mdl, const auto port_index,
-                                       const auto& msg) {
-                  dispatch(mdl, [&]<typename Dynamics>(Dynamics& dyn) {
-                      if constexpr (has_input_port<Dynamics>) {
-                          auto& x = dyn.x[port_index];
-
-                          if (x.size == 0) {
-                              x.position = global_position;
-                              global_position += x.capacity;
-
-                              // The first message of the step for a model
-                              // not imminent: an imminent model has tn equal
-                              // to t, a passive model is out of the scheduler.
-                              debug::ensure(mdl.handle != invalid_heap_handle);
-                              const auto first = std::ranges::all_of(
-                                dyn.x,
-                                [](const auto& p) { return p.size == 0; });
-
-                              if (first and mdl.tn != t) {
-                                  if (sched.is_in_tree(mdl.handle))
-                                      sched.remove(mdl);
-
-                                  immediate_models.emplace_back(
-                                    models.get_id(mdl));
-                              }
-                          }
-
-                          const auto start_at = x.position + x.size;
-                          ++x.size;
-
-                          message_buffer[start_at] = msg;
-
-                          if (x.size == x.capacity)
-                              detail::sort_bag(std::span(
-                                message_buffer.data() + x.position, x.size));
-                      }
-                  });
-              },
-              active_output_messages[i]);
-        }
-    }
-
-    for (const auto id : immediate_models)
-        if (auto* mdl = models.try_to_get(id); mdl)
-            irt_check(make_transition(*mdl, t));
-
-    return success();
-}
 
 //
 // class HSM
@@ -11280,61 +11304,6 @@ Dynamics& simulation::alloc() noexcept
         dyn.id = undefined<hsm_id>();
 
     return dyn;
-}
-
-//! @brief This function allocates dynamics and models.
-inline model& simulation::clone(const model& mdl) noexcept
-{
-    fatal::ensure(models.can_alloc(1));
-
-    auto& new_mdl  = models.alloc();
-    new_mdl.type   = mdl.type;
-    new_mdl.handle = invalid_heap_handle;
-
-    dispatch(new_mdl, [&]<typename Dynamics>(Dynamics& dyn) -> void {
-        const auto& src_dyn = get_dyn<Dynamics>(mdl);
-        std::construct_at(&dyn, src_dyn);
-
-        parameters[models.get_id(new_mdl)] = parameters[models.get_id(mdl)];
-
-        if constexpr (has_input_port<Dynamics>)
-            for (int i = 0, e = length(dyn.x); i != e; ++i)
-                dyn.x[i].reset();
-
-        if constexpr (has_output_port<Dynamics>)
-            for (int i = 0, e = length(dyn.y); i != e; ++i)
-                dyn.y[i] = undefined<output_port_id>();
-    });
-
-    return new_mdl;
-}
-
-//! @brief This function allocates dynamics and models.
-inline model& simulation::alloc(dynamics_type type) noexcept
-{
-    fatal::ensure(models.can_alloc(1));
-
-    auto& mdl  = models.alloc();
-    mdl.type   = type;
-    mdl.handle = invalid_heap_handle;
-
-    dispatch(mdl, []<typename Dynamics>(Dynamics& dyn) -> void {
-        std::construct_at(&dyn);
-
-        if constexpr (has_input_port<Dynamics>)
-            for (int i = 0, e = length(dyn.x); i != e; ++i)
-                dyn.x[i].reset();
-
-        if constexpr (has_output_port<Dynamics>)
-            for (int i = 0, e = length(dyn.y); i != e; ++i)
-                dyn.y[i] = undefined<output_port_id>();
-
-        if constexpr (std::is_same_v<Dynamics, hsm_wrapper>) {
-            dyn.id = undefined<hsm_id>();
-        }
-    });
-
-    return mdl;
 }
 
 inline bool is_ports_compatible(const model& mdl_src,
@@ -11805,7 +11774,7 @@ void output_port::for_each(data_array<model, model_id>&           models,
 {
     for (auto it = connections.begin(); it != connections.end();) {
         if (model* mdl = models.try_to_get(it->model)) {
-            std::invoke(fn, *mdl, it->port_index, args...);
+            std::invoke(fn, *mdl, it->model, it->port_index, args...);
             ++it;
         } else {
             connections.swap_pop_back(it);
@@ -11819,7 +11788,7 @@ void output_port::for_each(data_array<model, model_id>&           models,
 
         for (auto it = block->nodes.begin(); it != block->nodes.end();) {
             if (model* mdl = models.try_to_get(it->model)) {
-                std::invoke(fn, *mdl, it->port_index, args...);
+                std::invoke(fn, *mdl, it->model, it->port_index, args...);
                 ++it;
             } else {
                 block->nodes.swap_pop_back(it);

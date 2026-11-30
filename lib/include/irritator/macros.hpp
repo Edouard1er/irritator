@@ -26,6 +26,15 @@
 #define irt_force_inline_attribute inline
 #endif
 
+// Keeps a rare path, as a reallocation, out of the inlined common path.
+#if defined(__GNUC__) || defined(__clang__)
+#define irt_noinline_attribute [[gnu::noinline]]
+#elif defined(_MSC_VER)
+#define irt_noinline_attribute __declspec(noinline)
+#else
+#define irt_noinline_attribute
+#endif
+
 namespace irt {
 
 using i8  = int8_t;
@@ -67,10 +76,16 @@ inline constexpr void ensure(T&& assertion) noexcept
 namespace debug {
 
 #ifdef IRRITATOR_ENABLE_DEBUG
-static constexpr bool enable_ensure     = true;
+static constexpr bool enable_ensure = true;
+#else
+static constexpr bool enable_ensure = false;
+#endif
+
+// The log of each allocation in irt-mem.txt slows the debug builds down by an
+// order of magnitude: it is enabled apart.
+#ifdef IRRITATOR_ENABLE_MEMORY_LOG
 static constexpr bool enable_memory_log = true;
 #else
-static constexpr bool enable_ensure     = false;
 static constexpr bool enable_memory_log = false;
 #endif
 

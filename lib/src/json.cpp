@@ -486,6 +486,16 @@ struct json_reader {
         return true;
     }
 
+    bool copy_u64_to(u16& dst) noexcept
+    {
+        if (!(temp_u64 <= UINT16_MAX))
+            return error("not a 16 bits unsigned integer: {}", temp_u64);
+
+        dst = static_cast<u16>(temp_u64);
+
+        return true;
+    }
+
     bool copy_u64_to(u8& dst) noexcept
     {
         if (!(temp_u64 <= UINT8_MAX))
@@ -601,6 +611,16 @@ struct json_reader {
         return true;
     }
 
+    bool project_memory_observers_can_alloc(std::integral auto i) noexcept
+    {
+        if (not pj().memory_observers.can_alloc(i) and
+            not pj().memory_observers.grow<2, 1>())
+            return error("can not allocate more memory observers (max: {})",
+                         pj().memory_observers.capacity());
+
+        return true;
+    }
+
     bool project_grid_observers_can_alloc(std::integral auto i) noexcept
     {
         if (not pj().grid_observers.can_alloc(i) and
@@ -614,7 +634,7 @@ struct json_reader {
     bool generic_can_alloc(generic_component& compo,
                            std::integral auto i) noexcept
     {
-        if (not compo.children.can_alloc(i) and not compo.children.grow<2, 1>())
+        if (not compo.grow_children(static_cast<int>(i)))
             return error(
               "can not allocate more child in generic component (max: {})",
               compo.children.capacity());
@@ -1344,6 +1364,46 @@ struct json_reader {
               if ("k"sv == name)
                   return read_temp_real(value) &&
                          copy_real_to(p.reals[qss_gain_tag::k]);
+
+              return error("unknown element");
+          });
+    }
+
+    bool read_dynamics(const rapidjson::Value& val,
+                       logical_memory_tag,
+                       parameter& p) noexcept
+    {
+        auto_stack a(this, "dynamics logical memory");
+
+        return for_each_member(
+          val, [&](const auto name, const auto& value) noexcept -> bool {
+              if ("source-content-id"sv == name)
+                  return read_temp_u64(value) and
+                         copy_source_to_parameter(
+                           p.integers[logical_memory_tag::source_content]);
+
+              if ("content-size"sv == name)
+                  return read_temp_i64(value) and
+                         copy_i64_to(
+                           p.integers[logical_memory_tag::content_size]);
+
+              return error("unknown element");
+          });
+    }
+
+    bool read_dynamics(const rapidjson::Value& val,
+                       logical_clock_tag,
+                       parameter& p) noexcept
+    {
+        auto_stack a(this, "dynamics logical clock");
+
+        return for_each_member(
+          val, [&](const auto name, const auto& value) noexcept -> bool {
+              if ("period"sv == name)
+                  return read_real(value, p.reals[logical_clock_tag::period]);
+
+              if ("offset"sv == name)
+                  return read_real(value, p.reals[logical_clock_tag::offset]);
 
               return error("unknown element");
           });
@@ -2423,10 +2483,27 @@ struct json_reader {
     {
         auto_stack a(this, "component generic connect");
 
-        if (auto* c_src = compo.children.try_to_get(src); c_src)
-            if (auto* c_dst = compo.children.try_to_get(dst); c_dst)
-                if (compo.connect(*c_src, p_src, *c_dst, p_dst))
+        if (auto* c_src = compo.children.try_to_get(src); c_src) {
+            if (auto* c_dst = compo.children.try_to_get(dst); c_dst) {
+                const auto ret = compo.connect(*c_src, p_src, *c_dst, p_dst);
+                if (ret)
                     return true;
+
+                // A file written before the port types were checked can hold
+                // such a connection: dropping it keeps the file readable.
+                if (ret.error() ==
+                    error_code(
+                      modeling_errc::generic_connection_compatibility_error)) {
+                    warning("skip the connection between incompatible ports "
+                            "{} ({}) and {} ({})",
+                            dynamics_type_names[ordinal(c_src->id.mdl_type)],
+                            p_src.model,
+                            dynamics_type_names[ordinal(c_dst->id.mdl_type)],
+                            p_dst.model);
+                    return true;
+                }
+            }
+        }
 
         return error("fail to connect generic component children");
     }
@@ -2701,7 +2778,7 @@ struct json_reader {
                get_y_port(compo, str_port, port) &&
                get_y_port(ids, gen, src_id, src_str_port, src_int_port,
                           src_port) &&
-               gen.connections.can_alloc() &&
+               gen.output_connections.can_alloc() &&
                require(src_port, "port-source") && require(port, "port") &&
                modeling_connect_output(gen, src_id, *src_port, *port);
     }
@@ -2744,7 +2821,7 @@ struct json_reader {
                get_x_port(compo, str_port, port) &&
                get_x_port(ids, gen, dst_id, dst_str_port, dst_int_port,
                           dst_port) &&
-               gen.connections.can_alloc() &&
+               gen.input_connections.can_alloc() &&
                require(dst_port, "port-destination") && require(port, "port") &&
                modeling_connect_input(gen, *port, dst_id, *dst_port);
     }
@@ -2846,6 +2923,22 @@ struct json_reader {
         unreachable();
     }
 
+    /** The connections of a file may exceed the default capacities. */
+    bool generic_connections_can_alloc(generic_component&        gen,
+                                       const rapidjson::SizeType n) noexcept
+    {
+        const auto fit = [n](auto& connections) noexcept {
+            return connections.can_alloc(n) or
+                   connections.reserve(connections.size() + n);
+        };
+
+        if (fit(gen.connections) and fit(gen.input_connections) and
+            fit(gen.output_connections))
+            return true;
+
+        return error("can not allocate {} connections", n);
+    }
+
     bool read_connections(const rapidjson::Value& val,
                           const file_access&      files,
                           const component_access& ids,
@@ -2855,6 +2948,7 @@ struct json_reader {
         auto_stack s(this, "component generic connections");
 
         return is_value_array(val) &&
+               generic_connections_can_alloc(gen, val.GetArray().Size()) &&
                for_each_array(
                  val,
                  [&](const auto /*i*/, const auto& val_con) noexcept -> bool {
@@ -4403,6 +4497,9 @@ struct json_reader {
               if ("graph"sv == name)
                   return read_project_graph_observations(value);
 
+              if ("memory"sv == name)
+                  return read_project_memory_observations(value);
+
               return error("unknown element: {}", name);
           });
     }
@@ -4733,6 +4830,77 @@ struct json_reader {
                require(parent_id, "grid") and require(grid_tn_id, "access") and
                require(mdl_id, "access") and
                grid_observation_init(grid, *parent_id, *grid_tn_id, *mdl_id);
+    }
+
+    bool read_project_memory_observation(const rapidjson::Value& val,
+                                         memory_observer&        mem) noexcept
+    {
+        auto_stack s(this, "project memory observation");
+
+        std::optional<tree_node_id> tn_id;
+        std::optional<model_id>     mdl_id;
+
+        return for_each_member(
+                 val,
+                 [&](const auto name, const auto& value) noexcept -> bool {
+                     unique_id_path path;
+
+                     if ("name"sv == name)
+                         return read_temp_string(value) &&
+                                copy_string_to(mem.name);
+
+                     if ("access"sv == name)
+                         return read_project_unique_id_path(value, path) &&
+                                convert_to_tn_model_ids(path, tn_id, mdl_id);
+
+                     if ("address"sv == name)
+                         return read_temp_u64(value) &&
+                                copy_u64_to(mem.address);
+
+                     if ("rows"sv == name)
+                         return read_temp_i64(value) && copy_i64_to(mem.rows);
+
+                     if ("columns"sv == name)
+                         return read_temp_i64(value) && copy_i64_to(mem.cols);
+
+                     if ("scale-min"sv == name)
+                         return read_temp_real(value) &&
+                                copy_real_to(mem.scale_min);
+
+                     if ("scale-max"sv == name)
+                         return read_temp_real(value) &&
+                                copy_real_to(mem.scale_max);
+
+                     if ("color-map"sv == name)
+                         return read_temp_i64(value) &&
+                                copy_i64_to(mem.color_map);
+
+                     return true;
+                 }) and
+               require(tn_id, "access") and
+               require(mdl_id, "access") and [&]() noexcept
+        {
+            mem.tn_id  = *tn_id;
+            mem.mdl_id = *mdl_id;
+            return true;
+        }
+        ();
+    }
+
+    bool read_project_memory_observations(const rapidjson::Value& val) noexcept
+    {
+        auto_stack s(this, "project memory observations");
+
+        i64 size = 0;
+
+        return is_value_array(val) && copy_array_size(val, size) &&
+               project_memory_observers_can_alloc(size) &&
+               for_each_array(
+                 val,
+                 [&](const auto /*i*/, const auto& value) noexcept -> bool {
+                     auto& mem = pj().memory_observers.alloc();
+                     return read_project_memory_observation(value, mem);
+                 });
     }
 
     bool read_project_grid_observations(const rapidjson::Value& val) noexcept
@@ -5768,6 +5936,67 @@ struct json_writer {
                const parameter& /*p*/) noexcept
     {
         writer.StartObject();
+        writer.EndObject();
+    }
+
+    template<typename Writer>
+    void write(Writer& writer,
+               const file_access& /*files*/,
+               const component_access& /*ids*/,
+               const logical_xor_2_tag,
+               const component& /*compo*/,
+               const parameter& /*p*/) noexcept
+    {
+        writer.StartObject();
+        writer.EndObject();
+    }
+
+    template<typename Writer>
+    void write(Writer& writer,
+               const file_access& /*files*/,
+               const component_access& /*ids*/,
+               const logical_d_flipflop_tag,
+               const component& /*compo*/,
+               const parameter& /*p*/) noexcept
+    {
+        writer.StartObject();
+        writer.EndObject();
+    }
+
+    template<typename Writer>
+    void write(Writer& writer,
+               const file_access& /*files*/,
+               const component_access& /*ids*/,
+               const logical_memory_tag,
+               const component& /*compo*/,
+               const parameter& p) noexcept
+    {
+        writer.StartObject();
+
+        if (p.integers[logical_memory_tag::content_size] > 0) {
+            writer.Key("source-content-id");
+            writer.Uint64(get_index(enum_cast<external_source_definition::id>(
+              p.integers[logical_memory_tag::source_content])));
+            writer.Key("content-size");
+            writer.Int64(p.integers[logical_memory_tag::content_size]);
+        }
+
+        writer.EndObject();
+    }
+
+    template<typename Writer>
+    void write(Writer& writer,
+               const file_access& /*files*/,
+               const component_access& /*ids*/,
+               const logical_clock_tag,
+               const component& /*compo*/,
+               const parameter& p) noexcept
+    {
+        writer.StartObject();
+        writer.Key("period");
+        writer.Double(p.reals[logical_clock_tag::period]);
+        writer.Key("offset");
+        writer.Double(p.reals[logical_clock_tag::offset]);
         writer.EndObject();
     }
 
@@ -7342,6 +7571,46 @@ struct json_writer {
     }
 
     template<typename Writer>
+    void do_project_save_memory_observations(Writer&        w,
+                                             const project& pj) noexcept
+    {
+        if (pj.memory_observers.empty())
+            return;
+
+        w.Key("memory");
+        w.StartArray();
+
+        for (const auto& mem : pj.memory_observers) {
+            w.StartObject();
+            w.Key("name");
+            w.String(mem.name.begin(),
+                     static_cast<rapidjson::SizeType>(mem.name.size()));
+
+            unique_id_path path;
+            w.Key("access");
+            pj.build_unique_id_path(mem.tn_id, mem.mdl_id, path);
+            write_project_unique_id_path(w, path);
+
+            w.Key("address");
+            w.Uint(mem.address);
+            w.Key("rows");
+            w.Int(mem.rows);
+            w.Key("columns");
+            w.Int(mem.cols);
+            w.Key("scale-min");
+            w.Double(mem.scale_min);
+            w.Key("scale-max");
+            w.Double(mem.scale_max);
+            w.Key("color-map");
+            w.Int(mem.color_map);
+
+            w.EndObject();
+        }
+
+        w.EndArray();
+    }
+
+    template<typename Writer>
     void do_project_save_graph_observations(Writer&        w,
                                             const project& pj) noexcept
     {
@@ -7382,6 +7651,7 @@ struct json_writer {
         do_project_save_variable_observation(w, pj);
         do_project_save_grid_observations(w, pj);
         do_project_save_graph_observations(w, pj);
+        do_project_save_memory_observations(w, pj);
         w.EndObject();
     }
 

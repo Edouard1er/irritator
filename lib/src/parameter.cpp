@@ -709,6 +709,40 @@ static void parameter_init(parameter& /*param*/,
                            const logical_invert& /*dyn*/) noexcept
 {}
 
+static void model_init(const parameter& /*param*/,
+                       logical_d_flipflop& /*dyn*/) noexcept
+{}
+
+static void model_init(const parameter& param, logical_memory& dyn) noexcept
+{
+    dyn.content.reset(param.integers[logical_memory_tag::source_content]);
+    dyn.content_size = static_cast<i32>(
+      param.integers[logical_memory_tag::content_size]);
+}
+
+static void parameter_init(parameter& param, const logical_memory& dyn) noexcept
+{
+    param.integers[logical_memory_tag::source_content] = from_source(
+      dyn.content);
+    param.integers[logical_memory_tag::content_size] = dyn.content_size;
+}
+
+static void model_init(const parameter& param, logical_clock& dyn) noexcept
+{
+    dyn.period = param.reals[logical_clock_tag::period];
+    dyn.offset = param.reals[logical_clock_tag::offset];
+}
+
+static void parameter_init(parameter& param, const logical_clock& dyn) noexcept
+{
+    param.reals[logical_clock_tag::period] = dyn.period;
+    param.reals[logical_clock_tag::offset] = dyn.offset;
+}
+
+static void parameter_init(parameter& /*param*/,
+                           const logical_d_flipflop& /*dyn*/) noexcept
+{}
+
 static void model_init(const parameter& param, hsm_wrapper& dyn) noexcept
 {
     dyn.id      = enum_cast<hsm_id>(param.integers[hsm_wrapper_tag::id]);
@@ -904,6 +938,10 @@ void parameter::init_from(const dynamics_type type) noexcept
               param.set_time_func(zero, 0.01, 0);
           }
 
+          if constexpr (std::is_same_v<Tag, logical_clock_tag>) {
+              param.set_logical_clock(one);
+          }
+
           if constexpr (std::is_same_v<Tag, queue_tag>) {
               param.set_queue(one);
           }
@@ -975,6 +1013,13 @@ parameter& parameter::set_integrator(real X, real dQ) noexcept
 {
     reals[qss_integrator_tag::X]  = std::isfinite(X) ? X : 0.0;
     reals[qss_integrator_tag::dQ] = std::isfinite(dQ) ? dQ : 0.01;
+    return *this;
+}
+
+parameter& parameter::set_logical_clock(real period, real offset) noexcept
+{
+    reals[logical_clock_tag::period] = period;
+    reals[logical_clock_tag::offset] = offset;
     return *this;
 }
 
@@ -1100,6 +1145,24 @@ parameter& parameter::set_priority_queue_ta(const source_type   type,
                                             const source_any_id id) noexcept
 {
     integers[priority_queue_tag::source_ta] = from_source(type, id);
+    return *this;
+}
+
+parameter& parameter::set_logical_memory(const source_type   type,
+                                         const source_any_id id,
+                                         const i32           size) noexcept
+{
+    integers[logical_memory_tag::source_content] = from_source(type, id);
+    integers[logical_memory_tag::content_size]   = size;
+    return *this;
+}
+
+parameter& parameter::set_logical_memory(
+  const external_source_definition::id id,
+  const i32                            size) noexcept
+{
+    integers[logical_memory_tag::source_content] = ordinal(id);
+    integers[logical_memory_tag::content_size]   = size;
     return *this;
 }
 
