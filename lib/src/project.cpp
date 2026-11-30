@@ -403,6 +403,7 @@ public:
 
         auto& sim_sim = pj.sim.sims.alloc();
         irt_check(modsim.copy_to(sim_sim));
+        irt_check(modsim.pj.apply_instance_parameters(ids, sim_sim.sim));
 
         return pj.sim.sims.get_id(sim_sim);
     }
@@ -684,83 +685,73 @@ static auto make_tree_simulation_leaf(project_to_simulation&  sc,
     return success();
 }
 
-static auto make_tree_constant_leaf(project_to_simulation& /*sc*/,
-                                    const component_access& ids,
-                                    tree_node&              parent,
-                                    const parameter&        mod_parameter,
-                                    parameter&              sim_parameter,
-                                    constant& dyn) noexcept -> status
+static status resolve_constant_value(const component_access& ids,
+                                     const tree_node&        parent,
+                                     parameter&              param) noexcept
 {
-    const auto raw_type = mod_parameter.integers[constant_tag::i_type];
-    debug::ensure(0 <= raw_type and raw_type < constant::init_type_count);
+    const auto apply_count = [&](expected<int> count) -> status {
+        if (count.has_error())
+            return count.error();
 
-    const auto type_64 = 0 <= raw_type and raw_type < constant::init_type_count
-                           ? raw_type
-                           : 0;
+        param.reals[constant_tag::value] = *count;
+        return success();
+    };
+    const auto port = enum_cast<port_id>(param.integers[constant_tag::i_port]);
 
-    const auto type = enum_cast<constant::init_type>(type_64);
-
-    switch (type) {
-    case constant::init_type::constant:
-        break;
-
-    case constant::init_type::incoming_component_all: {
-        if (auto nb = get_incoming_connection(ids, parent); nb.has_value()) {
-            sim_parameter.reals[constant_tag::value] = *nb;
-            dyn.value                                = *nb;
-        } else
-            return nb.error();
-    } break;
-
-    case constant::init_type::outcoming_component_all: {
-        if (auto nb = get_outcoming_connection(ids, parent); nb.has_value()) {
-            sim_parameter.reals[constant_tag::value] = *nb;
-            dyn.value                                = *nb;
-        } else
-            return nb.error();
-    } break;
-
-    case constant::init_type::incoming_component_n: {
-        const auto port = mod_parameter.integers[constant_tag::i_port];
-        const auto id   = enum_cast<port_id>(port);
-
-        if (not ids.exists(parent.id))
-            return make_error(project_errc::component_unknown);
-
-        if (not ids.components[parent.id].x.exists(id))
-            return make_error(project_errc::component_port_x_unknown);
-
-        if (auto nb = get_incoming_connection(ids, parent, id);
-            nb.has_value()) {
-            sim_parameter.reals[constant_tag::value] = *nb;
-            dyn.value                                = *nb;
-            return success();
-        } else
-            return nb.error();
-    } break;
-
-    case constant::init_type::outcoming_component_n: {
-        const auto port = mod_parameter.integers[constant_tag::i_port];
-        const auto id   = enum_cast<port_id>(port);
-
-        if (not ids.exists(parent.id))
-            return make_error(project_errc::component_unknown);
-
-        if (not ids.components[parent.id].y.exists(id))
-            return make_error(project_errc::component_port_y_unknown);
-
-        if (auto nb = get_outcoming_connection(ids, parent, id);
-            nb.has_value()) {
-            sim_parameter.reals[constant_tag::value] = *nb;
-            dyn.value                                = *nb;
-            return success();
-        } else
-            return nb.error();
-    } break;
+    switch (param.integers[constant_tag::i_type]) {
+    case ordinal(constant::init_type::incoming_component_all):
+        return apply_count(get_incoming_connection(ids, parent));
+    case ordinal(constant::init_type::outcoming_component_all):
+        return apply_count(get_outcoming_connection(ids, parent));
+    case ordinal(constant::init_type::incoming_component_n):
+        return apply_count(get_incoming_connection(ids, parent, port));
+    case ordinal(constant::init_type::outcoming_component_n):
+        return apply_count(get_outcoming_connection(ids, parent, port));
+    default:
+        return success();
     }
+}
 
+status project::apply_instance_parameters(const component_access& ids,
+                                          simulation& target) const noexcept
+{
+    const auto& parents   = parameters.get<tree_node_id>();
+    const auto& models    = parameters.get<model_id>();
+    const auto& overrides = parameters.get<parameter>();
+
+    for (const auto id : parameters) {
+        const auto  mdl_id = models[id];
+        const auto* mdl    = target.models.try_to_get(mdl_id);
+        const auto* parent = tree_nodes.try_to_get(parents[id]);
+        if (not mdl or not parent)
+            continue;
+
+        auto& runtime = target.parameters[mdl_id];
+        auto  param   = overrides[id];
+
+        // Source IDs are already in the simulation's namespace. Wrapper IDs
+        // and connection-derived values belong to the compiled structure.
+        switch (mdl->type) {
+        case dynamics_type::hsm_wrapper:
+            param.integers[hsm_wrapper_tag::id] =
+              runtime.integers[hsm_wrapper_tag::id];
+            break;
+        case dynamics_type::simulation_wrapper:
+            param.integers[simulation_wrapper_tag::id] =
+              runtime.integers[simulation_wrapper_tag::id];
+            break;
+        case dynamics_type::constant:
+            irt_check(resolve_constant_value(ids, *parent, param));
+            break;
+        default:
+            break;
+        }
+
+        runtime = param;
+    }
     return success();
 }
+
 
 static auto make_tree_leaf(project_to_simulation&          sc,
                            const component_access&         ids,
@@ -835,15 +826,8 @@ static auto make_tree_leaf(project_to_simulation&          sc,
           }
 
           if constexpr (std::is_same_v<Dynamics, constant>) {
-              // For constant, we need to update the real simulation
-              // parameter that are different between modeling and
-              // simulation about input connection.
-
-              if (const auto ret = make_tree_constant_leaf(
-                    sc, ids, parent, gen.children_parameters[ch_id],
-                    sc.pj.sim.parameters[new_mdl_id], dyn);
-                  ret.has_error())
-                  return ret.error();
+              irt_check(resolve_constant_value(
+                ids, parent, sc.pj.sim.parameters[new_mdl_id]));
           }
 
           sc.pj.sim.parameters[new_mdl_id].copy_to(new_mdl);

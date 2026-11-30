@@ -1253,6 +1253,11 @@ public:
     }
 
 private:
+    friend class project_to_simulation;
+
+    status apply_instance_parameters(const component_access& ids,
+                                     simulation& target) const noexcept;
+
     void save_simulation_graph(const std::string_view file_name) noexcept;
 
 public:
