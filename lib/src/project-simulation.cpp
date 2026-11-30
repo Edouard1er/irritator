@@ -302,6 +302,15 @@ status project::simulation_init(const modeling& mod) noexcept
         return make_error(project_errc::empty_project);
     }
 
+    if (auto r = mod.ids.read([&](const auto& ids, auto) {
+            return apply_instance_parameters(ids, sim);
+        });
+        r.has_error()) {
+        simulation_state = simulation_status::not_started;
+        log(log_level::error, "project: instance parameters failed"sv);
+        return r.error();
+    }
+
     sim.clean();
     sim.observers.clear();
 
