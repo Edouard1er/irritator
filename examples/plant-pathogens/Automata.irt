@@ -1,0 +1,422 @@
+{
+    "name": "Arabodopsis-HSM",
+    "constant-sources": [],
+    "binary-file-sources": [],
+    "text-file-sources": [],
+    "random-sources": [],
+    "colors": [
+        0.2908779978752136,
+        0.4690265655517578,
+        0.26771870255470276,
+        1.0
+    ],
+    "type": "hsm",
+    "states": [
+        {
+            "id": 0,
+            "name": "p",
+            "enter": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "exit": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "if": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "else": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "condition": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 1,
+                "port": 0,
+                "mask": 0
+            },
+            "if-transition": 255,
+            "else-transition": 255,
+            "super-id": 255,
+            "sub-id": 1,
+            "x": 64.0,
+            "y": 77.0
+        },
+        {
+            "id": 1,
+            "enter": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "exit": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "if": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "else": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "condition": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 1,
+                "port": 0,
+                "mask": 3
+            },
+            "if-transition": 2,
+            "else-transition": 255,
+            "super-id": 0,
+            "sub-id": 255,
+            "x": -1296.0,
+            "y": 54.0
+        },
+        {
+            "id": 3,
+            "enter": {
+                "var-1": 9,
+                "var-2": 12,
+                "type": 5
+            },
+            "exit": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "if": {
+                "var-1": 1,
+                "var-2": 11,
+                "type": 4,
+                "constant-r": 1.0
+            },
+            "else": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "condition": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 2
+            },
+            "if-transition": 4,
+            "else-transition": 4,
+            "super-id": 0,
+            "sub-id": 255,
+            "x": -912.0,
+            "y": 54.0
+        },
+        {
+            "id": 5,
+            "enter": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "exit": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "if": {
+                "var-1": 1,
+                "var-2": 10,
+                "type": 0,
+                "constant-i": 1
+            },
+            "else": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "condition": {
+                "var-1": 8,
+                "var-2": 11,
+                "type": 5,
+                "constant-r": 0.0
+            },
+            "if-transition": 6,
+            "else-transition": 4,
+            "super-id": 0,
+            "sub-id": 255,
+            "x": 4.0,
+            "y": 124.0
+        },
+        {
+            "id": 8,
+            "enter": {
+                "var-1": 9,
+                "var-2": 8,
+                "type": 10
+            },
+            "exit": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "if": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "else": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "condition": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "if-transition": 7,
+            "else-transition": 255,
+            "super-id": 0,
+            "sub-id": 255,
+            "x": -86.07470703125,
+            "y": 283.3388366699219
+        },
+        {
+            "id": 10,
+            "name": "end",
+            "enter": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "exit": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "if": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "else": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "condition": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "if-transition": 255,
+            "else-transition": 255,
+            "super-id": 0,
+            "sub-id": 255,
+            "x": 515.0,
+            "y": 60.0
+        },
+        {
+            "id": 7,
+            "enter": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "exit": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "if": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "else": {
+                "var-1": 8,
+                "var-2": 2,
+                "type": 5
+            },
+            "condition": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 2
+            },
+            "if-transition": 9,
+            "else-transition": 8,
+            "super-id": 0,
+            "sub-id": 255,
+            "x": 484.0,
+            "y": 124.0
+        },
+        {
+            "id": 9,
+            "enter": {
+                "var-1": 2,
+                "var-2": 11,
+                "type": 4,
+                "constant-r": 1.0
+            },
+            "exit": {
+                "var-1": 3,
+                "var-2": 11,
+                "type": 4,
+                "constant-r": 1.0
+            },
+            "if": {
+                "var-1": 3,
+                "var-2": 14,
+                "type": 4
+            },
+            "else": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "condition": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "if-transition": 10,
+            "else-transition": 255,
+            "super-id": 0,
+            "sub-id": 255,
+            "x": 700.0,
+            "y": 124.0
+        },
+        {
+            "id": 6,
+            "enter": {
+                "var-1": 9,
+                "var-2": 13,
+                "type": 5
+            },
+            "exit": {
+                "var-1": 9,
+                "var-2": 8,
+                "type": 10
+            },
+            "if": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "else": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "condition": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "if-transition": 7,
+            "else-transition": 255,
+            "super-id": 0,
+            "sub-id": 255,
+            "x": 196.0,
+            "y": 124.0
+        },
+        {
+            "id": 4,
+            "enter": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "exit": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "if": {
+                "var-1": 8,
+                "var-2": 2,
+                "type": 5
+            },
+            "else": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "condition": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 1,
+                "port": 4,
+                "mask": 15
+            },
+            "if-transition": 5,
+            "else-transition": 3,
+            "super-id": 0,
+            "sub-id": 255,
+            "x": -116.0,
+            "y": 364.0
+        },
+        {
+            "id": 2,
+            "enter": {
+                "var-1": 7,
+                "var-2": 1,
+                "type": 5
+            },
+            "exit": {
+                "var-1": 8,
+                "var-2": 2,
+                "type": 5
+            },
+            "if": {
+                "var-1": 1,
+                "var-2": 10,
+                "type": 0,
+                "constant-i": 1
+            },
+            "else": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "condition": {
+                "var-1": 0,
+                "var-2": 0,
+                "type": 0
+            },
+            "if-transition": 3,
+            "else-transition": 255,
+            "super-id": 0,
+            "sub-id": 255,
+            "x": -572.0,
+            "y": 124.0
+        }
+    ],
+    "top": 0,
+    "i1": 0,
+    "i2": 0,
+    "r1": 0.0,
+    "r2": 0.0,
+    "timeout": Infinity,
+    "source-type": 1,
+    "source-id": 0,
+    "constants": [
+        1.0,
+        5.0,
+        1.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+    ]
+}

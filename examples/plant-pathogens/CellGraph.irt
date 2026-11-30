@@ -1,0 +1,91 @@
+{
+    "name": "Arabodopsis-Cell",
+    "constant-sources": [],
+    "binary-file-sources": [],
+    "text-file-sources": [],
+    "random-sources": [],
+    "colors": [
+        0.24257969856262207,
+        0.3526146113872528,
+        0.7831858396530151,
+        1.0
+    ],
+    "x": [
+        {
+            "name": "m",
+            "type": "sum",
+            "x": 303.0,
+            "y": 82.0
+        },
+        {
+            "name": "n",
+            "type": "sum",
+            "x": 135.0,
+            "y": 202.0
+        }
+    ],
+    "y": [
+        {
+            "name": "m",
+            "type": "classic",
+            "x": 718.0,
+            "y": 119.0
+        },
+        {
+            "name": "n",
+            "type": "classic",
+            "x": 742.0,
+            "y": 239.0
+        }
+    ],
+    "type": "simple",
+    "children": [
+        {
+            "id": 0,
+            "x": 399.0,
+            "y": 10.0,
+            "name": "automata",
+            "configurable": true,
+            "observable": true,
+            "type": "hsm_wrapper",
+            "dynamics": {
+                "hsm": {
+                    "path": "user",
+                    "directory": "plant-pathogens",
+                    "file": "Automata.irt"
+                },
+                "i1": 0,
+                "i2": 0,
+                "r1": 0.0,
+                "r2": 0.0,
+                "timeout": Infinity
+            }
+        }
+    ],
+    "connections": [
+        {
+            "type": "input",
+            "port": "m",
+            "destination": 0,
+            "port-destination": 0
+        },
+        {
+            "type": "input",
+            "port": "n",
+            "destination": 0,
+            "port-destination": 1
+        },
+        {
+            "type": "output",
+            "port": "m",
+            "source": 0,
+            "port-source": 0
+        },
+        {
+            "type": "output",
+            "port": "n",
+            "source": 0,
+            "port-source": 1
+        }
+    ]
+}

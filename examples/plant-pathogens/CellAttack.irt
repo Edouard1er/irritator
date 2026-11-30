@@ -1,0 +1,72 @@
+{
+    "name": "Arabodopsis-Attack",
+    "constant-sources": [],
+    "binary-file-sources": [],
+    "text-file-sources": [],
+    "random-sources": [],
+    "colors": [
+        0.0,
+        0.0,
+        1.0,
+        1.0
+    ],
+    "y": [
+        {
+            "name": "m",
+            "type": "classic",
+            "x": 477.4968566894531,
+            "y": 38.48804473876953
+        },
+        {
+            "name": "n",
+            "type": "classic",
+            "x": 477.4968566894531,
+            "y": 230.488037109375
+        }
+    ],
+    "type": "simple",
+    "children": [
+        {
+            "id": 0,
+            "x": 220.49685668945313,
+            "y": 51.48804473876953,
+            "name": "automata",
+            "configurable": false,
+            "observable": false,
+            "type": "constant",
+            "dynamics": {
+                "value": 1.0,
+                "offset": 1.0,
+                "type": "constant"
+            }
+        },
+        {
+            "id": 1,
+            "x": 220.49685668945313,
+            "y": 195.488037109375,
+            "name": "",
+            "configurable": false,
+            "observable": false,
+            "type": "constant",
+            "dynamics": {
+                "value": 1.0,
+                "offset": 4.0,
+                "type": "constant"
+            }
+        }
+    ],
+    "connections": [
+        {
+            "type": "output",
+            "port": "m",
+            "source": 0,
+            "port-source": 0
+        },
+        {
+            "type": "output",
+            "port": "n",
+            "source": 1,
+            "port-source": 0
+        }
+    ]
+}

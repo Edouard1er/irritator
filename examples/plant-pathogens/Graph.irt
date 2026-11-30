@@ -1,0 +1,32 @@
+{
+    "name": "ArabodopsisGraph",
+    "colors": [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+    ],
+    "y": [
+        {
+            "name": "out",
+            "type": "sum",
+            "x": 0.0,
+            "y": 0.0
+        }
+    ],
+    "type": "graph",
+    "graph-type": "dot-file",
+    "dir": "plant-pathogens",
+    "file": "voronoi_cells_graphviz.dot",
+    "connections": [
+        {
+            "type": "output-pack",
+            "port": "out",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "plant-pathogens",
+            "file": "CellGraph.irt",
+            "child-port": "n"
+        }
+    ]
+}

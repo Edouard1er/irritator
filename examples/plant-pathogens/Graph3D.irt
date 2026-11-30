@@ -1,0 +1,15 @@
+{
+    "name": "Arabodopsis3D",
+    "colors": [
+        0.12655650079250336,
+        0.8123279213905334,
+        0.8938053250312805,
+        1.0
+    ],
+    "type": "graph",
+    "graph-type": "dot-file",
+    "path": "user",
+    "dir": "plant-pathogens",
+    "file": "3-layers.dot",
+    "connections": []
+}
