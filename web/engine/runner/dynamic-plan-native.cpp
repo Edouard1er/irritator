@@ -33,21 +33,22 @@ int main(int argc, char** argv) {
             const auto t = s.current_time();
             for (const auto& [path, id] : ids) if (path.starts_with("observer/") || path.starts_with("plant/observe") || path == "plant/effort" || path == "plant/hold")
                 irt::dispatch(s.models.get(id), [&]<class T>(const T& d) {
-                    if constexpr (irt::has_output_port<T>) for (int p = 0; p < std::ssize(d.y); ++p) {
-                        if (std::find(s.active_output_ports.begin(), s.active_output_ports.end(), d.y[p]) == s.active_output_ports.end()) continue;
-                        const auto m = s.output_ports.get(d.y[p]).msg;
-                        std::cout << "EVENT " << bag << ' ' << t << ' ' << path << ':' << p << " [" << m[0] << ',' << m[1] << ',' << m[2] << "]\n";
-                        if (p == 0 && (path == "plant/observeN" || path == "plant/observeC" || path == "plant/observe")) {
-                            const int c = int(m[2]), f = path == "plant/observeC" ? 1 : 0;
-                            observations[c][f] = m[0]; read[c] = bag;
-                            const auto& src = s.models.get(ids.at(linear ? "plant/X" : f ? "plant/C" : "plant/N"));
-                            near(m[0], irt::get_dyn<irt::qss3_integrator>(src).observation(t, t-src.tl).value);
+                    if constexpr (irt::has_output_port<T>) for (int p = 0; p < std::ssize(d.y); ++p)
+                        for (irt::sz output_index = 0; output_index < s.active_output_ports.size(); ++output_index) {
+                            if (s.active_output_ports[output_index] != d.y[p]) continue;
+                            const auto& m = s.active_output_messages[output_index];
+                            std::cout << "EVENT " << bag << ' ' << t << ' ' << path << ':' << p << " [" << m[0] << ',' << m[1] << ',' << m[2] << "]\n";
+                            if (p == 0 && (path == "plant/observeN" || path == "plant/observeC" || path == "plant/observe")) {
+                                const int c = int(m[2]), f = path == "plant/observeC" ? 1 : 0;
+                                observations[c][f] = m[0]; read[c] = bag;
+                                const auto& src = s.models.get(ids.at(linear ? "plant/X" : f ? "plant/C" : "plant/N"));
+                                near(m[0], irt::get_dyn<irt::qss3_integrator>(src).observation(t, t-src.tl).value);
+                            }
+                            if (p == 0 && (path == "plant/effort" || path == "plant/hold")) {
+                                near(m[1], 0); near(m[2], 0); actions.push_back({t, m[0]});
+                                if (t > 0) { applied[t == 1 ? 1 : 2] = bag; std::cout << "ACTION " << t << ' ' << m[0] << '\n'; }
+                            }
                         }
-                        if (p == 0 && (path == "plant/effort" || path == "plant/hold")) {
-                            near(m[1], 0); near(m[2], 0); actions.push_back({t, m[0]});
-                            if (t > 0) { applied[t == 1 ? 1 : 2] = bag; std::cout << "ACTION " << t << ' ' << m[0] << '\n'; }
-                        }
-                    }
                 });
             for (const auto& e : graph.events) if (e.bag == bag && e.port == 2*base+2) {
                 ready[int(e.value[2])] = bag; count[int(e.value[2])] = int(e.value[0]);

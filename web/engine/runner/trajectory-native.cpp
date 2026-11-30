@@ -52,13 +52,12 @@ int main(int argc, char** argv) {
                 for(auto& obs:flat.observers) flat.observers.get<irt::resampler>(flat.observers.get_id(obs)).tick(obs,std::numeric_limits<double>::infinity());
                 for(const auto& series:snapshot.observations) {
                     bool equal=true;double maximum=0;
-                    flat.observers.try_to_get(flat.models.get(series.model).obs_id)->read_history([&](const auto& history,const auto) noexcept {
-                        equal=history.size()==series.samples.size() && history.size()==201;
-                        if(equal) for(int k=0;k<history.size();++k) {
-                            equal=equal && std::abs(history[k].t-series.samples[k].t)<=1e-9;
-                            maximum=std::max(maximum,std::abs(history[k].value-series.samples[k].value));
-                        }
-                    });
+                    const auto history = flat.observers.get<irt::resampler>(flat.models.get(series.model).obs_id).output();
+                    equal=history.size()==series.samples.size() && history.size()==201;
+                    if(equal) for(int k=0;k<history.size();++k) {
+                        equal=equal && std::abs(history[k].t-series.samples[k].t)<=1e-9;
+                        maximum=std::max(maximum,std::abs(history[k].value-series.samples[k].value));
+                    }
                     irt_web::require(equal && maximum<=1e-9,"native flat/child mismatch");
                     std::cout<<"NATIVE_8O "<<pass<<' '<<snapshot.campaign<<' '<<snapshot.scenario<<' '<<irt::ordinal(series.model)<<" points="<<series.samples.size()<<" maxError="<<maximum<<'\n';
                 }

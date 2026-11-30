@@ -22,7 +22,9 @@ std::vector<output> finish(irt::simulation& s, irt::model_id id) {
     for(int i=0;!s.current_time_expired();++i) {
         require(i<100,"Zeno"); checked(s.run());
         if(s.current_time_expired()) break;
-        for(auto p:s.active_output_ports) if(p==o.y[1]) result.push_back({s.current_time(),s.output_ports.get(p).msg});
+        for (irt::sz i = 0; i < s.active_output_ports.size(); ++i)
+            if (s.active_output_ports[i] == o.y[1])
+                result.push_back({s.current_time(), s.active_output_messages[i]});
     }
     return result;
 }
@@ -32,14 +34,14 @@ int main() {
     irt::simulation s; auto& o=s.alloc<irt::state_observer>(); const auto id=s.get_id(o);
     auto& sink=s.alloc<irt::counter>(); checked(wire(s,o,1,sink,0));
     add(s,o,1,3,7); add(s,o,2,9,11); s.limits.set_bound(0,3); checked(s.initialize());
-    int n=0; while(o.x[1].size==0) { require(++n<30,"no read"); checked(s.run()); }
+    int n=0; while(s.event_states.get(id)->pending.empty()) { require(++n<30,"no read"); checked(s.run()); }
     irt::simulation control(s); irt::simulation_snapshot a(s), b(a), reused;
     reused=s;
     const auto active=s.active_output_ports;
     const auto immediate=s.immediate_models;
     const auto observers=s.immediate_observers;
     const auto last=s.last_time();
-    require(a.message_buffer.data()!=s.message_buffer.data() && b.message_buffer.data()!=a.message_buffer.data(),"snapshot aliases transport");
+    require(a.state.message_buffer.data()!=s.message_buffer.data() && b.state.message_buffer.data()!=a.state.message_buffer.data(),"snapshot aliases transport");
     const auto expected=finish(control,id);
     require(expected==std::vector<output>{{1,{0,3,7}},{2,{0,9,11}}},"positive control wrong");
     finish(s,id);

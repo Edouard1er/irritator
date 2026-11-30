@@ -34,18 +34,19 @@ int main(int argc,char** argv) {
             const auto t=s.current_time();
             for(const auto& [path,id]:ids) if(path.starts_with("observer/")||path.starts_with("plant/observe")||path=="plant/effort"||path=="forecast") {
                 irt::dispatch(s.models.get(id),[&]<class T>(const T& d){
-                    if constexpr(irt::has_output_port<T>) for(int p=0;p<std::ssize(d.y);++p) {
-                        if(std::find(s.active_output_ports.begin(),s.active_output_ports.end(),d.y[p])==s.active_output_ports.end())continue;
-                        const auto m=s.output_ports.get(d.y[p]).msg;
-                        std::cout<<"EVENT "<<bag<<' '<<t<<' '<<path<<':'<<p<<" ["<<m[0]<<','<<m[1]<<','<<m[2]<<"]\n";
-                        results[path+":"+std::to_string(p)].push_back({m[0],m[1],m[2]});
-                        if((path=="plant/observeN"||path=="plant/observeC")&&p==0) {
-                            const int field=path=="plant/observeN"?0:1;observed[int(m[2])][field]=m[0];read[int(m[2])]=bag;
-                            const auto& src=s.models.get(ids.at(field?"plant/C":"plant/N"));near(m[0],irt::get_dyn<irt::qss3_integrator>(src).observation(t,t-src.tl).value);
+                    if constexpr(irt::has_output_port<T>) for (int p=0;p<std::ssize(d.y);++p)
+                        for (irt::sz output_index = 0; output_index < s.active_output_ports.size(); ++output_index) {
+                            if (s.active_output_ports[output_index] != d.y[p]) continue;
+                            const auto& m = s.active_output_messages[output_index];
+                            std::cout<<"EVENT "<<bag<<' '<<t<<' '<<path<<':'<<p<<" ["<<m[0]<<','<<m[1]<<','<<m[2]<<"]\n";
+                            results[path+":"+std::to_string(p)].push_back({m[0],m[1],m[2]});
+                            if((path=="plant/observeN"||path=="plant/observeC")&&p==0) {
+                                const int field=path=="plant/observeN"?0:1;observed[int(m[2])][field]=m[0];read[int(m[2])]=bag;
+                                const auto& src=s.models.get(ids.at(field?"plant/C":"plant/N"));near(m[0],irt::get_dyn<irt::qss3_integrator>(src).observation(t,t-src.tl).value);
+                            }
+                            if(path=="observer/synchronize/initValue"&&p==0)initSent[int(m[2])]=bag;
+                            if(path=="plant/effort") {near(m[1],0);near(m[2],0);actions.push_back({t,m[0]});if(t)applied[t==1?1:2]=bag;}
                         }
-                        if(path=="observer/synchronize/initValue"&&p==0)initSent[int(m[2])]=bag;
-                        if(path=="plant/effort") {near(m[1],0);near(m[2],0);actions.push_back({t,m[0]});if(t)applied[t==1?1:2]=bag;}
-                    }
                 });
             }
             if(std::find(s.immediate_models.begin(),s.immediate_models.end(),graph.bindings[0].wrapper)!=s.immediate_models.end()&&wrapper.state==irt::simulation_wrapper::run_state::initialized&&!resource.input_frames.empty()) {

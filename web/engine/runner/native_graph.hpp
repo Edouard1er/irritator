@@ -70,12 +70,22 @@ inline void collect_targets(const irt::component_access& ids, irt::project& pj,
     const auto& gen = ids.generic_components.get(component.id.generic_id);
     for (const auto& child : gen.children) {
         const auto id = gen.children.get_id(child);
-        const auto path = prefix + std::string(gen.children_names[id].sv());
+        const auto uid = gen.children_names[id].sv();
+        const auto path = prefix + std::string(uid);
         const auto& node = tree.children[id];
         if (node.is_tree_node()) collect_targets(ids, pj, *node.tn, path + "/", targets);
         else {
             require(node.is_model() && pj.sim.models.exists(node.mdl),
                     "project::set omitted a model at " + path);
+            // Upstream resolves copied factors and selections by project
+            // path. Register named atoms without making them configurable
+            // or starting extra observations.
+            auto& by_name = tree.unique_id_to_model_id;
+            if (!by_name.get(uid)) {
+                require(by_name.data.can_alloc(1) || by_name.data.grow<2, 1>(),
+                        "Native path mapping capacity exceeded");
+                by_name.set(irt::name_str(uid), irt::tree_node::target{.mdl_id = node.mdl});
+            }
             require(targets.emplace(path, native_target{pj.tree_nodes.get_id(tree), node.mdl}).second,
                     "Duplicate native instance path");
         }

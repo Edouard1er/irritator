@@ -61,6 +61,13 @@ void configure(Factors& factors, Selections& selections,
     require(factors.reserve(static_cast<int>(spec.factors.size())) &&
             selections.reserve(static_cast<int>(spec.selections.size())),
             "Factor/selection allocation failed");
+    const auto project_path = [&](const native_target& target) {
+        auto path = pj.build_unique_id_path(target.tree, target.model);
+        const auto found = pj.get_model_path(path);
+        require(found && found->first == target.tree && found->second == target.model,
+                "Native prospective path does not resolve to its model");
+        return path;
+    };
     for (const auto& f : spec.factors) {
         const auto id = factors.alloc_id();
         factors.template get<irt::model_id>(id) = resolve(pj, targets, f.target).model;
@@ -71,15 +78,9 @@ void configure(Factors& factors, Selections& selections,
         else if (random_type(f.type)) factors.template get<irt::random_factor>(id) = f.random;
         else factors.template get<irt::fixed_factor>(id).values.assign(f.values.begin(), f.values.end());
         if constexpr (std::is_same_v<Factors, irt::simulation_component::factor_t>) {
-            factors.template get<irt::tree_node_id>(id) = targets.at(f.target).tree;
-            auto& path = factors.template get<irt::unique_id_path>(id);
-            std::size_t begin = 0;
-            do {
-                const auto end = f.target.find('/', begin);
-                path.push_back(std::string_view(f.target).substr(begin, end == std::string::npos ? end : end - begin));
-                if (end == std::string::npos) break;
-                begin = end + 1;
-            } while (true);
+            const auto& target = targets.at(f.target);
+            factors.template get<irt::tree_node_id>(id) = target.tree;
+            factors.template get<irt::unique_id_path>(id) = project_path(target);
         }
     }
     objective.clear();
@@ -97,15 +98,9 @@ void configure(Factors& factors, Selections& selections,
             objective.epsilon_constrained_params.primary = id;
         }
         if constexpr (std::is_same_v<Selections, irt::simulation_component::selection_t>) {
-            selections.template get<irt::tree_node_id>(id) = targets.at(s.target).tree;
-            auto& path = selections.template get<irt::unique_id_path>(id);
-            std::size_t begin = 0;
-            do {
-                const auto end = s.target.find('/', begin);
-                path.push_back(std::string_view(s.target).substr(begin, end == std::string::npos ? end : end - begin));
-                if (end == std::string::npos) break;
-                begin = end + 1;
-            } while (true);
+            const auto& target = targets.at(s.target);
+            selections.template get<irt::tree_node_id>(id) = target.tree;
+            selections.template get<irt::unique_id_path>(id) = project_path(target);
         }
     }
     if (spec.method != irt::optimization_method::weighted_sum)
@@ -325,6 +320,8 @@ wrapper_binding bind_wrapper(irt::simulation& parent, irt::model_id model,
                 resource.sim.limits.end() == source.pj.sim.limits.end(), "copy_to changed prototype horizon");
         configure(resource.factors, resource.selections, resource.objective, source.pj, desc.targets, occurrence);
         resource.execution = occurrence.execution;
+        resource.execution.delay_until_response = true;
+        resource.execution.selections_first = true;
         require(resource.trajectory_models.reserve(static_cast<int>(occurrence.trajectory_targets.size())), "Trajectory allocation failed");
         for (const auto& path : occurrence.trajectory_targets)
             resource.trajectory_models.push_back(resolve(source.pj, desc.targets, path).model);
@@ -426,12 +423,12 @@ void collect_outputs(const irt::simulation& sim, const std::vector<wrapper_bindi
         const auto& wrapper = irt::get_dyn<irt::simulation_wrapper>(sim.models.get(binding.wrapper));
         for (int port = 0; port < wrapper.y.size(); ++port) {
             const auto id = wrapper.y[port];
-            if (std::find(sim.active_output_ports.begin(), sim.active_output_ports.end(), id) == sim.active_output_ports.end()) continue;
-            const auto* output = sim.output_ports.try_to_get(id);
-            require(output != nullptr, "Active wrapper output is missing");
-            const auto& msg = output->msg;
-            events.push_back({binding.wrapper, sim.current_time(), static_cast<std::size_t>(port), bag,
-                              {msg[0], msg[1], msg[2]}});
+            for (irt::sz i = 0; i < sim.active_output_ports.size(); ++i) {
+                if (sim.active_output_ports[i] != id) continue;
+                const auto& msg = sim.active_output_messages[i];
+                events.push_back({binding.wrapper, sim.current_time(), static_cast<std::size_t>(port), bag,
+                                  {msg[0], msg[1], msg[2]}});
+            }
         }
     }
 }

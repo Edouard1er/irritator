@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15 FATAL_ERROR)
-project(irritator-cli VERSION 0.1.0.0 LANGUAGES CXX)
+project(irritator-test VERSION 0.1.0.0 LANGUAGES CXX)
 
 function(irritator_add_test test_name)
   add_executable(${test_name} utils.hpp;${ARGN})
@@ -11,7 +11,7 @@ function(irritator_add_test test_name)
   target_compile_options(${test_name} BEFORE
     PRIVATE
     $<$<OR:$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:GNU>>:
-        -pipe -march=native
+        $<IF:$<BOOL:${WITH_NATIVE_ARCH}>,-pipe -march=native,-pipe>
         $<$<CONFIG:Debug>:-O0 -g -Wall -Wextra>>
     $<$<AND:$<CXX_COMPILER_ID:MSVC>,$<VERSION_LESS_EQUAL:${MSVC_TOOLSET_VERSION},142>>:
         /utf-8 /EHsc /bigobj /Zc:__cplusplus /wd4251 /wd5030 /std:c++latest
@@ -46,12 +46,38 @@ function(irritator_add_test test_name)
 endfunction()
 
 irritator_add_test(test-api public-api.cpp)
+irritator_add_test(test-binary-containers binary-containers-tests.cpp)
+irritator_add_test(test-binary binary-tests.cpp)
 irritator_add_test(test-container containers.cpp)
 irritator_add_test(test-dama dama.cpp)
+irritator_add_test(test-digital-circuits digital-circuits.cpp)
+target_link_libraries(test-digital-circuits libirritator-digital)
+
+# The functional test of Klaus Dormann, GPL-3.0, is not distributed: its image
+# assembled with the default configuration enables a long test of the 6502.
+set(IRRITATOR_6502_FUNCTIONAL_TEST "" CACHE FILEPATH
+  "The 6502_functional_test.bin of Klaus Dormann to test the 6502")
+if (IRRITATOR_6502_FUNCTIONAL_TEST)
+  add_test(NAME test-6502-functional
+    COMMAND test-digital-circuits
+      "cpu-passes-the-functional-test-of-klaus-dormann")
+  set_tests_properties(test-6502-functional PROPERTIES
+    ENVIRONMENT "IRRITATOR_6502_FUNCTIONAL_TEST=${IRRITATOR_6502_FUNCTIONAL_TEST}"
+    LABELS long
+    TIMEOUT 14400)
+endif ()
 irritator_add_test(test-dot-parser dot-parser-test.cpp)
+irritator_add_test(test-expected expected-tests.cpp)
+irritator_add_test(test-external-sources external-sources.cpp)
+irritator_add_test(test-memory-resource memory-resource.cpp)
 irritator_add_test(test-mod-to-sim mod-to-sim.cpp)
+irritator_add_test(test-node-editor node-editor.cpp)
+target_include_directories(test-node-editor PRIVATE
+  ${PROJECT_SOURCE_DIR}/../app/gui)
 irritator_add_test(test-qss qss.cpp)
 irritator_add_test(test-request-buffer request-buffer.cpp)
 irritator_add_test(test-shared-buffer shared-buffer.cpp)
 irritator_add_test(test-simulations simulations.cpp)
+irritator_add_test(test-binary-sims sim-tests.cpp)
 irritator_add_test(test-task-manager task-manager.cpp)
+irritator_add_test(test-sim-player sim-player.cpp)

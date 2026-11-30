@@ -41,28 +41,30 @@ int main(int argc, char** argv)
         s.limits.set_bound(0, 3);
         checked(s.initialize());
         int steps = 0;
-        while (observer.x[1].size == 0) {
+        const auto pending = [&]() -> const irt::vector<irt::event_emission>& {
+            return s.event_states.get(id)->pending;
+        };
+        while (pending().empty()) {
             require(++steps < 32, "first read not routed");
             checked(s.run());
         }
-        const auto first = irt::get_message(s, observer.x[1])[0];
+        const auto first = pending().front().value;
         require(first == irt::message{0, 3, 7}, "wrong first read");
         print("snapshot pending read", first);
         irt::simulation_snapshot snapshot(s);
         // Full simulation copy includes message_buffer: positive control.
         irt::simulation copy(s);
-        const auto& copy_observer = irt::get_dyn<irt::state_observer>(copy.models.get(id));
-        require(irt::get_message(copy, copy_observer.x[1])[0] == first, "full copy control failed");
+        require(copy.event_states.get(id)->pending.front().value == first, "full copy control failed");
         std::cout << "full simulation copy preserves pending bag\n";
         do {
             require(++steps < 64, "second read not routed");
             checked(s.run());
-        } while (observer.x[1].size == 0 || s.current_time() < 2);
-        require(irt::get_message(s, observer.x[1])[0] == irt::message{0, 9, 11}, "wrong second read");
+        } while (pending().empty() || s.current_time() < 2);
+        require(pending().front().value == irt::message{0, 9, 11}, "wrong second read");
         s = snapshot;
         // References into models may have changed on assignment.
         auto& restored = irt::get_dyn<irt::state_observer>(s.models.get(id));
-        const auto actual = irt::get_message(s, restored.x[1])[0];
+        const auto actual = pending().front().value;
         print("restored pending read", actual);
         const bool exact = first == actual;
         // Observe the effect on an actual DEVS output, not just input storage.
@@ -71,8 +73,8 @@ int main(int argc, char** argv)
         while (!found) {
             require(++steps < 96, "restored missing reply not emitted");
             checked(s.run());
-            for (const auto port : s.active_output_ports) if (port == restored.y[1]) {
-                emitted = s.output_ports.get(port).msg;
+            for (irt::sz i = 0; i < s.active_output_ports.size(); ++i) if (s.active_output_ports[i] == restored.y[1]) {
+                emitted = s.active_output_messages[i];
                 found = true;
             }
         }

@@ -36,8 +36,9 @@ int main(int argc, char** argv) {
                     irt_web::require(model.type==irt::dynamics_type::event_operator||model.type==irt::dynamics_type::zero_order_hold,"Unexpected trace source type");
                     const auto output=model.type==irt::dynamics_type::event_operator
                       ? irt::get_dyn<irt::event_operator>(model).y[0] : irt::get_dyn<irt::zero_order_hold>(model).y[0];
-                    if(std::find(sim.active_output_ports.begin(),sim.active_output_ports.end(),output)!=sim.active_output_ports.end()) {
-                        const auto m=sim.output_ports.get(output).msg;
+                    for (irt::sz output_index = 0; output_index < sim.active_output_ports.size(); ++output_index) {
+                        if (sim.active_output_ports[output_index] != output) continue;
+                        const auto& m = sim.active_output_messages[output_index];
                         std::cout<<"EVENT "<<pass<<' '<<bags<<' '<<sim.current_time()<<' '<<path<<":0 ["<<m[0]<<','<<m[1]<<','<<m[2]<<"]\n";
                         if(path.find("/selector/identity")!=std::string::npos) {
                             irt_web::require(!selected.contains(static_cast<irt::u64>(m[2])),"Multiple selections for one campaign");

@@ -35,13 +35,37 @@ struct failure : std::runtime_error {
     failure(std::string c, std::string m) : std::runtime_error(m), code(std::move(c)) {}
 };
 [[noreturn]] void fail(const char* code, const std::string& message) { throw failure(code,message); }
+int legacy_engine_code(const irt::error_code& error) noexcept {
+    // These numbers are part of the scientific runner diagnostics exposed by JSON.
+    if (error.cat() == irt::category::simulation) {
+        switch (static_cast<irt::simulation_errc>(error.value())) {
+        case irt::simulation_errc::simulation_wrapper_not_enough_memory: return 58;
+        case irt::simulation_errc::simulation_wrapper_source_error: return 59;
+        case irt::simulation_errc::simulation_wrapper_parameter_error: return 61;
+        case irt::simulation_errc::simulation_wrapper_input_error: return 62;
+        case irt::simulation_errc::simulation_wrapper_output_error: return 63;
+        case irt::simulation_errc::simulation_wrapper_embedded_simulation_source_error: return 64;
+        case irt::simulation_errc::simulation_wrapper_embedded_simulation_initialization_error: return 65;
+        case irt::simulation_errc::simulation_wrapper_embedded_simulation_search_error: return 66;
+        case irt::simulation_errc::simulation_wrapper_embedded_simulation_observation_error: return 67;
+        case irt::simulation_errc::simulation_wrapper_embedded_simulation_finalization_error: return 68;
+        case irt::simulation_errc::event_capacity_error: return 69;
+        case irt::simulation_errc::event_protocol_error: return 70;
+        case irt::simulation_errc::simulation_wrapper_child_budget_error: return 71;
+        case irt::simulation_errc::state_observer_source_error: return 72;
+        case irt::simulation_errc::simulation_wrapper_trajectory_limit_error: return 73;
+        default: break;
+        }
+    }
+    return error.value();
+}
 void check(irt::status status, const char* code, const char* operation) {
     if (status.has_error()) {
         if(status.error().cat()==irt::category::simulation && status.error().value()==static_cast<int>(irt::simulation_errc::simulation_wrapper_trajectory_limit_error))
             fail("LIMIT_EXCEEDED","Native trajectory point/record serialization budget exceeded");
         failure f(code,operation);
         f.category = static_cast<int>(status.error().cat());
-        f.native = status.error().value();
+        f.native = legacy_engine_code(status.error());
         throw f;
     }
 }
@@ -241,10 +265,32 @@ D execute(const D& doc,const D& catalog) {
         // Inspect only owned factor parameters after a cleanly returned child
         // initialization failure. Never advance that partially prepared child.
         try { wrappers->audit_parameters(); }
-        catch(failure& error) { error.category=static_cast<int>(initialized.error().cat());error.native=initialized.error().value();throw; }
+        catch(failure& error) { error.category=static_cast<int>(initialized.error().cat());error.native=legacy_engine_code(initialized.error());throw; }
     }
     check(initialized,"INITIALIZATION_ERROR","simulation.initialize");
     if(wrappers) wrappers->audit_initialized();
+    std::vector<irt::vector<irt::resampled_sample>> histories(observers.size());
+    std::size_t total = 0;
+    const auto collect_samples = [&](double now) {
+        sim.tick_resamplers(now);
+        bool over_budget = false;
+        const auto drained = sim.drain_observations([&](const irt::observation_batch& batch) -> irt::status {
+            const auto it = std::find(observers.begin(), observers.end(), batch.id);
+            if (it == observers.end()) return irt::success();
+            if (batch.points.size() > static_cast<std::size_t>(max_points) - total) {
+                over_budget = true;
+                return irt::make_error(irt::simulation_errc::event_capacity_error);
+            }
+            auto& history = histories[static_cast<std::size_t>(it - observers.begin())];
+            if (!history.can_alloc(batch.points.size()) && !history.grow<2, 1>(batch.points.size()))
+                return irt::make_error(irt::simulation_errc::event_capacity_error);
+            history.insert(history.end(), batch.points.begin(), batch.points.end());
+            total += batch.points.size();
+            return irt::success();
+        });
+        if (over_budget) fail("LIMIT_EXCEEDED", "Output point budget exceeded");
+        check(drained, "OBSERVATION_ERROR", "simulation.drain_observations");
+    };
     unsigned calls=0;
     try {
         while(!sim.current_time_expired()) {
@@ -252,7 +298,7 @@ D execute(const D& doc,const D& catalog) {
             ++calls;
             check(sim.run(),"EXECUTION_ERROR","simulation.run");
             if(wrappers) wrappers->collect(calls);
-            sim.tick_resamplers();
+            collect_samples(sim.current_time());
         }
     } catch(...) {
         const auto cleanup=sim.finalize();
@@ -260,8 +306,7 @@ D execute(const D& doc,const D& catalog) {
         throw;
     }
     check(sim.finalize(),"EXECUTION_ERROR","simulation.finalize");
-    sim.tick_resamplers();
-    for(auto id:observers) sim.observers.get<irt::resampler>(id).tick(*sim.observers.try_to_get(id),std::numeric_limits<double>::infinity());
+    collect_samples(std::numeric_limits<double>::infinity());
 
     D result(rapidjson::kObjectType); auto& a=result.GetAllocator();
     result.AddMember("schemaVersion",1,a).AddMember("status","completed",a);
@@ -272,25 +317,20 @@ D execute(const D& doc,const D& catalog) {
     timing.AddMember("start",start,a).AddMember("end",end,a).AddMember("finalTime",final_time,a).AddMember("runCalls",calls,a);
     result.AddMember("simulation",timing,a);
     V observations(rapidjson::kArrayType);
-    std::size_t total=0, index=0;
+    std::size_t index=0;
     for(const auto& o:model["observations"].GetArray()) {
         V output(rapidjson::kObjectType), samples(rapidjson::kArrayType);
         output.AddMember("component",V(o["component"],a),a).AddMember("samplingInterval",o["samplingInterval"].GetDouble(),a);
-        const char* history_error=nullptr;
-        sim.observers.try_to_get(observers.at(index++))->read_history([&](const auto& history,const auto) {
-            double previous=-std::numeric_limits<double>::infinity();
-            for(const auto& s:history) {
-                // read_history is noexcept. Report validation failures after
-                // releasing its pinned snapshot, never throw through it.
-                if(++total>unsigned(max_points)) { history_error="LIMIT_EXCEEDED"; break; }
-                if(!std::isfinite(s.t) || !std::isfinite(s.value) || s.t<start || s.t>end || s.t<=previous) { history_error="OBSERVATION_ERROR"; break; }
-                previous=s.t;
-                V point(rapidjson::kObjectType);
-                point.AddMember("time",s.t,a).AddMember("value",s.value,a);
-                samples.PushBack(point,a);
-            }
-        });
-        if(history_error) fail(history_error,std::string_view(history_error)=="LIMIT_EXCEEDED"?"Output point budget exceeded":"Non-finite or unordered history");
+        double previous = -std::numeric_limits<double>::infinity();
+        for (const auto& sample : histories.at(index++)) {
+            if (!std::isfinite(sample.t) || !std::isfinite(sample.value) ||
+                sample.t < start || sample.t > end || sample.t <= previous)
+                fail("OBSERVATION_ERROR", "Non-finite or unordered history");
+            previous = sample.t;
+            V point(rapidjson::kObjectType);
+            point.AddMember("time", sample.t, a).AddMember("value", sample.value, a);
+            samples.PushBack(point, a);
+        }
         if(samples.Empty()) fail("OBSERVATION_ERROR","No published samples for requested component");
         output.AddMember("samples",samples,a); observations.PushBack(output,a);
     }

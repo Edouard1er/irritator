@@ -56,8 +56,9 @@ int main(int argc, char** argv) {
                 if(s.current_time_expired())break;
                 for(const auto& [path,id]:graph.parent->models) irt::dispatch(s.models.get(id),[&]<class T>(const T& dyn){
                     if constexpr(irt::has_output_port<T>) for(int p=0;p<std::ssize(dyn.y);++p)
-                        if(std::find(s.active_output_ports.begin(),s.active_output_ports.end(),dyn.y[p])!=s.active_output_ports.end()) {
-                            const auto m=s.output_ports.get(dyn.y[p]).msg;
+                        for (irt::sz output_index = 0; output_index < s.active_output_ports.size(); ++output_index) {
+                            if (s.active_output_ports[output_index] != dyn.y[p]) continue;
+                            const auto& m = s.active_output_messages[output_index];
                             std::cout<<"EVENT "<<pass<<' '<<bags<<' '<<s.current_time()<<' '<<path<<':'<<p<<" ["<<m[0]<<','<<m[1]<<','<<m[2]<<"]\n";
                         }
                 });

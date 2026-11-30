@@ -1,4 +1,4 @@
-#include <irritator/core.hpp>
+#include <irritator/binary-simulation.hpp>
 #include <algorithm>
 #include <array>
 #include <iostream>
@@ -24,7 +24,7 @@ struct fixture {
         auto& value=s.alloc<irt::counter>(); auto& missing=s.alloc<irt::counter>();
         wire(s,o,0,value,0); wire(s,o,1,missing,0);
         s.limits.set_bound(0,2.5); checked(s.initialize());
-        int n=0; while(s.sched.tn()==0) { require(++n<40,"initialization Zeno"); checked(s.run()); }
+        int n=0; while(s.next_time()==0) { require(++n<40,"initialization Zeno"); checked(s.run()); }
     }
     irt::state_observer& observer() { return irt::get_dyn<irt::state_observer>(s.models.get(oid)); }
     irt::qss3_integrator& qss() { return irt::get_dyn<irt::qss3_integrator>(s.models.get(qid)); }
@@ -38,17 +38,25 @@ template<class D> void deliver(irt::simulation& s,D& d,int ip,std::span<const ir
     for(const auto& m:messages) s.message_buffer.push_back(m);
     d.x[ip].position=static_cast<irt::u32>(pos);
     d.x[ip].size=d.x[ip].capacity=static_cast<irt::u32>(messages.size());
-    s.current_time(t); s.sched.update(irt::get_model(d),t);
+    s.current_time(t);
 }
 template<class D> void deliver(irt::simulation& s,D& d,int ip,irt::message m,double t) {
     deliver(s,d,ip,std::span<const irt::message>(&m,1),t);
 }
-void capture(irt::simulation& s,std::vector<event>& result) {
-    if(!s.current_time_expired()) for(auto p:s.active_output_ports) result.push_back({s.current_time(),p,s.output_ports.get(p).msg});
+template<class D> irt::status receive(irt::simulation& s, D& dynamics) {
+    return s.make_transition(irt::get_model(dynamics), dynamics, s.current_time());
+}
+void capture(const irt::simulation& s,std::vector<event>& result) {
+    if (!s.current_time_expired())
+        for (irt::sz i = 0; i < s.active_output_ports.size(); ++i)
+            result.push_back({s.current_time(), s.active_output_ports[i], s.active_output_messages[i]});
+}
+bool emitted(const irt::simulation& s, irt::output_port_id port) {
+    return std::ranges::find(s.active_output_ports, port) != s.active_output_ports.end();
 }
 std::vector<event> drain(irt::simulation& s,double until) {
     std::vector<event> result; int n=0;
-    while(s.sched.tn()<=until && !s.current_time_expired()) {
+    while(s.next_time()<=until && !s.current_time_expired()) {
         require(++n<1000,"zero-time Zeno"); checked(s.run()); capture(s,result);
     }
     return result;
@@ -65,35 +73,41 @@ std::vector<event> on(const std::vector<event>& events,irt::output_port_id p) {
 void cancellation() {
     fixture f;
     deliver(f.s,f.observer(),1,irt::message{0,3,7},.25);
-    checked(f.s.run()); // read owned, request queued
-    checked(f.s.run()); // request output, actual source input in transit
-    require(f.qss().x[2].size==1,"no real probe in transit");
-    const auto request=irt::get_message(f.s,f.qss().x[2])[0];
+    checked(receive(f.s, f.observer()));
+    checked(f.s.run()); // request emitted and the source owns its reply
+    require(emitted(f.s, f.observer().y[2]) && f.qss().reply_count == 1, "no real probe delivered");
+    const auto request = f.s.event_states.get(f.qid)->probe_replies.front();
     deliver(f.s,f.observer(),2,irt::message{1,0,0},.25);
+    checked(receive(f.s, f.observer()));
     auto events=drain(f.s,.25);
     require(on(events,f.observer().y[0]).empty() && on(events,f.observer().y[1]).empty(),"reset failed to cancel outstanding read");
     // Deliberately replay an old response after reset. It must not acquire the
     // repeated business identity's newer request.
-    deliver(f.s,f.observer(),3,irt::message{999,request[0],request[1]},.5);
+    deliver(f.s,f.observer(),3,irt::message{999,request[1],request[2]},.5);
+    checked(receive(f.s, f.observer()));
     events=drain(f.s,.5);
     require(on(events,f.observer().y[0]).empty(),"late cancelled response escaped");
     deliver(f.s,f.observer(),1,irt::message{0,3,7},.75);
+    checked(receive(f.s, f.observer()));
     events=drain(f.s,.75);
     const auto values=on(events,f.observer().y[0]);
     const auto requests=on(events,f.observer().y[2]);
     require(values.size()==1 && values[0].m==irt::message{.75,3,7},"new read after cancellation wrong");
-    require(requests.size()==1 && requests[0].m[0]>request[0],"ticket reused after reset");
+    require(requests.size()==1 && requests[0].m[0]>request[1],"ticket reused after reset");
     const std::array<irt::message,2> repeated{{{0,3,7},{0,3,7}}};
     deliver(f.s,f.observer(),1,std::span<const irt::message>(repeated),.875);
+    checked(receive(f.s, f.observer()));
     events=drain(f.s,.875);
     require(on(events,f.observer().y[0]).size()==2,"repeated business identity collapsed");
     const auto frames=on(events,f.observer().y[2]);
     require(frames.size()==2 && frames[0].m[0]!=frames[1].m[0],"repeated read correlation ambiguous");
     deliver(f.s,f.observer(),3,irt::message{999,frames[1].m[0],frames[1].m[1]},.9);
+    checked(receive(f.s, f.observer()));
     events=drain(f.s,.9);
     require(on(events,f.observer().y[0]).empty(),"duplicate response escaped");
     deliver(f.s,f.observer(),2,irt::message{1,0,0},.9375);
     deliver(f.s,f.observer(),1,irt::message{0,3,7},.9375);
+    checked(receive(f.s, f.observer()));
     events=drain(f.s,.9375);
     const auto confluent=on(events,f.observer().y[0]);
     require(confluent.size()==1 && confluent[0].m==irt::message{.9375,3,7},"reset/read confluence lost the new occurrence");
@@ -103,38 +117,60 @@ void capacity() {
     fixture f(1);
     const std::array<irt::message,2> reads{{{0,3,7},{0,3,7}}};
     deliver(f.s,f.observer(),1,std::span<const irt::message>(reads),.25);
-    const auto failure=f.s.run();
+    const auto failure=receive(f.s, f.observer());
     require(failure.has_error() && failure.error().value()==static_cast<int>(irt::simulation_errc::event_capacity_error),"observer FIFO overflow not explicit");
     fixture g;
     std::vector<irt::message> probes;
     for(int i=1;i<=4097;++i) probes.push_back({double(i),double(static_cast<irt::u64>(g.oid)),0});
     deliver(g.s,g.qss(),2,std::span<const irt::message>(probes),.25);
-    const auto overflow=g.s.run();
+    const auto overflow=receive(g.s, g.qss());
     require(overflow.has_error() && overflow.error().value()==static_cast<int>(irt::simulation_errc::event_capacity_error),"QSS FIFO overflow not explicit");
     std::cout<<"bounded observer and source FIFOs: explicit capacity errors PASS\n";
 }
 void snapshots() {
     fixture f;
     deliver(f.s,f.observer(),1,irt::message{0,3,7},.25);
-    std::array<bool,6> phases{};
-    for(int i=0;i<20 && f.s.sched.tn()<=.25;++i) {
-        auto& o=f.observer(); auto& q=f.qss();
-        auto* os=f.s.event_states.get(f.oid); auto* qs=f.s.event_states.get(f.qid);
-        phases[0]=phases[0]||o.x[1].size;
-        phases[1]=phases[1]||(os && !os->pending.empty() && os->pending.front().port==2);
-        phases[2]=phases[2]||q.x[2].size;
-        phases[3]=phases[3]||(qs && !qs->probe_replies.empty());
-        phases[4]=phases[4]||o.x[3].size;
-        phases[5]=phases[5]||(os && !os->pending.empty() && os->pending.front().port==0);
-        irt::simulation_snapshot snap(f.s), copy_snap(snap); irt::simulation control(f.s), assigned; assigned=f.s;
-        const auto reference=finish(control);
-        require(finish(assigned)==reference,"full simulation assignment changed in-flight protocol");
-        finish(f.s); f.s=copy_snap;
-        require(finish(f.s)==reference,"snapshot changed in-flight protocol");
-        f.s=snap;
+    std::array<bool, 6> phases{};
+    const auto checkpoint = [&] (bool staged) {
+        irt::simulation_snapshot snap(f.s), copy_snap(snap);
+        irt::simulation control(f.s), assigned;
+        assigned = f.s;
+        irt::binary_writer writer;
+        checked(irt::write_snapshot(writer, f.s));
+        const auto advance = [&](irt::simulation& sim) {
+            if (staged) {
+                auto& observer = irt::get_dyn<irt::state_observer>(sim.models.get(f.oid));
+                require(irt::get_message(sim, observer.x[1])[0] == irt::message{0,3,7}, "staged bag changed");
+                checked(receive(sim, observer));
+            }
+            return finish(sim);
+        };
+        const auto reference = advance(control);
+        require(advance(assigned) == reference, "full simulation assignment changed protocol");
+        advance(f.s);
+        f.s = copy_snap;
+        require(advance(f.s) == reference, "in-memory snapshot changed protocol");
+        irt::binary_reader reader(writer.bytes());
+        checked(irt::read_snapshot(reader, f.s));
+        require(advance(f.s) == reference, "binary snapshot changed protocol");
+        f.s = snap;
+    };
+    phases[0] = f.observer().x[1].size == 1;
+    checkpoint(true);
+    checked(receive(f.s, f.observer()));
+    for (int i = 0; i < 20; ++i) {
+        auto* os = f.s.event_states.get(f.oid);
+        auto* qs = f.s.event_states.get(f.qid);
+        phases[1] = phases[1] || (os && !os->pending.empty() && os->pending.front().port == 2);
+        phases[2] = phases[2] || emitted(f.s, f.observer().y[2]);
+        phases[3] = phases[3] || (qs && !qs->probe_replies.empty());
+        phases[4] = phases[4] || emitted(f.s, f.qss().y[1]);
+        phases[5] = phases[5] || (os && !os->pending.empty() && os->pending.front().port == 0);
+        checkpoint(false);
+        if (f.s.next_time() > .25) break;
         checked(f.s.run());
     }
-    require(std::all_of(phases.begin(),phases.end(),[](bool b){return b;}),"not all six in-flight boundaries exercised");
+    require(std::all_of(phases.begin(), phases.end(), [](bool b) { return b; }), "not all six request/reply boundaries exercised");
     std::cout<<"all six request/reply boundaries: snapshot/copy/assignment/reload exact PASS\n";
 }
 void structure() {
@@ -155,8 +191,9 @@ void structure() {
 void clones() {
     fixture f;
     deliver(f.s,f.observer(),1,irt::message{0,3,7},.25);
-    checked(f.s.run()); checked(f.s.run());
-    require(f.qss().x[2].size==1,"clone fixture has no request in transport");
+    checked(receive(f.s, f.observer()));
+    const auto probe = f.s.event_states.get(f.oid)->pending.front().value;
+    deliver(f.s, f.qss(), 2, probe, .25);
     auto& qclone_model=f.s.clone(f.s.models.get(f.qid));
     const auto qclone_id=f.s.models.get_id(qclone_model);
     auto& qclone=irt::get_dyn<irt::qss3_integrator>(qclone_model);
@@ -164,7 +201,8 @@ void clones() {
     require(qclone.x[2].size==1 && qclone.x[2].position!=f.qss().x[2].position &&
             irt::get_message(f.s,qclone.x[2])[0]==irt::get_message(f.s,f.qss().x[2])[0],"clone lost/aliased in-flight probe bag");
     f.s.deallocate(qclone_id); // detached clone; the existing clone API does not schedule it
-    checked(f.s.run()); // source now owns the computed reply
+    f.qss().x[2].reset(); // The live request will arrive through its coupling.
+    checked(f.s.run()); // The source now owns the computed reply.
     require(f.qss().reply_count==1,"no owned source reply for clone test");
     auto& ready_clone=f.s.clone(f.s.models.get(f.qid));
     const auto ready_id=f.s.models.get_id(ready_clone);

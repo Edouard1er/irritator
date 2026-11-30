@@ -1,5 +1,4 @@
 #include "native_graph.hpp"
-#include <irritator/timeline.hpp>
 #include <cmath>
 #include <iostream>
 #include <vector>
@@ -48,8 +47,9 @@ template<class T> std::vector<emission> execute(irt::simulation& sim, T& observe
         checked(sim.run(), "run");
         if (sim.current_time_expired()) break;
         for (int p = 0; p < observed_ports; ++p)
-            if (std::find(sim.active_output_ports.begin(), sim.active_output_ports.end(), observed.y[p]) != sim.active_output_ports.end())
-                output.push_back({ sim.current_time(), p, sim.output_ports.get(observed.y[p]).msg });
+            for (irt::sz i = 0; i < sim.active_output_ports.size(); ++i)
+                if (sim.active_output_ports[i] == observed.y[p])
+                    output.push_back({ sim.current_time(), p, sim.active_output_messages[i] });
     }
     checked(sim.finalize(), "finalize");
     return output;
@@ -103,7 +103,7 @@ int main(int argc, char** argv)
             h.decrease(1, branch);
             h.remove(branch); h.destroy(branch);
             for (const double expected : {0., 3., 4.}) {
-                require(h.tn(h.top()) == expected, "heap pop order");
+                require(h[h.top()].tn == expected, "heap pop order");
                 h.pop();
             }
             require(h.empty(), "heap retained nodes");
@@ -115,7 +115,7 @@ int main(int argc, char** argv)
             nested.alloc(1, static_cast<irt::model_id>(4));
             nested.remove(internal); nested.destroy(internal);
             for (const double expected : {1., 3., 4.}) {
-                require(nested.tn(nested.top()) == expected, "child subheap merge order");
+                require(nested[nested.top()].tn == expected, "internal removal preserves pop order");
                 nested.pop();
             }
             require(nested.empty(), "nested heap retained nodes");

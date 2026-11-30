@@ -119,9 +119,10 @@ void feedback_loop() {
     std::vector<std::array<double, 2>> observations, actions;
     while (!s.current_time_expired()) {
         f->step(); if (s.current_time_expired()) break;
-        for (const auto port : s.active_output_ports) {
-            if (port == sample.y[0]) observations.push_back({s.current_time(), s.output_ports.get(port).msg[0]});
-            if (port == hold.y[0]) actions.push_back({s.current_time(), s.output_ports.get(port).msg[0]});
+        for (irt::sz i = 0; i < s.active_output_ports.size(); ++i) {
+            const auto port = s.active_output_ports[i];
+            if (port == sample.y[0]) observations.push_back({s.current_time(), s.active_output_messages[i][0]});
+            if (port == hold.y[0]) actions.push_back({s.current_time(), s.active_output_messages[i][0]});
         }
     }
     checked(s.finalize(), "Feedback finalize");

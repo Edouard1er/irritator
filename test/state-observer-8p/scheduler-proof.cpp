@@ -52,7 +52,7 @@ std::vector<emission> run(bool probe)
     checked(sim.initialize());
 
     int steps = 0;
-    while (sim.sched.tn() == 0) {
+    while (sim.next_time() == 0) {
         require(++steps < 32, "initialization livelock");
         checked(sim.run());
     }
@@ -86,8 +86,9 @@ std::vector<emission> run(bool probe)
         require(++steps < 64, "simulation livelock");
         checked(sim.run());
         if (sim.current_time_expired()) break;
-        for (const auto port : sim.active_output_ports)
-            if (port == qss.y[0]) result.push_back({sim.current_time(), sim.output_ports.get(port).msg});
+        for (irt::sz i = 0; i < sim.active_output_ports.size(); ++i)
+            if (sim.active_output_ports[i] == qss.y[0])
+                result.push_back({sim.current_time(), sim.active_output_messages[i]});
     }
     checked(sim.finalize());
     return result;

@@ -392,9 +392,11 @@ struct json_wrappers {
             }
             resource.trajectory_snapshots.clear();
         }
+        if (sim.current_time_expired() || sim.immediate_models.empty()) return;
         for(const auto& [path,id,port]:event_ports) irt::dispatch(sim.models.get(id),[&]<typename T>(const T& dyn) {
-            if constexpr(requires { T::kind; } or std::is_same_v<T,irt::zero_order_hold>) if(std::find(sim.active_output_ports.begin(),sim.active_output_ports.end(),dyn.y[port])!=sim.active_output_ports.end()) {
-                const auto m=sim.output_ports.get(dyn.y[port]).msg;
+            if constexpr(requires { T::kind; } or std::is_same_v<T,irt::zero_order_hold>) for (irt::sz output_index = 0; output_index < sim.active_output_ports.size(); ++output_index) {
+                if (sim.active_output_ports[output_index] != dyn.y[port]) continue;
+                const auto& m = sim.active_output_messages[output_index];
                 for(auto value:m) if(!std::isfinite(value)) fail("EXECUTION_ERROR","Non-finite model event");
                 model_events.push_back({path,sim.current_time(),bag,port,m});
             }

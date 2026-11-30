@@ -14,6 +14,22 @@ void require(bool b,const char* m) { if(!b) throw std::runtime_error(m); }
 void checked(irt::status s) { require(!s.has_error(),"native error"); }
 struct emission { double t; irt::message value; bool operator==(const emission&) const=default; };
 struct result { std::vector<emission> physical, samples; };
+
+template<typename Simulation>
+auto next_event(const Simulation& sim) noexcept
+{
+    if constexpr (requires { sim.next_time(); }) return sim.next_time();
+    else return sim.sched.tn();
+}
+
+template<typename Simulation>
+const irt::message& emitted(const Simulation& sim, irt::sz index) noexcept
+{
+    if constexpr (requires { sim.active_output_messages; })
+        return sim.active_output_messages[index];
+    else
+        return sim.output_ports.get(sim.active_output_ports[index]).msg;
+}
 template<int Order> result run(bool instrumented,bool polynomial,bool reverse,int reset_case) {
     irt::simulation s;
     irt::constant* first=nullptr;
@@ -59,14 +75,16 @@ template<int Order> result run(bool instrumented,bool polynomial,bool reverse,in
     while(!s.current_time_expired()) {
         require(++steps<2000,"zero-time Zeno"); checked(s.run());
         if(s.current_time_expired()) break;
-        for(auto p:s.active_output_ports) {
-            if(p==q.y[0]) r.physical.push_back({s.current_time(),s.output_ports.get(p).msg});
+        for(irt::sz i = 0; i < s.active_output_ports.size(); ++i) {
+            const auto p = s.active_output_ports[i];
+            const auto& message = emitted(s, i);
+            if(p==q.y[0]) r.physical.push_back({s.current_time(),message});
             if(instrumented) for(int i=0;i<2;++i) {
-                if(p==observers[i]->y[0]) responses[i].push_back({s.current_time(),s.output_ports.get(p).msg});
+                if(p==observers[i]->y[0]) responses[i].push_back({s.current_time(),message});
                 require(p!=observers[i]->y[1],"unexpected missing");
             }
         }
-        if(s.sched.tn()>s.current_time() && std::find(dates.begin(),dates.end(),s.current_time())!=dates.end())
+        if(next_event(s)>s.current_time() && std::find(dates.begin(),dates.end(),s.current_time())!=dates.end())
             r.samples.push_back({s.current_time(),{q.observation(s.current_time(),s.current_time()-irt::get_model(q).tl).value,3,7}});
     }
     if(instrumented) for(const auto& replies:responses) require(replies==r.samples,"X(t), repeated identity, two-owner correlation or dates differ");

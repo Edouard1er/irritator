@@ -56,25 +56,26 @@ int main(int argc, char** argv) {
                   path == "plant/observeN" || path == "plant/observeC" || path == "plant/effort" || path == "plant/modelHalieutique" || path == "forecast";
                 if (!selected) continue;
                 irt::dispatch(s.models.get(id), [&]<class T>(const T& d) {
-                    if constexpr (irt::has_output_port<T>) for (int p=0; p<std::ssize(d.y); ++p) {
-                        if (std::find(s.active_output_ports.begin(), s.active_output_ports.end(), d.y[p]) == s.active_output_ports.end()) continue;
-                        const auto m = s.output_ports.get(d.y[p]).msg;
-                        std::cout << "EVENT " << bag << ' ' << t << ' ' << full_path << ':' << p << " [" << m[0] << ',' << m[1] << ',' << m[2] << "]\n";
-                        events[path+":"+std::to_string(p)][m[2]] = m;
-                        if(composed && path=="request" && p==0) requested[m[2]]=bag;
-                        if(path=="decide/deltaC" && p==0) deltas.push_back({m[0],m[1],m[2]});
-                        if(path=="synchronize/initValue" && p==0) init_sent[m[2]]=bag;
-                        if(path=="plant/modelHalieutique" && t==1) changed_derivative=m[0];
-                        // The extended request port is transport. Keep the
-                        // existing value/missing scientific assertions intact.
-                        if ((path == "plant/observeN" || path == "plant/observeC") && p < 2) {
-                            const auto field = path == "plant/observeN" ? 0 : 1;
-                            observed[m[2]][field] = m[0]; read_bags[m[2]][field] = bag;
-                            const auto& source = s.models.get(ids.at(field == 0 ? "plant/N" : "plant/C"));
-                            near(m[0], irt::get_dyn<irt::qss3_integrator>(source).observation(t, t-source.tl).value);
+                    if constexpr (irt::has_output_port<T>) for (int p=0; p<std::ssize(d.y); ++p)
+                        for (irt::sz output_index = 0; output_index < s.active_output_ports.size(); ++output_index) {
+                            if (s.active_output_ports[output_index] != d.y[p]) continue;
+                            const auto& m = s.active_output_messages[output_index];
+                            std::cout << "EVENT " << bag << ' ' << t << ' ' << full_path << ':' << p << " [" << m[0] << ',' << m[1] << ',' << m[2] << "]\n";
+                            events[path+":"+std::to_string(p)][m[2]] = m;
+                            if(composed && path=="request" && p==0) requested[m[2]]=bag;
+                            if(path=="decide/deltaC" && p==0) deltas.push_back({m[0],m[1],m[2]});
+                            if(path=="synchronize/initValue" && p==0) init_sent[m[2]]=bag;
+                            if(path=="plant/modelHalieutique" && t==1) changed_derivative=m[0];
+                            // The extended request port is transport. Keep the
+                            // existing value/missing scientific assertions intact.
+                            if ((path == "plant/observeN" || path == "plant/observeC") && p < 2) {
+                                const auto field = path == "plant/observeN" ? 0 : 1;
+                                observed[m[2]][field] = m[0]; read_bags[m[2]][field] = bag;
+                                const auto& source = s.models.get(ids.at(field == 0 ? "plant/N" : "plant/C"));
+                                near(m[0], irt::get_dyn<irt::qss3_integrator>(source).observation(t, t-source.tl).value);
+                            }
+                            if (path == "plant/effort") { actions.push_back({t,m[0]}); if (t) applied[t == 1 ? 1 : 2] = bag; }
                         }
-                        if (path == "plant/effort") { actions.push_back({t,m[0]}); if (t) applied[t == 1 ? 1 : 2] = bag; }
-                    }
                 });
             }
             if (std::find(s.immediate_models.begin(),s.immediate_models.end(),graph.bindings[0].wrapper)!=s.immediate_models.end() && wrapper.state == irt::simulation_wrapper::run_state::initialized && !resource.input_frames.empty() && init_sent[resource.input_frames.front().campaign] && bag>init_sent[resource.input_frames.front().campaign]) {

@@ -97,7 +97,8 @@ histories flat(double effort) {
         const auto id=sim.models.get(targets.at(name).model).obs_id;
         auto& obs=*sim.observers.try_to_get(id);
         sim.observers.get<irt::resampler>(id).tick(obs,std::numeric_limits<double>::infinity());
-        obs.read_history([&](const auto& history, auto) { for(const auto s:history) result[name].push_back({s.t,s.value}); });
+        for(const auto s:sim.observers.get<irt::resampler>(id).output())
+            result[name].push_back({s.t,s.value});
     }
     near(sim.current_time(),2); return result;
 }

@@ -77,6 +77,18 @@ struct event_dynamics {
       Kind == event_kind::select or Kind == event_kind::priority ? 7 : Kind == event_kind::filter ? 5 : 4;
     input_port x[inputs] = {};
     output_port_id y[outputs] = {};
+    static constexpr auto x_types = [] {
+        auto ports = repeat_port_type<inputs>(port_type::qss);
+        if constexpr (Kind == event_kind::state_observer)
+            ports[3] = port_type::observation_reply;
+        return ports;
+    }();
+    static constexpr auto y_types = [] {
+        auto ports = repeat_port_type<outputs>(port_type::scalar);
+        if constexpr (Kind == event_kind::state_observer)
+            ports[2] = port_type::observation_request;
+        return ports;
+    }();
     std::array<real, 4> reals{};
     std::array<i64, 4> integers{};
     time sigma = time_domain<time>::infinity;
