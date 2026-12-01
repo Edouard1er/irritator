@@ -742,6 +742,11 @@ status project::apply_instance_parameters(const component_access& ids,
         case dynamics_type::simulation_wrapper:
             param.integers[simulation_wrapper_tag::id] =
               runtime.integers[simulation_wrapper_tag::id];
+            // The component already sized and connected the ports for these
+            // options: scenario results, dynamic plan and execution status.
+            param.reals[0] = runtime.reals[0];
+            param.reals[2] = runtime.reals[2];
+            param.reals[3] = runtime.reals[3];
             break;
         case dynamics_type::constant:
             irt_check(resolve_constant_value(ids, *parent, param));

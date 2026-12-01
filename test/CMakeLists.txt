@@ -72,6 +72,7 @@ irritator_add_test(test-external-sources external-sources.cpp)
 irritator_add_test(test-memory-resource memory-resource.cpp)
 irritator_add_test(test-mod-to-sim mod-to-sim.cpp)
 irritator_add_test(test-project-parameters project-parameters.cpp)
+irritator_add_test(test-project-wrapper-parameters project-wrapper-parameters.cpp)
 irritator_add_test(test-node-editor node-editor.cpp)
 target_include_directories(test-node-editor PRIVATE
   ${PROJECT_SOURCE_DIR}/../app/gui)
