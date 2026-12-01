@@ -1,7 +1,10 @@
 .level-application{height:100dvh;display:flex;flex-direction:column;min-width:0;overflow:hidden}
 .level-navigation{display:flex;flex-wrap:wrap;gap:8px;padding:8px 20px;background:#173d48;flex-shrink:0}
 .level-navigation button{min-height:44px;padding:10px 18px;background:transparent;color:#fff;border:1px solid #8aabb4;font-size:13px}
-.level-navigation button[aria-current=page]{background:#fff;color:#173d48;font-weight:700;border-color:white}
+.level-navigation a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:10px 18px;color:#fff;border:1px solid #8aabb4;border-radius:6px;text-decoration:none;font-size:13px}
+.level-navigation a:focus-visible{outline:3px solid #ce8b10;outline-offset:3px}
+.level-navigation [aria-current=page]{background:#fff;color:#173d48;font-weight:700;border-color:white}
+.level-application--routed{height:auto;min-height:100dvh;overflow:visible}
 .level-workspace{flex:1;min-height:0;min-width:0}
 .level-workspace>.workbench{height:100%;min-height:0}
 .scientific-editor-content{display:flex;flex-direction:column;flex:1;min-height:0}

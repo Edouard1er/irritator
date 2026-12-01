@@ -1,0 +1,124 @@
+import { useMemo } from 'react';
+import type { GraphFrame, GraphResult, GraphTopology } from '@/lib/graph-lab/reference';
+import styles from './graph-lab.module.css';
+
+const formats = new Map<number, Intl.NumberFormat>();
+
+export function format(value: number, decimals = 2) {
+  if (!formats.has(decimals)) {
+    formats.set(decimals, new Intl.NumberFormat('fr-FR', {
+      minimumFractionDigits: decimals, maximumFractionDigits: decimals,
+    }));
+  }
+  return formats.get(decimals)!.format(Math.abs(value) < 0.5 * 10 ** -decimals ? 0 : value);
+}
+
+export function Indicators({ frame }: { frame: GraphFrame }) {
+  const indicators = [
+    ['Temps simulé', format(frame.day, 1) + ' j'],
+    ['Biomasse totale', format(frame.totalKg) + ' kg'],
+    ['Densité moyenne', format(frame.meanDensityKgKm2) + ' kg/km²'],
+    ['Bilan diffusif', format(frame.diffusionBalanceKgPerDay, 6) + ' kg/j'],
+  ];
+  return <dl className={styles.stats} aria-label="Indicateurs globaux">
+    {indicators.map(([label, value]) => <div className={styles.stat} key={label}>
+      <dt>{label}</dt><dd>{value}</dd>
+    </div>)}
+  </dl>;
+}
+
+function Trajectory({ label, result, frame, scaleMaximum, population, divisor = 1 }: {
+  label: string;
+  result: GraphResult;
+  frame: GraphFrame;
+  scaleMaximum: number;
+  population?: number;
+  divisor?: number;
+}) {
+  const { beginDay, endDay } = result;
+  const chart = useMemo(() => {
+    const span = endDay - beginDay;
+    // Include the early transient on long horizons while keeping a small SVG path.
+    const times = Array.from({ length: 201 }, (_, index) => beginDay + span * (index / 200) ** 2);
+    const values = times.map(day => result.biomassAt(day, population) / divisor);
+    const peak = Math.max(1, scaleMaximum, ...values);
+    const x = (day: number) => 10 + (day - beginDay) / span * 240;
+    const y = (value: number) => 86 - value / peak * 72;
+    const path = times.map((day, index) => (index ? 'L' : 'M') + x(day) + ' ' + y(values[index]!)).join('');
+    return { x, y, path };
+  }, [result, beginDay, endDay, population, divisor, scaleMaximum]);
+  const biomass = population === undefined ? frame.totalKg : frame.biomassKg[population]!;
+  return <svg className={styles.spark} viewBox="0 0 260 100" role="img" aria-label={label}>
+    <path d="M10 8V86H250" fill="none" stroke="#c4d2d7" />
+    <path d={chart.path} fill="none" stroke="#176d80" strokeWidth={2} />
+    <text x={10} y={98} fontSize={10} fill="#526a77">{format(beginDay, 0)} j</text>
+    <text x={250} y={98} textAnchor="end" fontSize={10} fill="#526a77">{format(endDay, 0)} j</text>
+    <circle cx={chart.x(frame.day)} cy={chart.y(biomass / divisor)} r={3.5} fill="#b85a18">
+      <title>{format(frame.day, 1)} j · {format(biomass / divisor)} {divisor === 1 ? 'kg' : 'kg/km²'}</title>
+    </circle>
+  </svg>;
+}
+
+export function PopulationInspector({ topology, population, result, frame }: {
+  topology: GraphTopology;
+  population: number;
+  result: GraphResult;
+  frame: GraphFrame;
+}) {
+  const node = topology.populations[population]!;
+  const incident = topology.incident[population]!;
+  const capacity = node.areaKm2 * node.capacityDensityKgKm2;
+  const growth = frame.growthKgPerDay[population]!;
+  const diffusion = frame.diffusionKgPerDay[population]!;
+  const measurements = [
+    ['Surface', format(node.areaKm2, 1) + ' km²'],
+    ['Biomasse', format(frame.biomassKg[population]!) + ' kg'],
+    ['Densité', format(frame.densityKgKm2[population]!) + ' kg/km²'],
+    ['Capacité', format(capacity, 0) + ' kg'],
+    ['Croissance', format(growth, 3) + ' kg/j'],
+    ['Diffusion nette', format(diffusion, 3) + ' kg/j'],
+    ['Dérivée', format(growth + diffusion, 3) + ' kg/j'],
+  ];
+  return <aside className={styles.panel} id="graph-population" aria-labelledby="graph-population-title">
+    <div className={styles.panelHead}>
+      <h2 id="graph-population-title">Cellule {node.id}</h2>
+      <span className={styles.pill}>{incident.length} {incident.length === 1 ? 'voisin' : 'voisins'}</span>
+    </div>
+    <dl className={styles.detail}>
+      {measurements.map(([label, value]) => <div className={styles.detailRow} key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>
+    <h3 className={styles.chartTitle}>Biomasse au cours du temps</h3>
+    <Trajectory label={'Trajectoire de biomasse de ' + node.id + ' (kg)'} result={result} frame={frame}
+      scaleMaximum={Math.max(capacity, node.initialBiomassKg)} population={population} />
+    <h3>Échanges incidents</h3>
+    <ul className={styles.fluxList}>
+      {incident.map(edge => {
+        const outgoing = edge.source === population;
+        const flux = frame.exchangeKgPerDay[edge.index]! * (outgoing ? -1 : 1);
+        const foreignId = outgoing ? edge.targetId : edge.sourceId;
+        const signed = format(flux, 3);
+        return <li key={edge.id} className={styles.detailRow}>
+          <span>{foreignId} <small>G = {format(edge.conductanceKm2PerDay, 3)} km²/j</small></span>
+          <strong className={flux < 0 ? styles.negative : styles.positive}>{flux > 0 && signed !== '0,000' ? '+' : ''}{signed} kg/j</strong>
+        </li>;
+      })}
+    </ul>
+    <p className={styles.note}>Un signe positif indique un apport à la cellule sélectionnée.</p>
+  </aside>;
+}
+
+export function GlobalTrajectories({ topology, result, frame }: {
+  topology: GraphTopology;
+  result: GraphResult;
+  frame: GraphFrame;
+}) {
+  return <details className={styles.panel}>
+    <summary>Courbes globales</summary>
+    <div className={styles.globalCharts}>
+      <div><h3>Biomasse totale (kg)</h3><Trajectory label="Trajectoire de biomasse totale (kg)" result={result}
+        frame={frame} scaleMaximum={result.equilibriumKg} /></div>
+      <div><h3>Densité moyenne pondérée (kg/km²)</h3><Trajectory label="Trajectoire de densité moyenne pondérée (kg/km²)"
+        result={result} frame={frame} scaleMaximum={result.equilibriumDensityKgKm2} divisor={topology.areaKm2} /></div>
+    </div>
+  </details>;
+}

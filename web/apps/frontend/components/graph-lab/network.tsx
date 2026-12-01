@@ -1,0 +1,91 @@
+import { useMemo } from 'react';
+import { densityColor, densityMax, flowOverlay, radius, visibleSegment, type Segment } from '@/lib/graph-lab/geometry';
+import type { GraphExchange, GraphFrame, GraphTopology, Population } from '@/lib/graph-lab/reference';
+import { format } from './readings';
+import styles from './graph-lab.module.css';
+
+function Cell({ node, density, selected, onSelect }: {
+  node: Population;
+  density: number;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  const size = radius(node);
+  const { fill, text } = densityColor(density);
+  return <g className={styles.node} role="button" tabIndex={0} aria-label={'Sélectionner ' + node.id}
+    aria-pressed={selected} aria-controls="graph-population" transform={'translate(' + node.x + ' ' + node.y + ')'}
+    onClick={onSelect}
+    onKeyDown={event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        onSelect();
+      }
+    }}>
+    <circle className={styles.ring} r={size + 4} fill="none" stroke={selected ? '#175e75' : 'transparent'} strokeWidth={2} />
+    <circle r={size} fill={fill} stroke="#729aa4" strokeWidth={1.3} />
+    <text y={-4} fill={text} fontSize={14} fontWeight={700}>{node.id}</text>
+    <text y={12} fill={text} fontSize={12} fontWeight={600}>{format(density, 1)}</text>
+    <text y={size + 18} fill="#526a77" fontSize={10}>{format(node.areaKm2, 1)} km²</text>
+  </g>;
+}
+
+function Edge({ edge, segment, flux, phase, showFlows }: {
+  edge: GraphExchange;
+  segment: Segment;
+  flux: number;
+  phase: number;
+  showFlows: boolean;
+}) {
+  const line = { x1: segment.start.x, y1: segment.start.y, x2: segment.end.x, y2: segment.end.y, strokeLinecap: 'round' as const };
+  const overlay = showFlows ? flowOverlay(segment, flux, phase) : null;
+  return <g data-exchange={edge.id} aria-hidden="true">
+    <line {...line} stroke="#b6c8cf" strokeWidth={1.2 + edge.conductanceKm2PerDay * 35}>
+      <title>{edge.sourceId} → {edge.targetId} · {format(flux, 3)} kg/j · G = {format(edge.conductanceKm2PerDay, 3)} km²/j</title>
+    </line>
+    {overlay && <g className={styles.overlay} data-direction={overlay.direction}>
+      <line {...line} stroke="#c47b36" opacity={overlay.opacity * 0.5} strokeWidth={overlay.width} />
+      <path d={overlay.arrow} fill="#a95b21" />
+      {overlay.particles.map((point, index) => <circle className={styles.particle} key={index} cx={point.x} cy={point.y}
+        r={3.3} fill="#b55d1f" stroke="#fff" strokeWidth={0.8} opacity={overlay.opacity} />)}
+    </g>}
+  </g>;
+}
+
+export function Network({ topology, frame, selected, onSelect, phase, showFlows, onToggleFlows }: {
+  topology: GraphTopology;
+  frame: GraphFrame;
+  selected: number;
+  onSelect: (index: number) => void;
+  phase: number;
+  showFlows: boolean;
+  onToggleFlows: (checked: boolean) => void;
+}) {
+  const segments = useMemo(() => topology.exchanges.map(({ source, target }) =>
+    visibleSegment(topology.populations[source]!, topology.populations[target]!)), [topology]);
+  return <section className={styles.panel} aria-labelledby="graph-network-title">
+    <div className={styles.panelHead}>
+      <div>
+        <h2 id="graph-network-title">Réseau des populations</h2>
+        <small>Taille selon la surface · Valeur dans le disque en kg/km²</small>
+      </div>
+      <label className={styles.flowToggle}>
+        <input type="checkbox" checked={showFlows} onChange={event => onToggleFlows(event.currentTarget.checked)} />
+        <span className={styles.motionLabel}>Flux animés</span><span className={styles.staticLabel}>Flux</span>
+      </label>
+    </div>
+    <svg className={styles.network} viewBox="0 0 660 450" role="group"
+      aria-label={topology.populations.length + ' cellules et ' + topology.exchanges.length + ' arêtes'}>
+      {topology.exchanges.map(edge => <Edge key={edge.id} edge={edge} segment={segments[edge.index]!}
+        flux={frame.exchangeKgPerDay[edge.index]!} phase={phase} showFlows={showFlows} />)}
+      {topology.populations.map((node, index) => <Cell key={node.id} node={node} density={frame.densityKgKm2[index]!}
+        selected={selected === index} onSelect={() => onSelect(index)} />)}
+    </svg>
+    <div className={styles.legend} aria-label="Légende du graphe">
+      <span className={styles.legendItem}>0 <span className={styles.ramp} aria-hidden="true" /> {densityMax} kg/km²</span>
+      <span className={styles.legendItem}><span className={styles.lineKey} aria-hidden="true" /> Conductance G</span>
+      <span className={styles.legendItem}><span className={styles.dotKey} aria-hidden="true">● →</span> Flux net</span>
+    </div>
+    <p className={styles.note}>Les particules indiquent le sens et l’intensité relative des échanges. Leur déplacement est un effet graphique.
+      L’affichage des flux commence à 0,001 kg/j.</p>
+  </section>;
+}
