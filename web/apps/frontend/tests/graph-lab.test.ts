@@ -1,9 +1,50 @@
 import { describe, expect, it } from 'vitest';
 import { densityColor, flowOverlay, flowThreshold, radius, visibleSegment } from '@/lib/graph-lab/geometry';
+import { graph6dTopology, readNativeRun } from '@/lib/graph-lab/native';
 import { readReference } from '@/lib/graph-lab/reference';
 import fixture from '../public/graphe/experience6d.json';
 
 const { topology, scenarios } = readReference(fixture);
+
+describe('Observations natives 6D', () => {
+  it('restitue les observables natives individuellement et cumule les diffusions mesurées', () => {
+    expect(graph6dTopology).toEqual(topology);
+    const series = (start: number, later = start) => [start, ...Array<number>(3000).fill(later)];
+    const observations = Object.fromEntries([
+      ...topology.populations.flatMap(node => ['B', 'density', 'K', 'degree', 'growth', 'diffusion', 'derivative']
+        .map(output => [`root/${node.id}/${output}`, series(0)])),
+      ...topology.exchanges.flatMap(edge => ['flux', 'reverse']
+        .map(output => [`root/${edge.id}/${output}`, series(0)])),
+    ]);
+    Object.assign(observations, {
+      'root/C0/B': series(140, 100),
+      'root/C0/density': series(141, 90),
+      'root/C0/diffusion': series(-10),
+      'root/C1/diffusion': series(9),
+      'root/C0/derivative': series(-20),
+      'root/E0_1/flux': series(1.8),
+      'root/E0_1/reverse': series(-1.9),
+    });
+    const payload = {
+      schemaVersion: 1, experimentId: '6D', status: 'completed', source: 'irritator-native', solver: 'QSS3',
+      engineVersion: '0.1.0', scenario: 'logistic', project: 'Weighted.pirt', beginDay: 0, endDay: 300,
+      observationStepDay: 0.01, sampleStepDay: 0.1, frameCount: 3001, nativeModelCount: 203,
+      steps: 10, simulationMs: 80, prepareMs: 5, observations, runId: '76066990-e79b-42f8-9a13-09aeb2e6d97d',
+    };
+    const result = readNativeRun(payload, 'logistic');
+    const frame = result.read(0.05);
+    expect(frame.biomassKg[0]).toBe(120);
+    expect(frame.densityKgKm2[0]).toBe(115.5);
+    expect(frame.derivativeKgPerDay?.[0]).toBe(-20);
+    expect(frame.diffusionBalanceKgPerDay).toBe(-1);
+    expect(frame.exchangeKgPerDay[0]).toBe(1.8);
+    expect(frame.reverseExchangeKgPerDay?.[0]).toBe(-1.9);
+    expect(result.read(499).day).toBe(300);
+    expect(() => readNativeRun(payload, 'pure')).toThrow(/Invalid native 6D result/);
+    expect(() => readNativeRun({ ...payload, observations: { ...observations, 'root/C0/B': [140] } }, 'logistic'))
+      .toThrow(/Invalid native 6D result/);
+  });
+});
 
 describe('Référence ODE 6D', () => {
   it('conserve la topologie, les surfaces et le rapport des tailles', () => {

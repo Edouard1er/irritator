@@ -1,0 +1,27 @@
+{
+  "nodes": [
+    {"id":"C0","areaKm2":1,"initialBiomassKg":140,"capacityDensityKgKm2":100,"quantumKg":0.001,"x":130,"y":78},
+    {"id":"C1","areaKm2":2,"initialBiomassKg":0,"capacityDensityKgKm2":100,"quantumKg":0.001,"x":475,"y":78},
+    {"id":"C2","areaKm2":1.5,"initialBiomassKg":0,"capacityDensityKgKm2":100,"quantumKg":0.001,"x":70,"y":218},
+    {"id":"C3","areaKm2":0.8,"initialBiomassKg":0,"capacityDensityKgKm2":100,"quantumKg":0.001,"x":310,"y":215},
+    {"id":"C4","areaKm2":2.5,"initialBiomassKg":0,"capacityDensityKgKm2":100,"quantumKg":0.001,"x":590,"y":218},
+    {"id":"C5","areaKm2":3,"initialBiomassKg":0,"capacityDensityKgKm2":100,"quantumKg":0.001,"x":115,"y":377},
+    {"id":"C6","areaKm2":1.2,"initialBiomassKg":0,"capacityDensityKgKm2":100,"quantumKg":0.001,"x":360,"y":377},
+    {"id":"C7","areaKm2":2,"initialBiomassKg":0,"capacityDensityKgKm2":100,"quantumKg":0.001,"x":565,"y":377}
+  ],
+  "edges": [
+    {"id":"E0_1","sourceId":"C0","targetId":"C1","conductanceKm2PerDay":0.02},
+    {"id":"E0_2","sourceId":"C0","targetId":"C2","conductanceKm2PerDay":0.08},
+    {"id":"E0_3","sourceId":"C0","targetId":"C3","conductanceKm2PerDay":0.05},
+    {"id":"E1_3","sourceId":"C1","targetId":"C3","conductanceKm2PerDay":0.1},
+    {"id":"E1_4","sourceId":"C1","targetId":"C4","conductanceKm2PerDay":0.03},
+    {"id":"E2_3","sourceId":"C2","targetId":"C3","conductanceKm2PerDay":0.06},
+    {"id":"E2_5","sourceId":"C2","targetId":"C5","conductanceKm2PerDay":0.04},
+    {"id":"E3_4","sourceId":"C3","targetId":"C4","conductanceKm2PerDay":0.12},
+    {"id":"E3_5","sourceId":"C3","targetId":"C5","conductanceKm2PerDay":0.025},
+    {"id":"E3_6","sourceId":"C3","targetId":"C6","conductanceKm2PerDay":0.09},
+    {"id":"E4_7","sourceId":"C4","targetId":"C7","conductanceKm2PerDay":0.015},
+    {"id":"E5_6","sourceId":"C5","targetId":"C6","conductanceKm2PerDay":0.07},
+    {"id":"E6_7","sourceId":"C6","targetId":"C7","conductanceKm2PerDay":0.045}
+  ]
+}

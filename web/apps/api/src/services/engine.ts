@@ -3,12 +3,17 @@ import { nativeRequest, attachResultUnits } from '../../../../packages/contracts
 import { isDeepStrictEqual } from 'node:util';
 import { ApiError, catalog, runnerCapabilities, parseResult, parseWrapperResult, validateRequest, type RunRequest, type RunResult, type RunResultV2 } from '../../../../packages/contracts/index.js';
 import type { Config } from '../config/index.js';
+import { isGraph6dScenario, parseGraph6dResult, type Graph6dResult, type Graph6dScenario } from '../../../../packages/contracts/graph6d.js';
+
+// 82 aligned series of up to 10,001 doubles. This budget applies only to 6D.
+const graph6dStdoutLimit = 24 * 1024 * 1024;
 
 // An interface boundary for future asynchronous jobs; no scientific logic here.
 export interface Engine {
   describe(signal?: AbortSignal): Promise<typeof catalog>;
   capabilities?(signal?: AbortSignal): Promise<typeof runnerCapabilities>;
   run(request: RunRequest, signal?: AbortSignal): Promise<RunResult | RunResultV2>;
+  runGraph6d?(scenario: Graph6dScenario, signal?: AbortSignal): Promise<Graph6dResult>;
   close(): Promise<void>;
 }
 export type LaunchProcess = (executable: string, args: string[]) => ChildProcessWithoutNullStreams;
@@ -18,7 +23,8 @@ export class ProcessEngine implements Engine {
   private readonly pending = new Set<Promise<unknown>>();
   private closed = false;
   constructor(private readonly config: Config, private readonly launch: LaunchProcess = launchRunner) {}
-  private async invoke(args: string[], input: string, signal?: AbortSignal): Promise<{ value: unknown; exitCode: number | null }> {
+  private async invoke(args: string[], input: string, signal?: AbortSignal,
+    maxStdoutBytes = this.config.maxStdoutBytes): Promise<{ value: unknown; exitCode: number | null }> {
     if (this.closed) throw new ApiError('ENGINE_UNAVAILABLE','Engine service is closing',503);
     if (this.children.size >= this.config.maxConcurrent) throw new ApiError('ENGINE_BUSY','Maximum simultaneous simulations reached',503);
     if (signal?.aborted) throw new ApiError('CANCELLED','Execution cancelled',499);
@@ -43,7 +49,7 @@ export class ProcessEngine implements Engine {
       child.stdin.on('error',()=>{error ??= new ApiError('RUNNER_PROTOCOL_ERROR','Runner input stream failed',502);});
       child.stdout.on('data',(chunk: Buffer)=>{
         stdoutBytes+=chunk.length;
-        if(stdoutBytes>this.config.maxStdoutBytes) stop(new ApiError('OUTPUT_LIMIT','Runner stdout limit exceeded',502));
+        if(stdoutBytes>maxStdoutBytes) stop(new ApiError('OUTPUT_LIMIT','Runner stdout limit exceeded',502));
         else if(!error) out.push(chunk);
       });
       // stderr is diagnostic data, never parsed as JSON or returned as a success.
@@ -118,6 +124,16 @@ export class ProcessEngine implements Engine {
       throw new ApiError(detail.code as string,detail.message as string,status,engine,detail.diagnostics);
     }
     return attachResultUnits(effective.schemaVersion === 3 ? parseWrapperResult(value,effective) : parseResult(value,effective), effective);
+  }
+  async runGraph6d(scenario: Graph6dScenario, signal?: AbortSignal): Promise<Graph6dResult> {
+    if (!isGraph6dScenario(scenario)) throw new ApiError('INVALID_MODEL', 'Unknown 6D scenario', 400);
+    const { value, exitCode } = await this.invoke(['--graph6d', scenario], '', signal, graph6dStdoutLimit);
+    if (exitCode !== 0) throw new ApiError('NATIVE_PROJECT_FAILED', 'Native 6D run failed', 502);
+    try {
+      return parseGraph6dResult(value, scenario);
+    } catch {
+      throw new ApiError('RUNNER_PROTOCOL_ERROR', 'Invalid native 6D result', 502);
+    }
   }
   async close(): Promise<void> {
     this.closed=true;

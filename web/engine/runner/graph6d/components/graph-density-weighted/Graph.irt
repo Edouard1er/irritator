@@ -1,0 +1,839 @@
+{
+    "name": "BiomassWeightedNetwork",
+    "constant-sources": [],
+    "binary-file-sources": [],
+    "text-file-sources": [],
+    "random-sources": [],
+    "colors": [
+        0.2,
+        0.55,
+        0.68,
+        1.0
+    ],
+    "x": [],
+    "y": [],
+    "type": "simple",
+    "children": [
+        {
+            "id": 0,
+            "x": 100.0,
+            "y": 100.0,
+            "name": "C0",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Cell.irt"
+        },
+        {
+            "id": 1,
+            "x": 520.0,
+            "y": 100.0,
+            "name": "C1",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Cell.irt"
+        },
+        {
+            "id": 2,
+            "x": 940.0,
+            "y": 100.0,
+            "name": "C2",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Cell.irt"
+        },
+        {
+            "id": 3,
+            "x": 1360.0,
+            "y": 100.0,
+            "name": "C3",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Cell.irt"
+        },
+        {
+            "id": 4,
+            "x": 100.0,
+            "y": 750.0,
+            "name": "C4",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Cell.irt"
+        },
+        {
+            "id": 5,
+            "x": 520.0,
+            "y": 750.0,
+            "name": "C5",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Cell.irt"
+        },
+        {
+            "id": 6,
+            "x": 940.0,
+            "y": 750.0,
+            "name": "C6",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Cell.irt"
+        },
+        {
+            "id": 7,
+            "x": 1360.0,
+            "y": 750.0,
+            "name": "C7",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Cell.irt"
+        },
+        {
+            "id": 8,
+            "x": 150.0,
+            "y": 350.0,
+            "name": "E0_1",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Edge.irt"
+        },
+        {
+            "id": 9,
+            "x": 480.0,
+            "y": 350.0,
+            "name": "E0_2",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Edge.irt"
+        },
+        {
+            "id": 10,
+            "x": 810.0,
+            "y": 350.0,
+            "name": "E0_3",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Edge.irt"
+        },
+        {
+            "id": 11,
+            "x": 1140.0,
+            "y": 350.0,
+            "name": "E1_3",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Edge.irt"
+        },
+        {
+            "id": 12,
+            "x": 1470.0,
+            "y": 350.0,
+            "name": "E1_4",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Edge.irt"
+        },
+        {
+            "id": 13,
+            "x": 150.0,
+            "y": 500.0,
+            "name": "E2_3",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Edge.irt"
+        },
+        {
+            "id": 14,
+            "x": 480.0,
+            "y": 500.0,
+            "name": "E2_5",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Edge.irt"
+        },
+        {
+            "id": 15,
+            "x": 810.0,
+            "y": 500.0,
+            "name": "E3_4",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Edge.irt"
+        },
+        {
+            "id": 16,
+            "x": 1140.0,
+            "y": 500.0,
+            "name": "E3_5",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Edge.irt"
+        },
+        {
+            "id": 17,
+            "x": 1470.0,
+            "y": 500.0,
+            "name": "E3_6",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Edge.irt"
+        },
+        {
+            "id": 18,
+            "x": 150.0,
+            "y": 650.0,
+            "name": "E4_7",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Edge.irt"
+        },
+        {
+            "id": 19,
+            "x": 480.0,
+            "y": 650.0,
+            "name": "E5_6",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Edge.irt"
+        },
+        {
+            "id": 20,
+            "x": 810.0,
+            "y": 650.0,
+            "name": "E6_7",
+            "configurable": false,
+            "observable": false,
+            "type": "component",
+            "component-type": "simple",
+            "path": "user",
+            "directory": "graph-density-weighted",
+            "file": "Edge.irt"
+        }
+    ],
+    "connections": [
+        {
+            "type": "internal",
+            "source": 0,
+            "port-source": "rho",
+            "destination": 8,
+            "port-destination": "rho_i"
+        },
+        {
+            "type": "internal",
+            "source": 8,
+            "port-source": "to_i",
+            "destination": 0,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 8,
+            "port-source": "one",
+            "destination": 0,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 1,
+            "port-source": "rho",
+            "destination": 8,
+            "port-destination": "rho_j"
+        },
+        {
+            "type": "internal",
+            "source": 8,
+            "port-source": "to_j",
+            "destination": 1,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 8,
+            "port-source": "one",
+            "destination": 1,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 0,
+            "port-source": "rho",
+            "destination": 9,
+            "port-destination": "rho_i"
+        },
+        {
+            "type": "internal",
+            "source": 9,
+            "port-source": "to_i",
+            "destination": 0,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 9,
+            "port-source": "one",
+            "destination": 0,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 2,
+            "port-source": "rho",
+            "destination": 9,
+            "port-destination": "rho_j"
+        },
+        {
+            "type": "internal",
+            "source": 9,
+            "port-source": "to_j",
+            "destination": 2,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 9,
+            "port-source": "one",
+            "destination": 2,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 0,
+            "port-source": "rho",
+            "destination": 10,
+            "port-destination": "rho_i"
+        },
+        {
+            "type": "internal",
+            "source": 10,
+            "port-source": "to_i",
+            "destination": 0,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 10,
+            "port-source": "one",
+            "destination": 0,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 3,
+            "port-source": "rho",
+            "destination": 10,
+            "port-destination": "rho_j"
+        },
+        {
+            "type": "internal",
+            "source": 10,
+            "port-source": "to_j",
+            "destination": 3,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 10,
+            "port-source": "one",
+            "destination": 3,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 1,
+            "port-source": "rho",
+            "destination": 11,
+            "port-destination": "rho_i"
+        },
+        {
+            "type": "internal",
+            "source": 11,
+            "port-source": "to_i",
+            "destination": 1,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 11,
+            "port-source": "one",
+            "destination": 1,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 3,
+            "port-source": "rho",
+            "destination": 11,
+            "port-destination": "rho_j"
+        },
+        {
+            "type": "internal",
+            "source": 11,
+            "port-source": "to_j",
+            "destination": 3,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 11,
+            "port-source": "one",
+            "destination": 3,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 1,
+            "port-source": "rho",
+            "destination": 12,
+            "port-destination": "rho_i"
+        },
+        {
+            "type": "internal",
+            "source": 12,
+            "port-source": "to_i",
+            "destination": 1,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 12,
+            "port-source": "one",
+            "destination": 1,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 4,
+            "port-source": "rho",
+            "destination": 12,
+            "port-destination": "rho_j"
+        },
+        {
+            "type": "internal",
+            "source": 12,
+            "port-source": "to_j",
+            "destination": 4,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 12,
+            "port-source": "one",
+            "destination": 4,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 2,
+            "port-source": "rho",
+            "destination": 13,
+            "port-destination": "rho_i"
+        },
+        {
+            "type": "internal",
+            "source": 13,
+            "port-source": "to_i",
+            "destination": 2,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 13,
+            "port-source": "one",
+            "destination": 2,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 3,
+            "port-source": "rho",
+            "destination": 13,
+            "port-destination": "rho_j"
+        },
+        {
+            "type": "internal",
+            "source": 13,
+            "port-source": "to_j",
+            "destination": 3,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 13,
+            "port-source": "one",
+            "destination": 3,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 2,
+            "port-source": "rho",
+            "destination": 14,
+            "port-destination": "rho_i"
+        },
+        {
+            "type": "internal",
+            "source": 14,
+            "port-source": "to_i",
+            "destination": 2,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 14,
+            "port-source": "one",
+            "destination": 2,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 5,
+            "port-source": "rho",
+            "destination": 14,
+            "port-destination": "rho_j"
+        },
+        {
+            "type": "internal",
+            "source": 14,
+            "port-source": "to_j",
+            "destination": 5,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 14,
+            "port-source": "one",
+            "destination": 5,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 3,
+            "port-source": "rho",
+            "destination": 15,
+            "port-destination": "rho_i"
+        },
+        {
+            "type": "internal",
+            "source": 15,
+            "port-source": "to_i",
+            "destination": 3,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 15,
+            "port-source": "one",
+            "destination": 3,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 4,
+            "port-source": "rho",
+            "destination": 15,
+            "port-destination": "rho_j"
+        },
+        {
+            "type": "internal",
+            "source": 15,
+            "port-source": "to_j",
+            "destination": 4,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 15,
+            "port-source": "one",
+            "destination": 4,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 3,
+            "port-source": "rho",
+            "destination": 16,
+            "port-destination": "rho_i"
+        },
+        {
+            "type": "internal",
+            "source": 16,
+            "port-source": "to_i",
+            "destination": 3,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 16,
+            "port-source": "one",
+            "destination": 3,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 5,
+            "port-source": "rho",
+            "destination": 16,
+            "port-destination": "rho_j"
+        },
+        {
+            "type": "internal",
+            "source": 16,
+            "port-source": "to_j",
+            "destination": 5,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 16,
+            "port-source": "one",
+            "destination": 5,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 3,
+            "port-source": "rho",
+            "destination": 17,
+            "port-destination": "rho_i"
+        },
+        {
+            "type": "internal",
+            "source": 17,
+            "port-source": "to_i",
+            "destination": 3,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 17,
+            "port-source": "one",
+            "destination": 3,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 6,
+            "port-source": "rho",
+            "destination": 17,
+            "port-destination": "rho_j"
+        },
+        {
+            "type": "internal",
+            "source": 17,
+            "port-source": "to_j",
+            "destination": 6,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 17,
+            "port-source": "one",
+            "destination": 6,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 4,
+            "port-source": "rho",
+            "destination": 18,
+            "port-destination": "rho_i"
+        },
+        {
+            "type": "internal",
+            "source": 18,
+            "port-source": "to_i",
+            "destination": 4,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 18,
+            "port-source": "one",
+            "destination": 4,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 7,
+            "port-source": "rho",
+            "destination": 18,
+            "port-destination": "rho_j"
+        },
+        {
+            "type": "internal",
+            "source": 18,
+            "port-source": "to_j",
+            "destination": 7,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 18,
+            "port-source": "one",
+            "destination": 7,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 5,
+            "port-source": "rho",
+            "destination": 19,
+            "port-destination": "rho_i"
+        },
+        {
+            "type": "internal",
+            "source": 19,
+            "port-source": "to_i",
+            "destination": 5,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 19,
+            "port-source": "one",
+            "destination": 5,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 6,
+            "port-source": "rho",
+            "destination": 19,
+            "port-destination": "rho_j"
+        },
+        {
+            "type": "internal",
+            "source": 19,
+            "port-source": "to_j",
+            "destination": 6,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 19,
+            "port-source": "one",
+            "destination": 6,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 6,
+            "port-source": "rho",
+            "destination": 20,
+            "port-destination": "rho_i"
+        },
+        {
+            "type": "internal",
+            "source": 20,
+            "port-source": "to_i",
+            "destination": 6,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 20,
+            "port-source": "one",
+            "destination": 6,
+            "port-destination": "degree"
+        },
+        {
+            "type": "internal",
+            "source": 7,
+            "port-source": "rho",
+            "destination": 20,
+            "port-destination": "rho_j"
+        },
+        {
+            "type": "internal",
+            "source": 20,
+            "port-source": "to_j",
+            "destination": 7,
+            "port-destination": "flux"
+        },
+        {
+            "type": "internal",
+            "source": 20,
+            "port-source": "one",
+            "destination": 7,
+            "port-destination": "degree"
+        }
+    ]
+}

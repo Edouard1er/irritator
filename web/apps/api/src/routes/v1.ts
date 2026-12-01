@@ -1,7 +1,23 @@
 import { randomUUID } from 'node:crypto';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ApiError, catalog, runnerCapabilities, validateRequest, type RunRequest } from '../../../../packages/contracts/index.js';
+import { isGraph6dScenario } from '../../../../packages/contracts/graph6d.js';
 import type { Engine } from '../services/engine.js';
+
+async function withClientSignal<T>(request: FastifyRequest, reply: FastifyReply,
+  run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const close = () => { if (!reply.raw.writableEnded) abort(); };
+  request.raw.once('aborted', abort);
+  reply.raw.once('close', close);
+  try {
+    return await run(controller.signal);
+  } finally {
+    request.raw.removeListener('aborted', abort);
+    reply.raw.removeListener('close', close);
+  }
+}
 
 export function routes(app: FastifyInstance, engine: Engine): void {
   app.get('/api/v1/health',async(request,reply)=> {
@@ -18,18 +34,22 @@ export function routes(app: FastifyInstance, engine: Engine): void {
   app.get('/api/v1/components',async()=>engine.describe());
   app.post<{ Body: RunRequest }>('/api/v1/simulations/run',async(request,reply)=>{
     validateRequest(request.body);
-    const controller=new AbortController();
-    const abort=()=>controller.abort();
-    const close=()=>{if(!reply.raw.writableEnded) controller.abort();};
-    request.raw.once('aborted',abort); reply.raw.once('close',close);
-    try {
-      const result = await engine.run(request.body,controller.signal);
+    return withClientSignal(request, reply, async signal => {
+      const result = await engine.run(request.body,signal);
       const response = { ...result,runId:randomUUID() };
       if (result.schemaVersion === 2 && result.scenarioTrajectories && Buffer.byteLength(JSON.stringify(response), 'utf8') > runnerCapabilities.wrapper.trajectoryObservations.maxResponseBytes)
         throw new ApiError('LIMIT_EXCEEDED','HTTP trajectory response exceeds 4 MiB including runId',422);
       return response;
-    } finally {
-      request.raw.removeListener('aborted',abort); reply.raw.removeListener('close',close);
-    }
+    });
+  });
+  app.post('/api/v1/graph6d/run', { bodyLimit: 256 }, async (request, reply) => {
+    const body = request.body as { scenario?: unknown } | null | undefined;
+    if (!body || typeof body !== 'object' || Object.keys(body).length !== 1 || !isGraph6dScenario(body.scenario))
+      throw new ApiError('INVALID_MODEL', 'Expected a 6D scenario: pure or logistic', 400);
+    if (!engine.runGraph6d) throw new ApiError('ENGINE_UNAVAILABLE', 'Native 6D runs are unavailable', 503);
+    const scenario = body.scenario;
+    const result = await withClientSignal(request, reply, signal => engine.runGraph6d!(scenario, signal));
+    reply.header('cache-control', 'no-store');
+    return { ...result, runId: randomUUID() };
   });
 }

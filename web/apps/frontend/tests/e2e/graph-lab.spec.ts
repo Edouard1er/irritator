@@ -28,6 +28,8 @@ test('ouvre Graphe dans sa propre route et garde les niveaux dans leur état', a
   await expect(graph).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { name: 'Expérience 6D · Diffusion pondérée' })).toBeVisible();
   await expect(page.locator('#level-two')).toBeHidden();
+  expect(fixtureRequests).toHaveLength(0);
+  await page.getByRole('button', { name: 'Comparer à la référence ODE' }).click();
   await expect(page.getByRole('heading', { name: 'Cellule C0' })).toBeVisible();
   expect(fixtureRequests.length).toBeGreaterThan(0);
   await page.goBack();
@@ -41,6 +43,8 @@ test('ouvre Graphe dans sa propre route et garde les niveaux dans leur état', a
 
 test('lit, sélectionne, retrouve les flux et change de scénario', async ({ page }) => {
   await page.goto('/graphe');
+  const reference = page.getByRole('button', { name: 'Comparer à la référence ODE' });
+  await reference.click();
   const time = page.getByRole('slider', { name: 'Temps simulé' });
   const network = page.getByRole('group', { name: '8 cellules et 13 arêtes' });
   const c0 = network.getByRole('button', { name: 'Sélectionner C0' });
@@ -87,14 +91,17 @@ test('lit, sélectionne, retrouve les flux et change de scénario', async ({ pag
   await expect(network.locator('[data-direction]')).toHaveCount(0);
   await expect(network.locator('[data-exchange]')).toHaveCount(13);
   await page.reload();
+  await expect(time).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Simuler', exact: true })).toBeEnabled();
+  await reference.click();
   await expect(time).toHaveAttribute('max', '1000');
-  await expect(page.getByRole('button', { name: 'Simuler', exact: true })).toBeDisabled();
 });
 
 test('garde les flèches statiques et tient dans un écran mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/graphe');
+  await page.getByRole('button', { name: 'Comparer à la référence ODE' }).click();
   const initial = page.locator('[data-exchange="E0_2"] [data-direction]');
   await expect(initial.locator('path')).toBeVisible();
   for (const particle of await initial.locator('circle').all()) await expect(particle).toBeHidden();
@@ -107,6 +114,7 @@ test('garde les flèches statiques et tient dans un écran mobile', async ({ pag
 test('signale une référence indisponible puis permet de réessayer', async ({ page }) => {
   await page.route('**/graphe/experience6d.json', route => route.fulfill({ status: 503 }));
   await page.goto('/graphe');
+  await page.getByRole('button', { name: 'Comparer à la référence ODE' }).click();
   await expect(page.getByRole('main').getByRole('alert')).toContainText('Impossible de charger les références ODE');
   await expect(page.getByRole('slider', { name: 'Temps simulé' })).toHaveCount(0);
   await page.unroute('**/graphe/experience6d.json');

@@ -1,3 +1,5 @@
+import type { Graph6dScenario } from '../../../../packages/contracts/graph6d.js';
+
 export interface Population {
   id: string;
   areaKm2: number;
@@ -32,7 +34,7 @@ export const scenarioLabels = {
   pure: '6D-1 · Diffusion pure',
   logistic: '6D-2 · Croissance + diffusion',
 } as const;
-export type ScenarioId = keyof typeof scenarioLabels;
+export type ScenarioId = Graph6dScenario;
 export const scenarioIds = Object.keys(scenarioLabels) as ScenarioId[];
 
 interface ReferenceSeries {
@@ -50,6 +52,10 @@ export interface GraphFrame {
   biomassKg: readonly number[];
   densityKgKm2: readonly number[];
   exchangeKgPerDay: readonly number[];
+  reverseExchangeKgPerDay?: readonly number[];
+  capacityKg?: readonly number[];
+  degree?: readonly number[];
+  derivativeKgPerDay?: readonly number[];
   diffusionKgPerDay: readonly number[];
   growthKgPerDay: readonly number[];
   totalKg: number;
@@ -57,8 +63,13 @@ export interface GraphFrame {
   diffusionBalanceKgPerDay: number;
 }
 
+export type GraphProvenance =
+  | { kind: 'ode-reference'; solver: 'DOP853'; flux: 'reconstructed' }
+  | { kind: 'irritator-native'; solver: 'QSS3'; flux: 'observed'; runId: string; engineVersion: string;
+      project: string; simulationMs: number; nativeObservationStepDay: number; growthPerDay: number };
+
 export interface GraphResult {
-  provenance: { kind: 'ode-reference'; solver: 'DOP853'; flux: 'reconstructed' };
+  provenance: GraphProvenance;
   beginDay: number;
   endDay: number;
   observationStepDay: number;
@@ -79,7 +90,7 @@ function requireReference(condition: unknown): asserts condition {
   if (!condition) throw new Error('Les données de la référence ODE sont invalides ou incomplètes.');
 }
 
-function makeTopology(populations: Population[], edges: Exchange[]): GraphTopology {
+export function makeTopology(populations: Population[], edges: Exchange[]): GraphTopology {
   requireReference(Array.isArray(populations) && populations.length > 0 && Array.isArray(edges));
   const indices = new Map<string, number>();
   const incident: GraphExchange[][] = populations.map((population, index) => {

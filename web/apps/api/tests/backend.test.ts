@@ -8,6 +8,24 @@ import { reference, mockResult } from './fixtures.js';
 
 // These route tests use an explicitly mocked engine; real HTTP/native tests are separate.
 const mockEngine = (): Engine => ({describe:async()=>catalog,run:async()=>mockResult(),close:async()=>{}});
+test('6D accepts only an allowlisted scenario and reports an unavailable engine', async () => {
+  const app = buildApp(readConfig(), mockEngine());
+  const run = (payload: Record<string, unknown>) =>
+    app.inject({ method: 'POST', url: '/api/v1/graph6d/run', payload });
+  try {
+    for (const payload of [{}, { scenario: 'Weighted.pirt' }, { scenario: ['pure'] },
+      { scenario: 'pure', project: 'Weighted.pirt' }, { scenario: 'logistic', endDay: 1 }]) {
+      const response = await run(payload);
+      assert.equal(response.statusCode, 400);
+      assert.equal(response.json().error.code, 'INVALID_MODEL');
+    }
+    const response = await run({ scenario: 'pure' });
+    assert.equal(response.statusCode, 503);
+    assert.equal(response.json().error.code, 'ENGINE_UNAVAILABLE');
+  } finally {
+    await app.close();
+  }
+});
 test('mocked backend routes and successful response',async()=>{
   const app=buildApp(readConfig(),mockEngine());
   try {

@@ -24,7 +24,23 @@ file(READ "${CONTRACTS}/request.schema.json" REQUEST_SCHEMA_JSON)
 file(READ "${CONTRACTS}/request-v2.schema.json" REQUEST_V2_SCHEMA_JSON)
 file(READ "${CONTRACTS}/request-v3.schema.json" REQUEST_V3_SCHEMA_JSON)
 configure_file(contracts.hpp.in contracts.hpp @ONLY)
-add_executable(irritator-runner main.cpp)
+add_executable(irritator-runner main.cpp graph6d.cpp)
+target_compile_definitions(irritator-runner PRIVATE IRRITATOR_RUNNER_NATIVE_PROJECTS IRRITATOR_RUNNER_ENGINE_VERSION="${PROJECT_VERSION}")
+set(GRAPH6D_ASSETS
+    WeightedPure.pirt
+    Weighted.pirt
+    components/graph-density-weighted/Cell.irt
+    components/graph-density-weighted/Edge.irt
+    components/graph-density-weighted/Graph.irt)
+set(GRAPH6D_OUTPUT_DIRS "${CMAKE_CURRENT_BINARY_DIR}")
+foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
+  list(APPEND GRAPH6D_OUTPUT_DIRS "${CMAKE_CURRENT_BINARY_DIR}/${config}")
+endforeach()
+foreach(output_dir IN LISTS GRAPH6D_OUTPUT_DIRS)
+  foreach(asset IN LISTS GRAPH6D_ASSETS)
+    configure_file("graph6d/${asset}" "${output_dir}/graph6d/${asset}" COPYONLY)
+  endforeach()
+endforeach()
 # MSVC's localized /showIncludes prefix can omit header dependencies on Windows.
 # Keep the scientific compiler and embedded contracts explicit in the build DAG.
 set_source_files_properties(main.cpp PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/json_wrapper.hpp;${CMAKE_CURRENT_SOURCE_DIR}/hierarchy.hpp;${CMAKE_CURRENT_SOURCE_DIR}/native_wrapper.hpp;${CMAKE_CURRENT_SOURCE_DIR}/native_graph.hpp;${CMAKE_CURRENT_BINARY_DIR}/contracts.hpp;${IRRITATOR_ROOT}/lib/include/irritator/core.hpp;${IRRITATOR_ROOT}/lib/include/irritator/event.hpp")

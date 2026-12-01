@@ -67,7 +67,8 @@ export function PopulationInspector({ topology, population, result, frame }: {
 }) {
   const node = topology.populations[population]!;
   const incident = topology.incident[population]!;
-  const capacity = node.areaKm2 * node.capacityDensityKgKm2;
+  const capacity = frame.capacityKg?.[population] ?? node.areaKm2 * node.capacityDensityKgKm2;
+  const degree = frame.degree?.[population] ?? incident.length;
   const growth = frame.growthKgPerDay[population]!;
   const diffusion = frame.diffusionKgPerDay[population]!;
   const measurements = [
@@ -77,12 +78,12 @@ export function PopulationInspector({ topology, population, result, frame }: {
     ['Capacité', format(capacity, 0) + ' kg'],
     ['Croissance', format(growth, 3) + ' kg/j'],
     ['Diffusion nette', format(diffusion, 3) + ' kg/j'],
-    ['Dérivée', format(growth + diffusion, 3) + ' kg/j'],
+    ['Dérivée', format(frame.derivativeKgPerDay?.[population] ?? (growth + diffusion), 3) + ' kg/j'],
   ];
   return <aside className={styles.panel} id="graph-population" aria-labelledby="graph-population-title">
     <div className={styles.panelHead}>
       <h2 id="graph-population-title">Cellule {node.id}</h2>
-      <span className={styles.pill}>{incident.length} {incident.length === 1 ? 'voisin' : 'voisins'}</span>
+      <span className={styles.pill}>{format(degree, 0)} {degree === 1 ? 'voisin' : 'voisins'}</span>
     </div>
     <dl className={styles.detail}>
       {measurements.map(([label, value]) => <div className={styles.detailRow} key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
@@ -94,7 +95,8 @@ export function PopulationInspector({ topology, population, result, frame }: {
     <ul className={styles.fluxList}>
       {incident.map(edge => {
         const outgoing = edge.source === population;
-        const flux = frame.exchangeKgPerDay[edge.index]! * (outgoing ? -1 : 1);
+        const forward = frame.exchangeKgPerDay[edge.index]!;
+        const flux = outgoing ? (frame.reverseExchangeKgPerDay?.[edge.index] ?? -forward) : forward;
         const foreignId = outgoing ? edge.targetId : edge.sourceId;
         const signed = format(flux, 3);
         return <li key={edge.id} className={styles.detailRow}>

@@ -351,6 +351,10 @@ D execute(const D& doc,const D& catalog) {
     return result;
 }
 }
+#ifdef IRRITATOR_RUNNER_NATIVE_PROJECTS
+int run_graph6d(std::string_view scenario);
+#endif
+
 int main(int argc,char** argv) {
 #ifdef _MSC_VER
     // This executable is an unattended child process. A native abort must
@@ -363,6 +367,10 @@ int main(int argc,char** argv) {
 #endif
 #endif
     try {
+#ifdef IRRITATOR_RUNNER_NATIVE_PROJECTS
+        if (argc == 3 && std::string_view(argv[1]) == "--graph6d")
+            return run_graph6d(argv[2]);
+#endif
         D catalog; catalog.Parse(catalog_json);
         if(argc==2 && std::string(argv[1])=="--describe") { emit(catalog); return 0; }
         if(argc==2 && std::string(argv[1])=="--capabilities") {
