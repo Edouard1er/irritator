@@ -352,7 +352,7 @@ D execute(const D& doc,const D& catalog) {
 }
 }
 #ifdef IRRITATOR_RUNNER_NATIVE_PROJECTS
-int run_graph6d(std::string_view scenario);
+int run_graph6d(std::string_view scenario, std::string_view variant = "graph-6d-gain-observation");
 #endif
 
 int main(int argc,char** argv) {
@@ -368,8 +368,11 @@ int main(int argc,char** argv) {
 #endif
     try {
 #ifdef IRRITATOR_RUNNER_NATIVE_PROJECTS
-        if (argc == 3 && std::string_view(argv[1]) == "--graph6d")
+        if ((argc == 3 || argc == 4) && std::string_view(argv[1]) == "--graph6d") {
+            if (argc == 4)
+                return run_graph6d(argv[2], argv[3]);
             return run_graph6d(argv[2]);
+        }
 #endif
         D catalog; catalog.Parse(catalog_json);
         if(argc==2 && std::string(argv[1])=="--describe") { emit(catalog); return 0; }

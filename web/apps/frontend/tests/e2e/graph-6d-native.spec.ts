@@ -5,8 +5,12 @@ import { expect, test } from '@playwright/test';
 
 const endpoint = '/api/v1/graph6d/run';
 const smokeCases = [
-  { id: 'pure', horizon: '1000', filename: 'WeightedPure.pirt', initialDerivative: '-21,000 kg/j', endMass: '140,00 kg' },
-  { id: 'logistic', horizon: '300', filename: 'Weighted.pirt', initialDerivative: '-26,600 kg/j', endMass: '1 400,00 kg' },
+  { id: 'pure', horizon: '1000', filename: 'WeightedPure.pirt', initialDerivative: '-21,000 kg/j', endMass: '140,00 kg',
+    densityDay: '1.8', densityIndex: 18, densityCell: 'C0', density: 108.146086080, densityText: '108,15 kg/km²',
+    beforeTurn: '20', afterTurn: '27' },
+  { id: 'logistic', horizon: '300', filename: 'Weighted.pirt', initialDerivative: '-26,600 kg/j', endMass: '1 400,00 kg',
+    densityDay: '15.4', densityIndex: 154, densityCell: 'C1', density: 27.805653265, densityText: '27,81 kg/km²',
+    beforeTurn: '15', afterTurn: '19' },
 ] as const;
 
 for (const scenario of smokeCases) {
@@ -27,6 +31,18 @@ for (const scenario of smokeCases) {
     expect(response.request().postDataJSON()).toEqual({ scenario: scenario.id });
     await expect(time).toHaveAttribute('max', scenario.horizon);
     const readyMs = performance.now() - started;
+    const body = await response.body();
+    const { observations, observationSources, ...metadata } = JSON.parse(body.toString('utf8'));
+    expect(metadata.nativeVariant).toBe('graph-6d-gain-observation');
+    expect(metadata.nativeModelCount).toBe(232);
+    expect(Object.keys(observations)).toHaveLength(82);
+    expect(observationSources).toMatchObject({
+      'root/C0/growth': 'root/C0/obs_growth',
+      'root/C0/derivative': 'root/C0/obs_derivative',
+      'root/E1_3/flux': 'root/E1_3/obs_flux',
+      'root/E1_3/reverse': 'root/E1_3/reverse',
+    });
+    expect(observations[`root/${scenario.densityCell}/density`][scenario.densityIndex]).toBeCloseTo(scenario.density, 8);
     await expect(page.locator('footer').filter({ hasText: scenario.filename })).toContainText('Flux et diffusion cellulaire observés.');
     const inspector = page.getByRole('complementary', { name: 'Cellule C0' });
     await expect(inspector).toContainText(scenario.initialDerivative);
@@ -42,6 +58,14 @@ for (const scenario of smokeCases) {
     await expect.poll(async () => Number(await time.inputValue())).toBeGreaterThan(0);
     await expect(particle).not.toHaveAttribute('cx', before!);
     await page.getByRole('button', { name: 'Pause' }).click();
+    await time.fill(scenario.densityDay);
+    if (scenario.densityCell !== 'C0') await page.getByRole('button', { name: `Sélectionner ${scenario.densityCell}` }).click();
+    await expect(page.getByRole('complementary', { name: `Cellule ${scenario.densityCell}` })).toContainText(scenario.densityText);
+    const reversingFlow = page.locator('[data-exchange="E1_3"] [data-direction]');
+    await time.fill(scenario.beforeTurn);
+    await expect(reversingFlow).toHaveAttribute('data-direction', 'reverse');
+    await time.fill(scenario.afterTurn);
+    await expect(reversingFlow).toHaveAttribute('data-direction', 'forward');
     await time.fill(scenario.horizon);
     const totals = page.getByRole('definition').filter({ hasText: scenario.endMass });
     await expect(totals).toHaveCount(1);
@@ -49,12 +73,16 @@ for (const scenario of smokeCases) {
 
     const proof = process.env.IRRITATOR_GRAPH6D_PROOF;
     if (proof) {
-      const body = await response.body();
-      const { observations, ...metadata } = JSON.parse(body.toString('utf8'));
+      const transfer = await page.evaluate(url => {
+        const resource = performance.getEntriesByName(url, 'resource').at(-1) as PerformanceResourceTiming;
+        return { downloadMs: resource.responseEnd - resource.responseStart, waitForFirstByteMs: resource.responseStart - resource.requestStart,
+          encodedBodySize: resource.encodedBodySize };
+      }, response.url());
       await writeFile(join(proof, `${scenario.id}-web.json`), body);
       await writeFile(join(proof, `${scenario.id}-browser.json`), JSON.stringify({
         ...metadata, seriesCount: Object.keys(observations).length,
         statusCode: response.status(), bytes: body.length, clickToReadyMs: readyMs,
+        ...transfer, serverTiming: await response.headerValue('server-timing'),
       }, null, 2));
       await time.fill(scenario.id === 'pure' ? '1' : '45');
       await page.getByRole('button', { name: 'Sélectionner C3' }).click();

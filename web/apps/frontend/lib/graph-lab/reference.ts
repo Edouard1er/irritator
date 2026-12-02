@@ -1,4 +1,4 @@
-import type { Graph6dScenario } from '../../../../packages/contracts/graph6d.js';
+import type { Graph6dResult, Graph6dScenario } from '../../../../packages/contracts/graph6d.js';
 
 export interface Population {
   id: string;
@@ -66,7 +66,8 @@ export interface GraphFrame {
 export type GraphProvenance =
   | { kind: 'ode-reference'; solver: 'DOP853'; flux: 'reconstructed' }
   | { kind: 'irritator-native'; solver: 'QSS3'; flux: 'observed'; runId: string; engineVersion: string;
-      project: string; simulationMs: number; nativeObservationStepDay: number; growthPerDay: number };
+      project: string; simulationMs: number; nativeObservationStepDay: number; growthPerDay: number }
+    & Pick<Graph6dResult, 'nativeVariant' | 'observationSources'>;
 
 export interface GraphResult {
   provenance: GraphProvenance;

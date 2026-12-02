@@ -40,8 +40,22 @@ describe('Observations natives 6D', () => {
     expect(frame.exchangeKgPerDay[0]).toBe(1.8);
     expect(frame.reverseExchangeKgPerDay?.[0]).toBe(-1.9);
     expect(result.read(499).day).toBe(300);
+    expect(result.provenance).not.toHaveProperty('nativeVariant');
     expect(() => readNativeRun(payload, 'pure')).toThrow(/Invalid native 6D result/);
     expect(() => readNativeRun({ ...payload, observations: { ...observations, 'root/C0/B': [140] } }, 'logistic'))
+      .toThrow(/Invalid native 6D result/);
+
+    const observationSources = Object.fromEntries(Object.keys(observations).map(path =>
+      [path, path.replace(/\/(growth|derivative|flux)$/, '/obs_$1')]));
+    const gainPayload = { ...payload, nativeModelCount: 232, nativeVariant: 'graph-6d-gain-observation', observationSources };
+    const gain = readNativeRun(gainPayload, 'logistic');
+    expect(gain.read(0.05)).toEqual(frame);
+    expect(gain.provenance).toMatchObject({
+      nativeVariant: 'graph-6d-gain-observation',
+      observationSources: { 'root/E0_1/flux': 'root/E0_1/obs_flux', 'root/C0/density': 'root/C0/density' },
+    });
+    expect(() => readNativeRun({ ...gainPayload, observationSources: undefined }, 'logistic')).toThrow(/Invalid native 6D result/);
+    expect(() => readNativeRun({ ...gainPayload, observationSources: { ...observationSources, 'root/E0_1/flux': 'root/E0_1/flux' } }, 'logistic'))
       .toThrow(/Invalid native 6D result/);
   });
 });

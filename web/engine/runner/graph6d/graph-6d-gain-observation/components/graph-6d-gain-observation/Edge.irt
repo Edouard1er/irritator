@@ -1,0 +1,185 @@
+{
+    "name": "ConservativeExchangeObservation",
+    "constant-sources": [],
+    "binary-file-sources": [],
+    "text-file-sources": [],
+    "random-sources": [],
+    "colors": [
+        0.2,
+        0.55,
+        0.68,
+        1.0
+    ],
+    "x": [
+        {
+            "name": "rho_i",
+            "type": "classic",
+            "x": 30.0,
+            "y": 100.0
+        },
+        {
+            "name": "rho_j",
+            "type": "classic",
+            "x": 30.0,
+            "y": 250.0
+        }
+    ],
+    "y": [
+        {
+            "name": "to_i",
+            "type": "classic",
+            "x": 800.0,
+            "y": 100.0
+        },
+        {
+            "name": "to_j",
+            "type": "classic",
+            "x": 800.0,
+            "y": 250.0
+        },
+        {
+            "name": "one",
+            "type": "classic",
+            "x": 800.0,
+            "y": 400.0
+        }
+    ],
+    "type": "simple",
+    "children": [
+        {
+            "id": 0,
+            "x": 100.0,
+            "y": 400.0,
+            "name": "G",
+            "configurable": true,
+            "observable": false,
+            "type": "constant",
+            "dynamics": {
+                "value": 0.05,
+                "offset": 0.0,
+                "type": "constant"
+            }
+        },
+        {
+            "id": 1,
+            "x": 220.0,
+            "y": 150.0,
+            "name": "gradient",
+            "configurable": false,
+            "observable": false,
+            "type": "qss3_wsum_2",
+            "dynamics": {
+                "coeff-0": 1.0,
+                "coeff-1": -1.0
+            }
+        },
+        {
+            "id": 2,
+            "x": 440.0,
+            "y": 150.0,
+            "name": "flux",
+            "configurable": false,
+            "observable": true,
+            "type": "qss3_multiplier",
+            "dynamics": {}
+        },
+        {
+            "id": 3,
+            "x": 620.0,
+            "y": 250.0,
+            "name": "reverse",
+            "configurable": false,
+            "observable": true,
+            "type": "qss3_gain",
+            "dynamics": {
+                "k": -1.0
+            }
+        },
+        {
+            "id": 4,
+            "x": 450.0,
+            "y": 400.0,
+            "name": "presence",
+            "configurable": false,
+            "observable": false,
+            "type": "constant",
+            "dynamics": {
+                "value": 1.0,
+                "offset": 0.0,
+                "type": "constant"
+            }
+        },
+        {
+            "id": 5,
+            "x": 650.0,
+            "y": 80.0,
+            "name": "obs_flux",
+            "configurable": false,
+            "observable": true,
+            "type": "qss3_gain",
+            "dynamics": {
+                "k": 1.0
+            }
+        }
+    ],
+    "connections": [
+        {
+            "type": "input",
+            "port": "rho_i",
+            "destination": 1,
+            "port-destination": 0
+        },
+        {
+            "type": "input",
+            "port": "rho_j",
+            "destination": 1,
+            "port-destination": 1
+        },
+        {
+            "type": "internal",
+            "source": 1,
+            "port-source": 0,
+            "destination": 2,
+            "port-destination": 0
+        },
+        {
+            "type": "internal",
+            "source": 0,
+            "port-source": 0,
+            "destination": 2,
+            "port-destination": 1
+        },
+        {
+            "type": "internal",
+            "source": 2,
+            "port-source": 0,
+            "destination": 3,
+            "port-destination": 0
+        },
+        {
+            "type": "output",
+            "port": "to_j",
+            "source": 2,
+            "port-source": 0
+        },
+        {
+            "type": "output",
+            "port": "to_i",
+            "source": 3,
+            "port-source": 0
+        },
+        {
+            "type": "output",
+            "port": "one",
+            "source": 4,
+            "port-source": 0
+        },
+        {
+            "type": "internal",
+            "source": 2,
+            "port-source": 0,
+            "destination": 5,
+            "port-destination": 0
+        }
+    ]
+}

@@ -1,0 +1,2417 @@
+{
+    "begin": 0.0,
+    "end": 1000.0,
+    "component-type": "simple",
+    "component-path": "user",
+    "component-directory": "graph-6d-gain-observation",
+    "component-file": "Graph.irt",
+    "parameters": {
+        "global": [
+            {
+                "name": "B",
+                "access": [
+                    "root",
+                    "C0",
+                    "B"
+                ],
+                "parameter": {
+                    "real": [
+                        140.0,
+                        0.001,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "A",
+                "access": [
+                    "root",
+                    "C0",
+                    "A"
+                ],
+                "parameter": {
+                    "real": [
+                        1.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "r",
+                "access": [
+                    "root",
+                    "C0",
+                    "r"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "kappa",
+                "access": [
+                    "root",
+                    "C0",
+                    "kappa"
+                ],
+                "parameter": {
+                    "real": [
+                        100.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "B",
+                "access": [
+                    "root",
+                    "C1",
+                    "B"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.001,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "A",
+                "access": [
+                    "root",
+                    "C1",
+                    "A"
+                ],
+                "parameter": {
+                    "real": [
+                        2.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "r",
+                "access": [
+                    "root",
+                    "C1",
+                    "r"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "kappa",
+                "access": [
+                    "root",
+                    "C1",
+                    "kappa"
+                ],
+                "parameter": {
+                    "real": [
+                        100.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "B",
+                "access": [
+                    "root",
+                    "C2",
+                    "B"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.001,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "A",
+                "access": [
+                    "root",
+                    "C2",
+                    "A"
+                ],
+                "parameter": {
+                    "real": [
+                        1.5,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "r",
+                "access": [
+                    "root",
+                    "C2",
+                    "r"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "kappa",
+                "access": [
+                    "root",
+                    "C2",
+                    "kappa"
+                ],
+                "parameter": {
+                    "real": [
+                        100.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "B",
+                "access": [
+                    "root",
+                    "C3",
+                    "B"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.001,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "A",
+                "access": [
+                    "root",
+                    "C3",
+                    "A"
+                ],
+                "parameter": {
+                    "real": [
+                        0.8,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "r",
+                "access": [
+                    "root",
+                    "C3",
+                    "r"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "kappa",
+                "access": [
+                    "root",
+                    "C3",
+                    "kappa"
+                ],
+                "parameter": {
+                    "real": [
+                        100.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "B",
+                "access": [
+                    "root",
+                    "C4",
+                    "B"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.001,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "A",
+                "access": [
+                    "root",
+                    "C4",
+                    "A"
+                ],
+                "parameter": {
+                    "real": [
+                        2.5,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "r",
+                "access": [
+                    "root",
+                    "C4",
+                    "r"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "kappa",
+                "access": [
+                    "root",
+                    "C4",
+                    "kappa"
+                ],
+                "parameter": {
+                    "real": [
+                        100.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "B",
+                "access": [
+                    "root",
+                    "C5",
+                    "B"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.001,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "A",
+                "access": [
+                    "root",
+                    "C5",
+                    "A"
+                ],
+                "parameter": {
+                    "real": [
+                        3.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "r",
+                "access": [
+                    "root",
+                    "C5",
+                    "r"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "kappa",
+                "access": [
+                    "root",
+                    "C5",
+                    "kappa"
+                ],
+                "parameter": {
+                    "real": [
+                        100.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "B",
+                "access": [
+                    "root",
+                    "C6",
+                    "B"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.001,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "A",
+                "access": [
+                    "root",
+                    "C6",
+                    "A"
+                ],
+                "parameter": {
+                    "real": [
+                        1.2,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "r",
+                "access": [
+                    "root",
+                    "C6",
+                    "r"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "kappa",
+                "access": [
+                    "root",
+                    "C6",
+                    "kappa"
+                ],
+                "parameter": {
+                    "real": [
+                        100.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "B",
+                "access": [
+                    "root",
+                    "C7",
+                    "B"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.001,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "A",
+                "access": [
+                    "root",
+                    "C7",
+                    "A"
+                ],
+                "parameter": {
+                    "real": [
+                        2.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "r",
+                "access": [
+                    "root",
+                    "C7",
+                    "r"
+                ],
+                "parameter": {
+                    "real": [
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "kappa",
+                "access": [
+                    "root",
+                    "C7",
+                    "kappa"
+                ],
+                "parameter": {
+                    "real": [
+                        100.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "G",
+                "access": [
+                    "root",
+                    "E0_1",
+                    "G"
+                ],
+                "parameter": {
+                    "real": [
+                        0.02,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "G",
+                "access": [
+                    "root",
+                    "E0_2",
+                    "G"
+                ],
+                "parameter": {
+                    "real": [
+                        0.08,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "G",
+                "access": [
+                    "root",
+                    "E0_3",
+                    "G"
+                ],
+                "parameter": {
+                    "real": [
+                        0.05,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "G",
+                "access": [
+                    "root",
+                    "E1_3",
+                    "G"
+                ],
+                "parameter": {
+                    "real": [
+                        0.1,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "G",
+                "access": [
+                    "root",
+                    "E1_4",
+                    "G"
+                ],
+                "parameter": {
+                    "real": [
+                        0.03,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "G",
+                "access": [
+                    "root",
+                    "E2_3",
+                    "G"
+                ],
+                "parameter": {
+                    "real": [
+                        0.06,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "G",
+                "access": [
+                    "root",
+                    "E2_5",
+                    "G"
+                ],
+                "parameter": {
+                    "real": [
+                        0.04,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "G",
+                "access": [
+                    "root",
+                    "E3_4",
+                    "G"
+                ],
+                "parameter": {
+                    "real": [
+                        0.12,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "G",
+                "access": [
+                    "root",
+                    "E3_5",
+                    "G"
+                ],
+                "parameter": {
+                    "real": [
+                        0.025,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "G",
+                "access": [
+                    "root",
+                    "E3_6",
+                    "G"
+                ],
+                "parameter": {
+                    "real": [
+                        0.09,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "G",
+                "access": [
+                    "root",
+                    "E4_7",
+                    "G"
+                ],
+                "parameter": {
+                    "real": [
+                        0.015,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "G",
+                "access": [
+                    "root",
+                    "E5_6",
+                    "G"
+                ],
+                "parameter": {
+                    "real": [
+                        0.07,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "G",
+                "access": [
+                    "root",
+                    "E6_7",
+                    "G"
+                ],
+                "parameter": {
+                    "real": [
+                        0.045,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "density",
+                "access": [
+                    "root",
+                    "C0",
+                    "density"
+                ],
+                "parameter": {
+                    "real": [
+                        1.0,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "density",
+                "access": [
+                    "root",
+                    "C1",
+                    "density"
+                ],
+                "parameter": {
+                    "real": [
+                        0.5,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "density",
+                "access": [
+                    "root",
+                    "C2",
+                    "density"
+                ],
+                "parameter": {
+                    "real": [
+                        0.6666666666666666,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "density",
+                "access": [
+                    "root",
+                    "C3",
+                    "density"
+                ],
+                "parameter": {
+                    "real": [
+                        1.25,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "density",
+                "access": [
+                    "root",
+                    "C4",
+                    "density"
+                ],
+                "parameter": {
+                    "real": [
+                        0.4,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "density",
+                "access": [
+                    "root",
+                    "C5",
+                    "density"
+                ],
+                "parameter": {
+                    "real": [
+                        0.3333333333333333,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "density",
+                "access": [
+                    "root",
+                    "C6",
+                    "density"
+                ],
+                "parameter": {
+                    "real": [
+                        0.8333333333333334,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            },
+            {
+                "name": "density",
+                "access": [
+                    "root",
+                    "C7",
+                    "density"
+                ],
+                "parameter": {
+                    "real": [
+                        0.5,
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "integer": [
+                        0,
+                        0,
+                        0,
+                        0
+                    ]
+                }
+            }
+        ]
+    },
+    "observations": {
+        "global": [
+            {
+                "name": "New",
+                "models": [
+                    {
+                        "name": "B",
+                        "access": [
+                            "root",
+                            "C0",
+                            "B"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "density",
+                        "access": [
+                            "root",
+                            "C0",
+                            "density"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "K",
+                        "access": [
+                            "root",
+                            "C0",
+                            "K"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "degree",
+                        "access": [
+                            "root",
+                            "C0",
+                            "degree"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "diffusion",
+                        "access": [
+                            "root",
+                            "C0",
+                            "diffusion"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "B",
+                        "access": [
+                            "root",
+                            "C1",
+                            "B"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "density",
+                        "access": [
+                            "root",
+                            "C1",
+                            "density"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "K",
+                        "access": [
+                            "root",
+                            "C1",
+                            "K"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "degree",
+                        "access": [
+                            "root",
+                            "C1",
+                            "degree"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "diffusion",
+                        "access": [
+                            "root",
+                            "C1",
+                            "diffusion"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "B",
+                        "access": [
+                            "root",
+                            "C2",
+                            "B"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "density",
+                        "access": [
+                            "root",
+                            "C2",
+                            "density"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "K",
+                        "access": [
+                            "root",
+                            "C2",
+                            "K"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "degree",
+                        "access": [
+                            "root",
+                            "C2",
+                            "degree"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "diffusion",
+                        "access": [
+                            "root",
+                            "C2",
+                            "diffusion"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "B",
+                        "access": [
+                            "root",
+                            "C3",
+                            "B"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "density",
+                        "access": [
+                            "root",
+                            "C3",
+                            "density"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "K",
+                        "access": [
+                            "root",
+                            "C3",
+                            "K"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "degree",
+                        "access": [
+                            "root",
+                            "C3",
+                            "degree"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "diffusion",
+                        "access": [
+                            "root",
+                            "C3",
+                            "diffusion"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "B",
+                        "access": [
+                            "root",
+                            "C4",
+                            "B"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "density",
+                        "access": [
+                            "root",
+                            "C4",
+                            "density"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "K",
+                        "access": [
+                            "root",
+                            "C4",
+                            "K"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "degree",
+                        "access": [
+                            "root",
+                            "C4",
+                            "degree"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "diffusion",
+                        "access": [
+                            "root",
+                            "C4",
+                            "diffusion"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "B",
+                        "access": [
+                            "root",
+                            "C5",
+                            "B"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "density",
+                        "access": [
+                            "root",
+                            "C5",
+                            "density"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "K",
+                        "access": [
+                            "root",
+                            "C5",
+                            "K"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "degree",
+                        "access": [
+                            "root",
+                            "C5",
+                            "degree"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "diffusion",
+                        "access": [
+                            "root",
+                            "C5",
+                            "diffusion"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "B",
+                        "access": [
+                            "root",
+                            "C6",
+                            "B"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "density",
+                        "access": [
+                            "root",
+                            "C6",
+                            "density"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "K",
+                        "access": [
+                            "root",
+                            "C6",
+                            "K"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "degree",
+                        "access": [
+                            "root",
+                            "C6",
+                            "degree"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "diffusion",
+                        "access": [
+                            "root",
+                            "C6",
+                            "diffusion"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "B",
+                        "access": [
+                            "root",
+                            "C7",
+                            "B"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "density",
+                        "access": [
+                            "root",
+                            "C7",
+                            "density"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "K",
+                        "access": [
+                            "root",
+                            "C7",
+                            "K"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "degree",
+                        "access": [
+                            "root",
+                            "C7",
+                            "degree"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "diffusion",
+                        "access": [
+                            "root",
+                            "C7",
+                            "diffusion"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "reverse",
+                        "access": [
+                            "root",
+                            "E0_1",
+                            "reverse"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "reverse",
+                        "access": [
+                            "root",
+                            "E0_2",
+                            "reverse"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "reverse",
+                        "access": [
+                            "root",
+                            "E0_3",
+                            "reverse"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "reverse",
+                        "access": [
+                            "root",
+                            "E1_3",
+                            "reverse"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "reverse",
+                        "access": [
+                            "root",
+                            "E1_4",
+                            "reverse"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "reverse",
+                        "access": [
+                            "root",
+                            "E2_3",
+                            "reverse"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "reverse",
+                        "access": [
+                            "root",
+                            "E2_5",
+                            "reverse"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "reverse",
+                        "access": [
+                            "root",
+                            "E3_4",
+                            "reverse"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "reverse",
+                        "access": [
+                            "root",
+                            "E3_5",
+                            "reverse"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "reverse",
+                        "access": [
+                            "root",
+                            "E3_6",
+                            "reverse"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "reverse",
+                        "access": [
+                            "root",
+                            "E4_7",
+                            "reverse"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "reverse",
+                        "access": [
+                            "root",
+                            "E5_6",
+                            "reverse"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "reverse",
+                        "access": [
+                            "root",
+                            "E6_7",
+                            "reverse"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_growth",
+                        "access": [
+                            "root",
+                            "C0",
+                            "obs_growth"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_derivative",
+                        "access": [
+                            "root",
+                            "C0",
+                            "obs_derivative"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_growth",
+                        "access": [
+                            "root",
+                            "C1",
+                            "obs_growth"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_derivative",
+                        "access": [
+                            "root",
+                            "C1",
+                            "obs_derivative"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_growth",
+                        "access": [
+                            "root",
+                            "C2",
+                            "obs_growth"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_derivative",
+                        "access": [
+                            "root",
+                            "C2",
+                            "obs_derivative"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_growth",
+                        "access": [
+                            "root",
+                            "C3",
+                            "obs_growth"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_derivative",
+                        "access": [
+                            "root",
+                            "C3",
+                            "obs_derivative"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_growth",
+                        "access": [
+                            "root",
+                            "C4",
+                            "obs_growth"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_derivative",
+                        "access": [
+                            "root",
+                            "C4",
+                            "obs_derivative"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_growth",
+                        "access": [
+                            "root",
+                            "C5",
+                            "obs_growth"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_derivative",
+                        "access": [
+                            "root",
+                            "C5",
+                            "obs_derivative"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_growth",
+                        "access": [
+                            "root",
+                            "C6",
+                            "obs_growth"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_derivative",
+                        "access": [
+                            "root",
+                            "C6",
+                            "obs_derivative"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_growth",
+                        "access": [
+                            "root",
+                            "C7",
+                            "obs_growth"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_derivative",
+                        "access": [
+                            "root",
+                            "C7",
+                            "obs_derivative"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_flux",
+                        "access": [
+                            "root",
+                            "E0_1",
+                            "obs_flux"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_flux",
+                        "access": [
+                            "root",
+                            "E0_2",
+                            "obs_flux"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_flux",
+                        "access": [
+                            "root",
+                            "E0_3",
+                            "obs_flux"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_flux",
+                        "access": [
+                            "root",
+                            "E1_3",
+                            "obs_flux"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_flux",
+                        "access": [
+                            "root",
+                            "E1_4",
+                            "obs_flux"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_flux",
+                        "access": [
+                            "root",
+                            "E2_3",
+                            "obs_flux"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_flux",
+                        "access": [
+                            "root",
+                            "E2_5",
+                            "obs_flux"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_flux",
+                        "access": [
+                            "root",
+                            "E3_4",
+                            "obs_flux"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_flux",
+                        "access": [
+                            "root",
+                            "E3_5",
+                            "obs_flux"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_flux",
+                        "access": [
+                            "root",
+                            "E3_6",
+                            "obs_flux"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_flux",
+                        "access": [
+                            "root",
+                            "E4_7",
+                            "obs_flux"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_flux",
+                        "access": [
+                            "root",
+                            "E5_6",
+                            "obs_flux"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    },
+                    {
+                        "name": "obs_flux",
+                        "access": [
+                            "root",
+                            "E6_7",
+                            "obs_flux"
+                        ],
+                        "color": [
+                            0.5,
+                            0.5,
+                            0.5,
+                            0.0
+                        ],
+                        "type": "line"
+                    }
+                ]
+            }
+        ]
+    }
+}

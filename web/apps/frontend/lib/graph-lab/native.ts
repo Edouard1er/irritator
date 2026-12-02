@@ -43,6 +43,7 @@ export function readNativeRun(value: unknown, scenario: Graph6dScenario): GraphR
       kind: 'irritator-native', solver: run.solver, flux: 'observed', runId: run.runId,
       engineVersion: run.engineVersion, project: run.project, simulationMs: run.simulationMs,
       nativeObservationStepDay: run.observationStepDay, growthPerDay,
+      ...(run.nativeVariant && { nativeVariant: run.nativeVariant, observationSources: run.observationSources }),
     },
     biomassAt(day, population) {
       const { sample } = sampleAt(day);

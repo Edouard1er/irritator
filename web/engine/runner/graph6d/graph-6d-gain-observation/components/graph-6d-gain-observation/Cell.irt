@@ -1,0 +1,389 @@
+{
+    "name": "WeightedCellGainObservation",
+    "constant-sources": [],
+    "binary-file-sources": [],
+    "text-file-sources": [],
+    "random-sources": [],
+    "colors": [
+        0.2,
+        0.55,
+        0.68,
+        1.0
+    ],
+    "x": [
+        {
+            "name": "flux",
+            "type": "sum",
+            "x": 30.0,
+            "y": 680.0
+        },
+        {
+            "name": "degree",
+            "type": "sum",
+            "x": 30.0,
+            "y": 510.0
+        }
+    ],
+    "y": [
+        {
+            "name": "rho",
+            "type": "classic",
+            "x": 1800.0,
+            "y": 360.0
+        }
+    ],
+    "type": "simple",
+    "children": [
+        {
+            "id": 0,
+            "x": 1450.0,
+            "y": 360.0,
+            "name": "B",
+            "configurable": true,
+            "observable": true,
+            "type": "qss3_integrator",
+            "dynamics": {
+                "X": 0.0,
+                "dQ": 0.001
+            }
+        },
+        {
+            "id": 1,
+            "x": 100.0,
+            "y": 60.0,
+            "name": "r",
+            "configurable": true,
+            "observable": false,
+            "type": "constant",
+            "dynamics": {
+                "value": 0.0,
+                "offset": 0.0,
+                "type": "constant"
+            }
+        },
+        {
+            "id": 2,
+            "x": 80.0,
+            "y": 230.0,
+            "name": "kappa",
+            "configurable": true,
+            "observable": false,
+            "type": "constant",
+            "dynamics": {
+                "value": 100.0,
+                "offset": 0.0,
+                "type": "constant"
+            }
+        },
+        {
+            "id": 5,
+            "x": 460.0,
+            "y": 180.0,
+            "name": "r_over_K",
+            "configurable": false,
+            "observable": false,
+            "type": "qss3_division",
+            "dynamics": {}
+        },
+        {
+            "id": 6,
+            "x": 350.0,
+            "y": 60.0,
+            "name": "rB",
+            "configurable": false,
+            "observable": false,
+            "type": "qss3_multiplier",
+            "dynamics": {}
+        },
+        {
+            "id": 7,
+            "x": 350.0,
+            "y": 300.0,
+            "name": "B_squared",
+            "configurable": false,
+            "observable": false,
+            "type": "qss3_square",
+            "dynamics": {}
+        },
+        {
+            "id": 8,
+            "x": 600.0,
+            "y": 250.0,
+            "name": "limitation",
+            "configurable": false,
+            "observable": false,
+            "type": "qss3_multiplier",
+            "dynamics": {}
+        },
+        {
+            "id": 9,
+            "x": 850.0,
+            "y": 120.0,
+            "name": "growth",
+            "configurable": false,
+            "observable": true,
+            "type": "qss3_wsum_2",
+            "dynamics": {
+                "coeff-0": 1.0,
+                "coeff-1": -1.0
+            }
+        },
+        {
+            "id": 10,
+            "x": 230.0,
+            "y": 510.0,
+            "name": "degree",
+            "configurable": false,
+            "observable": true,
+            "type": "qss3_gain",
+            "dynamics": {
+                "k": 1.0
+            }
+        },
+        {
+            "id": 15,
+            "x": 1040.0,
+            "y": 360.0,
+            "name": "derivative",
+            "configurable": false,
+            "observable": true,
+            "type": "qss3_sum_2",
+            "dynamics": {}
+        },
+        {
+            "id": 16,
+            "x": 80.0,
+            "y": 390.0,
+            "name": "A",
+            "configurable": true,
+            "observable": false,
+            "type": "constant",
+            "dynamics": {
+                "value": 1.0,
+                "offset": 0.0,
+                "type": "constant"
+            }
+        },
+        {
+            "id": 17,
+            "x": 260.0,
+            "y": 240.0,
+            "name": "K",
+            "configurable": false,
+            "observable": true,
+            "type": "qss3_multiplier",
+            "dynamics": {}
+        },
+        {
+            "id": 18,
+            "x": 1510.0,
+            "y": 530.0,
+            "name": "density",
+            "configurable": true,
+            "observable": true,
+            "type": "qss3_gain",
+            "dynamics": {
+                "k": 1.0
+            }
+        },
+        {
+            "id": 19,
+            "x": 290.0,
+            "y": 70.0,
+            "name": "r_over_kappa",
+            "configurable": false,
+            "observable": false,
+            "type": "qss3_division",
+            "dynamics": {}
+        },
+        {
+            "id": 14,
+            "x": 730.0,
+            "y": 680.0,
+            "name": "diffusion",
+            "configurable": false,
+            "observable": true,
+            "type": "qss3_gain",
+            "dynamics": {
+                "k": 1.0
+            }
+        },
+        {
+            "id": 20,
+            "x": 1090.0,
+            "y": 120.0,
+            "name": "obs_growth",
+            "configurable": false,
+            "observable": true,
+            "type": "qss3_gain",
+            "dynamics": {
+                "k": 1.0
+            }
+        },
+        {
+            "id": 21,
+            "x": 1290.0,
+            "y": 360.0,
+            "name": "obs_derivative",
+            "configurable": false,
+            "observable": true,
+            "type": "qss3_gain",
+            "dynamics": {
+                "k": 1.0
+            }
+        }
+    ],
+    "connections": [
+        {
+            "type": "internal",
+            "source": 19,
+            "port-source": 0,
+            "destination": 5,
+            "port-destination": 0
+        },
+        {
+            "type": "internal",
+            "source": 16,
+            "port-source": 0,
+            "destination": 5,
+            "port-destination": 1
+        },
+        {
+            "type": "internal",
+            "source": 1,
+            "port-source": 0,
+            "destination": 6,
+            "port-destination": 0
+        },
+        {
+            "type": "internal",
+            "source": 0,
+            "port-source": 0,
+            "destination": 6,
+            "port-destination": 1
+        },
+        {
+            "type": "internal",
+            "source": 0,
+            "port-source": 0,
+            "destination": 7,
+            "port-destination": 0
+        },
+        {
+            "type": "internal",
+            "source": 5,
+            "port-source": 0,
+            "destination": 8,
+            "port-destination": 0
+        },
+        {
+            "type": "internal",
+            "source": 7,
+            "port-source": 0,
+            "destination": 8,
+            "port-destination": 1
+        },
+        {
+            "type": "internal",
+            "source": 6,
+            "port-source": 0,
+            "destination": 9,
+            "port-destination": 0
+        },
+        {
+            "type": "internal",
+            "source": 8,
+            "port-source": 0,
+            "destination": 9,
+            "port-destination": 1
+        },
+        {
+            "type": "internal",
+            "source": 9,
+            "port-source": 0,
+            "destination": 15,
+            "port-destination": 0
+        },
+        {
+            "type": "internal",
+            "source": 15,
+            "port-source": 0,
+            "destination": 0,
+            "port-destination": 0
+        },
+        {
+            "type": "internal",
+            "source": 2,
+            "port-source": 0,
+            "destination": 17,
+            "port-destination": 0
+        },
+        {
+            "type": "internal",
+            "source": 16,
+            "port-source": 0,
+            "destination": 17,
+            "port-destination": 1
+        },
+        {
+            "type": "internal",
+            "source": 0,
+            "port-source": 0,
+            "destination": 18,
+            "port-destination": 0
+        },
+        {
+            "type": "internal",
+            "source": 1,
+            "port-source": 0,
+            "destination": 19,
+            "port-destination": 0
+        },
+        {
+            "type": "internal",
+            "source": 2,
+            "port-source": 0,
+            "destination": 19,
+            "port-destination": 1
+        },
+        {
+            "type": "internal",
+            "source": 14,
+            "port-source": 0,
+            "destination": 15,
+            "port-destination": 1
+        },
+        {
+            "type": "input",
+            "port": "flux",
+            "destination": 14,
+            "port-destination": 0
+        },
+        {
+            "type": "input",
+            "port": "degree",
+            "destination": 10,
+            "port-destination": 0
+        },
+        {
+            "type": "output",
+            "port": "rho",
+            "source": 18,
+            "port-source": 0
+        },
+        {
+            "type": "internal",
+            "source": 9,
+            "port-source": 0,
+            "destination": 20,
+            "port-destination": 0
+        },
+        {
+            "type": "internal",
+            "source": 15,
+            "port-source": 0,
+            "destination": 21,
+            "port-destination": 0
+        }
+    ]
+}

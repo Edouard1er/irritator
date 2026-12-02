@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ApiError, catalog, runnerCapabilities, validateRequest, type RunRequest } from '../../../../packages/contracts/index.js';
 import { isGraph6dScenario } from '../../../../packages/contracts/graph6d.js';
@@ -49,7 +50,10 @@ export function routes(app: FastifyInstance, engine: Engine): void {
     if (!engine.runGraph6d) throw new ApiError('ENGINE_UNAVAILABLE', 'Native 6D runs are unavailable', 503);
     const scenario = body.scenario;
     const result = await withClientSignal(request, reply, signal => engine.runGraph6d!(scenario, signal));
+    const serializationStart = performance.now();
+    const json = JSON.stringify({ ...result, runId: randomUUID() });
+    reply.header('server-timing', `json;dur=${(performance.now() - serializationStart).toFixed(2)}`);
     reply.header('cache-control', 'no-store');
-    return { ...result, runId: randomUUID() };
+    return reply.type('application/json; charset=utf-8').send(json);
   });
 }

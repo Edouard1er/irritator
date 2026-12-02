@@ -18,6 +18,11 @@ const paths = [
   ...cellIds.flatMap(id => cellOutputs.map(output => `root/${id}/${output}`)),
   ...edgeIds.flatMap(id => edgeOutputs.map(output => `root/${id}/${output}`)),
 ];
+const terminalOutputs: Readonly<Record<string, string>> = {
+  growth: 'obs_growth', derivative: 'obs_derivative', flux: 'obs_flux',
+};
+
+export type Graph6dNativeVariant = 'graph-density-weighted' | 'graph-6d-gain-observation';
 
 export type Graph6dResult = {
   schemaVersion: 1;
@@ -37,6 +42,10 @@ export type Graph6dResult = {
   steps: number;
   simulationMs: number;
   prepareMs: number;
+  serializationMs?: number;
+  nativeVariant?: Graph6dNativeVariant;
+  /** Maps each logical observation key to the native atom actually observed. */
+  observationSources?: Readonly<Record<string, string>>;
   observations: Readonly<Record<string, readonly number[]>>;
 };
 
@@ -60,11 +69,28 @@ export function parseGraph6dResult(value: unknown, scenario: Graph6dScenario): G
     typeof data.steps === 'number' && Number.isSafeInteger(data.steps) && data.steps > 0);
   requireResult([data.simulationMs, data.prepareMs].every(duration =>
     typeof duration === 'number' && Number.isFinite(duration) && duration >= 0));
+  if (data.serializationMs !== undefined)
+    requireResult(Number.isFinite(data.serializationMs) && data.serializationMs >= 0);
+  const { nativeVariant, observationSources: sources } = data;
+  const useGain = nativeVariant === 'graph-6d-gain-observation';
+  requireResult(nativeVariant === undefined || nativeVariant === 'graph-density-weighted' || useGain);
+  if (nativeVariant !== undefined) {
+    requireResult(data.nativeModelCount === (useGain ? 232 : 203));
+    requireResult(sources && Object.keys(sources).length === paths.length);
+  } else {
+    requireResult(sources === undefined);
+  }
   const observations = data.observations;
   requireResult(observations && Object.keys(observations).length === paths.length);
   for (const path of paths) {
     const samples = observations[path];
     requireResult(Array.isArray(samples) && samples.length === data.frameCount && samples.every(Number.isFinite));
+    if (sources) {
+      const lastSlash = path.lastIndexOf('/') + 1;
+      const output = path.slice(lastSlash);
+      const source = useGain ? terminalOutputs[output] : undefined;
+      requireResult(sources[path] === (source ? path.slice(0, lastSlash) + source : path));
+    }
   }
   return data as Graph6dResult;
 }

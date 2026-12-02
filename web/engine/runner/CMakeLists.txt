@@ -31,7 +31,12 @@ set(GRAPH6D_ASSETS
     Weighted.pirt
     components/graph-density-weighted/Cell.irt
     components/graph-density-weighted/Edge.irt
-    components/graph-density-weighted/Graph.irt)
+    components/graph-density-weighted/Graph.irt
+    graph-6d-gain-observation/WeightedPure.pirt
+    graph-6d-gain-observation/Weighted.pirt
+    graph-6d-gain-observation/components/graph-6d-gain-observation/Cell.irt
+    graph-6d-gain-observation/components/graph-6d-gain-observation/Edge.irt
+    graph-6d-gain-observation/components/graph-6d-gain-observation/Graph.irt)
 set(GRAPH6D_OUTPUT_DIRS "${CMAKE_CURRENT_BINARY_DIR}")
 foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES)
   list(APPEND GRAPH6D_OUTPUT_DIRS "${CMAKE_CURRENT_BINARY_DIR}/${config}")
@@ -179,6 +184,8 @@ set_tests_properties(event-deallocate-connected PROPERTIES TIMEOUT 10)
 add_test(NAME event-heap-remove COMMAND event-native-tests heap-remove)
 set_tests_properties(event-heap-remove PROPERTIES TIMEOUT 10)
 find_program(NODE_EXECUTABLE node REQUIRED)
+add_test(NAME runner-graph6d COMMAND "${CMAKE_COMMAND}" -E env "IRRITATOR_RUNNER=$<TARGET_FILE:irritator-runner>" "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_LIST_DIR}/graph6d-tests.mjs")
+set_tests_properties(runner-graph6d PROPERTIES TIMEOUT 120)
 add_test(NAME runner-contract COMMAND "${CMAKE_COMMAND}" -E env "IRRITATOR_RUNNER=$<TARGET_FILE:irritator-runner>" "${NODE_EXECUTABLE}" --test "${CMAKE_CURRENT_LIST_DIR}/contract-tests.mjs")
 set_tests_properties(runner-contract PROPERTIES TIMEOUT 60)
 foreach(suite hierarchy qss-catalog)
