@@ -136,6 +136,10 @@ struct series {
 class grid_sink final : public irt::observation_sink
 {
 public:
+    static constexpr std::size_t max_raw = 8'000'000;
+    static constexpr std::size_t max_publications = 12'000'000;
+    enum class budget { available, raw, publications, both };
+
     grid_sink(int intervals, int samples_per_day, bool measure = false)
       : m_intervals(intervals), m_samples_per_day(samples_per_day), m_measure(measure)
     {}
@@ -169,8 +173,7 @@ public:
         if (m_measure) {
             raw_count += batch.raws.size();
             publication_count += batch.points.size();
-            if (raw_count > 8'000'000 || publication_count > 12'000'000) {
-                limit_exceeded = true;
+            if (exceeded_budget() != budget::available) {
                 return irt::make_error(irt::simulation_errc::range_error);
             }
         }
@@ -195,7 +198,6 @@ public:
     {
         raw_count = publication_count = 0;
         collection_time = {};
-        limit_exceeded = false;
         for (auto& channel : channels) {
             std::fill(channel.values.begin(), channel.values.end(), std::numeric_limits<double>::quiet_NaN());
             channel.last_value = std::numeric_limits<double>::quiet_NaN();
@@ -208,7 +210,13 @@ public:
     std::size_t raw_count = 0;
     std::size_t publication_count = 0;
     clock_type::duration collection_time{};
-    bool limit_exceeded = false;
+
+    budget exceeded_budget() const noexcept
+    {
+        if (raw_count > max_raw)
+            return publication_count > max_publications ? budget::both : budget::raw;
+        return publication_count > max_publications ? budget::publications : budget::available;
+    }
 
 private:
     int m_intervals;

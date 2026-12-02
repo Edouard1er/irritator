@@ -60,6 +60,8 @@ function nativeProjectError(code?: string, label = '6D'): ApiError {
       return new ApiError(code, `Native ${label} simulation failed`, 502);
     case 'COMPUTATION_LIMIT':
       return new ApiError(code, 'Native graph exceeded its observation or event budget', 422);
+    case 'MEMORY_LIMIT':
+      return new ApiError(code, `Native ${label} memory allocation failed`, 502);
     case 'LIMIT_EXCEEDED':
       return new ApiError('OUTPUT_LIMIT', `Native ${label} response exceeds the size limit`, 502);
     default:

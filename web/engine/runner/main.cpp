@@ -401,6 +401,10 @@ int main(int argc,char** argv) {
                 result.category = error.category;
                 result.native = error.native_code;
                 throw result;
+            } catch (const std::bad_alloc&) {
+                if (generic && request.IsObject() && request.HasMember("schemaVersion") && request["schemaVersion"] == 2)
+                    fail("MEMORY_LIMIT", "Native graph memory allocation failed");
+                throw;
             }
         }
         if ((argc == 3 || argc == 4) && std::string_view(argv[1]) == "--graph6d") {

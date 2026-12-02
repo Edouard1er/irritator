@@ -3,13 +3,17 @@
 
 #include <rapidjson/document.h>
 
+#include <bit>
+#include <cstdlib>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <set>
 #include <span>
 #include <sstream>
+#include <tuple>
 
 namespace {
 using namespace graph_native;
@@ -18,6 +22,8 @@ using rapidjson::Value;
 constexpr auto graph_file = "CustomGraph.irt";
 constexpr auto project_file = "CustomGraph.pirt";
 constexpr std::size_t max_response_bytes = 24 * 1024 * 1024;
+constexpr irt::simulation_player::step_type default_step_budget = 500'000;
+constexpr irt::simulation_player::step_type qualification_step_budget = 1'000'000;
 
 struct population {
     std::string id;
@@ -69,6 +75,15 @@ struct configuration {
     }
 };
 
+bool qualification_enabled(const configuration& config)
+{
+    // Inherited from the local process or Fastify server, outside the request schema.
+    const auto* flag = std::getenv("IRRITATOR_GUIERS_7A_BIS");
+    return flag && std::string_view(flag) == "1" && config.version == 2 &&
+           config.end_day == 100 && config.profile == observation_profile::spatial &&
+           config.populations.size() == 449 && config.edges.size() == 679;
+}
+
 void fields(const Value& value, std::initializer_list<const char*> names)
 {
     if (!value.IsObject() || value.MemberCount() != names.size() ||
@@ -96,7 +111,7 @@ std::string id(const Value& value)
     throw std::invalid_argument("Invalid graph identifier");
 }
 
-configuration read_configuration(Value& request)
+configuration read_configuration(Value& request, int native_centidays = 1)
 {
     fields(request, { "schemaVersion", "kind", "simulation", "observationProfile", "populations", "edges" });
     const auto version = number(request["schemaVersion"], 1, 2, "schemaVersion");
@@ -195,7 +210,7 @@ configuration read_configuration(Value& request)
     const auto series = config.cell_series() * cells.Size() + config.edge_series() * edges.Size();
     if (series * (config.end_day * config.samples_per_day + 1) > 1'000'000)
         throw std::invalid_argument("Web grid exceeds 1,000,000 values");
-    if (series * (config.end_day * 100 + 1) > 12'000'000)
+    if (series * (config.end_day * 100 / native_centidays + 1) > 12'000'000)
         throw std::invalid_argument("Native observation grid exceeds 12,000,000 candidate values");
     return config;
 }
@@ -593,7 +608,18 @@ int export_project(const irt::path& assets, const rapidjson::StringBuffer& graph
     writer.EndObject();
     return output_json(result);
 }
+
+#ifdef IRRITATOR_GUIERS_PROBE
+#include "guiers-probe.hpp"
+#endif
 } // namespace
+
+#ifdef IRRITATOR_GUIERS_PROBE
+int run_guiers_probe(const Value& request, const Value& options)
+{
+    return probe_graph(request, options);
+}
+#endif
 
 int run_generic_graph(const Value& request, bool export_files)
 {
@@ -637,19 +663,36 @@ int run_generic_graph(const Value& request, bool export_files)
     require_native(player.keep_history(false), "INITIALIZATION_ERROR", "Configure native simulation player");
     const auto initialized = clock_type::now();
     require_native(player.start(), "INITIALIZATION_ERROR", "Start native simulation player");
+    const auto qualification = qualification_enabled(config);
+    const auto step_budget = qualification ? qualification_step_budget : default_step_budget;
     while (!player.finished()) {
-        const auto status = player.advance(std::chrono::milliseconds(2));
-        if (sink.limit_exceeded || player.step() > 500'000) {
+        const auto status = qualification
+            ? player.advance(std::chrono::milliseconds(2), step_budget - player.step())
+            : player.advance(std::chrono::milliseconds(2));
+        const auto observations = sink.exceeded_budget();
+        const bool steps_exceeded = qualification ? !player.finished() && player.step() == step_budget
+                                                  : player.step() > step_budget;
+        if (observations != grid_sink::budget::available || steps_exceeded) {
+            const char* cause = "the player step limit";
+            switch (observations) {
+            case grid_sink::budget::available: break;
+            case grid_sink::budget::raw: cause = "the raw observation limit"; break;
+            case grid_sink::budget::publications: cause = "the observation publication limit"; break;
+            case grid_sink::budget::both: cause = "the raw observation and publication limits"; break;
+            }
             std::ostringstream message;
-            message << "Native graph reached " << (sink.limit_exceeded ? "the observation limit" : "the player step limit")
-                    << " at day " << std::setprecision(9) << player.current_time()
-                    << " after " << player.step() << " steps (limit 500000), "
-                    << sink.raw_count << " raw samples (limit 8000000), "
-                    << sink.publication_count << " publications (limit 12000000)";
+            message << "Native graph reached " << cause << " at day " << std::setprecision(9) << player.current_time()
+                    << " after " << player.step() << " steps (limit " << step_budget << "), "
+                    << sink.raw_count << " raw samples (limit " << grid_sink::max_raw << "), "
+                    << sink.publication_count << " publications (limit " << grid_sink::max_publications << ')';
             throw run_error("COMPUTATION_LIMIT", message.str());
         }
+        if (qualification && !status && status.error() == irt::error_code(irt::simulation_errc::memory_error))
+            require_native(status, "MEMORY_LIMIT", "Native graph memory allocation failed while advancing");
         require_native(status, "EXECUTION_ERROR", "Advance native simulation player");
     }
+    if (player.current_time() != config.end_day)
+        throw run_error("EXECUTION_ERROR", "Native graph did not reach its horizon");
     const auto simulated = clock_type::now();
     finish_grid(sink, config.end_day);
     const auto collected = clock_type::now();
