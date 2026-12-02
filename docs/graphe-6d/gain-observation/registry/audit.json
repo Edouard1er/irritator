@@ -1,0 +1,41 @@
+{
+    "source": "D:\\these\\irritator\\build-graphe-6d-inverse\\assets\\gain",
+    "nativeLibrary": "36524eb2fd2c49ec44115a66b780136e90b009e226be53483fdc1c166e26d9d4",
+    "core": "a09bea3375f675453a7bb34d80eef329bd82caa4a5de562ea467536b60b11bd4",
+    "dop853": "945cbc8e0c93e5f7fffc996b57bb64a264a9ec9e7e88217442dbba3d251dfa08",
+    "files": {
+        "Cell.irt": {
+            "source": "46a9a136b640890b0157321b4b6f12849b836213acfff02271f2615e4e9e8539",
+            "output": "64d710b72bea173c7320668c1b9d59c3b82f54fc370a77276230dd87b9ae6271"
+        },
+        "Edge.irt": {
+            "source": "2ee7527eabf38f8abc6003902202c8ba84960ec56b02c9760dacb6cc54b3e9dd",
+            "output": "bfbf092ec706827d7f7772634d62dbd5b138591d767ce1547d7416d5abe79d85"
+        },
+        "Graph.irt": {
+            "source": "de961cd07b4d20861a67fe5d4083b67159f9c6c236f1244ee6e7d9eeac0f365a",
+            "output": "08d69fe26b37e7e9bb28a9e4064f79a1e05109aead59343bed5f06f070600d43"
+        },
+        "WeightedPure.pirt": {
+            "source": "9470a4b95dc4aaa1b45a55704e12dd13095045820a224cd4f555076bc091fc99",
+            "output": "cad7981a8868a0ac8050ea44238555adfad3d4954fa3cd00c601efb1c11fe9d2"
+        },
+        "Weighted.pirt": {
+            "source": "ccd2bf0bd28c9a10482e3d5b1b2b836cd58c2da75e4322b53227b8730bca3dcd",
+            "output": "b57d0b24294320bead4af90913c121ddaae862e86d33b1b20123fd1dca8c7151"
+        }
+    },
+    "scenarios": {
+        "pure": {
+            "parameters": 53,
+            "originalObservations": 82,
+            "gains": 29
+        },
+        "logistic": {
+            "parameters": 53,
+            "originalObservations": 82,
+            "gains": 29
+        }
+    },
+    "atomsDeclared": 214
+}
