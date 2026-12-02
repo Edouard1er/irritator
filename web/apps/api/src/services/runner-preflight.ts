@@ -52,6 +52,13 @@ export async function checkLocalRunner(engine: ProcessEngine): Promise<void> {
   if (Math.abs((spatial.observations['root/A/density']?.[0] ?? Infinity) - 5) > 1e-12 ||
       spatial.observationSources['root/AB/flux'] !== 'root/AB/obs_flux')
     throw new ApiError('RUNNER_INCOMPATIBLE', 'Runner did not reproduce the native spatial graph probe', 502);
+  if (process.env.IRRITATOR_SPATIAL_NATIVE_OBSERVATION === '1') {
+    const native = await engine.runGenericGraph({ ...localSpatialGraphProbe, observationProfile: 'spatial' });
+    if (native.observations['root/A/B']?.[0] !== 0.00002 ||
+        Math.abs((native.observations['root/A/density']?.[0] ?? Infinity) - 5) > 1e-12 ||
+        native.observationProvenance?.replies !== 4)
+      throw new ApiError('RUNNER_INCOMPATIBLE', 'Runner did not reproduce closed-date Spatial observation', 502);
+  }
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

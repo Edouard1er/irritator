@@ -1,5 +1,6 @@
 // Distributed under the Boost Software License, Version 1.0.
 #include "graph-observations.hpp"
+#include "dated-qss-observation.hpp"
 
 #include <rapidjson/document.h>
 
@@ -82,6 +83,13 @@ bool qualification_enabled(const configuration& config)
     return flag && std::string_view(flag) == "1" && config.version == 2 &&
            config.end_day == 100 && config.profile == observation_profile::spatial &&
            config.populations.size() == 449 && config.edges.size() == 679;
+}
+
+bool native_spatial_observation_enabled(const configuration& config)
+{
+    const auto* flag = std::getenv("IRRITATOR_SPATIAL_NATIVE_OBSERVATION");
+    return flag && std::string_view(flag) == "1" && config.version == 2 &&
+           config.profile == observation_profile::spatial;
 }
 
 void fields(const Value& value, std::initializer_list<const char*> names)
@@ -609,6 +617,70 @@ int export_project(const irt::path& assets, const rapidjson::StringBuffer& graph
     return output_json(result);
 }
 
+struct physical_counters {
+    std::uint64_t steps = 0;
+    std::uint64_t transitions = 0;
+    std::uint64_t passive_control_transitions = 0;
+};
+
+physical_counters collect_native_spatial(irt::project& project, const configuration& config,
+                                         dated_qss_observation& reader, grid_sink& sink,
+                                         std::uint64_t step_budget)
+{
+    auto& sim = project.sim;
+    std::vector<const irt::model*> density_models;
+    for (const auto& cell : config.populations)
+        density_models.push_back(&checked_model(project, cell.id, "density", irt::dynamics_type::qss3_gain));
+
+    // run() uses an exclusive limit. Every physical and control step below
+    // is additionally gated by next_time(), with an inclusive horizon.
+    sim.limits.set_bound(0., std::nextafter(static_cast<double>(config.end_day),
+                                           std::numeric_limits<double>::infinity()));
+    physical_counters counts;
+    double last_physical_date = -1.;
+    unsigned same_date_steps = 0;
+    const int intervals = config.end_day * config.samples_per_day;
+    for (int frame = 0; frame <= intervals; ++frame) {
+        const double date = static_cast<double>(frame) / config.samples_per_day;
+        while (sim.next_time() <= date) {
+            const auto next = sim.next_time();
+            if (next < sim.current_time())
+                throw run_error("EXECUTION_ERROR", "Physical event moved the clock backwards");
+            same_date_steps = next == last_physical_date ? same_date_steps + 1 : 1;
+            last_physical_date = next;
+            if (counts.steps + reader.control_steps == step_budget || same_date_steps > 2'000) {
+                std::ostringstream message;
+                message << "Native spatial graph exceeded its step budget at day " << next
+                        << " after " << counts.steps << " physical and " << reader.control_steps
+                        << " control steps (total limit " << step_budget << ')';
+                throw run_error("COMPUTATION_LIMIT", message.str());
+            }
+            advance_native_simulation(sim, "EXECUTION_ERROR", "Close physical bags");
+            ++counts.steps;
+            for (const auto type : sim.transitions.types()) {
+                auto& count = type == irt::dynamics_type::state_observer
+                  ? counts.passive_control_transitions : counts.transitions;
+                count += sim.transitions.models(type).size();
+            }
+        }
+
+        const auto before = clock_type::now();
+        reader.read(date, step_budget - counts.steps - reader.control_steps);
+        for (std::size_t i = 0; i < density_models.size(); ++i) {
+            const auto& density = *density_models[i];
+            const auto& gain = irt::get_dyn<irt::qss3_gain>(density);
+            const auto rho = gain.observation(date, date - density.tl).value;
+            if (!std::isfinite(rho))
+                throw run_error("OBSERVATION_ERROR", "Non-finite native quantified density");
+            sink.channels[2 * i].values[frame] = reader.value(i);
+            sink.channels[2 * i + 1].values[frame] = rho;
+        }
+        sink.collection_time += clock_type::now() - before;
+    }
+    sim.limits.set_bound(0., config.end_day);
+    return counts;
+}
+
 #ifdef IRRITATOR_GUIERS_PROBE
 #include "guiers-probe.hpp"
 #endif
@@ -651,50 +723,73 @@ int run_generic_graph(const Value& request, bool export_files)
         project.sim.limits.begin() != 0 || project.sim.limits.end() != config.end_day)
         throw run_error("INITIALIZATION_ERROR", "Unexpected native graph time or observations");
     apply_parameters(project, config);
+    const auto native_model_count = project.sim.models.ssize();
+    std::optional<dated_qss_observation> reader;
+    if (!export_files && native_spatial_observation_enabled(config)) {
+        std::vector<irt::model_id> integrators;
+        for (const auto& cell : config.populations)
+            integrators.push_back(resolve_model(project, cell.id, "B").second);
+        reader.emplace(project.sim, config.end_day);
+        reader->attach(integrators);
+        group.clear();
+    }
     require_native(project.simulation_init(modeling), "INITIALIZATION_ERROR", "Initialize generated native project");
     int couplings = 0;
     const auto gains = verify_project(project, config, couplings);
     if (export_files)
         return export_project(assets, graph, pirt, project, sink);
+    const auto control_couplings = reader ? 6 * config.populations.size() + 2 : 0;
 
-    sink.bind(group);
-    irt::simulation_player player(project.sim);
-    player.set_observation_sink(&sink);
-    require_native(player.keep_history(false), "INITIALIZATION_ERROR", "Configure native simulation player");
-    const auto initialized = clock_type::now();
-    require_native(player.start(), "INITIALIZATION_ERROR", "Start native simulation player");
     const auto qualification = qualification_enabled(config);
     const auto step_budget = qualification ? qualification_step_budget : default_step_budget;
-    while (!player.finished()) {
-        const auto status = qualification
-            ? player.advance(std::chrono::milliseconds(2), step_budget - player.step())
-            : player.advance(std::chrono::milliseconds(2));
-        const auto observations = sink.exceeded_budget();
-        const bool steps_exceeded = qualification ? !player.finished() && player.step() == step_budget
-                                                  : player.step() > step_budget;
-        if (observations != grid_sink::budget::available || steps_exceeded) {
-            const char* cause = "the player step limit";
-            switch (observations) {
-            case grid_sink::budget::available: break;
-            case grid_sink::budget::raw: cause = "the raw observation limit"; break;
-            case grid_sink::budget::publications: cause = "the observation publication limit"; break;
-            case grid_sink::budget::both: cause = "the raw observation and publication limits"; break;
+    auto initialized = clock_type::now();
+    physical_counters physical;
+    std::uint64_t steps = 0;
+    if (reader) {
+        reader->bind();
+        initialized = clock_type::now();
+        physical = collect_native_spatial(project, config, *reader, sink, step_budget);
+        steps = physical.steps + reader->control_steps;
+    } else {
+        sink.bind(group);
+        irt::simulation_player player(project.sim);
+        player.set_observation_sink(&sink);
+        require_native(player.keep_history(false), "INITIALIZATION_ERROR", "Configure native simulation player");
+        initialized = clock_type::now();
+        require_native(player.start(), "INITIALIZATION_ERROR", "Start native simulation player");
+        while (!player.finished()) {
+            const auto status = qualification
+                ? player.advance(std::chrono::milliseconds(2), step_budget - player.step())
+                : player.advance(std::chrono::milliseconds(2));
+            const auto observations = sink.exceeded_budget();
+            const bool steps_exceeded = qualification ? !player.finished() && player.step() == step_budget
+                                                      : player.step() > step_budget;
+            if (observations != grid_sink::budget::available || steps_exceeded) {
+                const char* cause = "the player step limit";
+                switch (observations) {
+                case grid_sink::budget::available: break;
+                case grid_sink::budget::raw: cause = "the raw observation limit"; break;
+                case grid_sink::budget::publications: cause = "the observation publication limit"; break;
+                case grid_sink::budget::both: cause = "the raw observation and publication limits"; break;
+                }
+                std::ostringstream message;
+                message << "Native graph reached " << cause << " at day " << std::setprecision(9) << player.current_time()
+                        << " after " << player.step() << " steps (limit " << step_budget << "), "
+                        << sink.raw_count << " raw samples (limit " << grid_sink::max_raw << "), "
+                        << sink.publication_count << " publications (limit " << grid_sink::max_publications << ')';
+                throw run_error("COMPUTATION_LIMIT", message.str());
             }
-            std::ostringstream message;
-            message << "Native graph reached " << cause << " at day " << std::setprecision(9) << player.current_time()
-                    << " after " << player.step() << " steps (limit " << step_budget << "), "
-                    << sink.raw_count << " raw samples (limit " << grid_sink::max_raw << "), "
-                    << sink.publication_count << " publications (limit " << grid_sink::max_publications << ')';
-            throw run_error("COMPUTATION_LIMIT", message.str());
+            if (qualification && !status && status.error() == irt::error_code(irt::simulation_errc::memory_error))
+                require_native(status, "MEMORY_LIMIT", "Native graph memory allocation failed while advancing");
+            require_native(status, "EXECUTION_ERROR", "Advance native simulation player");
         }
-        if (qualification && !status && status.error() == irt::error_code(irt::simulation_errc::memory_error))
-            require_native(status, "MEMORY_LIMIT", "Native graph memory allocation failed while advancing");
-        require_native(status, "EXECUTION_ERROR", "Advance native simulation player");
+        if (player.current_time() != config.end_day)
+            throw run_error("EXECUTION_ERROR", "Native graph did not reach its horizon");
+        steps = player.step();
     }
-    if (player.current_time() != config.end_day)
-        throw run_error("EXECUTION_ERROR", "Native graph did not reach its horizon");
     const auto simulated = clock_type::now();
-    finish_grid(sink, config.end_day);
+    if (!reader)
+        finish_grid(sink, config.end_day);
     const auto collected = clock_type::now();
 
     rapidjson::StringBuffer result;
@@ -710,13 +805,13 @@ int run_generic_graph(const Value& request, bool export_files)
     writer.Key("nativeVariant"); writer.String(gain_variant.data());
     writer.Key("beginDay"); writer.Int(0);
     writer.Key("endDay"); writer.Int(config.end_day);
-    writer.Key("observationStepDay"); writer.Double(observation_step);
+    writer.Key("observationStepDay"); writer.Double(reader ? 1.0 / config.samples_per_day : observation_step);
     writer.Key("sampleStepDay"); writer.Double(1.0 / config.samples_per_day);
     writer.Key("frameCount"); writer.Int(intervals + 1);
     writer.Key("declaredModelCount"); writer.Uint64(17 * config.populations.size() + 6 * config.edges.size() + has_isolated(config));
-    writer.Key("nativeModelCount"); writer.Int(project.sim.models.ssize());
-    writer.Key("couplingCount"); writer.Int(couplings);
-    writer.Key("steps"); writer.Uint64(player.step());
+    writer.Key("nativeModelCount"); writer.Int(native_model_count);
+    writer.Key("couplingCount"); writer.Int(couplings - static_cast<int>(control_couplings));
+    writer.Key("steps"); writer.Uint64(steps);
     writer.Key("rawCount"); writer.Uint64(sink.raw_count);
     writer.Key("publicationCount"); writer.Uint64(sink.publication_count);
     writer.Key("generationMs"); writer.Double(elapsed_ms(generated - start));
@@ -725,6 +820,27 @@ int run_generic_graph(const Value& request, bool export_files)
     writer.Key("simulationMs"); writer.Double(elapsed_ms(simulated - initialized - sink.collection_time));
     writer.Key("collectionMs"); writer.Double(elapsed_ms(sink.collection_time + collected - simulated));
     writer.Key("configuration"); effective.Accept(writer);
+    if (reader) {
+        writer.Key("observationProvenance"); writer.StartObject();
+        writer.Key("profile"); writer.String("spatial");
+        writer.Key("biomass"); writer.String("qss-state-observer");
+        writer.Key("density"); writer.String("qss3-density-gain");
+        writer.Key("timeConvention"); writer.String("after-physical-closure-inclusive");
+        writer.Key("qss3CoreSha256"); writer.String(IRRITATOR_RUNNER_QSS_CORE_SHA256);
+        writer.Key("physicalSteps"); writer.Uint64(physical.steps);
+        writer.Key("physicalTransitions"); writer.Uint64(physical.transitions);
+        writer.Key("controlSteps"); writer.Uint64(reader->control_steps);
+        writer.Key("controlTransitions"); writer.Uint64(reader->control_transitions + physical.passive_control_transitions);
+        writer.Key("replies"); writer.Uint64(reader->replies);
+        writer.Key("controlModelCount"); writer.Int(project.sim.models.ssize() - native_model_count);
+        writer.Key("controlCouplingCount"); writer.Uint64(control_couplings);
+        writer.Key("hydratedQuantumKg"); writer.StartObject();
+        for (const auto& cell : config.populations) {
+            writer.Key(cell.id.c_str()); writer.Double(cell.quantum);
+        }
+        writer.EndObject();
+        writer.EndObject();
+    }
     writer.Key("nativeInstances"); writer.StartObject();
     for (const auto& cell : config.populations) {
         writer.Key(cell.id.c_str()); writer.String(("root/" + cell.id).c_str());

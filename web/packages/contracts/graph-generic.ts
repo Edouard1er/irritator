@@ -198,6 +198,22 @@ export function componentCount(graph: GenericGraphConfiguration, positiveOnly: b
   return count;
 }
 
+export interface SpatialObservationProvenance {
+  profile: 'spatial';
+  biomass: 'qss-state-observer';
+  density: 'qss3-density-gain';
+  timeConvention: 'after-physical-closure-inclusive';
+  qss3CoreSha256: string;
+  physicalSteps: number;
+  physicalTransitions: number;
+  controlSteps: number;
+  controlTransitions: number;
+  replies: number;
+  controlModelCount: number;
+  controlCouplingCount: number;
+  hydratedQuantumKg: Record<string, number>;
+}
+
 export interface GenericGraphResult<Graph extends GenericGraphConfiguration = GenericGraph> {
   schemaVersion: Graph['schemaVersion'];
   kind: 'graph-generic';
@@ -215,7 +231,8 @@ export interface GenericGraphResult<Graph extends GenericGraphConfiguration = Ge
   beginDay: 0;
   endDay: number;
   sampleStepDay: number;
-  observationStepDay: 0.01;
+  observationStepDay: number;
+  observationProvenance?: SpatialObservationProvenance;
   frameCount: number;
   declaredModelCount: number;
   nativeModelCount: number;
@@ -243,11 +260,13 @@ export function parseGenericGraphResult<Graph extends GenericGraphConfiguration>
   const observationSources = record(result.observationSources);
   const nativeInstances = record(result.nativeInstances);
   const gains = record(result.densityGains);
+  const provenance = result.observationProvenance === undefined ? undefined : record(result.observationProvenance);
+  const observationStep = provenance ? sampleStepDay : genericGraphLimits.nativeStepDay;
   if (result.schemaVersion !== requested.schemaVersion || result.kind !== 'graph-generic' || result.status !== 'completed' ||
       result.source !== 'irritator-native' || result.solver !== 'QSS3' || typeof result.engineVersion !== 'string' ||
       !result.engineVersion || result.project !== 'CustomGraph.pirt' || result.nativeVariant !== 'graph-6d-gain-observation' ||
       result.frameCount !== frameCount || result.endDay !== endDay || result.beginDay !== 0 ||
-      result.sampleStepDay !== sampleStepDay || result.observationStepDay !== genericGraphLimits.nativeStepDay ||
+      result.sampleStepDay !== sampleStepDay || result.observationStepDay !== observationStep ||
       JSON.stringify(configuration) !== JSON.stringify(requested) ||
       Object.keys(observations).length !== seriesCount || Object.keys(observationSources).length !== seriesCount ||
       Object.keys(gains).length !== requested.populations.length ||
@@ -259,6 +278,28 @@ export function parseGenericGraphResult<Graph extends GenericGraphConfiguration>
       throw new Error('Compteur Irritator invalide : ' + key);
   for (const key of ['generationMs', 'loadMs', 'initializationMs', 'simulationMs', 'collectionMs', 'serializationMs'])
     scalar(result[key], 0, Number.MAX_VALUE, key);
+
+  if (provenance) {
+    if (requested.schemaVersion !== 2 || requested.observationProfile !== 'spatial' ||
+        provenance.profile !== 'spatial' || provenance.biomass !== 'qss-state-observer' ||
+        provenance.density !== 'qss3-density-gain' || provenance.timeConvention !== 'after-physical-closure-inclusive' ||
+        typeof provenance.qss3CoreSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(provenance.qss3CoreSha256))
+      throw new Error('Provenance de l’observation native invalide.');
+    for (const key of ['physicalSteps', 'physicalTransitions', 'controlSteps', 'controlTransitions', 'replies',
+      'controlModelCount', 'controlCouplingCount'])
+      if (!Number.isSafeInteger(provenance[key]) || (provenance[key] as number) < 0)
+        throw new Error('Compteur d’observation native invalide : ' + key);
+    if (result.steps !== Number(provenance.physicalSteps) + Number(provenance.controlSteps) ||
+        provenance.replies !== frameCount * requested.populations.length ||
+        result.rawCount !== 0 || result.publicationCount !== 0)
+      throw new Error('Comptage de l’observation native incohérent.');
+    const quanta = record(provenance.hydratedQuantumKg);
+    const { unit, value: quantum } = requested.simulation.quantum;
+    if (Object.keys(quanta).length !== requested.populations.length ||
+        requested.populations.some(({ id, areaKm2 }) =>
+          !Object.hasOwn(quanta, id) || quanta[id] !== (unit === 'kg/km2' ? areaKm2 * quantum : quantum)))
+      throw new Error('Quantum hydraté invalide.');
+  }
 
   const checkSeries = (id: string, outputs: readonly (readonly [string, string])[]) => {
     const instance = 'root/' + id;

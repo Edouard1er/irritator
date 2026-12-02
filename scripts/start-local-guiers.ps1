@@ -229,7 +229,7 @@ $runnerCandidates = @($RunnerPath, $env:IRRITATOR_RUNNER, (Join-Path $nativeBuil
 function Test-Runner([string]$File) {
     $diagnostic = & $NodePath $probe $File 2>&1
     if ($LASTEXITCODE -eq 0) { return $true }
-    Write-Warning "Runner écarté : $File. Contrôles natifs 6D v2 et Graphe personnalisé v1/v2 : $diagnostic"
+    Write-Warning "Runner écarté : $File. Précontrôle natif : $diagnostic"
     return $false
 }
 $runners = $runnerCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } |

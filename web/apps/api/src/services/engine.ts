@@ -226,8 +226,13 @@ export class ProcessEngine implements Engine {
     } catch (error) {
       throw new ApiError('INVALID_MODEL', (error as Error).message, 400);
     }
-    return this.runNativeProject('--graph-generic', effective, genericGraphLimits.responseBytes, 'generic graph',
+    const nativeSpatialRequested = process.env.IRRITATOR_SPATIAL_NATIVE_OBSERVATION === '1' &&
+      effective.schemaVersion === 2 && effective.observationProfile === 'spatial';
+    const result = await this.runNativeProject('--graph-generic', effective, genericGraphLimits.responseBytes, 'generic graph',
       value => parseGenericGraphResult(value, effective), signal, reportFailure);
+    if (nativeSpatialRequested && !result.observationProvenance)
+      throw new ApiError('RUNNER_INCOMPATIBLE', 'Runner lacks native Spatial observation', 502);
+    return result;
   }
   private async runNativeProject<Result>(command: string, effective: unknown, stdoutLimit: number, label: string,
     parse: (value: unknown) => Result, signal?: AbortSignal,
