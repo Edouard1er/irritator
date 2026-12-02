@@ -78,6 +78,7 @@ export interface GraphResult {
   observationStepDay: number;
   equilibriumDensityKgKm2?: number;
   equilibriumKg?: number;
+  gridOnly?: boolean;
   read(day: number): GraphFrame;
   biomassAt(day: number, population?: number): number;
 }

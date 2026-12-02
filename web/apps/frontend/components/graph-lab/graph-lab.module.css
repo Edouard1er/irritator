@@ -58,7 +58,14 @@
   flex-wrap: wrap;
 }
 
-.workspace button, .workspace select {
+.graphChoice {
+  max-width: 1280px;
+  margin: auto;
+  padding: 16px 28px 0;
+  --graph-accent: #176d80;
+}
+
+:is(.workspace, .graphChoice) button, .workspace select {
   font: inherit;
   border: 1px solid #cdd8dd;
   background: white;
@@ -70,14 +77,14 @@
 .workspace button { white-space: normal; }
 .workspace button:disabled { opacity: .58; cursor: not-allowed; }
 .workspace button:hover:not(:disabled), .workspace select:hover { background: #f0f6f7; }
-.workspace button[aria-pressed=true], .workspace button.primary {
+:is(.workspace, .graphChoice) button[aria-pressed=true], .workspace button.primary {
   background: var(--graph-accent);
   color: white;
   border-color: var(--graph-accent);
 }
-.workspace button[aria-pressed=true]:hover, .workspace button.primary:hover { background: #10596a; }
+:is(.workspace, .graphChoice) button[aria-pressed=true]:hover, .workspace button.primary:hover { background: #10596a; }
 
-.workspace :is(button, select, input, summary):focus-visible {
+:is(.workspace, .graphChoice) :is(button, select, input, summary):focus-visible {
   outline: 3px solid #238398;
   outline-offset: 2px;
 }
@@ -130,6 +137,22 @@
   border-radius: 7px;
 }
 .numberField:disabled { background: #edf2f4; color: var(--graph-muted); }
+.numberField[aria-invalid=true] { border-color: #ad5637; }
+.fileButton {
+  position: relative;
+  border: 1px solid #cdd8dd;
+  background: white;
+  color: #243b47;
+  border-radius: 7px;
+  padding: 8px 13px;
+  cursor: pointer;
+}
+.fileButton:focus-within { outline: 3px solid #238398; outline-offset: 2px; }
+.fileInput { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.genericCoordinates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.genericDelete { margin-top: 16px; }
+.genericDelete p { margin: 0 0 8px; }
+.genericTrajectory { max-width: 440px; }
 .tableScroll { overflow-x: auto; margin-block: 12px; }
 .parameterTable { border-collapse: collapse; text-align: left; }
 .parameterTable caption { text-align: left; font-weight: 700; padding-block: 6px; }
@@ -159,6 +182,8 @@
 }
 
 .node { cursor: pointer; text-anchor: middle; outline: none; }
+.draggable .node { touch-action: none; cursor: grab; }
+.draggable .node:active { cursor: grabbing; }
 .node:focus-visible .ring { stroke: #172f42; stroke-width: 3; }
 .edge { cursor: pointer; outline: none; }
 .edge:focus-visible .edgeLine, .edge:hover .edgeLine { stroke: #172f42; }
@@ -208,6 +233,7 @@
 }
 
 @media (max-width: 740px) {
+  .graphChoice { padding: 12px 12px 0; }
   .workspace { padding: 12px; }
   .workspace h1 { font-size: 20px; }
   .header { align-items: flex-start; flex-wrap: wrap; }

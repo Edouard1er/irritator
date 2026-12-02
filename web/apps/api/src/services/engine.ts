@@ -5,6 +5,8 @@ import { ApiError, catalog, runnerCapabilities, parseResult, parseWrapperResult,
 import type { Config } from '../config/index.js';
 import { isGraph6dScenario, parseGraph6dConfiguration, parseGraph6dConfiguredResult, parseGraph6dResult,
   type Graph6dConfiguration, type Graph6dConfiguredResult, type Graph6dResult, type Graph6dScenario } from '../../../../packages/contracts/graph6d.js';
+import { genericGraphLimits, parseGenericGraph, parseGenericGraphResult,
+  type GenericGraph, type GenericGraphResult } from '../../../../packages/contracts/graph-generic.js';
 
 // 82 aligned series of up to 10,001 doubles. This budget applies only to 6D.
 const graph6dStdoutLimit = 24 * 1024 * 1024;
@@ -39,27 +41,29 @@ function graph6dNativeError(result: RunnerResult) {
   };
 }
 
-function configuredGraph6dError(code?: string): ApiError {
+function nativeProjectError(code?: string, label = '6D'): ApiError {
   switch (code) {
     case 'INVALID_ARGUMENT':
-      return new ApiError('RUNNER_INCOMPATIBLE', 'Runner does not support configured native 6D runs', 502);
+      return new ApiError('RUNNER_INCOMPATIBLE', `Runner does not support configured native ${label} runs`, 502);
     case 'INVALID_JSON':
     case 'INVALID_MODEL':
-      return new ApiError(code, 'Native runner rejected the 6D configuration', 400);
+      return new ApiError(code, `Native runner rejected the ${label} configuration`, 400);
     case 'NATIVE_PROJECT_NOT_FOUND':
-      return new ApiError(code, 'Native 6D project or component registry is unavailable', 502);
+      return new ApiError(code, `Native ${label} project or component registry is unavailable`, 502);
     case 'NATIVE_PROJECT_LOAD_ERROR':
-      return new ApiError(code, 'Native 6D project could not be loaded', 502);
+      return new ApiError(code, `Native ${label} project could not be loaded`, 502);
     case 'INITIALIZATION_ERROR':
-      return new ApiError(code, 'Native 6D project could not be initialized', 502);
+      return new ApiError(code, `Native ${label} project could not be initialized`, 502);
     case 'EXECUTION_ERROR':
     case 'OBSERVATION_ERROR':
     case 'INTERNAL_ERROR':
-      return new ApiError(code, 'Native 6D simulation failed', 502);
+      return new ApiError(code, `Native ${label} simulation failed`, 502);
+    case 'COMPUTATION_LIMIT':
+      return new ApiError(code, 'Native graph exceeded its observation or event budget', 422);
     case 'LIMIT_EXCEEDED':
-      return new ApiError('OUTPUT_LIMIT', 'Native 6D response exceeds the size limit', 502);
+      return new ApiError('OUTPUT_LIMIT', `Native ${label} response exceeds the size limit`, 502);
     default:
-      return new ApiError('RUNNER_PROTOCOL_ERROR', 'Invalid configured native 6D response', 502);
+      return new ApiError('RUNNER_PROTOCOL_ERROR', `Invalid configured native ${label} response`, 502);
   }
 }
 
@@ -71,6 +75,8 @@ export interface Engine {
   runGraph6d?(scenario: Graph6dScenario, signal?: AbortSignal): Promise<Graph6dResult>;
   runConfiguredGraph6d?(configuration: Graph6dConfiguration, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Graph6dConfiguredResult>;
+  runGenericGraph?(configuration: GenericGraph, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<GenericGraphResult>;
   close(): Promise<void>;
 }
 export type LaunchProcess = (executable: string, args: string[]) => ChildProcessWithoutNullStreams;
@@ -206,20 +212,37 @@ export class ProcessEngine implements Engine {
     } catch (error) {
       throw new ApiError('INVALID_MODEL', (error as Error).message, 400);
     }
+    return this.runNativeProject(configuredGraph6dCommand, effective, graph6dStdoutLimit, '6D',
+      value => parseGraph6dConfiguredResult(value, effective), signal, reportFailure);
+  }
+  async runGenericGraph(configuration: GenericGraph, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<GenericGraphResult> {
+    let effective;
+    try {
+      effective = parseGenericGraph(configuration);
+    } catch (error) {
+      throw new ApiError('INVALID_MODEL', (error as Error).message, 400);
+    }
+    return this.runNativeProject('--graph-generic', effective, genericGraphLimits.responseBytes, 'generic graph',
+      value => parseGenericGraphResult(value, effective), signal, reportFailure);
+  }
+  private async runNativeProject<Result>(command: string, effective: unknown, stdoutLimit: number, label: string,
+    parse: (value: unknown) => Result, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Result> {
     let result: RunnerResult | undefined;
     try {
-      result = await this.invoke([configuredGraph6dCommand], JSON.stringify(effective), signal, graph6dStdoutLimit);
-      if (result.exitCode !== 0) throw configuredGraph6dError(graph6dNativeError(result)?.nativeCode);
+      result = await this.invoke([command], JSON.stringify(effective), signal, stdoutLimit);
+      if (result.exitCode !== 0) throw nativeProjectError(graph6dNativeError(result)?.nativeCode, label);
       try {
-        return parseGraph6dConfiguredResult(result.value, effective);
+        return parse(result.value);
       } catch {
-        throw configuredGraph6dError();
+        throw nativeProjectError(undefined, label);
       }
     } catch (error) {
       if (error instanceof ApiError && error.code !== 'CANCELLED' && error.code !== 'ENGINE_BUSY') {
         const process = error instanceof RunnerProcessError ? error : result;
         reportFailure?.({
-          runnerPath: this.config.runnerPath, command: configuredGraph6dCommand,
+          runnerPath: this.config.runnerPath, command,
           exitCode: process?.exitCode ?? null, code: error.code, stderr: process?.stderr.slice(0, 4096) ?? '',
           ...(result && graph6dNativeError(result)),
         });

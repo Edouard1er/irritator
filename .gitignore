@@ -8,6 +8,7 @@ compile_commands.json
 !/web/
 /docs/*
 !/docs/graphe-6d/
+!/docs/graphe-generic/
 !/docs/SIG_HYBRIDE_GUIERS_IMPLEMENTATION.md
 !/docs/SIG_HYBRIDE_GUIERS_V2.md
 !/docs/MATRICE_CAPITALISATION_VIABFISHSNG.md

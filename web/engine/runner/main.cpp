@@ -357,6 +357,7 @@ D execute(const D& doc,const D& catalog) {
 #ifdef IRRITATOR_RUNNER_NATIVE_PROJECTS
 int run_graph6d(std::string_view scenario, std::string_view variant = "graph-6d-gain-observation");
 int run_configured_graph6d(const rapidjson::Value& request);
+int run_generic_graph(const rapidjson::Value& request, bool export_files);
 #endif
 
 int main(int argc,char** argv) {
@@ -372,21 +373,24 @@ int main(int argc,char** argv) {
 #endif
     try {
 #ifdef IRRITATOR_RUNNER_NATIVE_PROJECTS
-        if (argc == 2 && std::string_view(argv[1]) == "--graph6d-configured") {
+        const auto command = argc == 2 ? std::string_view(argv[1]) : std::string_view{};
+        const bool generic = command == "--graph-generic" || command == "--graph-generic-export";
+        if (generic || command == "--graph6d-configured") {
             std::string input;
             char buffer[4096];
             while (std::cin.read(buffer, sizeof buffer) || std::cin.gcount()) {
                 input.append(buffer, static_cast<std::size_t>(std::cin.gcount()));
-                if (input.size() > 4096) fail("LIMIT_EXCEEDED", "Configured 6D stdin exceeds 4 KiB");
+                if (input.size() > (generic ? 128 * 1024 : 4096))
+                    fail("LIMIT_EXCEEDED", generic ? "Generic graph stdin exceeds 128 KiB" : "Configured 6D stdin exceeds 4 KiB");
             }
             if (input.find('\0') != std::string::npos) fail("INVALID_JSON", "NUL byte in JSON document");
             D request;
             request.Parse<rapidjson::kParseValidateEncodingFlag | rapidjson::kParseIterativeFlag |
                           rapidjson::kParseFullPrecisionFlag>(input.data(), input.size());
-            if (request.HasParseError()) fail("INVALID_JSON", "Invalid configured 6D JSON");
+            if (request.HasParseError()) fail("INVALID_JSON", generic ? "Invalid generic graph JSON" : "Invalid configured 6D JSON");
             unique_keys(request);
             try {
-                return run_configured_graph6d(request);
+                return generic ? run_generic_graph(request, command == "--graph-generic-export") : run_configured_graph6d(request);
             } catch (const std::invalid_argument& error) {
                 fail("INVALID_MODEL", error.what());
             } catch (const graph6d::run_error& error) {

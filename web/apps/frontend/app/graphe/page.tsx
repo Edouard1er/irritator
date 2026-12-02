@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import { GraphWorkspace } from '@/components/graph-lab/workspace';
 
 export const metadata: Metadata = {
-  title: 'Irritator · Graphe · Expérience 6D',
-  description: 'Explorer la diffusion pondérée de biomasse entre les populations du graphe expérimental 6D.',
+  title: 'Irritator · Graphe',
+  description: 'Explorer l’expérience 6D ou simuler un graphe de populations personnalisé.',
 };
 
 export default function GraphPage() {

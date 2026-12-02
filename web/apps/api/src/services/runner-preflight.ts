@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { cellIds, edgeIds, type Graph6dConfiguration } from '../../../../packages/contracts/graph6d.js';
+import type { GenericGraph } from '../../../../packages/contracts/graph-generic.js';
 import { ApiError } from '../../../../packages/contracts/index.js';
 import { readConfig } from '../config/index.js';
 import { ProcessEngine } from './engine.js';
@@ -15,10 +16,25 @@ export const localGraph6dProbe: Graph6dConfiguration = {
   edges: edgeIds.map(id => ({ id, conductanceKm2PerDay: 0.04 })),
 };
 
+export const localGenericGraphProbe: GenericGraph = {
+  schemaVersion: 1, kind: 'graph-generic', observationProfile: 'complete',
+  simulation: { beginDay: 0, endDay: 1, quantumKg: 0.001, sampleStepDay: 1 },
+  populations: [
+    { id: 'A', position: { x: 100, y: 100 }, initialBiomassKg: 100, areaKm2: 1, growthPerDay: 0, capacityDensityKgKm2: 100 },
+    { id: 'B', position: { x: 500, y: 300 }, initialBiomassKg: 100, areaKm2: 3, growthPerDay: 0, capacityDensityKgKm2: 100 },
+  ],
+  edges: [{ id: 'AB', sourceId: 'A', targetId: 'B', conductanceKm2PerDay: 0.05 }],
+};
+
 export async function checkLocalRunner(engine: ProcessEngine): Promise<void> {
   await engine.capabilities();
   // Exercise parameter hydration, asset loading and the full v2 result contract.
   await engine.runConfiguredGraph6d(localGraph6dProbe);
+  const graph = await engine.runGenericGraph(localGenericGraphProbe);
+  if (Math.abs((graph.observations['root/AB/flux']?.[0] ?? Infinity) - (10 / 3)) > 1e-12 ||
+      graph.observations['root/A/degree']?.[0] !== 1 ||
+      graph.nativeModelCount !== 44 || graph.steps === 0)
+    throw new ApiError('RUNNER_INCOMPATIBLE', 'Runner did not reproduce the native generic graph probe', 502);
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {

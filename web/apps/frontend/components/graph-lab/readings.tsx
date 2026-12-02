@@ -27,7 +27,7 @@ export function Indicators({ frame }: { frame: GraphFrame }) {
   </dl>;
 }
 
-function Trajectory({ label, result, frame, scaleMaximum, population, divisor = 1 }: {
+export function Trajectory({ label, result, frame, scaleMaximum, population, divisor = 1 }: {
   label: string;
   result: GraphResult;
   frame: GraphFrame;
@@ -39,7 +39,9 @@ function Trajectory({ label, result, frame, scaleMaximum, population, divisor = 
   const chart = useMemo(() => {
     const span = endDay - beginDay;
     // Include the early transient on long horizons while keeping a small SVG path.
-    const times = Array.from({ length: 201 }, (_, index) => beginDay + span * (index / 200) ** 2);
+    const preview = Array.from({ length: 201 }, (_, index) => beginDay + span * (index / 200) ** 2);
+    const step = result.observationStepDay;
+    const times = result.gridOnly ? [...new Set(preview.map(day => beginDay + Math.round((day - beginDay) / step) * step))] : preview;
     const values = times.map(day => result.biomassAt(day, population) / divisor);
     const peak = Math.max(1, scaleMaximum ?? 0, ...values);
     const x = (day: number) => 10 + (day - beginDay) / span * 240;
@@ -59,11 +61,12 @@ function Trajectory({ label, result, frame, scaleMaximum, population, divisor = 
   </svg>;
 }
 
-export function PopulationInspector({ topology, population, result, frame }: {
+export function PopulationInspector({ topology, population, result, frame, idPrefix = 'graph' }: {
   topology: GraphTopology;
   population: number;
   result: GraphResult;
   frame: GraphFrame;
+  idPrefix?: string;
 }) {
   const node = topology.populations[population]!;
   const incident = topology.incident[population]!;
@@ -85,9 +88,9 @@ export function PopulationInspector({ topology, population, result, frame }: {
     ['Diffusion nette', format(diffusion, 3) + ' kg/j'],
     ['Dérivée', format(frame.derivativeKgPerDay?.[population] ?? (growth + diffusion), 3) + ' kg/j'],
   ];
-  return <aside className={styles.panel} id="graph-population" aria-labelledby="graph-population-title">
+  return <aside className={styles.panel} id={idPrefix + '-population'} aria-labelledby={idPrefix + '-population-title'}>
     <div className={styles.panelHead}>
-      <h2 id="graph-population-title">Cellule {node.id}</h2>
+      <h2 id={idPrefix + '-population-title'}>Cellule {node.id}</h2>
       <span className={styles.pill}>{format(degree, 0)} {degree === 1 ? 'voisin' : 'voisins'}</span>
     </div>
     <dl className={styles.detail}>
@@ -117,11 +120,11 @@ export function PopulationInspector({ topology, population, result, frame }: {
 export const formatParameter = (value: number, precision = 12) =>
   value.toLocaleString('fr-FR', { maximumSignificantDigits: precision });
 
-export function ExchangeInspector({ edge, frame }: { edge: GraphExchange; frame: GraphFrame }) {
+export function ExchangeInspector({ edge, frame, idPrefix = 'graph' }: { edge: GraphExchange; frame: GraphFrame; idPrefix?: string }) {
   const flux = frame.exchangeKgPerDay[edge.index]!;
   const reverse = frame.reverseExchangeKgPerDay?.[edge.index];
-  return <aside className={styles.panel} id="graph-population" aria-labelledby="graph-population-title">
-    <h2 id="graph-population-title">Arête {edge.id}</h2>
+  return <aside className={styles.panel} id={idPrefix + '-population'} aria-labelledby={idPrefix + '-population-title'}>
+    <h2 id={idPrefix + '-population-title'}>Arête {edge.id}</h2>
     <dl className={styles.detail}>
       <div className={styles.detailRow}><dt>Conductance G</dt><dd>{formatParameter(edge.conductanceKm2PerDay)} km²/j</dd></div>
       <div className={styles.detailRow}><dt>Flux {edge.sourceId} → {edge.targetId}</dt><dd>{format(flux, 3)} kg/j</dd></div>

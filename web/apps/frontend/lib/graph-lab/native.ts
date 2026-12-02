@@ -52,32 +52,54 @@ export function readConfiguredNativeRun(value: unknown, requested: Graph6dConfig
 }
 
 function nativeResult(run: Graph6dRun | Graph6dConfiguredRun, topology: GraphTopology): GraphResult {
-  const { beginDay, endDay, frameCount, sampleStepDay, observations } = run;
-  const { populations, exchanges, areaKm2 } = topology;
-  const seriesFor = (instances: readonly { id: string }[], output: string) =>
-    instances.map(({ id }) => observations[`root/${id}/${output}`]!);
-
-  const biomass = seriesFor(populations, 'B');
-  const density = seriesFor(populations, 'density');
-  const capacity = seriesFor(populations, 'K');
-  const degree = seriesFor(populations, 'degree');
-  const growth = seriesFor(populations, 'growth');
-  const diffusion = seriesFor(populations, 'diffusion');
-  const derivative = seriesFor(populations, 'derivative');
-  const flux = seriesFor(exchanges, 'flux');
-  const reverse = seriesFor(exchanges, 'reverse');
-  const sum = (values: readonly number[]) => values.reduce((total, sample) => total + sample, 0);
   const configuration = run.schemaVersion === 2 ? run.configuration : undefined;
   const growthPerDay = configuration ? undefined : graph6dScenarios[run.scenario].growthPerDay;
   let equilibriumKg: number | undefined;
   if (run.scenario === 'pure' && isConnected(topology))
-    equilibriumKg = sum(populations.map(node => node.initialBiomassKg));
+    equilibriumKg = sum(topology.populations.map(node => node.initialBiomassKg));
   if (run.scenario === 'logistic' && (!configuration || isHistorical(configuration)))
-    equilibriumKg = sum(populations.map(node => node.areaKm2 * node.capacityDensityKgKm2));
+    equilibriumKg = sum(topology.populations.map(node => node.areaKm2 * node.capacityDensityKgKm2));
+  return observedResult(run, topology, { equilibriumKg, configuration, growthPerDay });
+}
+
+const sum = (values: readonly number[]) => values.reduce((total, sample) => total + sample, 0);
+type NativeSeries = Pick<Graph6dRun, 'beginDay' | 'endDay' | 'frameCount' | 'observations' |
+  'solver' | 'runId' | 'engineVersion' | 'project' | 'simulationMs' | 'observationStepDay' |
+  'nativeVariant' | 'observationSources'> & { sampleStepDay: number };
+
+export function observedResult(run: NativeSeries, topology: GraphTopology, {
+  equilibriumKg, configuration, growthPerDay, gridOnly = false, biomassOnly = false,
+}: {
+  equilibriumKg?: number;
+  configuration?: Graph6dConfiguration;
+  growthPerDay?: number;
+  gridOnly?: boolean;
+  biomassOnly?: boolean;
+}): GraphResult {
+  const { beginDay, endDay, frameCount, sampleStepDay, observations } = run;
+  const { populations, exchanges, areaKm2 } = topology;
+  const seriesFor = (instances: readonly { id: string }[], output: string) =>
+    instances.map(({ id }) => observations[`root/${id}/${output}`]!);
+  const cellMetrics = biomassOnly ? [] : populations;
+  const edgeMetrics = biomassOnly ? [] : exchanges;
+
+  const biomass = seriesFor(populations, 'B');
+  const density = seriesFor(cellMetrics, 'density');
+  const capacity = seriesFor(cellMetrics, 'K');
+  const degree = seriesFor(cellMetrics, 'degree');
+  const growth = seriesFor(cellMetrics, 'growth');
+  const diffusion = seriesFor(cellMetrics, 'diffusion');
+  const derivative = seriesFor(cellMetrics, 'derivative');
+  const flux = seriesFor(edgeMetrics, 'flux');
+  const reverse = seriesFor(edgeMetrics, 'reverse');
 
   function sampleAt(day: number) {
     const boundedDay = Math.max(beginDay, Math.min(endDay, day));
     const position = (boundedDay - beginDay) / sampleStepDay;
+    if (gridOnly) {
+      const index = Math.min(frameCount - 1, Math.round(position));
+      return { day: beginDay + index * sampleStepDay, sample: (series: readonly number[]) => series[index]! };
+    }
     const index = Math.min(frameCount - 2, Math.floor(position + 1e-9));
     const fraction = Math.max(0, Math.min(1, position - index));
     return {
@@ -87,7 +109,7 @@ function nativeResult(run: Graph6dRun | Graph6dConfiguredRun, topology: GraphTop
   }
 
   return {
-    beginDay, endDay, observationStepDay: sampleStepDay, equilibriumKg,
+    beginDay, endDay, observationStepDay: sampleStepDay, equilibriumKg, gridOnly,
     equilibriumDensityKgKm2: equilibriumKg === undefined ? undefined : equilibriumKg / areaKm2,
     provenance: {
       kind: 'irritator-native', solver: run.solver, flux: 'observed', runId: run.runId,

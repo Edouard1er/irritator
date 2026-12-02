@@ -219,8 +219,8 @@ if (!(Test-Path -LiteralPath $apiEntry) -or !(Test-Path -LiteralPath $probe) -or
     Set-Content -LiteralPath $apiStamp -Value $apiKey -NoNewline
 }
 
-$nativeBuild = Join-Path $repo 'build-guiers-native-graph6d-v2'
-$previousBuilds = Get-ChildItem -LiteralPath $repo -Directory -Filter 'build-guiers-native-graph6d-v2-*' |
+$nativeBuild = Join-Path $repo 'build-guiers-native-graph-generic'
+$previousBuilds = Get-ChildItem -LiteralPath $repo -Directory -Filter 'build-guiers-native-graph-generic-*' |
     Sort-Object LastWriteTime -Descending | ForEach-Object { Join-Path $_.FullName 'runner/irritator-runner.exe' }
 $runnerCandidates = @($RunnerPath, $env:IRRITATOR_RUNNER, (Join-Path $nativeBuild 'runner/irritator-runner.exe')) +
     @($previousBuilds) + @(
@@ -229,7 +229,7 @@ $runnerCandidates = @($RunnerPath, $env:IRRITATOR_RUNNER, (Join-Path $nativeBuil
 function Test-Runner([string]$File) {
     $diagnostic = & $NodePath $probe $File 2>&1
     if ($LASTEXITCODE -eq 0) { return $true }
-    Write-Warning "Runner écarté : $File. Contrôle natif 6D v2 : $diagnostic"
+    Write-Warning "Runner écarté : $File. Contrôles natifs 6D v2 et Graphe personnalisé : $diagnostic"
     return $false
 }
 $runners = $runnerCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } |

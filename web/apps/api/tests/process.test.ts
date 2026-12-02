@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { buildApp } from '../src/app.js';
 import { readConfig, type Config } from '../src/config/index.js';
 import { ProcessEngine } from '../src/services/engine.js';
-import { checkLocalRunner, localGraph6dProbe } from '../src/services/runner-preflight.js';
+import { checkLocalRunner, localGenericGraphProbe, localGraph6dProbe } from '../src/services/runner-preflight.js';
 import { ApiError } from '../../../packages/contracts/index.js';
 import { reference } from './fixtures.js';
 import { wrapperAffine } from './wrapper-fixtures.js';
@@ -67,6 +67,42 @@ test('local startup rejects an older runner despite its matching catalogue and g
     await assert.rejects(checkLocalRunner(engine), errorCode('RUNNER_INCOMPATIBLE'));
     assert.deepEqual(children.map(child => child.exitCode), [0, 0, 2]);
   } finally { await engine.close(); }
+});
+
+test('generic graph exposes the computation limit independently of the response budget', async () => {
+  const { engine } = fixture('generic-error:COMPUTATION_LIMIT', { timeoutMs: 10000 });
+  const app = buildApp(readConfig(), engine);
+  try {
+    const response = await app.inject({ method: 'POST', url: '/api/v1/graph-generic/run', payload: localGenericGraphProbe });
+    assert.equal(response.statusCode, 422);
+    assert.equal(response.json().error.code, 'COMPUTATION_LIMIT');
+    assert.doesNotMatch(response.body, /D:\/private|fixture stderr/);
+  } finally { await app.close(); }
+});
+
+test('generic graph cancellation terminates the native process on a real HTTP disconnect', async () => {
+  const config = readConfig();
+  const { engine, children } = fixture('hang', { timeoutMs: 10000, maxConcurrent: 1 });
+  const app = buildApp(config, engine);
+  try {
+    const url = await app.listen({ host: '127.0.0.1', port: 0 });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const pending = assert.rejects(fetch(url + '/api/v1/graph-generic/run', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(localGenericGraphProbe), signal: controller.signal,
+      }), { name: 'AbortError' });
+      const until = Date.now() + 5000;
+      while (!children[attempt] && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 10));
+      const child = children[attempt];
+      assert.ok(child, 'The request should start one native invocation');
+      const closed = new Promise<void>(resolve => child.once('close', () => resolve()));
+      controller.abort();
+      await pending;
+      await closed;
+      assert.ok(child.signalCode || child.exitCode !== null);
+    }
+  } finally { await app.close(); }
 });
 
 for (const [mode, code, status, exitCode] of [
