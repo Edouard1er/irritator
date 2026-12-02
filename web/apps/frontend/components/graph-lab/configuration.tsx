@@ -1,7 +1,7 @@
 import { graph6dBounds, graph6dFrameCount, graph6dSampleSteps, parseGraph6dConfiguration,
   type Graph6dConfiguration, type Graph6dPopulationParameters, type Graph6dSampleStep } from '../../../../packages/contracts/graph6d.js';
 import { configuredTopology, initialConfiguration } from '@/lib/graph-lab/native';
-import type { GraphFrame, ScenarioId } from '@/lib/graph-lab/reference';
+import type { ScenarioId } from '@/lib/graph-lab/reference';
 import { Network } from './network';
 import { formatParameter } from './readings';
 import styles from './graph-lab.module.css';
@@ -75,19 +75,9 @@ function preview(configuration: Graph6dConfiguration) {
   const densityKgKm2 = topology.populations.map(node => node.initialBiomassKg / node.areaKm2);
   const totalKg = biomassKg.reduce((total, value) => total + value, 0);
   const capacityKg = topology.populations.map(node => node.areaKm2 * node.capacityDensityKgKm2);
-  const diffusionKgPerDay = biomassKg.map(() => 0);
-  const exchangeKgPerDay = topology.exchanges.map(({ source, target, conductanceKm2PerDay }) => {
-    const flux = conductanceKm2PerDay * (densityKgKm2[source]! - densityKgKm2[target]!);
-    diffusionKgPerDay[source]! -= flux;
-    diffusionKgPerDay[target]! += flux;
-    return flux;
-  });
-  const frame: GraphFrame = {
-    day: 0, biomassKg, densityKgKm2, capacityKg, totalKg, meanDensityKgKm2: totalKg / topology.areaKm2,
-    exchangeKgPerDay, diffusionKgPerDay, diffusionBalanceKgPerDay: 0,
-    growthKgPerDay: topology.populations.map((node, index) =>
-      node.growthPerDay! * node.initialBiomassKg * (1 - node.initialBiomassKg / capacityKg[index]!)),
-  };
+  const exchangeKgPerDay = topology.exchanges.map(({ source, target, conductanceKm2PerDay }) =>
+    conductanceKm2PerDay * (densityKgKm2[source]! - densityKgKm2[target]!));
+  const frame = { densityKgKm2, capacityKg, totalKg, meanDensityKgKm2: totalKg / topology.areaKm2, exchangeKgPerDay };
   return { topology, frame };
 }
 
@@ -141,15 +131,15 @@ export function ConfigurationView({ draft, configuration, selected, onSelect, on
         {isPure && <> · r = 0 pour toutes les populations</>}
       </p>
     </section>
-    {initial && <dl className={styles.stats} aria-label="Conditions initiales">
+    {initial && <dl className={styles.stats + ' ' + styles.initialStats} aria-label="Conditions initiales">
       {[
         ['Surface totale', formatParameter(initial.topology.areaKm2) + ' km²'],
         ['Biomasse totale initiale', formatParameter(initial.frame.totalKg) + ' kg'],
-        ['Densité moyenne initiale', formatParameter(initial.frame.meanDensityKgKm2) + ' kg/km²'],
+        ['Densité moyenne initiale', formatParameter(initial.frame.meanDensityKgKm2, 5) + ' kg/km²'],
       ].map(([label, value]) => <div className={styles.stat} key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
     </dl>}
     <div className={styles.layout}>
-      {initial ? <Network topology={initial.topology} frame={initial.frame} phase={0} showFlows={showFlows} onToggleFlows={onToggleFlows}
+      {initial ? <Network topology={initial.topology} frame={initial.frame} phase={0} showFlows={showFlows} onToggleFlows={onToggleFlows} initial
         selected={selected.kind === 'population' ? selected.index : -1} onSelect={index => onSelect({ kind: 'population', index })}
         selectedEdge={selectedEdge?.id} onSelectEdge={id => onSelect({ kind: 'edge', id })} /> :
         <p className={styles.panel}>Corrigez la configuration pour visualiser les conditions initiales.</p>}
@@ -161,7 +151,7 @@ export function ConfigurationView({ draft, configuration, selected, onSelect, on
           </div>
           {initial && selected.kind === 'population' && <dl className={styles.detail}>
             <div className={styles.detailRow}><dt>Densité initiale</dt><dd>{formatParameter(initial.frame.densityKgKm2[selected.index]!)} kg/km²</dd></div>
-            <div className={styles.detailRow}><dt>Capacité K</dt><dd>{formatParameter(initial.frame.capacityKg![selected.index]!)} kg</dd></div>
+            <div className={styles.detailRow}><dt>Capacité K</dt><dd>{formatParameter(initial.frame.capacityKg[selected.index]!)} kg</dd></div>
             <div className={styles.detailRow}><dt>Gain de densité 1/A</dt><dd>{formatParameter(1 / numeric(selectedPopulation.areaKm2))} km⁻²</dd></div>
           </dl>}
         </>}
@@ -182,7 +172,7 @@ export function ConfigurationView({ draft, configuration, selected, onSelect, on
           <tbody>{draft.populations.map((cell, index) => <tr key={cell.id}>
             <th scope="row">{cell.id}</th>
             {populationFields.map(field => <td key={field}>{populationInput(cell, field)}</td>)}
-            <td>{initial ? formatParameter(initial.frame.capacityKg![index]!) : '—'}</td>
+            <td>{initial ? formatParameter(initial.frame.capacityKg[index]!) : '—'}</td>
           </tr>)}</tbody>
         </table>
       </div>

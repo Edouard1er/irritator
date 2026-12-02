@@ -114,7 +114,8 @@ export function PopulationInspector({ topology, population, result, frame }: {
   </aside>;
 }
 
-export const formatParameter = (value: number) => value.toLocaleString('fr-FR', { maximumSignificantDigits: 12 });
+export const formatParameter = (value: number, precision = 12) =>
+  value.toLocaleString('fr-FR', { maximumSignificantDigits: precision });
 
 export function ExchangeInspector({ edge, frame }: { edge: GraphExchange; frame: GraphFrame }) {
   const flux = frame.exchangeKgPerDay[edge.index]!;

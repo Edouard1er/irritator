@@ -21,12 +21,12 @@ export function densityColor(density: number) {
 interface Point { x: number; y: number }
 export interface Segment { start: Point; end: Point }
 
-export const radius = (node: Population) => Math.max(19, Math.min(51, 29 * Math.sqrt(node.areaKm2)));
+export const radius = (node: Population, scale = 29) => Math.max(19, Math.min(51, scale * Math.sqrt(node.areaKm2)));
 
-export function visibleSegment(source: Population, target: Population): Segment {
+export function visibleSegment(source: Population, target: Population, scale = 29): Segment {
   const length = Math.hypot(target.x - source.x, target.y - source.y);
-  const startOffset = radius(source) + 4;
-  const endOffset = radius(target) + 4;
+  const startOffset = radius(source, scale) + 4;
+  const endOffset = radius(target, scale) + 4;
   if (length <= startOffset + endOffset) return { start: source, end: source };
   const dx = (target.x - source.x) / length;
   const dy = (target.y - source.y) / length;

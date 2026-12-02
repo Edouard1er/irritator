@@ -87,6 +87,7 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
 }
+.initialStats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 
 .stats, .detail, .detailRow dd { margin: 0; }
 

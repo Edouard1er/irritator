@@ -40,7 +40,7 @@ function PlaybackPanel({ clock, result, speed, onSpeed }: {
         </select>
       </div>
       {result.equilibriumDensityKgKm2 !== undefined && result.equilibriumKg !== undefined &&
-        <small>Équilibre théorique · {formatParameter(result.equilibriumDensityKgKm2)} kg/km² · {formatParameter(result.equilibriumKg)} kg</small>}
+        <small>Équilibre théorique · {formatParameter(result.equilibriumDensityKgKm2, 5)} kg/km² · {formatParameter(result.equilibriumKg, 5)} kg</small>}
     </div>
   </section>;
 }
@@ -145,7 +145,7 @@ export function GraphWorkspace() {
   const historical = configuration !== undefined && isHistorical(configuration);
   const native = nativeRuns[scenario];
   const stale = native && JSON.stringify(native.configuration) !== JSON.stringify(configuration);
-  const comparable = historical && (mode === 'configuration' || !native || isHistorical(native.configuration));
+  const comparable = historical && (source === 'ode' || mode === 'configuration' || !native || isHistorical(native.configuration));
 
   function changeScenario(id: ScenarioId) {
     setScenario(id);

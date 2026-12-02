@@ -4,13 +4,14 @@ import type { GraphExchange, GraphFrame, GraphTopology, Population } from '@/lib
 import { format } from './readings';
 import styles from './graph-lab.module.css';
 
-function Cell({ node, density, selected, onSelect }: {
+function Cell({ node, density, areaScale, selected, onSelect }: {
   node: Population;
   density: number;
+  areaScale: number;
   selected: boolean;
   onSelect: () => void;
 }) {
-  const size = radius(node);
+  const size = radius(node, areaScale);
   const { fill, text } = densityColor(density);
   return <g className={styles.node} role="button" tabIndex={0} aria-label={'Sélectionner ' + node.id}
     aria-pressed={selected} aria-controls="graph-population" transform={'translate(' + node.x + ' ' + node.y + ')'}
@@ -29,12 +30,13 @@ function Cell({ node, density, selected, onSelect }: {
   </g>;
 }
 
-function Edge({ edge, segment, flux, phase, showFlows, selected, onSelect }: {
+function Edge({ edge, segment, flux, phase, showFlows, conductanceScale, selected, onSelect }: {
   edge: GraphExchange;
   segment: Segment;
   flux: number;
   phase: number;
   showFlows: boolean;
+  conductanceScale: number;
   selected: boolean;
   onSelect?: () => void;
 }) {
@@ -52,7 +54,7 @@ function Edge({ edge, segment, flux, phase, showFlows, selected, onSelect }: {
     })}>
     {onSelect && <line {...line} stroke="transparent" strokeWidth={18} />}
     <line {...line} className={styles.edgeLine} stroke={selected ? '#176d80' : '#b6c8cf'}
-      strokeWidth={1.2 + Math.min(7, edge.conductanceKm2PerDay * 35)}
+      strokeWidth={1.2 + edge.conductanceKm2PerDay * conductanceScale}
       strokeDasharray={edge.conductanceKm2PerDay === 0 ? '4 5' : undefined}>
       <title>{edge.sourceId} → {edge.targetId} · {format(flux, 3)} kg/j · G = {format(edge.conductanceKm2PerDay, 3)} km²/j</title>
     </line>
@@ -65,9 +67,9 @@ function Edge({ edge, segment, flux, phase, showFlows, selected, onSelect }: {
   </g>;
 }
 
-export function Network({ topology, frame, selected, onSelect, phase, showFlows, onToggleFlows, selectedEdge, onSelectEdge }: {
+export function Network({ topology, frame, selected, onSelect, phase, showFlows, onToggleFlows, selectedEdge, onSelectEdge, initial = false }: {
   topology: GraphTopology;
-  frame: GraphFrame;
+  frame: Pick<GraphFrame, 'densityKgKm2' | 'exchangeKgPerDay'>;
   selected: number;
   onSelect: (index: number) => void;
   phase: number;
@@ -75,9 +77,15 @@ export function Network({ topology, frame, selected, onSelect, phase, showFlows,
   onToggleFlows: (checked: boolean) => void;
   selectedEdge?: string;
   onSelectEdge?: (id: string) => void;
+  initial?: boolean;
 }) {
-  const segments = useMemo(() => topology.exchanges.map(({ source, target }) =>
-    visibleSegment(topology.populations[source]!, topology.populations[target]!)), [topology]);
+  const { areaScale, conductanceScale, segments } = useMemo(() => {
+    const areaScale = 51 / Math.sqrt(Math.max((51 / 29) ** 2, ...topology.populations.map(node => node.areaKm2)));
+    const conductanceScale = 7 / Math.max(7 / 35, ...topology.exchanges.map(edge => edge.conductanceKm2PerDay));
+    const segments = topology.exchanges.map(({ source, target }) =>
+      visibleSegment(topology.populations[source]!, topology.populations[target]!, areaScale));
+    return { areaScale, conductanceScale, segments };
+  }, [topology]);
   return <section className={styles.panel} aria-labelledby="graph-network-title">
     <div className={styles.panelHead}>
       <div>
@@ -86,15 +94,15 @@ export function Network({ topology, frame, selected, onSelect, phase, showFlows,
       </div>
       <label className={styles.flowToggle}>
         <input type="checkbox" checked={showFlows} onChange={event => onToggleFlows(event.currentTarget.checked)} />
-        <span className={styles.motionLabel}>Flux animés</span><span className={styles.staticLabel}>Flux</span>
+        {initial ? 'Flux initiaux' : <><span className={styles.motionLabel}>Flux animés</span><span className={styles.staticLabel}>Flux</span></>}
       </label>
     </div>
     <svg className={styles.network} viewBox="0 0 660 450" role="group"
       aria-label={topology.populations.length + ' cellules et ' + topology.exchanges.length + ' arêtes'}>
       {topology.exchanges.map(edge => <Edge key={edge.id} edge={edge} segment={segments[edge.index]!}
-        flux={frame.exchangeKgPerDay[edge.index]!} phase={phase} showFlows={showFlows}
+        flux={frame.exchangeKgPerDay[edge.index]!} phase={phase} showFlows={showFlows} conductanceScale={conductanceScale}
         selected={edge.id === selectedEdge} onSelect={onSelectEdge && (() => onSelectEdge(edge.id))} />)}
-      {topology.populations.map((node, index) => <Cell key={node.id} node={node} density={frame.densityKgKm2[index]!}
+      {topology.populations.map((node, index) => <Cell key={node.id} node={node} density={frame.densityKgKm2[index]!} areaScale={areaScale}
         selected={selected === index} onSelect={() => onSelect(index)} />)}
     </svg>
     <div className={styles.legend} aria-label="Légende du graphe">
@@ -102,7 +110,8 @@ export function Network({ topology, frame, selected, onSelect, phase, showFlows,
       <span className={styles.legendItem}><span className={styles.lineKey} aria-hidden="true" /> Conductance G</span>
       <span className={styles.legendItem}><span className={styles.dotKey} aria-hidden="true">● →</span> Flux net</span>
     </div>
-    <p className={styles.note}>Les particules indiquent le sens et l’intensité relative des échanges. Leur déplacement est un effet graphique.
+    <p className={styles.note}>{initial ? 'Les flèches représentent les échanges calculés à partir des conditions initiales. ' :
+      'Les particules indiquent le sens et l’intensité relative des échanges. Leur déplacement est un effet graphique. '}
       L’affichage des flux commence à 0,001 kg/j.</p>
   </section>;
 }

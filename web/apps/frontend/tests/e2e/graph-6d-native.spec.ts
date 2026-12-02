@@ -1,10 +1,14 @@
+import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { expect, test } from '@playwright/test';
-import { initialConfiguration } from '../../lib/graph-lab/native';
 
 const endpoint = '/api/v2/graph6d/run';
+const topology = JSON.parse(readFileSync(new URL('../../lib/graph-lab/topology-6d.json', import.meta.url), 'utf8')) as {
+  nodes: { id: string; initialBiomassKg: number; areaKm2: number; capacityDensityKgKm2: number }[];
+  edges: { id: string; conductanceKm2PerDay: number }[];
+};
 const smokeCases = [
   { id: 'pure', horizon: '1000', filename: 'WeightedPure.pirt', initialDerivative: '-21,000 kg/j', endMass: '140,00 kg',
     densityDay: '1.8', densityIndex: 18, densityCell: 'C0', density: 108.146086080, densityText: '108,15 kg/km²',
@@ -29,12 +33,19 @@ for (const scenario of smokeCases) {
     await page.getByRole('button', { name: 'Simuler', exact: true }).click();
     const response = await runResponse;
     expect(response.status()).toBe(200);
-    expect(response.request().postDataJSON()).toEqual(initialConfiguration(scenario.id));
+    const configuration = {
+      schemaVersion: 2, scenario: scenario.id,
+      simulation: { endDay: Number(scenario.horizon), quantumKg: 0.001, sampleStepDay: 0.1 },
+      populations: topology.nodes.map(({ id, initialBiomassKg, areaKm2, capacityDensityKgKm2 }) =>
+        ({ id, initialBiomassKg, areaKm2, growthPerDay: scenario.id === 'pure' ? 0 : 0.1, capacityDensityKgKm2 })),
+      edges: topology.edges.map(({ id, conductanceKm2PerDay }) => ({ id, conductanceKm2PerDay })),
+    };
+    expect(response.request().postDataJSON()).toEqual(configuration);
     await expect(time).toHaveAttribute('max', scenario.horizon);
     const readyMs = performance.now() - started;
     const body = await response.body();
     const { observations, observationSources, ...metadata } = JSON.parse(body.toString('utf8'));
-    expect(metadata.configuration).toEqual(initialConfiguration(scenario.id));
+    expect(metadata.configuration).toEqual(configuration);
     expect(metadata.nativeVariant).toBe('graph-6d-gain-observation');
     expect(metadata.nativeModelCount).toBe(232);
     expect(Object.keys(observations)).toHaveLength(82);
@@ -125,13 +136,14 @@ test('configure le graphe, conserve les brouillons et protège les résultats pr
   const configuration = page.getByRole('button', { name: 'Configuration', exact: true });
   const simulate = page.getByRole('button', { name: 'Simuler', exact: true });
   const reference = page.getByRole('button', { name: 'Comparer à la référence ODE' });
+  const alert = page.getByRole('main').getByRole('alert');
   const pure = page.getByRole('button', { name: /6D-1/ });
   const logistic = page.getByRole('button', { name: /6D-2/ });
   const inspector = page.getByRole('complementary', { name: 'Paramètres de C0' });
   const area = inspector.getByRole('spinbutton', { name: 'C0 A (km²)' });
   await expect(inspector.getByRole('spinbutton', { name: 'C0 r (j⁻¹)' })).toBeDisabled();
   await area.fill('0');
-  await expect(page.getByRole('alert')).toContainText('C0 · A');
+  await expect(alert).toContainText('C0 · A');
   await expect(simulate).toBeDisabled();
   await area.fill('2');
   await expect(inspector).toContainText('70 kg/km²');
@@ -187,7 +199,7 @@ test('configure le graphe, conserve les brouillons et protège les résultats pr
   await expect(page.getByText(/configuration antérieure/)).toBeVisible();
   await page.route('**' + endpoint, route => route.fulfill({ status: 504, json: { error: { code: 'ENGINE_TIMEOUT' } } }));
   await simulate.click();
-  await expect(page.getByRole('alert')).toContainText('a dépassé le délai');
+  await expect(alert).toContainText('a dépassé le délai');
   await expect(time).toHaveAttribute('max', '40');
   await expect(page.getByRole('complementary', { name: 'Cellule C0' })).toContainText('2,00 km²');
   await expect(page.getByText(/configuration antérieure/)).toBeVisible();
