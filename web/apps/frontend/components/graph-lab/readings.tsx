@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { GraphFrame, GraphResult, GraphTopology } from '@/lib/graph-lab/reference';
+import type { GraphExchange, GraphFrame, GraphResult, GraphTopology } from '@/lib/graph-lab/reference';
 import styles from './graph-lab.module.css';
 
 const formats = new Map<number, Intl.NumberFormat>();
@@ -31,7 +31,7 @@ function Trajectory({ label, result, frame, scaleMaximum, population, divisor = 
   label: string;
   result: GraphResult;
   frame: GraphFrame;
-  scaleMaximum: number;
+  scaleMaximum?: number;
   population?: number;
   divisor?: number;
 }) {
@@ -41,7 +41,7 @@ function Trajectory({ label, result, frame, scaleMaximum, population, divisor = 
     // Include the early transient on long horizons while keeping a small SVG path.
     const times = Array.from({ length: 201 }, (_, index) => beginDay + span * (index / 200) ** 2);
     const values = times.map(day => result.biomassAt(day, population) / divisor);
-    const peak = Math.max(1, scaleMaximum, ...values);
+    const peak = Math.max(1, scaleMaximum ?? 0, ...values);
     const x = (day: number) => 10 + (day - beginDay) / span * 240;
     const y = (value: number) => 86 - value / peak * 72;
     const path = times.map((day, index) => (index ? 'L' : 'M') + x(day) + ' ' + y(values[index]!)).join('');
@@ -72,10 +72,15 @@ export function PopulationInspector({ topology, population, result, frame }: {
   const growth = frame.growthKgPerDay[population]!;
   const diffusion = frame.diffusionKgPerDay[population]!;
   const measurements = [
-    ['Surface', format(node.areaKm2, 1) + ' km²'],
+    ['Surface', format(node.areaKm2, 2) + ' km²'],
+    ...(node.growthPerDay === undefined ? [] : [
+      ['Biomasse initiale', formatParameter(node.initialBiomassKg) + ' kg'],
+      ['Taux de croissance', formatParameter(node.growthPerDay) + ' j⁻¹'],
+      ['Capacité surfacique', formatParameter(node.capacityDensityKgKm2) + ' kg/km²'],
+    ]),
     ['Biomasse', format(frame.biomassKg[population]!) + ' kg'],
     ['Densité', format(frame.densityKgKm2[population]!) + ' kg/km²'],
-    ['Capacité', format(capacity, 0) + ' kg'],
+    ['Capacité', formatParameter(capacity) + ' kg'],
     ['Croissance', format(growth, 3) + ' kg/j'],
     ['Diffusion nette', format(diffusion, 3) + ' kg/j'],
     ['Dérivée', format(frame.derivativeKgPerDay?.[population] ?? (growth + diffusion), 3) + ' kg/j'],
@@ -106,6 +111,22 @@ export function PopulationInspector({ topology, population, result, frame }: {
       })}
     </ul>
     <p className={styles.note}>Un signe positif indique un apport à la cellule sélectionnée.</p>
+  </aside>;
+}
+
+export const formatParameter = (value: number) => value.toLocaleString('fr-FR', { maximumSignificantDigits: 12 });
+
+export function ExchangeInspector({ edge, frame }: { edge: GraphExchange; frame: GraphFrame }) {
+  const flux = frame.exchangeKgPerDay[edge.index]!;
+  const reverse = frame.reverseExchangeKgPerDay?.[edge.index];
+  return <aside className={styles.panel} id="graph-population" aria-labelledby="graph-population-title">
+    <h2 id="graph-population-title">Arête {edge.id}</h2>
+    <dl className={styles.detail}>
+      <div className={styles.detailRow}><dt>Conductance G</dt><dd>{formatParameter(edge.conductanceKm2PerDay)} km²/j</dd></div>
+      <div className={styles.detailRow}><dt>Flux {edge.sourceId} → {edge.targetId}</dt><dd>{format(flux, 3)} kg/j</dd></div>
+      {reverse !== undefined && <div className={styles.detailRow}><dt>Flux {edge.targetId} → {edge.sourceId}</dt>
+        <dd>{format(reverse, 3)} kg/j</dd></div>}
+    </dl>
   </aside>;
 }
 

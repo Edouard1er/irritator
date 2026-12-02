@@ -29,17 +29,31 @@ function Cell({ node, density, selected, onSelect }: {
   </g>;
 }
 
-function Edge({ edge, segment, flux, phase, showFlows }: {
+function Edge({ edge, segment, flux, phase, showFlows, selected, onSelect }: {
   edge: GraphExchange;
   segment: Segment;
   flux: number;
   phase: number;
   showFlows: boolean;
+  selected: boolean;
+  onSelect?: () => void;
 }) {
   const line = { x1: segment.start.x, y1: segment.start.y, x2: segment.end.x, y2: segment.end.y, strokeLinecap: 'round' as const };
   const overlay = showFlows ? flowOverlay(segment, flux, phase) : null;
-  return <g data-exchange={edge.id} aria-hidden="true">
-    <line {...line} stroke="#b6c8cf" strokeWidth={1.2 + edge.conductanceKm2PerDay * 35}>
+  return <g data-exchange={edge.id} className={onSelect ? styles.edge : undefined}
+    aria-hidden={onSelect ? undefined : true} role={onSelect ? 'button' : undefined}
+    tabIndex={onSelect ? 0 : undefined} aria-label={onSelect ? 'Sélectionner ' + edge.id : undefined}
+    aria-pressed={onSelect ? selected : undefined} aria-controls={onSelect ? 'graph-population' : undefined} onClick={onSelect}
+    onKeyDown={onSelect && (event => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        onSelect();
+      }
+    })}>
+    {onSelect && <line {...line} stroke="transparent" strokeWidth={18} />}
+    <line {...line} className={styles.edgeLine} stroke={selected ? '#176d80' : '#b6c8cf'}
+      strokeWidth={1.2 + Math.min(7, edge.conductanceKm2PerDay * 35)}
+      strokeDasharray={edge.conductanceKm2PerDay === 0 ? '4 5' : undefined}>
       <title>{edge.sourceId} → {edge.targetId} · {format(flux, 3)} kg/j · G = {format(edge.conductanceKm2PerDay, 3)} km²/j</title>
     </line>
     {overlay && <g className={styles.overlay} data-direction={overlay.direction}>
@@ -51,7 +65,7 @@ function Edge({ edge, segment, flux, phase, showFlows }: {
   </g>;
 }
 
-export function Network({ topology, frame, selected, onSelect, phase, showFlows, onToggleFlows }: {
+export function Network({ topology, frame, selected, onSelect, phase, showFlows, onToggleFlows, selectedEdge, onSelectEdge }: {
   topology: GraphTopology;
   frame: GraphFrame;
   selected: number;
@@ -59,6 +73,8 @@ export function Network({ topology, frame, selected, onSelect, phase, showFlows,
   phase: number;
   showFlows: boolean;
   onToggleFlows: (checked: boolean) => void;
+  selectedEdge?: string;
+  onSelectEdge?: (id: string) => void;
 }) {
   const segments = useMemo(() => topology.exchanges.map(({ source, target }) =>
     visibleSegment(topology.populations[source]!, topology.populations[target]!)), [topology]);
@@ -76,7 +92,8 @@ export function Network({ topology, frame, selected, onSelect, phase, showFlows,
     <svg className={styles.network} viewBox="0 0 660 450" role="group"
       aria-label={topology.populations.length + ' cellules et ' + topology.exchanges.length + ' arêtes'}>
       {topology.exchanges.map(edge => <Edge key={edge.id} edge={edge} segment={segments[edge.index]!}
-        flux={frame.exchangeKgPerDay[edge.index]!} phase={phase} showFlows={showFlows} />)}
+        flux={frame.exchangeKgPerDay[edge.index]!} phase={phase} showFlows={showFlows}
+        selected={edge.id === selectedEdge} onSelect={onSelectEdge && (() => onSelectEdge(edge.id))} />)}
       {topology.populations.map((node, index) => <Cell key={node.id} node={node} density={frame.densityKgKm2[index]!}
         selected={selected === index} onSelect={() => onSelect(index)} />)}
     </svg>

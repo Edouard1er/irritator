@@ -5,7 +5,7 @@ import { ApiError, catalog, runnerCapabilities, validateRequest, type RunRequest
 import { isGraph6dScenario } from '../../../../packages/contracts/graph6d.js';
 import type { Engine } from '../services/engine.js';
 
-async function withClientSignal<T>(request: FastifyRequest, reply: FastifyReply,
+export async function withClientSignal<T>(request: FastifyRequest, reply: FastifyReply,
   run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
   const abort = () => controller.abort();

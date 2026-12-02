@@ -1,4 +1,4 @@
-import type { Graph6dResult, Graph6dScenario } from '../../../../packages/contracts/graph6d.js';
+import type { Graph6dConfiguration, Graph6dResult, Graph6dScenario } from '../../../../packages/contracts/graph6d.js';
 
 export interface Population {
   id: string;
@@ -6,6 +6,7 @@ export interface Population {
   initialBiomassKg: number;
   capacityDensityKgKm2: number;
   quantumKg: number;
+  growthPerDay?: number;
   x: number;
   y: number;
 }
@@ -66,7 +67,8 @@ export interface GraphFrame {
 export type GraphProvenance =
   | { kind: 'ode-reference'; solver: 'DOP853'; flux: 'reconstructed' }
   | { kind: 'irritator-native'; solver: 'QSS3'; flux: 'observed'; runId: string; engineVersion: string;
-      project: string; simulationMs: number; nativeObservationStepDay: number; growthPerDay: number }
+      project: string; simulationMs: number; nativeObservationStepDay: number; growthPerDay?: number;
+      configuration?: Graph6dConfiguration }
     & Pick<Graph6dResult, 'nativeVariant' | 'observationSources'>;
 
 export interface GraphResult {
@@ -74,8 +76,8 @@ export interface GraphResult {
   beginDay: number;
   endDay: number;
   observationStepDay: number;
-  equilibriumDensityKgKm2: number;
-  equilibriumKg: number;
+  equilibriumDensityKgKm2?: number;
+  equilibriumKg?: number;
   read(day: number): GraphFrame;
   biomassAt(day: number, population?: number): number;
 }
@@ -108,7 +110,7 @@ export function makeTopology(populations: Population[], edges: Exchange[]): Grap
     const source = indices.get(edge.sourceId);
     const target = indices.get(edge.targetId);
     requireReference(source !== undefined && target !== undefined && source !== target);
-    requireReference(Number.isFinite(edge.conductanceKm2PerDay) && edge.conductanceKm2PerDay > 0);
+    requireReference(Number.isFinite(edge.conductanceKm2PerDay) && edge.conductanceKm2PerDay >= 0);
     const exchange = { ...edge, index, source, target };
     edgeIds.add(edge.id);
     incident[source]!.push(exchange);

@@ -3,6 +3,7 @@ import { ApiError } from '../../../packages/contracts/index.js';
 import { readConfig, type Config } from './config/index.js';
 import { ProcessEngine, type Engine } from './services/engine.js';
 import { routes } from './routes/v1.js';
+import { graph6dConfiguredRoutes } from './routes/graph6d.js';
 import { localGuiersRoutes } from './routes/local-guiers.js';
 
 export function buildApp(config: Config = readConfig(), engine: Engine = new ProcessEngine(config)) {
@@ -18,6 +19,7 @@ export function buildApp(config: Config = readConfig(), engine: Engine = new Pro
     return reply.code(status).send({schemaVersion:1,status:'failed',error:{code,message},requestId:request.id});
   });
   routes(app,engine);
+  graph6dConfiguredRoutes(app, engine);
   if (config.localGuiers || config.guiersPerimeter) localGuiersRoutes(app, engine, config);
   app.addHook('onClose',async()=>engine.close());
   return app;

@@ -3,8 +3,7 @@
 #include <irritator/global.hpp>
 #include <irritator/simulation-player.hpp>
 
-#include <rapidjson/stringbuffer.h>
-#include <rapidjson/writer.h>
+#include "graph6d-config.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -19,19 +18,14 @@
 #include <vector>
 
 namespace {
+using namespace graph6d;
 using clock_type = std::chrono::steady_clock;
 constexpr double observation_step = 0.01;
-constexpr int samples_per_day = 10;
+constexpr int historical_samples_per_day = 10;
+constexpr std::size_t max_series = 82;
 constexpr double alignment_epsilon = 1e-6;
 constexpr std::string_view gain_variant = "graph-6d-gain-observation";
 constexpr std::string_view division_variant = "graph-density-weighted";
-constexpr std::string_view cells[] = {
-    "C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7"
-};
-constexpr std::string_view edges[] = {
-    "E0_1", "E0_2", "E0_3", "E1_3", "E1_4", "E2_3", "E2_5",
-    "E3_4", "E3_5", "E3_6", "E4_7", "E5_6", "E6_7"
-};
 struct output_paths {
     std::string_view logical;
     std::string_view gain_source = logical;
@@ -41,6 +35,8 @@ constexpr output_paths cell_outputs[] = {
     { "growth", "obs_growth" }, { "diffusion" }, { "derivative", "obs_derivative" }
 };
 constexpr output_paths edge_outputs[] = { { "flux", "obs_flux" }, { "reverse" } };
+static_assert(std::size(cells) * std::size(cell_outputs) +
+              std::size(edges) * std::size(edge_outputs) == max_series);
 
 template<class Result>
 void require_native(const Result& result, const char* stage)
@@ -76,6 +72,26 @@ irt::parameter& instance_parameter(irt::project& project, std::string_view insta
     if (!irt::is_defined(id))
         throw std::runtime_error("Missing instance parameter " + series_path(instance, atom));
     return project.parameters.get<irt::parameter>(id);
+}
+
+void apply_configuration(irt::project& project, const graph_configuration& config)
+{
+    const auto set_constant = [&](std::string_view id, std::string_view atom, double value) {
+        instance_parameter(project, id, atom).reals[irt::constant_tag::value] = value;
+    };
+    for (std::size_t i = 0; i < std::size(cells); ++i) {
+        const auto id = cells[i];
+        const auto& cell = config.populations[i];
+        auto& biomass = instance_parameter(project, id, "B").reals;
+        biomass[irt::qss_integrator_tag::X] = cell.biomass;
+        biomass[irt::qss_integrator_tag::dQ] = config.quantum;
+        set_constant(id, "A", cell.area);
+        set_constant(id, "r", cell.growth);
+        set_constant(id, "kappa", cell.kappa);
+    }
+    for (std::size_t i = 0; i < std::size(edges); ++i)
+        set_constant(edges[i], "G", config.conductances[i]);
+    project.sim.limits.set_bound(0, config.end_day);
 }
 
 void prepare_density_gains(irt::project& project)
@@ -120,8 +136,15 @@ void verify_terminal_gain(const irt::project& project, std::string_view instance
         throw std::runtime_error("Invalid terminal gain " + series_path(instance, output.gain_source));
 }
 
-void verify_gain_project(irt::project& project)
+hydrated_parameters verify_gain_project(irt::project& project, const graph_configuration* requested)
 {
+    hydrated_parameters effective{};
+    if (requested) {
+        if (project.sim.limits.begin() != 0 || project.sim.limits.end() != requested->end_day)
+            throw std::runtime_error("Unexpected hydrated 6D time bounds");
+        effective.configuration.end_day = static_cast<int>(project.sim.limits.end());
+        effective.configuration.samples_per_day = requested->samples_per_day;
+    }
     const auto constant = [&](std::string_view instance, std::string_view atom) {
         const auto& model = checked_model(project, instance, atom, irt::dynamics_type::constant);
         const auto value = irt::get_dyn<irt::constant>(model).value;
@@ -129,35 +152,46 @@ void verify_gain_project(irt::project& project)
             throw std::runtime_error("Unexpected effective value at " + series_path(instance, atom));
         return value;
     };
-    for (const auto cell : cells) {
+    for (std::size_t i = 0; i < std::size(cells); ++i) {
+        const auto cell = cells[i];
         const auto& b = irt::get_dyn<irt::qss3_integrator>(
             checked_model(project, cell, "B", irt::dynamics_type::qss3_integrator));
         const auto& parameter = instance_parameter(project, cell, "B");
         if (b.X != parameter.reals[irt::qss_integrator_tag::X] || b.dQ != parameter.reals[irt::qss_integrator_tag::dQ])
             throw std::runtime_error("Unexpected effective integrator parameters at " + series_path(cell, "B"));
         const auto area = constant(cell, "A");
-        constant(cell, "r");
-        constant(cell, "kappa");
+        const auto growth = constant(cell, "r");
+        const auto kappa = constant(cell, "kappa");
+        if (requested && b.dQ != requested->quantum)
+            throw std::runtime_error("Unexpected hydrated quantum at " + series_path(cell, "B"));
         const auto& density = irt::get_dyn<irt::qss3_gain>(
             checked_model(project, cell, "density", irt::dynamics_type::qss3_gain));
         if (density.k != 1.0 / area)
             throw std::runtime_error("Invalid effective density gain at " + series_path(cell, "density"));
+        effective.density_gains[i] = density.k;
+        effective.configuration.quantum = b.dQ;
+        effective.configuration.populations[i] = { b.X, area, growth, kappa };
         for (const auto& output : cell_outputs)
             if (output.logical != output.gain_source)
                 verify_terminal_gain(project, cell, output);
     }
-    for (const auto edge : edges) {
-        constant(edge, "G");
+    for (std::size_t i = 0; i < std::size(edges); ++i) {
+        const auto edge = edges[i];
+        effective.configuration.conductances[i] = constant(edge, "G");
         for (const auto& output : edge_outputs)
             if (output.logical != output.gain_source)
                 verify_terminal_gain(project, edge, output);
     }
+    if (requested && effective.configuration != *requested)
+        throw std::runtime_error("Hydrated 6D configuration differs from request");
+    return effective;
 }
 
 struct series {
     std::string logical_path;
     std::string native_path;
     irt::variable_observer::sub_id subscription;
+    int samples_per_day;
     std::vector<double> values;
     double last_value = std::numeric_limits<double>::quiet_NaN();
     double last_raw_time = -std::numeric_limits<double>::infinity();
@@ -191,7 +225,9 @@ struct series {
 class grid_sink final : public irt::observation_sink
 {
 public:
-    explicit grid_sink(int intervals) : m_intervals(intervals) {}
+    grid_sink(int intervals, int samples_per_day)
+      : m_intervals(intervals), m_samples_per_day(samples_per_day)
+    {}
 
     void add(irt::project& project, irt::variable_observer& group,
              std::string_view instance, output_paths output, bool use_gain)
@@ -203,7 +239,7 @@ public:
         if (!group.exists(subscription))
             throw std::runtime_error("Could not subscribe to " + path);
 
-        channels.push_back({ series_path(instance, output.logical), path, subscription, std::vector<double>(
+        channels.push_back({ series_path(instance, output.logical), path, subscription, m_samples_per_day, std::vector<double>(
             static_cast<std::size_t>(m_intervals) + 1, std::numeric_limits<double>::quiet_NaN()) });
     }
 
@@ -247,11 +283,10 @@ public:
 
 private:
     int m_intervals;
+    int m_samples_per_day;
     std::unordered_map<irt::observer_id, series*> m_channels;
 };
-} // namespace
-
-int run_graph6d(std::string_view scenario, std::string_view variant)
+int run_project(std::string_view scenario, std::string_view variant, const graph_configuration* requested)
 {
     if (scenario != "pure" && scenario != "logistic")
         throw std::invalid_argument("Unknown native 6D scenario");
@@ -262,7 +297,9 @@ int run_graph6d(std::string_view scenario, std::string_view variant)
     const auto start = clock_type::now();
     const bool pure = scenario == "pure";
     const auto filename = pure ? "WeightedPure.pirt" : "Weighted.pirt";
-    const int end_day = pure ? 1000 : 300;
+    const int historical_end_day = pure ? 1000 : 300;
+    const int end_day = requested ? requested->end_day : historical_end_day;
+    const int samples_per_day = requested ? requested->samples_per_day : historical_samples_per_day;
     const int intervals = end_day * samples_per_day;
     const auto executable = irt::get_executable_directory();
     require_native(executable, "Locate native runner");
@@ -294,14 +331,16 @@ int run_graph6d(std::string_view scenario, std::string_view variant)
             return irt::load_project(project, files, ids, *file, project_path.sv());
         });
     }), "Load native project");
-    if (project.sim.limits.begin() != 0 || project.sim.limits.end() != end_day)
+    if (project.sim.limits.begin() != 0 || project.sim.limits.end() != historical_end_day)
         throw std::runtime_error("Unexpected native project horizon");
 
-    grid_sink sink(intervals);
+    grid_sink sink(intervals, samples_per_day);
     if (use_gain) {
         if (project.sim.models.ssize() != 232 || project.parameters.ssize() != 53 ||
             project.variable_observers.size() != 1)
             throw std::runtime_error("Unexpected structure of the native gain project");
+        if (requested)
+            apply_configuration(project, *requested);
         prepare_density_gains(project);
     } else {
         if (!project.variable_observers.can_alloc(1) && !project.variable_observers.grow<3, 2>(1))
@@ -317,12 +356,14 @@ int run_graph6d(std::string_view scenario, std::string_view variant)
     for (const auto edge : edges)
         for (const auto output : edge_outputs)
             sink.add(project, group, edge, output, use_gain);
-    if (group.size() != sink.channels.size() || group.timestep.to_double() != observation_step)
+    if (group.size() != max_series || group.size() != sink.channels.size() ||
+        group.timestep.to_double() != observation_step)
         throw std::runtime_error("Unexpected configuration of the native observation group");
 
     require_native(project.simulation_init(modeling), "Initialize native project");
+    hydrated_parameters effective{};
     if (use_gain)
-        verify_gain_project(project);
+        effective = verify_gain_project(project, requested);
     sink.bind(group);
     irt::simulation_player player(project.sim);
     player.set_observation_sink(&sink);
@@ -344,9 +385,9 @@ int run_graph6d(std::string_view scenario, std::string_view variant)
 
     const auto serialization_start = clock_type::now();
     rapidjson::StringBuffer buffer;
-    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+    json_writer writer(buffer);
     writer.StartObject();
-    writer.Key("schemaVersion"); writer.Int(1);
+    writer.Key("schemaVersion"); writer.Int(requested ? 2 : 1);
     writer.Key("experimentId"); writer.String("6D");
     writer.Key("status"); writer.String("completed");
     writer.Key("source"); writer.String("irritator-native");
@@ -364,6 +405,8 @@ int run_graph6d(std::string_view scenario, std::string_view variant)
     writer.Key("steps"); writer.Uint64(player.step());
     writer.Key("simulationMs"); writer.Double(std::chrono::duration<double, std::milli>(simulation_end - simulation_start).count());
     writer.Key("prepareMs"); writer.Double(std::chrono::duration<double, std::milli>(simulation_start - start).count());
+    if (requested)
+        write_configuration(writer, scenario, effective);
     writer.Key("observations");
     writer.StartObject();
     for (const auto& channel : sink.channels) {
@@ -384,7 +427,21 @@ int run_graph6d(std::string_view scenario, std::string_view variant)
     writer.Key("serializationMs");
     writer.Double(std::chrono::duration<double, std::milli>(clock_type::now() - serialization_start).count());
     writer.EndObject();
+    if (requested && buffer.GetSize() > 24 * 1024 * 1024)
+        throw std::runtime_error("Configured native 6D JSON exceeds the 24 MiB budget");
     std::cout.write(buffer.GetString(), static_cast<std::streamsize>(buffer.GetSize()));
     std::cout.flush();
     return std::cout ? 0 : 3;
+}
+} // namespace
+
+int run_graph6d(std::string_view scenario, std::string_view variant)
+{
+    return run_project(scenario, variant, nullptr);
+}
+
+int run_configured_graph6d(const rapidjson::Value& request)
+{
+    const auto [scenario, config] = read_request(request);
+    return run_project(scenario, gain_variant, &config);
 }

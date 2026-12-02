@@ -2,8 +2,9 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { expect, test } from '@playwright/test';
+import { initialConfiguration } from '../../lib/graph-lab/native';
 
-const endpoint = '/api/v1/graph6d/run';
+const endpoint = '/api/v2/graph6d/run';
 const smokeCases = [
   { id: 'pure', horizon: '1000', filename: 'WeightedPure.pirt', initialDerivative: '-21,000 kg/j', endMass: '140,00 kg',
     densityDay: '1.8', densityIndex: 18, densityCell: 'C0', density: 108.146086080, densityText: '108,15 kg/km²',
@@ -28,11 +29,12 @@ for (const scenario of smokeCases) {
     await page.getByRole('button', { name: 'Simuler', exact: true }).click();
     const response = await runResponse;
     expect(response.status()).toBe(200);
-    expect(response.request().postDataJSON()).toEqual({ scenario: scenario.id });
+    expect(response.request().postDataJSON()).toEqual(initialConfiguration(scenario.id));
     await expect(time).toHaveAttribute('max', scenario.horizon);
     const readyMs = performance.now() - started;
     const body = await response.body();
     const { observations, observationSources, ...metadata } = JSON.parse(body.toString('utf8'));
+    expect(metadata.configuration).toEqual(initialConfiguration(scenario.id));
     expect(metadata.nativeVariant).toBe('graph-6d-gain-observation');
     expect(metadata.nativeModelCount).toBe(232);
     expect(Object.keys(observations)).toHaveLength(82);
@@ -115,4 +117,86 @@ test('affiche un échec natif sans lancer la comparaison et permet de relancer',
   await page.unroute('**' + endpoint);
   await simulate.click();
   await expect(page.getByRole('slider', { name: 'Temps simulé' })).toHaveAttribute('max', '1000');
+});
+
+test('configure le graphe, conserve les brouillons et protège les résultats précédents', async ({ page }) => {
+  await page.goto('/graphe');
+  const graph = page.getByRole('group', { name: '8 cellules et 13 arêtes' });
+  const configuration = page.getByRole('button', { name: 'Configuration', exact: true });
+  const simulate = page.getByRole('button', { name: 'Simuler', exact: true });
+  const reference = page.getByRole('button', { name: 'Comparer à la référence ODE' });
+  const pure = page.getByRole('button', { name: /6D-1/ });
+  const logistic = page.getByRole('button', { name: /6D-2/ });
+  const inspector = page.getByRole('complementary', { name: 'Paramètres de C0' });
+  const area = inspector.getByRole('spinbutton', { name: 'C0 A (km²)' });
+  await expect(inspector.getByRole('spinbutton', { name: 'C0 r (j⁻¹)' })).toBeDisabled();
+  await area.fill('0');
+  await expect(page.getByRole('alert')).toContainText('C0 · A');
+  await expect(simulate).toBeDisabled();
+  await area.fill('2');
+  await expect(inspector).toContainText('70 kg/km²');
+  await expect(inspector).toContainText('200 kg');
+  await expect(inspector).toContainText('0,5 km⁻²');
+  await expect(reference).toBeDisabled();
+
+  await logistic.click();
+  await expect(area).toHaveValue('1');
+  await inspector.getByRole('spinbutton', { name: 'C0 r (j⁻¹)' }).fill('0.2');
+  await pure.click();
+  await expect(area).toHaveValue('2');
+  await logistic.click();
+  await expect(inspector.getByRole('spinbutton', { name: 'C0 r (j⁻¹)' })).toHaveValue('0.2');
+  await pure.click();
+
+  await page.getByText('Édition tabulaire', { exact: true }).click();
+  const exchanges = page.getByRole('table', { name: 'Échanges' });
+  await exchanges.getByRole('spinbutton', { name: 'E0_2 G (km²/j)' }).fill('0.04');
+  await page.getByText('Édition tabulaire', { exact: true }).click();
+  await graph.getByRole('button', { name: 'Sélectionner E0_2' }).press('Enter');
+  await expect(page.getByRole('complementary', { name: 'Paramètres de E0_2' })).toContainText('2,8 kg/j');
+  await page.getByRole('spinbutton', { name: 'Horizon (j)' }).fill('40');
+  await page.getByRole('spinbutton', { name: 'Quantum global (kg)' }).fill('0.002');
+  await page.getByLabel('Pas de restitution (j)').selectOption('0.5');
+  await graph.getByRole('button', { name: 'Sélectionner C0' }).click();
+  const proof = process.env.IRRITATOR_GRAPH6D_PROOF;
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+  if (proof) await page.screenshot({ path: join(proof, 'configuration.png'), fullPage: true });
+
+  const response = page.waitForResponse(item => new URL(item.url()).pathname === endpoint);
+  await simulate.click();
+  const native = await response;
+  expect(native.status()).toBe(200);
+  const run = await native.json();
+  expect(run.densityGains.C0).toBe(0.5);
+  expect(run.observations['root/C0/density'][0]).toBe(70);
+  expect(run.frameCount).toBe(81);
+  const time = page.getByRole('slider', { name: 'Temps simulé' });
+  await expect(time).toHaveAttribute('max', '40');
+  await expect(time).toHaveAttribute('step', '0.5');
+  await expect(page.getByRole('complementary', { name: 'Cellule C0' })).toContainText('70,00 kg/km²');
+  await graph.getByRole('button', { name: 'Sélectionner E0_2' }).press('Space');
+  await expect(page.getByRole('complementary', { name: 'Arête E0_2' })).toContainText('0,04 km²/j');
+  await expect(page.getByRole('complementary', { name: 'Arête E0_2' })).toContainText('2,800 kg/j');
+  await time.fill('8.5');
+  await page.getByText('Courbes globales', { exact: true }).click();
+  if (proof) await page.screenshot({ path: join(proof, 'resultats.png'), fullPage: true });
+
+  await configuration.click();
+  await graph.getByRole('button', { name: 'Sélectionner C0' }).click();
+  await area.fill('3');
+  await expect(page.getByText(/configuration antérieure/)).toBeVisible();
+  await page.route('**' + endpoint, route => route.fulfill({ status: 504, json: { error: { code: 'ENGINE_TIMEOUT' } } }));
+  await simulate.click();
+  await expect(page.getByRole('alert')).toContainText('a dépassé le délai');
+  await expect(time).toHaveAttribute('max', '40');
+  await expect(page.getByRole('complementary', { name: 'Cellule C0' })).toContainText('2,00 km²');
+  await expect(page.getByText(/configuration antérieure/)).toBeVisible();
+  await configuration.click();
+  await page.getByRole('button', { name: 'Restaurer les paramètres du scénario' }).click();
+  await expect(area).toHaveValue('1');
+  await expect(page.getByRole('spinbutton', { name: 'Horizon (j)' })).toHaveValue('1000');
+  await expect(reference).toBeEnabled();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByText('Édition tabulaire', { exact: true }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

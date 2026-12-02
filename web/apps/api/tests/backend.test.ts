@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { buildApp } from '../src/app.js';
 import { readConfig } from '../src/config/index.js';
 import { ApiError, catalog, runnerCapabilities, wrapperCaps, validateRequest, parseResult, type RunRequest } from '../../../packages/contracts/index.js';
+import { cellIds, edgeIds } from '../../../packages/contracts/graph6d.js';
 import type { Engine } from '../src/services/engine.js';
 import { reference, mockResult } from './fixtures.js';
 
@@ -22,6 +23,60 @@ test('6D accepts only an allowlisted scenario and reports an unavailable engine'
     const response = await run({ scenario: 'pure' });
     assert.equal(response.statusCode, 503);
     assert.equal(response.json().error.code, 'ENGINE_UNAVAILABLE');
+  } finally {
+    await app.close();
+  }
+});
+test('PARAM-H configured 6D validates before launch and has a separate body limit', async () => {
+  const config = {
+    schemaVersion: 2, scenario: 'pure',
+    simulation: { endDay: 1000, quantumKg: 0.001, sampleStepDay: 0.1 },
+    populations: cellIds.map(id => ({ id, initialBiomassKg: 0, areaKm2: 1, growthPerDay: 0, capacityDensityKgKm2: 100 })),
+    edges: edgeIds.map(id => ({ id, conductanceKm2PerDay: 0 })),
+  };
+  const engine = mockEngine();
+  let received: unknown;
+  engine.runConfiguredGraph6d = async request => {
+    received = request;
+    throw new ApiError('ENGINE_TIMEOUT', 'Runner deadline exceeded', 504);
+  };
+  const app = buildApp({ ...readConfig(), bodyLimit: 1024 }, engine);
+  const run = (payload: string, version = 2) => app.inject({
+    method: 'POST', url: `/api/v${version}/graph6d/run`, headers: { 'content-type': 'application/json' }, payload,
+  });
+  try {
+    const body = JSON.stringify(config);
+    for (const [invalidBody, message] of [
+      [body.replace('"areaKm2":1', '"areaKm2":0'), 'C0 · A'],
+      [body.replace('"areaKm2":1', '"areaKm2":1e-310'), 'C0 · A'],
+      [body.replace('"areaKm2":1', '"areaKm2":1e309'), 'C0 · A'],
+      [body.replace('"areaKm2":1', '"areaKm2":"1"'), 'C0 · A'],
+      [body.replace('"initialBiomassKg":0', '"initialBiomassKg":-1'), 'C0 · B₀'],
+      [body.replace('"growthPerDay":0', '"growthPerDay":0.1'), 'diffusion pure'],
+      [body.replace('"capacityDensityKgKm2":100', '"capacityDensityKgKm2":0'), 'C0 · κ'],
+      [body.replace('"conductanceKm2PerDay":0', '"conductanceKm2PerDay":-1'), 'E0_1 · G'],
+      [body.replace('"C0"', '"C9"'), 'identifiant inconnu'],
+      [body.replace('"E0_2"', '"E0_1"'), 'en double'],
+      [body.replace(',"areaKm2":1', ''), 'champs manquants'],
+      [body.replace('"endDay":1000', '"endDay":1001'), 'horizon'],
+      [body.replace('"endDay":1000', '"endDay":1.5'), 'entier'],
+      [body.replace('"quantumKg":0.001', '"quantumKg":0'), 'quantum'],
+      [body.replace('"sampleStepDay":0.1', '"sampleStepDay":0.01'), 'restitution'],
+      [JSON.stringify({ ...config, project: 'Weighted.pirt' }), 'champs manquants ou inconnus'],
+    ]) {
+      const response = await run(invalidBody!);
+      assert.equal(response.statusCode, 400, response.body);
+      assert.equal(response.json().error.code, 'INVALID_MODEL');
+      assert.ok(response.json().error.message.includes(message!), response.body);
+    }
+    assert.equal((await run(body.padEnd(4097, ' '))).json().error.code, 'BODY_TOO_LARGE');
+    assert.equal((await run(body, 1)).json().error.code, 'BODY_TOO_LARGE');
+    assert.equal(received, undefined);
+    const reversed = { ...config, populations: [...config.populations].reverse(), edges: [...config.edges].reverse() };
+    const valid = await run(JSON.stringify(reversed));
+    assert.equal(valid.statusCode, 504);
+    assert.equal(valid.json().error.code, 'ENGINE_TIMEOUT');
+    assert.deepEqual(received, config);
   } finally {
     await app.close();
   }

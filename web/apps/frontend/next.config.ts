@@ -8,7 +8,11 @@ const config: NextConfig = {
   outputFileTracingRoot: path.resolve(import.meta.dirname, '../..'),
   turbopack: { root: path.resolve(import.meta.dirname, '../..') },
   async rewrites() {
-    return [{ source: '/api/v1/:path*', destination: `${process.env.IRRITATOR_API_URL ?? 'http://127.0.0.1:3001'}/api/v1/:path*` }];
+    const api = process.env.IRRITATOR_API_URL ?? 'http://127.0.0.1:3001';
+    return [
+      { source: '/api/v1/:path*', destination: `${api}/api/v1/:path*` },
+      { source: '/api/v2/graph6d/run', destination: `${api}/api/v2/graph6d/run` },
+    ];
   },
 };
 export default config;

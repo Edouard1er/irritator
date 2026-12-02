@@ -3,7 +3,8 @@ import { nativeRequest, attachResultUnits } from '../../../../packages/contracts
 import { isDeepStrictEqual } from 'node:util';
 import { ApiError, catalog, runnerCapabilities, parseResult, parseWrapperResult, validateRequest, type RunRequest, type RunResult, type RunResultV2 } from '../../../../packages/contracts/index.js';
 import type { Config } from '../config/index.js';
-import { isGraph6dScenario, parseGraph6dResult, type Graph6dResult, type Graph6dScenario } from '../../../../packages/contracts/graph6d.js';
+import { isGraph6dScenario, parseGraph6dConfiguration, parseGraph6dConfiguredResult, parseGraph6dResult,
+  type Graph6dConfiguration, type Graph6dConfiguredResult, type Graph6dResult, type Graph6dScenario } from '../../../../packages/contracts/graph6d.js';
 
 // 82 aligned series of up to 10,001 doubles. This budget applies only to 6D.
 const graph6dStdoutLimit = 24 * 1024 * 1024;
@@ -14,6 +15,7 @@ export interface Engine {
   capabilities?(signal?: AbortSignal): Promise<typeof runnerCapabilities>;
   run(request: RunRequest, signal?: AbortSignal): Promise<RunResult | RunResultV2>;
   runGraph6d?(scenario: Graph6dScenario, signal?: AbortSignal): Promise<Graph6dResult>;
+  runConfiguredGraph6d?(configuration: Graph6dConfiguration, signal?: AbortSignal): Promise<Graph6dConfiguredResult>;
   close(): Promise<void>;
 }
 export type LaunchProcess = (executable: string, args: string[]) => ChildProcessWithoutNullStreams;
@@ -133,6 +135,21 @@ export class ProcessEngine implements Engine {
       return parseGraph6dResult(value, scenario);
     } catch {
       throw new ApiError('RUNNER_PROTOCOL_ERROR', 'Invalid native 6D result', 502);
+    }
+  }
+  async runConfiguredGraph6d(configuration: Graph6dConfiguration, signal?: AbortSignal): Promise<Graph6dConfiguredResult> {
+    let effective;
+    try {
+      effective = parseGraph6dConfiguration(configuration);
+    } catch (error) {
+      throw new ApiError('INVALID_MODEL', (error as Error).message, 400);
+    }
+    const { value, exitCode } = await this.invoke(['--graph6d-configured'], JSON.stringify(effective), signal, graph6dStdoutLimit);
+    if (exitCode !== 0) throw new ApiError('NATIVE_PROJECT_FAILED', 'Native 6D run failed', 502);
+    try {
+      return parseGraph6dConfiguredResult(value, effective);
+    } catch {
+      throw new ApiError('RUNNER_PROTOCOL_ERROR', 'Invalid configured native 6D result', 502);
     }
   }
   async close(): Promise<void> {

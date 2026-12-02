@@ -68,6 +68,7 @@
 }
 
 .workspace button { white-space: normal; }
+.workspace button:disabled { opacity: .58; cursor: not-allowed; }
 .workspace button:hover:not(:disabled), .workspace select:hover { background: #f0f6f7; }
 .workspace button[aria-pressed=true], .workspace button.primary {
   background: var(--graph-accent);
@@ -100,6 +101,39 @@
 .stat dt { font-size: 12px; color: var(--graph-muted); }
 .stat dd { margin: 0; font-weight: 650; font-size: 23px; font-variant-numeric: tabular-nums; }
 .panel { padding: 16px; }
+.notice {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid #e6d7b6;
+  border-radius: 8px;
+  background: #fff8e9;
+  color: #654624;
+}
+
+.settings, .fields {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.settings { grid-template-columns: repeat(auto-fit, minmax(140px, 185px)); }
+.settings label, .fields label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.numberField {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  font: inherit;
+  color: #243b47;
+  background: white;
+  border: 1px solid #cdd8dd;
+  border-radius: 7px;
+}
+.numberField:disabled { background: #edf2f4; color: var(--graph-muted); }
+.tableScroll { overflow-x: auto; margin-block: 12px; }
+.parameterTable { border-collapse: collapse; text-align: left; }
+.parameterTable caption { text-align: left; font-weight: 700; padding-block: 6px; }
+.parameterTable th, .parameterTable td { padding: 5px 8px; border-bottom: 1px solid #edf1f2; white-space: nowrap; }
+.parameterTable .numberField { min-width: 90px; max-width: 136px; }
 
 .layout {
   display: grid;
@@ -125,6 +159,8 @@
 
 .node { cursor: pointer; text-anchor: middle; outline: none; }
 .node:focus-visible .ring { stroke: #172f42; stroke-width: 3; }
+.edge { cursor: pointer; outline: none; }
+.edge:focus-visible .edgeLine, .edge:hover .edgeLine { stroke: #172f42; }
 .overlay { pointer-events: none; }
 .flowToggle { display: flex; align-items: center; gap: 6px; flex-shrink: 0; cursor: pointer; }
 .flowToggle input { accent-color: var(--graph-accent); }

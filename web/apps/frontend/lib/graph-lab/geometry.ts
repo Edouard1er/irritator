@@ -21,7 +21,7 @@ export function densityColor(density: number) {
 interface Point { x: number; y: number }
 export interface Segment { start: Point; end: Point }
 
-export const radius = (node: Population) => 29 * Math.sqrt(node.areaKm2);
+export const radius = (node: Population) => Math.max(19, Math.min(51, 29 * Math.sqrt(node.areaKm2)));
 
 export function visibleSegment(source: Population, target: Population): Segment {
   const length = Math.hypot(target.x - source.x, target.y - source.y);

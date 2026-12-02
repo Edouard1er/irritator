@@ -24,7 +24,8 @@ file(READ "${CONTRACTS}/request.schema.json" REQUEST_SCHEMA_JSON)
 file(READ "${CONTRACTS}/request-v2.schema.json" REQUEST_V2_SCHEMA_JSON)
 file(READ "${CONTRACTS}/request-v3.schema.json" REQUEST_V3_SCHEMA_JSON)
 configure_file(contracts.hpp.in contracts.hpp @ONLY)
-add_executable(irritator-runner main.cpp graph6d.cpp)
+add_executable(irritator-runner main.cpp graph6d.cpp graph6d-config.cpp)
+set_property(SOURCE graph6d.cpp graph6d-config.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/graph6d-config.hpp")
 target_compile_definitions(irritator-runner PRIVATE IRRITATOR_RUNNER_NATIVE_PROJECTS IRRITATOR_RUNNER_ENGINE_VERSION="${PROJECT_VERSION}")
 set(GRAPH6D_ASSETS
     WeightedPure.pirt
