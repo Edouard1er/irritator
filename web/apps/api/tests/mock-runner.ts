@@ -14,6 +14,15 @@ else process.stdin.on('end',()=>{
   else if(mode==='invalid' || mode==='malformed-v3') process.stdout.write('not json');
   else if(mode==='legacy-v3') process.stdout.write('{"schemaVersion":1,"status":"completed"}');
   else if(mode==='v3-error') {process.stdout.write('{"schemaVersion":1,"status":"failed","error":{"code":"INVALID_FACTOR","message":"fixture"}}');process.exitCode=2;}
+  else if (process.argv[3] === '--graph6d-configured' && mode?.startsWith('graph6d-error:')) {
+    const code = mode.slice('graph6d-error:'.length);
+    const message = code === 'INVALID_ARGUMENT' ? 'Only --describe and --capabilities are supported' : 'details in D:/private/graph.pirt';
+    process.stdout.write(JSON.stringify({
+      schemaVersion: 1, status: 'failed', error: { code, message, engineCategory: 2, engineCode: 8 },
+    }));
+    process.stderr.write('fixture stderr: ' + message);
+    process.exitCode = 2;
+  }
   else if(mode==='success-on-failure') {process.stdout.write('{"schemaVersion":1,"status":"completed"}');process.exitCode=2;}
   else if(mode==='failure-on-success') process.stdout.write('{"schemaVersion":1,"status":"failed","error":{"code":"EXECUTION_ERROR","message":"fixture"}}');
   else if(mode==='failure') {process.stdout.write('{"schemaVersion":1,"status":"failed","error":{"code":"EXECUTION_ERROR","message":"fixture","engineCategory":2,"engineCode":10}}');process.exitCode=2;}

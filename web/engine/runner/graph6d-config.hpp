@@ -7,10 +7,21 @@
 
 #include <array>
 #include <iterator>
+#include <stdexcept>
 #include <string_view>
 #include <utility>
 
 namespace graph6d {
+struct run_error : std::runtime_error {
+    const char* code;
+    int category;
+    int native_code;
+
+    run_error(const char* code, const std::string& message, int category = -1, int native_code = -1)
+      : std::runtime_error(message), code(code), category(category), native_code(native_code)
+    {}
+};
+
 inline constexpr std::string_view cells[] = {
     "C0", "C1", "C2", "C3", "C4", "C5", "C6", "C7"
 };

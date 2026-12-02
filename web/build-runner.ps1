@@ -2,6 +2,7 @@ param(
     [ValidateSet('Release','Debug')][string]$Configuration='Release',
     [string]$EngineBuildDir='',
     [switch]$SkipEngineBuild,
+    [switch]$BuildOnly,
     [int]$Parallel=2,
     [string]$RunnerBuildDir=''
 )
@@ -32,14 +33,23 @@ try {
         Import-Module $module
         Enter-VsDevShell -VsInstallPath $vsRoot -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
     }
+    $ninjaArgs = @()
+    if (-not (Get-Command ninja.exe -ErrorAction SilentlyContinue) -and $vsRoot) {
+        $bundledNinja = Join-Path $vsRoot 'Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe'
+        if (Test-Path -LiteralPath $bundledNinja) { $ninjaArgs += "-DCMAKE_MAKE_PROGRAM=$bundledNinja" }
+    }
     if(-not $SkipEngineBuild) {
-        Invoke-Native cmake @('-S',$repo,'-B',$EngineBuildDir,'-G','Ninja','-DWITH_GUI=OFF','-DWITH_NATIVE_ARCH=OFF',"-DCMAKE_BUILD_TYPE=$Configuration",'-DCMAKE_CXX_STANDARD=20','-DCMAKE_CXX_STANDARD_REQUIRED=ON') "$logs/engine-configure.log"
+        Invoke-Native cmake (@('-S',$repo,'-B',$EngineBuildDir,'-G','Ninja','-DWITH_GUI=OFF','-DWITH_NATIVE_ARCH=OFF',"-DCMAKE_BUILD_TYPE=$Configuration",'-DCMAKE_CXX_STANDARD=20','-DCMAKE_CXX_STANDARD_REQUIRED=ON') + $ninjaArgs) "$logs/engine-configure.log"
         # Required on this localized MSVC setup: stale /showIncludes dependencies
         # must not leave an archive compiled against an older public structure.
         Invoke-Native cmake @('--build',$EngineBuildDir,'--clean-first','--target','libirritator','--parallel',"$Parallel") "$logs/engine-build.log"
     }
-    Invoke-Native cmake @('-S',"$PSScriptRoot/engine/runner",'-B',$runnerDir,'-G','Ninja',"-DCMAKE_BUILD_TYPE=$Configuration","-DIRRITATOR_BUILD_DIR=$EngineBuildDir") "$logs/runner-configure.log"
-    Invoke-Native cmake @('--build',$runnerDir,'--clean-first','--parallel',"$Parallel") "$logs/runner-build.log"
-    Invoke-Native ctest @('--test-dir',$runnerDir,'--output-on-failure','--timeout','60','--output-junit',"$logs/runner.xml") "$logs/runner-tests.log"
+    Invoke-Native cmake (@('-S',"$PSScriptRoot/engine/runner",'-B',$runnerDir,'-G','Ninja',"-DCMAKE_BUILD_TYPE=$Configuration","-DIRRITATOR_BUILD_DIR=$EngineBuildDir") + $ninjaArgs) "$logs/runner-configure.log"
+    $buildArgs = @('--build',$runnerDir,'--clean-first','--parallel',"$Parallel")
+    if ($BuildOnly) { $buildArgs += @('--target','irritator-runner') }
+    Invoke-Native cmake $buildArgs "$logs/runner-build.log"
+    if (!$BuildOnly) {
+        Invoke-Native ctest @('--test-dir',$runnerDir,'--output-on-failure','--timeout','60','--output-junit',"$logs/runner.xml") "$logs/runner-tests.log"
+    }
     Write-Host "Runner: $runnerDir"
 } finally { Pop-Location }

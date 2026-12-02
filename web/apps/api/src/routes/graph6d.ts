@@ -16,7 +16,9 @@ export function graph6dConfiguredRoutes(app: FastifyInstance, engine: Engine): v
     }
     if (!engine.runConfiguredGraph6d)
       throw new ApiError('ENGINE_UNAVAILABLE', 'Configured native 6D runs are unavailable', 503);
-    const result = await withClientSignal(request, reply, signal => engine.runConfiguredGraph6d!(configuration, signal));
+    const result = await withClientSignal(request, reply, signal => engine.runConfiguredGraph6d!(
+      configuration, signal, diagnostic =>
+        request.log.error({ requestId: request.id, ...diagnostic }, 'Configured native 6D run failed')));
     const serializationStart = performance.now();
     const json = JSON.stringify({ ...result, runId: randomUUID() });
     reply.header('server-timing', `json;dur=${(performance.now() - serializationStart).toFixed(2)}`);

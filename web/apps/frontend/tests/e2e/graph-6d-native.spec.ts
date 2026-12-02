@@ -130,6 +130,52 @@ test('affiche un échec natif sans lancer la comparaison et permet de relancer',
   await expect(page.getByRole('slider', { name: 'Temps simulé' })).toHaveAttribute('max', '1000');
 });
 
+test('simule une surface et une conductance personnalisées séparément et signale une surface invalide', async ({ page }) => {
+  await page.goto('/graphe');
+  const simulate = page.getByRole('button', { name: 'Simuler', exact: true });
+  const graph = page.getByRole('group', { name: '8 cellules et 13 arêtes' });
+  const area = page.getByRole('spinbutton', { name: 'C0 A (km²)' });
+  const alert = page.getByRole('main').getByRole('alert');
+  const run = async () => {
+    const pending = page.waitForResponse(item => new URL(item.url()).pathname === endpoint);
+    await simulate.click();
+    const response = await pending;
+    expect(response.status()).toBe(200);
+    return response.json();
+  };
+  await area.fill('2');
+  const surface = await run();
+  expect(surface.frameCount).toBe(10001);
+  expect(surface.densityGains.C0).toBe(0.5);
+  expect(surface.observations['root/C0/density'][0]).toBe(70);
+  await expect(page.getByRole('complementary', { name: 'Cellule C0' })).toContainText('70,00 kg/km²');
+
+  await page.getByRole('button', { name: 'Configuration', exact: true }).click();
+  await page.getByRole('button', { name: 'Restaurer les paramètres du scénario' }).click();
+  await graph.getByRole('button', { name: 'Sélectionner E0_2' }).click();
+  await page.getByRole('spinbutton', { name: 'E0_2 G (km²/j)' }).fill('0.04');
+  const conductance = await run();
+  expect(conductance.frameCount).toBe(10001);
+  expect(conductance.densityGains.C0).toBe(1);
+  expect(conductance.observations['root/E0_2/flux'][0]).toBeCloseTo(5.6, 12);
+  await expect(page.getByRole('complementary', { name: 'Arête E0_2' })).toContainText('5,600 kg/j');
+
+  await page.getByRole('button', { name: 'Configuration', exact: true }).click();
+  await graph.getByRole('button', { name: 'Sélectionner C0' }).click();
+  await area.fill('0');
+  await expect(alert).toContainText('C0 · A');
+  await expect(simulate).toBeDisabled();
+  const invalid = await page.evaluate(async ({ endpoint, configuration }) => {
+    configuration.populations[0].areaKm2 = 0;
+    const response = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(configuration) });
+    return { status: response.status, body: await response.json() };
+  }, { endpoint, configuration: conductance.configuration });
+  expect(invalid.status).toBe(400);
+  expect(invalid.body.error.code).toBe('INVALID_MODEL');
+  expect(invalid.body.error.message).toContain('C0 · A');
+});
+
 test('configure le graphe, conserve les brouillons et protège les résultats précédents', async ({ page }) => {
   await page.goto('/graphe');
   const graph = page.getByRole('group', { name: '8 cellules et 13 arêtes' });

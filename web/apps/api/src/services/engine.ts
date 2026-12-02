@@ -8,6 +8,60 @@ import { isGraph6dScenario, parseGraph6dConfiguration, parseGraph6dConfiguredRes
 
 // 82 aligned series of up to 10,001 doubles. This budget applies only to 6D.
 const graph6dStdoutLimit = 24 * 1024 * 1024;
+const configuredGraph6dCommand = '--graph6d-configured';
+
+type RunnerResult = { value: unknown; exitCode: number | null; stderr: string };
+export type Graph6dFailure = {
+  runnerPath: string; command: string; exitCode: number | null; code: string;
+  nativeCode?: string; nativeMessage?: string; engineCategory?: number; engineCode?: number;
+  stderr: string;
+};
+
+class RunnerProcessError extends ApiError {
+  constructor(error: ApiError, readonly exitCode: number | null, readonly stderr: string) {
+    super(error.code, error.message, error.httpStatus);
+    this.cause = stderr;
+  }
+}
+
+function graph6dNativeError(result: RunnerResult) {
+  const failure = result.value as { schemaVersion?: unknown; status?: unknown; error?: {
+    code?: unknown; message?: unknown; engineCategory?: unknown; engineCode?: unknown;
+  } } | null;
+  const error = failure?.error;
+  if (result.exitCode === 0 || failure?.schemaVersion !== 1 || failure.status !== 'failed' ||
+      typeof error?.code !== 'string' || typeof error.message !== 'string') return;
+  return {
+    nativeCode: error.code.slice(0, 128),
+    nativeMessage: error.message.slice(0, 1024),
+    ...(Number.isInteger(error.engineCategory) && Number.isInteger(error.engineCode) ?
+      { engineCategory: Number(error.engineCategory), engineCode: Number(error.engineCode) } : {}),
+  };
+}
+
+function configuredGraph6dError(code?: string): ApiError {
+  switch (code) {
+    case 'INVALID_ARGUMENT':
+      return new ApiError('RUNNER_INCOMPATIBLE', 'Runner does not support configured native 6D runs', 502);
+    case 'INVALID_JSON':
+    case 'INVALID_MODEL':
+      return new ApiError(code, 'Native runner rejected the 6D configuration', 400);
+    case 'NATIVE_PROJECT_NOT_FOUND':
+      return new ApiError(code, 'Native 6D project or component registry is unavailable', 502);
+    case 'NATIVE_PROJECT_LOAD_ERROR':
+      return new ApiError(code, 'Native 6D project could not be loaded', 502);
+    case 'INITIALIZATION_ERROR':
+      return new ApiError(code, 'Native 6D project could not be initialized', 502);
+    case 'EXECUTION_ERROR':
+    case 'OBSERVATION_ERROR':
+    case 'INTERNAL_ERROR':
+      return new ApiError(code, 'Native 6D simulation failed', 502);
+    case 'LIMIT_EXCEEDED':
+      return new ApiError('OUTPUT_LIMIT', 'Native 6D response exceeds the size limit', 502);
+    default:
+      return new ApiError('RUNNER_PROTOCOL_ERROR', 'Invalid configured native 6D response', 502);
+  }
+}
 
 // An interface boundary for future asynchronous jobs; no scientific logic here.
 export interface Engine {
@@ -15,7 +69,8 @@ export interface Engine {
   capabilities?(signal?: AbortSignal): Promise<typeof runnerCapabilities>;
   run(request: RunRequest, signal?: AbortSignal): Promise<RunResult | RunResultV2>;
   runGraph6d?(scenario: Graph6dScenario, signal?: AbortSignal): Promise<Graph6dResult>;
-  runConfiguredGraph6d?(configuration: Graph6dConfiguration, signal?: AbortSignal): Promise<Graph6dConfiguredResult>;
+  runConfiguredGraph6d?(configuration: Graph6dConfiguration, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Graph6dConfiguredResult>;
   close(): Promise<void>;
 }
 export type LaunchProcess = (executable: string, args: string[]) => ChildProcessWithoutNullStreams;
@@ -26,17 +81,18 @@ export class ProcessEngine implements Engine {
   private closed = false;
   constructor(private readonly config: Config, private readonly launch: LaunchProcess = launchRunner) {}
   private async invoke(args: string[], input: string, signal?: AbortSignal,
-    maxStdoutBytes = this.config.maxStdoutBytes): Promise<{ value: unknown; exitCode: number | null }> {
+    maxStdoutBytes = this.config.maxStdoutBytes): Promise<RunnerResult> {
     if (this.closed) throw new ApiError('ENGINE_UNAVAILABLE','Engine service is closing',503);
     if (this.children.size >= this.config.maxConcurrent) throw new ApiError('ENGINE_BUSY','Maximum simultaneous simulations reached',503);
     if (signal?.aborted) throw new ApiError('CANCELLED','Execution cancelled',499);
-    const pending = new Promise<{ value: unknown; exitCode: number | null }>((resolve,reject) => {
+    const pending = new Promise<RunnerResult>((resolve,reject) => {
       // The executable path comes only from trusted server configuration.
       let child: ChildProcessWithoutNullStreams;
       try { child = this.launch(this.config.runnerPath,args); }
       catch { throw new ApiError('ENGINE_UNAVAILABLE','Cannot start configured runner',503); }
       this.children.add(child);
       let error: ApiError | undefined;
+      let inputFailed = false;
       const out: Buffer[] = [];
       const diagnostics: Buffer[] = [];
       let stdoutBytes=0, stderrBytes=0;
@@ -48,7 +104,7 @@ export class ProcessEngine implements Engine {
       const timer=setTimeout(()=>stop(new ApiError('ENGINE_TIMEOUT','Runner deadline exceeded',504)),this.config.timeoutMs);
       signal?.addEventListener('abort',abort,{once:true});
       child.on('error',()=>{error ??= new ApiError('ENGINE_UNAVAILABLE','Cannot start configured runner',503);});
-      child.stdin.on('error',()=>{error ??= new ApiError('RUNNER_PROTOCOL_ERROR','Runner input stream failed',502);});
+      child.stdin.on('error',()=>{inputFailed = true;});
       child.stdout.on('data',(chunk: Buffer)=>{
         stdoutBytes+=chunk.length;
         if(stdoutBytes>maxStdoutBytes) stop(new ApiError('OUTPUT_LIMIT','Runner stdout limit exceeded',502));
@@ -56,17 +112,22 @@ export class ProcessEngine implements Engine {
       });
       // stderr is diagnostic data, never parsed as JSON or returned as a success.
       child.stderr.on('data',(chunk: Buffer)=>{
+        const remaining = this.config.maxStderrBytes - stderrBytes;
+        if (remaining > 0) diagnostics.push(chunk.subarray(0, remaining));
         stderrBytes+=chunk.length;
         if(stderrBytes>this.config.maxStderrBytes) stop(new ApiError('OUTPUT_LIMIT','Runner stderr limit exceeded',502));
-        else diagnostics.push(chunk);
       });
       child.once('close',(code)=>{
         clearTimeout(timer); signal?.removeEventListener('abort',abort); this.children.delete(child);
-        if(error) { error.cause=Buffer.concat(diagnostics).toString('utf8'); return reject(error); }
+        const stderr = Buffer.concat(diagnostics).toString('utf8');
+        if(error) return reject(new RunnerProcessError(error, code, stderr));
+        const protocolError = (message: string) =>
+          reject(new RunnerProcessError(new ApiError('RUNNER_PROTOCOL_ERROR', message, 502), code, stderr));
+        if (inputFailed && code === 0) return protocolError('Runner input stream failed');
         let value: unknown;
         try { value=JSON.parse(Buffer.concat(out).toString('utf8')); }
-        catch { return reject(new ApiError('RUNNER_PROTOCOL_ERROR','Runner returned invalid JSON',502)); }
-        resolve({value,exitCode:code});
+        catch { return protocolError(inputFailed ? 'Runner input stream failed' : 'Runner returned invalid JSON'); }
+        resolve({value,exitCode:code,stderr});
       });
       child.stdin.end(input);
     });
@@ -137,19 +198,33 @@ export class ProcessEngine implements Engine {
       throw new ApiError('RUNNER_PROTOCOL_ERROR', 'Invalid native 6D result', 502);
     }
   }
-  async runConfiguredGraph6d(configuration: Graph6dConfiguration, signal?: AbortSignal): Promise<Graph6dConfiguredResult> {
+  async runConfiguredGraph6d(configuration: Graph6dConfiguration, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Graph6dConfiguredResult> {
     let effective;
     try {
       effective = parseGraph6dConfiguration(configuration);
     } catch (error) {
       throw new ApiError('INVALID_MODEL', (error as Error).message, 400);
     }
-    const { value, exitCode } = await this.invoke(['--graph6d-configured'], JSON.stringify(effective), signal, graph6dStdoutLimit);
-    if (exitCode !== 0) throw new ApiError('NATIVE_PROJECT_FAILED', 'Native 6D run failed', 502);
+    let result: RunnerResult | undefined;
     try {
-      return parseGraph6dConfiguredResult(value, effective);
-    } catch {
-      throw new ApiError('RUNNER_PROTOCOL_ERROR', 'Invalid configured native 6D result', 502);
+      result = await this.invoke([configuredGraph6dCommand], JSON.stringify(effective), signal, graph6dStdoutLimit);
+      if (result.exitCode !== 0) throw configuredGraph6dError(graph6dNativeError(result)?.nativeCode);
+      try {
+        return parseGraph6dConfiguredResult(result.value, effective);
+      } catch {
+        throw configuredGraph6dError();
+      }
+    } catch (error) {
+      if (error instanceof ApiError && error.code !== 'CANCELLED' && error.code !== 'ENGINE_BUSY') {
+        const process = error instanceof RunnerProcessError ? error : result;
+        reportFailure?.({
+          runnerPath: this.config.runnerPath, command: configuredGraph6dCommand,
+          exitCode: process?.exitCode ?? null, code: error.code, stderr: process?.stderr.slice(0, 4096) ?? '',
+          ...(result && graph6dNativeError(result)),
+        });
+      }
+      throw error;
     }
   }
   async close(): Promise<void> {

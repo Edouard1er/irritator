@@ -1,4 +1,4 @@
-import Fastify, { type FastifyError } from 'fastify';
+import Fastify, { type FastifyError, type FastifyServerOptions } from 'fastify';
 import { ApiError } from '../../../packages/contracts/index.js';
 import { readConfig, type Config } from './config/index.js';
 import { ProcessEngine, type Engine } from './services/engine.js';
@@ -6,8 +6,9 @@ import { routes } from './routes/v1.js';
 import { graph6dConfiguredRoutes } from './routes/graph6d.js';
 import { localGuiersRoutes } from './routes/local-guiers.js';
 
-export function buildApp(config: Config = readConfig(), engine: Engine = new ProcessEngine(config)) {
-  const app=Fastify({logger:false,bodyLimit:config.bodyLimit,requestTimeout:config.timeoutMs+5000,
+export function buildApp(config: Config = readConfig(), engine: Engine = new ProcessEngine(config),
+  logger: FastifyServerOptions['logger'] = false) {
+  const app=Fastify({logger,bodyLimit:config.bodyLimit,requestTimeout:config.timeoutMs+5000,
     ajv:{customOptions:{coerceTypes:false,removeAdditional:false,useDefaults:false,strictNumbers:true}}});
   app.setErrorHandler((error,request,reply)=>{
     if(error instanceof ApiError) return reply.code(error.httpStatus).send({schemaVersion:1,status:'failed',error:{code:error.code,message:error.message,...error.engine,...(error.diagnostics ? {diagnostics:error.diagnostics} : {})},requestId:request.id});

@@ -99,9 +99,15 @@ function explainRunError(code: unknown, detail?: unknown): string {
     case 'ENGINE_BUSY': return 'Le moteur Irritator traite déjà le nombre maximal de simulations. Réessayez.';
     case 'ENGINE_TIMEOUT': return 'La simulation native a dépassé le délai autorisé. Réessayez.';
     case 'ENGINE_UNAVAILABLE': return 'Le moteur Irritator est indisponible.';
+    case 'RUNNER_INCOMPATIBLE': return 'Le runner Irritator est incompatible avec la simulation 6D configurable. Relancez Irritator Web avec le script de démarrage local.';
+    case 'NATIVE_PROJECT_NOT_FOUND': return 'Le projet natif 6D ou son registre de composants est introuvable ou inaccessible.';
+    case 'NATIVE_PROJECT_LOAD_ERROR': return 'Le projet natif 6D ou son registre de composants n’a pas pu être chargé.';
+    case 'INITIALIZATION_ERROR': return 'Le moteur Irritator n’a pas pu initialiser le projet natif 6D.';
     case 'INVALID_MODEL': return typeof detail === 'string' ? detail : 'La configuration est invalide.';
+    case 'INVALID_JSON': return 'La configuration envoyée au moteur Irritator est invalide.';
     case 'BODY_TOO_LARGE': return 'La configuration dépasse la taille maximale autorisée.';
-    case 'OUTPUT_LIMIT': return 'La réponse native dépasse la taille maximale autorisée.';
+    case 'OUTPUT_LIMIT': return 'La sortie native dépasse la taille maximale autorisée.';
+    case 'RUNNER_PROTOCOL_ERROR': return 'La réponse de la simulation native 6D est invalide.';
     default: return 'La simulation native a échoué. Réessayez.';
   }
 }
@@ -184,11 +190,15 @@ export function GraphWorkspace() {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify(configuration), signal: controller.signal,
       });
-      const value = await response.json();
+      const value = await response.json().catch(() => undefined);
       if (controller.signal.aborted) return;
       if (response.ok) {
-        const run = readConfiguredNativeRun(value, configuration);
-        setNativeRuns(previous => ({ ...previous, [scenario]: run }));
+        try {
+          const run = readConfiguredNativeRun(value, configuration);
+          setNativeRuns(previous => ({ ...previous, [scenario]: run }));
+        } catch {
+          setFailures(previous => ({ ...previous, [scenario]: explainRunError('RUNNER_PROTOCOL_ERROR') }));
+        }
       } else {
         setFailures(previous => ({ ...previous, [scenario]: explainRunError(value?.error?.code, value?.error?.message) }));
       }

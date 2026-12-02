@@ -1,0 +1,35 @@
+import { pathToFileURL } from 'node:url';
+import { cellIds, edgeIds, type Graph6dConfiguration } from '../../../../packages/contracts/graph6d.js';
+import { ApiError } from '../../../../packages/contracts/index.js';
+import { readConfig } from '../config/index.js';
+import { ProcessEngine } from './engine.js';
+
+export const localGraph6dProbe: Graph6dConfiguration = {
+  schemaVersion: 2,
+  scenario: 'pure',
+  simulation: { endDay: 1, quantumKg: 0.001, sampleStepDay: 1 },
+  populations: cellIds.map(id => ({
+    id, initialBiomassKg: id === 'C0' ? 140 : 0, areaKm2: id === 'C0' ? 2 : 1,
+    growthPerDay: 0, capacityDensityKgKm2: 100,
+  })),
+  edges: edgeIds.map(id => ({ id, conductanceKm2PerDay: 0.04 })),
+};
+
+export async function checkLocalRunner(engine: ProcessEngine): Promise<void> {
+  await engine.capabilities();
+  // Exercise parameter hydration, asset loading and the full v2 result contract.
+  await engine.runConfiguredGraph6d(localGraph6dProbe);
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const config = readConfig({ ...process.env, HOST: '127.0.0.1', PORT: '3001', IRRITATOR_RUNNER: process.argv[2] });
+  const engine = new ProcessEngine(config);
+  try {
+    await checkLocalRunner(engine);
+  } catch (error) {
+    console.error(error instanceof ApiError ? `${error.code} · ${error.message}` : error);
+    process.exitCode = 1;
+  } finally {
+    await engine.close();
+  }
+}

@@ -9,6 +9,9 @@
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 #include "contracts.hpp"
+#ifdef IRRITATOR_RUNNER_NATIVE_PROJECTS
+#include "graph6d-config.hpp"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -386,6 +389,11 @@ int main(int argc,char** argv) {
                 return run_configured_graph6d(request);
             } catch (const std::invalid_argument& error) {
                 fail("INVALID_MODEL", error.what());
+            } catch (const graph6d::run_error& error) {
+                failure result(error.code, error.what());
+                result.category = error.category;
+                result.native = error.native_code;
+                throw result;
             }
         }
         if ((argc == 3 || argc == 4) && std::string_view(argv[1]) == "--graph6d") {

@@ -54,17 +54,14 @@ if ($Stop) {
     return
 }
 
-if ((Invoke-Checked git @('-C', $repo, 'branch', '--show-current')) -ne 'modelisation-spatiale') {
-    throw 'Ce lancement exige la branche modelisation-spatiale.'
-}
-$listeners = Get-NetTCPConnection -LocalPort 3000,3001 -State Listen -ErrorAction SilentlyContinue
-if ($listeners) {
-    $occupied = foreach ($listener in $listeners) {
-        $program = Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue
-        "$($listener.LocalAddress):$($listener.LocalPort) PID $($listener.OwningProcess) $($program.ProcessName)"
+function Assert-GuiersPortsFree {
+    $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() |
+        Where-Object Port -In 3000,3001
+    if ($listeners) {
+        throw "Ports occupés : $($listeners -join ' | '). Utilisez -Stop pour une session Guiers ou arrêtez les serveurs qui écoutent sur ces ports."
     }
-    throw "Ports occupés : $($occupied -join ' | '). Pour une session Guiers, utilisez -Stop."
 }
+Assert-GuiersPortsFree
 
 New-Item -ItemType Directory -Force -Path $runtime | Out-Null
 if (!$NodePath) {
@@ -215,30 +212,38 @@ if ($Synthetic) {
 $apiFiles = Get-ChildItem -Path (Join-Path $web 'apps/api'), (Join-Path $web 'packages/contracts'), (Join-Path $web 'examples') -File -Recurse
 $apiKey = Get-Key (@($apiFiles | Sort-Object FullName | ForEach-Object { "$($_.FullName) $(Get-Digest $_.FullName)" }) + @($nodeVersion))
 $apiStamp = Join-Path $apiBuild 'source.sha256'
-if (!(Test-Path -LiteralPath $apiEntry) -or
+$probe = Join-Path $apiBuild 'apps/api/src/services/runner-preflight.js'
+if (!(Test-Path -LiteralPath $apiEntry) -or !(Test-Path -LiteralPath $probe) -or
     (Get-Content -LiteralPath $apiStamp -Raw -ErrorAction SilentlyContinue) -ne $apiKey) {
     Invoke-Checked $NodePath @((Join-Path $web 'node_modules/typescript/bin/tsc'), '-p', (Join-Path $web 'apps/api/tsconfig.json'), '--outDir', $apiBuild)
     Set-Content -LiteralPath $apiStamp -Value $apiKey -NoNewline
 }
 
-$runnerCandidates = @($RunnerPath, $env:IRRITATOR_RUNNER, (Join-Path $repo 'build-guiers-native/runner/irritator-runner.exe'),
+$nativeBuild = Join-Path $repo 'build-guiers-native-graph6d-v2'
+$previousBuilds = Get-ChildItem -LiteralPath $repo -Directory -Filter 'build-guiers-native-graph6d-v2-*' |
+    Sort-Object LastWriteTime -Descending | ForEach-Object { Join-Path $_.FullName 'runner/irritator-runner.exe' }
+$runnerCandidates = @($RunnerPath, $env:IRRITATOR_RUNNER, (Join-Path $nativeBuild 'runner/irritator-runner.exe')) +
+    @($previousBuilds) + @(
+    (Join-Path $repo 'build-guiers-native/runner/irritator-runner.exe'),
     (Join-Path $repo 'build-web-test8p-bis/Release/runner/irritator-runner.exe'))
-$probe = "import {ProcessEngine} from './build-guiers-api/apps/api/src/services/engine.js'; import {readConfig} from './build-guiers-api/apps/api/src/config/index.js'; const engine=new ProcessEngine(readConfig({...process.env,IRRITATOR_RUNNER:process.argv[1]})); try { await engine.capabilities(); } finally { await engine.close(); }"
 function Test-Runner([string]$File) {
-    if (!$File -or !(Test-Path -LiteralPath $File -PathType Leaf)) { return $false }
-    & $NodePath --input-type=module -e $probe $File 2>$null | Out-Null
-    return $LASTEXITCODE -eq 0
+    $diagnostic = & $NodePath $probe $File 2>&1
+    if ($LASTEXITCODE -eq 0) { return $true }
+    Write-Warning "Runner écarté : $File. Contrôle natif 6D v2 : $diagnostic"
+    return $false
 }
+$runners = $runnerCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } |
+    ForEach-Object { (Resolve-Path -LiteralPath $_).Path } | Select-Object -Unique
 Push-Location -LiteralPath $web
 try {
-    $runner = $runnerCandidates | Where-Object { Test-Runner $_ } | Select-Object -First 1
+    $runner = $runners | Where-Object { Test-Runner $_ } | Select-Object -First 1
     if (!$runner) {
-        $nativeBuild = Join-Path $repo 'build-guiers-native'
-        & (Join-Path $web 'build-runner.ps1') -EngineBuildDir (Join-Path $nativeBuild 'engine') -RunnerBuildDir (Join-Path $nativeBuild 'runner')
+        if (Test-Path -LiteralPath $nativeBuild) { $nativeBuild += "-$([guid]::NewGuid().ToString('N').Substring(0, 8))" }
+        & (Join-Path $web 'build-runner.ps1') -EngineBuildDir (Join-Path $nativeBuild 'engine') `
+            -RunnerBuildDir (Join-Path $nativeBuild 'runner') -BuildOnly
         $runner = Join-Path $nativeBuild 'runner/irritator-runner.exe'
         if (!(Test-Runner $runner)) { throw "Le runner compilé est incompatible avec l'API locale." }
     }
-    $runner = (Resolve-Path -LiteralPath $runner).Path
 } finally { Pop-Location }
 Write-Host "Runner natif : $runner"
 
@@ -273,6 +278,7 @@ try {
     }
     $serverArgs = @($supervisor)
     if ($NoBrowser) { $serverArgs += '--no-browser' }
+    Assert-GuiersPortsFree
     if ($Background) {
         $process = Start-Process -FilePath $NodePath -ArgumentList ($serverArgs | ForEach-Object { '"' + $_ + '"' }) -WorkingDirectory $repo -WindowStyle Hidden -PassThru `
             -RedirectStandardOutput (Join-Path $runtime 'servers.log') -RedirectStandardError (Join-Path $runtime 'servers-errors.log')

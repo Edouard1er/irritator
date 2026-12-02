@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -39,12 +40,10 @@ static_assert(std::size(cells) * std::size(cell_outputs) +
               std::size(edges) * std::size(edge_outputs) == max_series);
 
 template<class Result>
-void require_native(const Result& result, const char* stage)
+void require_native(const Result& result, const char* code, const char* stage)
 {
     if (result.has_error())
-        throw std::runtime_error(std::string(stage) + " (" +
-                                 std::to_string(irt::ordinal(result.error().cat())) +
-                                 ":" + std::to_string(result.error().value()) + ")");
+        throw run_error(code, stage, irt::ordinal(result.error().cat()), result.error().value());
 }
 
 std::string series_path(std::string_view instance, std::string_view atom)
@@ -60,7 +59,7 @@ auto resolve_model(const irt::project& project, std::string_view instance, std::
     path.emplace_back(atom);
     const auto target = project.get_model_path(path);
     if (!target)
-        throw std::runtime_error("Missing native model " + series_path(instance, atom));
+        throw run_error("INITIALIZATION_ERROR", "Missing native model " + series_path(instance, atom));
     return *target;
 }
 
@@ -70,7 +69,7 @@ irt::parameter& instance_parameter(irt::project& project, std::string_view insta
     const auto [tree, model] = resolve_model(project, instance, atom);
     const auto id = project.get_parameter(tree, model);
     if (!irt::is_defined(id))
-        throw std::runtime_error("Missing instance parameter " + series_path(instance, atom));
+        throw run_error("INITIALIZATION_ERROR", "Missing instance parameter " + series_path(instance, atom));
     return project.parameters.get<irt::parameter>(id);
 }
 
@@ -99,7 +98,7 @@ void prepare_density_gains(irt::project& project)
     for (const auto cell : cells) {
         const auto area = instance_parameter(project, cell, "A").reals[irt::constant_tag::value];
         if (!std::isfinite(area) || area <= 0.0 || !std::isfinite(1.0 / area))
-            throw std::runtime_error("Invalid surface at " + series_path(cell, "A"));
+            throw run_error("INITIALIZATION_ERROR", "Invalid surface at " + series_path(cell, "A"));
         // The PIRT also stores k so it can run directly in the GUI and CLI.
         // In the Web runner, A is the sole source of truth before native init.
         instance_parameter(project, cell, "density").reals[irt::qss_gain_tag::k] = 1.0 / area;
@@ -111,7 +110,7 @@ const irt::model& checked_model(const irt::project& project, std::string_view in
 {
     const auto& model = project.sim.models.get(resolve_model(project, instance, atom).second);
     if (model.type != type)
-        throw std::runtime_error("Unexpected type at " + series_path(instance, atom));
+        throw run_error("INITIALIZATION_ERROR", "Unexpected type at " + series_path(instance, atom));
     return model;
 }
 
@@ -133,7 +132,7 @@ void verify_terminal_gain(const irt::project& project, std::string_view instance
     bool has_destination = false;
     project.sim.for_each(gain.y[0], [&](const auto&, int) noexcept { has_destination = true; });
     if (gain.k != 1.0 || inputs != 1 || has_destination)
-        throw std::runtime_error("Invalid terminal gain " + series_path(instance, output.gain_source));
+        throw run_error("INITIALIZATION_ERROR", "Invalid terminal gain " + series_path(instance, output.gain_source));
 }
 
 hydrated_parameters verify_gain_project(irt::project& project, const graph_configuration* requested)
@@ -141,7 +140,7 @@ hydrated_parameters verify_gain_project(irt::project& project, const graph_confi
     hydrated_parameters effective{};
     if (requested) {
         if (project.sim.limits.begin() != 0 || project.sim.limits.end() != requested->end_day)
-            throw std::runtime_error("Unexpected hydrated 6D time bounds");
+            throw run_error("INITIALIZATION_ERROR", "Unexpected hydrated 6D time bounds");
         effective.configuration.end_day = static_cast<int>(project.sim.limits.end());
         effective.configuration.samples_per_day = requested->samples_per_day;
     }
@@ -149,7 +148,7 @@ hydrated_parameters verify_gain_project(irt::project& project, const graph_confi
         const auto& model = checked_model(project, instance, atom, irt::dynamics_type::constant);
         const auto value = irt::get_dyn<irt::constant>(model).value;
         if (!std::isfinite(value) || value != instance_parameter(project, instance, atom).reals[irt::constant_tag::value])
-            throw std::runtime_error("Unexpected effective value at " + series_path(instance, atom));
+            throw run_error("INITIALIZATION_ERROR", "Unexpected effective value at " + series_path(instance, atom));
         return value;
     };
     for (std::size_t i = 0; i < std::size(cells); ++i) {
@@ -158,16 +157,16 @@ hydrated_parameters verify_gain_project(irt::project& project, const graph_confi
             checked_model(project, cell, "B", irt::dynamics_type::qss3_integrator));
         const auto& parameter = instance_parameter(project, cell, "B");
         if (b.X != parameter.reals[irt::qss_integrator_tag::X] || b.dQ != parameter.reals[irt::qss_integrator_tag::dQ])
-            throw std::runtime_error("Unexpected effective integrator parameters at " + series_path(cell, "B"));
+            throw run_error("INITIALIZATION_ERROR", "Unexpected effective integrator parameters at " + series_path(cell, "B"));
         const auto area = constant(cell, "A");
         const auto growth = constant(cell, "r");
         const auto kappa = constant(cell, "kappa");
         if (requested && b.dQ != requested->quantum)
-            throw std::runtime_error("Unexpected hydrated quantum at " + series_path(cell, "B"));
+            throw run_error("INITIALIZATION_ERROR", "Unexpected hydrated quantum at " + series_path(cell, "B"));
         const auto& density = irt::get_dyn<irt::qss3_gain>(
             checked_model(project, cell, "density", irt::dynamics_type::qss3_gain));
         if (density.k != 1.0 / area)
-            throw std::runtime_error("Invalid effective density gain at " + series_path(cell, "density"));
+            throw run_error("INITIALIZATION_ERROR", "Invalid effective density gain at " + series_path(cell, "density"));
         effective.density_gains[i] = density.k;
         effective.configuration.quantum = b.dQ;
         effective.configuration.populations[i] = { b.X, area, growth, kappa };
@@ -183,7 +182,7 @@ hydrated_parameters verify_gain_project(irt::project& project, const graph_confi
                 verify_terminal_gain(project, edge, output);
     }
     if (requested && effective.configuration != *requested)
-        throw std::runtime_error("Hydrated 6D configuration differs from request");
+        throw run_error("INITIALIZATION_ERROR", "Hydrated 6D configuration differs from request");
     return effective;
 }
 
@@ -237,7 +236,7 @@ public:
         const auto [tree, model] = resolve_model(project, instance, atom);
         const auto subscription = use_gain ? group.find(tree, model) : group.push_back(tree, model);
         if (!group.exists(subscription))
-            throw std::runtime_error("Could not subscribe to " + path);
+            throw run_error("INITIALIZATION_ERROR", "Could not subscribe to " + path);
 
         channels.push_back({ series_path(instance, output.logical), path, subscription, m_samples_per_day, std::vector<double>(
             static_cast<std::size_t>(m_intervals) + 1, std::numeric_limits<double>::quiet_NaN()) });
@@ -248,7 +247,7 @@ public:
         for (auto& channel : channels) {
             const auto id = group.subs.get<irt::observer_id>(channel.subscription);
             if (!irt::is_defined(id) || !m_channels.emplace(id, &channel).second)
-                throw std::runtime_error("Invalid native observer for " + channel.native_path);
+                throw run_error("INITIALIZATION_ERROR", "Invalid native observer for " + channel.native_path);
         }
     }
 
@@ -302,7 +301,7 @@ int run_project(std::string_view scenario, std::string_view variant, const graph
     const int samples_per_day = requested ? requested->samples_per_day : historical_samples_per_day;
     const int intervals = end_day * samples_per_day;
     const auto executable = irt::get_executable_directory();
-    require_native(executable, "Locate native runner");
+    require_native(executable, "NATIVE_PROJECT_LOAD_ERROR", "Locate native runner");
     const auto directory = executable->to_std_path().parent_path().generic_u8string();
     irt::path assets(std::string_view(reinterpret_cast<const char*>(directory.data()), directory.size()));
     assets /= "graph6d";
@@ -310,6 +309,9 @@ int run_project(std::string_view scenario, std::string_view variant, const graph
         assets /= gain_variant;
     auto registry = assets;
     registry /= "components";
+    std::error_code registry_error;
+    if (!std::filesystem::is_directory(registry.to_std_path(), registry_error))
+        throw run_error("NATIVE_PROJECT_NOT_FOUND", "Native component registry is unavailable");
     auto project_path = assets;
     project_path /= filename;
 
@@ -322,29 +324,29 @@ int run_project(std::string_view scenario, std::string_view variant, const graph
         directory.path = registry;
         files.recorded_paths.emplace_back(files.registred_paths.get_id(directory));
     });
-    require_native(modeling.fill_components(), "Load native registry");
+    require_native(modeling.fill_components(), "NATIVE_PROJECT_LOAD_ERROR", "Load native registry");
 
     auto file = irt::file::open(project_path, irt::file_mode(irt::file_open_options::read));
-    require_native(file, "Open native project");
+    require_native(file, "NATIVE_PROJECT_NOT_FOUND", "Open native project");
     require_native(modeling.ids.read([&](const auto& ids, auto) {
         return modeling.files.read([&](const auto& files, auto) {
             return irt::load_project(project, files, ids, *file, project_path.sv());
         });
-    }), "Load native project");
+    }), "NATIVE_PROJECT_LOAD_ERROR", "Load native project");
     if (project.sim.limits.begin() != 0 || project.sim.limits.end() != historical_end_day)
-        throw std::runtime_error("Unexpected native project horizon");
+        throw run_error("NATIVE_PROJECT_LOAD_ERROR", "Unexpected native project horizon");
 
     grid_sink sink(intervals, samples_per_day);
     if (use_gain) {
         if (project.sim.models.ssize() != 232 || project.parameters.ssize() != 53 ||
             project.variable_observers.size() != 1)
-            throw std::runtime_error("Unexpected structure of the native gain project");
+            throw run_error("NATIVE_PROJECT_LOAD_ERROR", "Unexpected structure of the native gain project");
         if (requested)
             apply_configuration(project, *requested);
         prepare_density_gains(project);
     } else {
         if (!project.variable_observers.can_alloc(1) && !project.variable_observers.grow<3, 2>(1))
-            throw std::runtime_error("Could not allocate native observation group");
+            throw run_error("INITIALIZATION_ERROR", "Could not allocate native observation group");
         auto& group = project.variable_observers.alloc();
         group.name = "6D";
         group.timestep = { 1, 100 };
@@ -358,29 +360,29 @@ int run_project(std::string_view scenario, std::string_view variant, const graph
             sink.add(project, group, edge, output, use_gain);
     if (group.size() != max_series || group.size() != sink.channels.size() ||
         group.timestep.to_double() != observation_step)
-        throw std::runtime_error("Unexpected configuration of the native observation group");
+        throw run_error("INITIALIZATION_ERROR", "Unexpected configuration of the native observation group");
 
-    require_native(project.simulation_init(modeling), "Initialize native project");
+    require_native(project.simulation_init(modeling), "INITIALIZATION_ERROR", "Initialize native project");
     hydrated_parameters effective{};
     if (use_gain)
         effective = verify_gain_project(project, requested);
     sink.bind(group);
     irt::simulation_player player(project.sim);
     player.set_observation_sink(&sink);
-    require_native(player.keep_history(false), "Configure native simulation player");
+    require_native(player.keep_history(false), "INITIALIZATION_ERROR", "Configure native simulation player");
     const auto simulation_start = clock_type::now();
-    require_native(player.start(), "Start native simulation player");
+    require_native(player.start(), "INITIALIZATION_ERROR", "Start native simulation player");
     while (!player.finished())
-        require_native(player.advance(std::chrono::milliseconds(100)), "Advance native simulation player");
+        require_native(player.advance(std::chrono::milliseconds(100)), "EXECUTION_ERROR", "Advance native simulation player");
     const auto simulation_end = clock_type::now();
 
     for (auto& channel : sink.channels) {
         if (std::abs(channel.last_raw_time - end_day) > alignment_epsilon)
-            throw std::runtime_error("Missing native observation endpoint for " + channel.native_path);
+            throw run_error("OBSERVATION_ERROR", "Missing native observation endpoint for " + channel.native_path);
         channel.fill_before(end_day + 2 * alignment_epsilon);
         for (const auto value : channel.values)
             if (!std::isfinite(value))
-                throw std::runtime_error("Incomplete native observation grid for " + channel.native_path);
+                throw run_error("OBSERVATION_ERROR", "Incomplete native observation grid for " + channel.native_path);
     }
 
     const auto serialization_start = clock_type::now();
@@ -428,7 +430,7 @@ int run_project(std::string_view scenario, std::string_view variant, const graph
     writer.Double(std::chrono::duration<double, std::milli>(clock_type::now() - serialization_start).count());
     writer.EndObject();
     if (requested && buffer.GetSize() > 24 * 1024 * 1024)
-        throw std::runtime_error("Configured native 6D JSON exceeds the 24 MiB budget");
+        throw run_error("LIMIT_EXCEEDED", "Configured native 6D JSON exceeds the 24 MiB budget");
     std::cout.write(buffer.GetString(), static_cast<std::streamsize>(buffer.GetSize()));
     std::cout.flush();
     return std::cout ? 0 : 3;
