@@ -5,8 +5,8 @@ import { ApiError, catalog, runnerCapabilities, parseResult, parseWrapperResult,
 import type { Config } from '../config/index.js';
 import { isGraph6dScenario, parseGraph6dConfiguration, parseGraph6dConfiguredResult, parseGraph6dResult,
   type Graph6dConfiguration, type Graph6dConfiguredResult, type Graph6dResult, type Graph6dScenario } from '../../../../packages/contracts/graph6d.js';
-import { genericGraphLimits, parseGenericGraph, parseGenericGraphResult,
-  type GenericGraph, type GenericGraphResult } from '../../../../packages/contracts/graph-generic.js';
+import { genericGraphLimits, parseGenericGraph, parseGenericGraphV2, parseGenericGraphResult,
+  type GenericGraphConfiguration, type GenericGraphResult } from '../../../../packages/contracts/graph-generic.js';
 
 // 82 aligned series of up to 10,001 doubles. This budget applies only to 6D.
 const graph6dStdoutLimit = 24 * 1024 * 1024;
@@ -75,8 +75,8 @@ export interface Engine {
   runGraph6d?(scenario: Graph6dScenario, signal?: AbortSignal): Promise<Graph6dResult>;
   runConfiguredGraph6d?(configuration: Graph6dConfiguration, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Graph6dConfiguredResult>;
-  runGenericGraph?(configuration: GenericGraph, signal?: AbortSignal,
-    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<GenericGraphResult>;
+  runGenericGraph?<Graph extends GenericGraphConfiguration>(configuration: Graph, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<GenericGraphResult<Graph>>;
   close(): Promise<void>;
 }
 export type LaunchProcess = (executable: string, args: string[]) => ChildProcessWithoutNullStreams;
@@ -215,11 +215,12 @@ export class ProcessEngine implements Engine {
     return this.runNativeProject(configuredGraph6dCommand, effective, graph6dStdoutLimit, '6D',
       value => parseGraph6dConfiguredResult(value, effective), signal, reportFailure);
   }
-  async runGenericGraph(configuration: GenericGraph, signal?: AbortSignal,
-    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<GenericGraphResult> {
+  async runGenericGraph<Graph extends GenericGraphConfiguration>(configuration: Graph, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<GenericGraphResult<Graph>> {
     let effective;
     try {
-      effective = parseGenericGraph(configuration);
+      const parse = configuration.schemaVersion === 2 ? parseGenericGraphV2 : parseGenericGraph;
+      effective = parse(configuration) as Graph;
     } catch (error) {
       throw new ApiError('INVALID_MODEL', (error as Error).message, 400);
     }

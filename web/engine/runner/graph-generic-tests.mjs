@@ -313,6 +313,29 @@ test('100 populations and 300 edges · degree six and full native observations',
   t.diagnostic(JSON.stringify(metrics.synthetic));
 });
 
+test('generic graph v2 · native density quanta and observation provenance', () => {
+  const config = graph([cell('A', 0.00002, 0.000004), cell('B', 30, 3)], [edge('AB', 'B', 'A', 0.00025)], 1);
+  config.schemaVersion = 2;
+  delete config.simulation.quantumKg;
+  config.simulation.quantum = { unit: 'kg/km2', value: 0.001 };
+  config.observationProfile = 'spatial-flux';
+  const native = get(run(config));
+  assert.equal(native.schemaVersion, 2);
+  assert.equal(native.observations['root/A/density'][0], 5);
+  assert.equal(native.observations['root/AB/flux'][0], -0.00125);
+  assert.deepEqual(native.observationSources, {
+    'root/A/B': 'root/A/B', 'root/A/density': 'root/A/density',
+    'root/B/B': 'root/B/B', 'root/B/density': 'root/B/density', 'root/AB/flux': 'root/AB/obs_flux',
+  });
+  const exported = JSON.parse(get(run(config, '--graph-generic-export'))['CustomGraph.pirt']);
+  for (const p of config.populations) {
+    const b = exported.parameters.global.find(entry => entry.access.join('/') === 'root/' + p.id + '/B');
+    assert.equal(b.parameter.real[1], p.areaKm2 * config.simulation.quantum.value);
+  }
+  config.populations[0].areaKm2 = 0.000003;
+  assert.equal(JSON.parse(run(config).stdout).error.code, 'INVALID_MODEL');
+});
+
 test.after(async () => {
   if (proof) await writeFile(join(proof, 'native-metrics.json'), JSON.stringify(metrics, null, 2) + '\n', { flag: 'wx' });
 });

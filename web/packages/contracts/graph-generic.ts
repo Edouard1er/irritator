@@ -14,23 +14,47 @@ export interface GenericExchange {
   conductanceKm2PerDay: number;
 }
 
-export interface GenericGraph {
-  schemaVersion: 1;
+interface GraphTopology {
   kind: 'graph-generic';
-  simulation: { beginDay: 0; endDay: number; quantumKg: number; sampleStepDay: 0.1 | 0.5 | 1 };
-  observationProfile: 'complete' | 'biomass';
   populations: GenericPopulation[];
   edges: GenericExchange[];
 }
+
+type TimeGrid = { beginDay: 0; endDay: number; sampleStepDay: 0.1 | 0.5 | 1 };
+
+export interface GenericGraph extends GraphTopology {
+  schemaVersion: 1;
+  simulation: TimeGrid & { quantumKg: number };
+  observationProfile: 'complete' | 'biomass';
+}
+
+export interface GenericGraphV2 extends GraphTopology {
+  schemaVersion: 2;
+  simulation: TimeGrid & { quantum: { unit: 'kg' | 'kg/km2'; value: number } };
+  observationProfile: GenericGraph['observationProfile'] | 'spatial' | 'spatial-flux';
+}
+
+export type GenericGraphConfiguration = GenericGraph | GenericGraphV2;
 
 export const genericGraphLimits = {
   populations: 100, edges: 300, bodyBytes: 128 * 1024, responseBytes: 24 * 1024 * 1024,
   webValues: 1_000_000, nativeCandidates: 12_000_000, nativeStepDay: 0.01,
 } as const;
+export const genericGraphV2Limits = {
+  ...genericGraphLimits, populations: 449, edges: 679, bodyBytes: 192 * 1024,
+  minAreaKm2: 0.000004, minDensityQuantumKgKm2: 0.001,
+} as const;
 
 const cellOutputs = [['B', 'B'], ['density', 'density'], ['K', 'K'], ['degree', 'degree'],
   ['growth', 'obs_growth'], ['diffusion', 'diffusion'], ['derivative', 'obs_derivative']] as const;
 const edgeOutputs = [['flux', 'obs_flux'], ['reverse', 'reverse']] as const;
+
+const profileOutputs = {
+  biomass: { cells: cellOutputs.slice(0, 1), edges: [] },
+  spatial: { cells: cellOutputs.slice(0, 2), edges: [] },
+  'spatial-flux': { cells: cellOutputs.slice(0, 2), edges: edgeOutputs.slice(0, 1) },
+  complete: { cells: cellOutputs, edges: edgeOutputs },
+} as const;
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value))
@@ -57,32 +81,41 @@ function identifier(value: unknown): string {
   return value;
 }
 
-export function graphBudget(graph: GenericGraph) {
-  const seriesCount = graph.observationProfile === 'complete'
-    ? 7 * graph.populations.length + 2 * graph.edges.length : graph.populations.length;
+export function graphBudget(graph: GenericGraphConfiguration) {
+  const outputs = profileOutputs[graph.observationProfile];
+  const seriesCount = outputs.cells.length * graph.populations.length + outputs.edges.length * graph.edges.length;
   const frameCount = Math.round(graph.simulation.endDay / graph.simulation.sampleStepDay) + 1;
   return { seriesCount, frameCount, webValues: frameCount * seriesCount,
     nativeCandidates: (graph.simulation.endDay * 100 + 1) * seriesCount };
 }
 
-export function parseGenericGraph(value: unknown): GenericGraph {
+function parseGraph(value: unknown, version: 1): GenericGraph;
+function parseGraph(value: unknown, version: 2): GenericGraphV2;
+function parseGraph(value: unknown, version: 1 | 2): GenericGraphConfiguration {
   const graph = fields(value, ['schemaVersion', 'kind', 'simulation', 'observationProfile', 'populations', 'edges']);
-  if (graph.schemaVersion !== 1 || graph.kind !== 'graph-generic')
+  if (graph.schemaVersion !== version || graph.kind !== 'graph-generic')
     throw new Error('Version de graphe personnalisé inconnue.');
-  const parameters = fields(graph.simulation, ['beginDay', 'endDay', 'quantumKg', 'sampleStepDay']);
+  const extended = version === 2;
+  const limits = extended ? genericGraphV2Limits : genericGraphLimits;
+  const parameters = fields(graph.simulation, ['beginDay', 'endDay', extended ? 'quantum' : 'quantumKg', 'sampleStepDay']);
   const endDay = scalar(parameters.endDay, 1, 1000, 'Horizon (j)');
   if (parameters.beginDay !== 0 || !Number.isInteger(endDay))
     throw new Error('La simulation commence au jour 0 et se termine à un jour entier.');
   const { sampleStepDay } = parameters;
   if (sampleStepDay !== 0.1 && sampleStepDay !== 0.5 && sampleStepDay !== 1)
     throw new Error('Le pas restitué doit valoir 0,1, 0,5 ou 1 jour.');
-  const quantumKg = scalar(parameters.quantumKg, 0.000001, 10_000, 'Quantum (kg)');
+  const quantum = extended ? fields(parameters.quantum, ['unit', 'value']) : { unit: 'kg', value: parameters.quantumKg };
+  const { unit } = quantum;
+  if (unit !== 'kg' && unit !== 'kg/km2') throw new Error('Unité de quantum inconnue.');
+  const quantumValue = scalar(quantum.value, unit === 'kg' ? 0.000001 : genericGraphV2Limits.minDensityQuantumKgKm2,
+    10_000, 'Quantum (' + unit + ')');
   const { observationProfile } = graph;
-  if (observationProfile !== 'complete' && observationProfile !== 'biomass')
+  const legacyProfile = observationProfile === 'complete' || observationProfile === 'biomass';
+  if (!legacyProfile && (!extended || (observationProfile !== 'spatial' && observationProfile !== 'spatial-flux')))
     throw new Error('Profil d’observation inconnu.');
-  if (!Array.isArray(graph.populations) || !graph.populations.length || graph.populations.length > genericGraphLimits.populations ||
-      !Array.isArray(graph.edges) || graph.edges.length > genericGraphLimits.edges)
-    throw new Error('Le graphe doit contenir 1 à 100 populations et jusqu’à 300 connexions.');
+  if (!Array.isArray(graph.populations) || !graph.populations.length || graph.populations.length > limits.populations ||
+      !Array.isArray(graph.edges) || graph.edges.length > limits.edges)
+    throw new Error(`Le graphe doit contenir 1 à ${limits.populations} populations et jusqu’à ${limits.edges} connexions.`);
 
   const ids = new Set<string>();
   const uniqueId = (value: unknown) => {
@@ -95,11 +128,18 @@ export function parseGenericGraph(value: unknown): GenericGraph {
     const row = fields(value, ['id', 'position', 'initialBiomassKg', 'areaKm2', 'growthPerDay', 'capacityDensityKgKm2']);
     const id = uniqueId(row.id);
     const pos = fields(row.position, ['x', 'y']);
+    const areaKm2 = scalar(row.areaKm2, extended ? genericGraphV2Limits.minAreaKm2 : 0.01, 10_000, id + ' · A');
+    const capacityDensityKgKm2 = scalar(row.capacityDensityKgKm2, 0.01, 100_000, id + ' · κ');
+    const capacity = areaKm2 * capacityDensityKgKm2;
+    const effectiveQuantum = unit === 'kg/km2' ? areaKm2 * quantumValue : quantumValue;
+    if (!Number.isFinite(1 / areaKm2) || !Number.isFinite(capacity) || capacity <= 0 ||
+        !Number.isFinite(effectiveQuantum) || effectiveQuantum <= 0 || effectiveQuantum > 10_000)
+      throw new Error(id + ' · Gain de densité, capacité ou quantum dérivé invalide.');
     return { id, position: { x: scalar(pos.x, 0, 660, id + ' · X'), y: scalar(pos.y, 0, 450, id + ' · Y') },
       initialBiomassKg: scalar(row.initialBiomassKg, 0, 1_000_000, id + ' · B₀'),
-      areaKm2: scalar(row.areaKm2, 0.01, 10_000, id + ' · A'),
+      areaKm2,
       growthPerDay: scalar(row.growthPerDay, 0, 10, id + ' · r'),
-      capacityDensityKgKm2: scalar(row.capacityDensityKgKm2, 0.01, 100_000, id + ' · κ') };
+      capacityDensityKgKm2 };
   });
   const populationIds = new Set(ids);
   const pairs = new Set<string>();
@@ -115,8 +155,12 @@ export function parseGenericGraph(value: unknown): GenericGraph {
     pairs.add(pair);
     return { id, sourceId, targetId, conductanceKm2PerDay: scalar(row.conductanceKm2PerDay, 0, 100, id + ' · G') };
   });
-  const parsed: GenericGraph = { schemaVersion: 1, kind: 'graph-generic',
-    simulation: { beginDay: 0, endDay, quantumKg, sampleStepDay }, observationProfile, populations, edges };
+  const time = { beginDay: 0, endDay, sampleStepDay } as const;
+  const parsed: GenericGraphConfiguration = extended
+    ? { schemaVersion: 2, kind: 'graph-generic', simulation: { ...time, quantum: { unit, value: quantumValue } },
+        observationProfile, populations, edges }
+    : { schemaVersion: 1, kind: 'graph-generic', simulation: { beginDay: 0, endDay, quantumKg: quantumValue, sampleStepDay },
+        observationProfile: observationProfile as GenericGraph['observationProfile'], populations, edges };
   const budget = graphBudget(parsed);
   if (budget.webValues > genericGraphLimits.webValues)
     throw new Error('La restitution dépasse 1 000 000 de valeurs. Réduisez l’horizon, augmentez le pas ou sélectionnez le profil Biomasse.');
@@ -125,7 +169,15 @@ export function parseGenericGraph(value: unknown): GenericGraph {
   return parsed;
 }
 
-export function componentCount(graph: GenericGraph, positiveOnly: boolean) {
+export function parseGenericGraph(value: unknown): GenericGraph {
+  return parseGraph(value, 1);
+}
+
+export function parseGenericGraphV2(value: unknown): GenericGraphV2 {
+  return parseGraph(value, 2);
+}
+
+export function componentCount(graph: GenericGraphConfiguration, positiveOnly: boolean) {
   const neighbors = new Map(graph.populations.map(({ id }) => [id, new Set<string>()]));
   for (const edge of graph.edges) {
     if (positiveOnly && !(edge.conductanceKm2PerDay > 0)) continue;
@@ -146,8 +198,8 @@ export function componentCount(graph: GenericGraph, positiveOnly: boolean) {
   return count;
 }
 
-export interface GenericGraphResult {
-  schemaVersion: 1;
+export interface GenericGraphResult<Graph extends GenericGraphConfiguration = GenericGraph> {
+  schemaVersion: Graph['schemaVersion'];
   kind: 'graph-generic';
   status: 'completed';
   source: 'irritator-native';
@@ -155,7 +207,7 @@ export interface GenericGraphResult {
   engineVersion: string;
   project: 'CustomGraph.pirt';
   nativeVariant: 'graph-6d-gain-observation';
-  configuration: GenericGraph;
+  configuration: Graph;
   nativeInstances: Record<string, string>;
   densityGains: Record<string, number>;
   observations: Record<string, number[]>;
@@ -179,16 +231,19 @@ export interface GenericGraphResult {
   serializationMs: number;
 }
 
-export function parseGenericGraphResult(value: unknown, requested: GenericGraph): GenericGraphResult {
+export function parseGenericGraphResult<Graph extends GenericGraphConfiguration>(
+  value: unknown, requested: Graph,
+): GenericGraphResult<Graph> {
   const result = record(value);
-  const configuration = parseGenericGraph(result.configuration);
+  const parse = requested.schemaVersion === 1 ? parseGenericGraph : parseGenericGraphV2;
+  const configuration = parse(result.configuration);
   const { frameCount, seriesCount } = graphBudget(requested);
   const { endDay, sampleStepDay } = requested.simulation;
   const observations = record(result.observations);
   const observationSources = record(result.observationSources);
   const nativeInstances = record(result.nativeInstances);
   const gains = record(result.densityGains);
-  if (result.schemaVersion !== 1 || result.kind !== 'graph-generic' || result.status !== 'completed' ||
+  if (result.schemaVersion !== requested.schemaVersion || result.kind !== 'graph-generic' || result.status !== 'completed' ||
       result.source !== 'irritator-native' || result.solver !== 'QSS3' || typeof result.engineVersion !== 'string' ||
       !result.engineVersion || result.project !== 'CustomGraph.pirt' || result.nativeVariant !== 'graph-6d-gain-observation' ||
       result.frameCount !== frameCount || result.endDay !== endDay || result.beginDay !== 0 ||
@@ -217,11 +272,11 @@ export function parseGenericGraphResult(value: unknown, requested: GenericGraph)
         throw new Error('Série native invalide : ' + key);
     }
   };
-  const complete = requested.observationProfile === 'complete';
+  const outputs = profileOutputs[requested.observationProfile];
   for (const { id, areaKm2 } of requested.populations) {
     if (!Object.hasOwn(gains, id) || gains[id] !== 1 / areaKm2) throw new Error('Gain de densité invalide pour ' + id);
-    checkSeries(id, complete ? cellOutputs : [cellOutputs[0]]);
+    checkSeries(id, outputs.cells);
   }
-  for (const { id } of requested.edges) checkSeries(id, complete ? edgeOutputs : []);
-  return { ...(value as GenericGraphResult), configuration };
+  for (const { id } of requested.edges) checkSeries(id, outputs.edges);
+  return { ...(value as GenericGraphResult<Graph>), configuration: configuration as Graph };
 }

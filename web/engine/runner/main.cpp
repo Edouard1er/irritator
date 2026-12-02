@@ -380,8 +380,8 @@ int main(int argc,char** argv) {
             char buffer[4096];
             while (std::cin.read(buffer, sizeof buffer) || std::cin.gcount()) {
                 input.append(buffer, static_cast<std::size_t>(std::cin.gcount()));
-                if (input.size() > (generic ? 128 * 1024 : 4096))
-                    fail("LIMIT_EXCEEDED", generic ? "Generic graph stdin exceeds 128 KiB" : "Configured 6D stdin exceeds 4 KiB");
+                if (input.size() > (generic ? 192 * 1024 : 4096))
+                    fail("LIMIT_EXCEEDED", generic ? "Generic graph stdin exceeds 192 KiB" : "Configured 6D stdin exceeds 4 KiB");
             }
             if (input.find('\0') != std::string::npos) fail("INVALID_JSON", "NUL byte in JSON document");
             D request;
@@ -389,6 +389,9 @@ int main(int argc,char** argv) {
                           rapidjson::kParseFullPrecisionFlag>(input.data(), input.size());
             if (request.HasParseError()) fail("INVALID_JSON", generic ? "Invalid generic graph JSON" : "Invalid configured 6D JSON");
             unique_keys(request);
+            if (generic && input.size() > 128 * 1024 &&
+                (!request.IsObject() || !request.HasMember("schemaVersion") || request["schemaVersion"] != 2))
+                fail("LIMIT_EXCEEDED", "Generic graph v1 stdin exceeds 128 KiB");
             try {
                 return generic ? run_generic_graph(request, command == "--graph-generic-export") : run_configured_graph6d(request);
             } catch (const std::invalid_argument& error) {

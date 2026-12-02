@@ -4,10 +4,12 @@
 #include <rapidjson/document.h>
 
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <set>
 #include <span>
+#include <sstream>
 
 namespace {
 using namespace graph_native;
@@ -22,6 +24,7 @@ struct population {
     graph6d::population_parameters parameters;
     double x;
     double y;
+    double quantum;
 };
 
 struct exchange {
@@ -31,14 +34,39 @@ struct exchange {
     double conductance;
 };
 
+enum class observation_profile { biomass, spatial, spatial_flux, complete };
+
+std::string_view profile_name(observation_profile profile)
+{
+    switch (profile) {
+    case observation_profile::biomass: return "biomass";
+    case observation_profile::spatial: return "spatial";
+    case observation_profile::spatial_flux: return "spatial-flux";
+    case observation_profile::complete: return "complete";
+    }
+    return {};
+}
+
 struct configuration {
+    int version;
     int end_day;
     int samples_per_day;
-    double quantum;
-    bool complete;
+    observation_profile profile;
     std::vector<population> populations;
     std::vector<exchange> edges;
     std::vector<int> degrees;
+
+    std::size_t cell_series() const
+    {
+        return profile == observation_profile::complete ? std::size(cell_outputs)
+             : profile == observation_profile::biomass ? 1 : 2;
+    }
+
+    std::size_t edge_series() const
+    {
+        return profile == observation_profile::complete ? std::size(edge_outputs)
+             : profile == observation_profile::spatial_flux ? 1 : 0;
+    }
 };
 
 void fields(const Value& value, std::initializer_list<const char*> names)
@@ -71,25 +99,51 @@ std::string id(const Value& value)
 configuration read_configuration(Value& request)
 {
     fields(request, { "schemaVersion", "kind", "simulation", "observationProfile", "populations", "edges" });
-    number(request["schemaVersion"], 1, 1, "schemaVersion");
+    const auto version = number(request["schemaVersion"], 1, 2, "schemaVersion");
+    if (version != 1 && version != 2)
+        throw std::invalid_argument("Unknown graph contract version");
+    const bool extended = version == 2;
     if (request["kind"] != "graph-generic")
         throw std::invalid_argument("Unknown graph contract");
     const auto& sim = request["simulation"];
-    fields(sim, { "beginDay", "endDay", "quantumKg", "sampleStepDay" });
+    fields(sim, { "beginDay", "endDay", extended ? "quantum" : "quantumKg", "sampleStepDay" });
     number(sim["beginDay"], 0, 0, "beginDay");
     const auto end = number(sim["endDay"], 1, 1000, "endDay");
     const auto step = number(sim["sampleStepDay"], 0.1, 1, "sampleStepDay");
     if (end != std::floor(end) || (step != 0.1 && step != 0.5 && step != 1.0))
         throw std::invalid_argument("Invalid graph time grid");
-    if (request["observationProfile"] != "complete" && request["observationProfile"] != "biomass")
+    const auto& profile_value = request["observationProfile"];
+    const auto profile = [&] {
+        for (const auto candidate : { observation_profile::biomass, observation_profile::complete,
+                                     observation_profile::spatial, observation_profile::spatial_flux }) {
+            const auto name = profile_name(candidate);
+            if (profile_value.IsString() && name == std::string_view(profile_value.GetString(), profile_value.GetStringLength()) &&
+                (extended || candidate == observation_profile::biomass || candidate == observation_profile::complete))
+                return candidate;
+        }
         throw std::invalid_argument("Unknown observation profile");
-    configuration config{ static_cast<int>(end), static_cast<int>(std::lround(1.0 / step)),
-        number(sim["quantumKg"], 0.000001, 10'000, "quantumKg"),
-        request["observationProfile"] == "complete" };
+    }();
+    double quantum_value;
+    bool density_quantum = false;
+    if (extended) {
+        const auto& quantum = sim["quantum"];
+        fields(quantum, { "unit", "value" });
+        density_quantum = quantum["unit"] == "kg/km2";
+        if (!density_quantum && quantum["unit"] != "kg")
+            throw std::invalid_argument("Unknown graph quantum unit");
+        quantum_value = number(quantum["value"], density_quantum ? 0.001 : 0.000001, 10'000, "quantum.value");
+    } else {
+        quantum_value = number(sim["quantumKg"], 0.000001, 10'000, "quantumKg");
+    }
+    configuration config{ static_cast<int>(version), static_cast<int>(end),
+        static_cast<int>(std::lround(1.0 / step)), profile };
     const auto& cells = request["populations"];
     auto& edges = request["edges"];
-    if (!cells.IsArray() || cells.Empty() || cells.Size() > 100 || !edges.IsArray() || edges.Size() > 300)
-        throw std::invalid_argument("Graph requires 1–100 populations and up to 300 connections");
+    const unsigned max_cells = extended ? 449 : 100;
+    const unsigned max_edges = extended ? 679 : 300;
+    if (!cells.IsArray() || cells.Empty() || cells.Size() > max_cells || !edges.IsArray() || edges.Size() > max_edges)
+        throw std::invalid_argument("Graph requires 1–" + std::to_string(max_cells) +
+                                    " populations and up to " + std::to_string(max_edges) + " connections");
     std::map<std::string, int> cell_indices;
     std::set<std::string> ids;
     for (const auto& cell : cells.GetArray()) {
@@ -100,12 +154,19 @@ configuration read_configuration(Value& request)
         cell_indices.emplace(name, static_cast<int>(config.populations.size()));
         const auto& position = cell["position"];
         fields(position, { "x", "y" });
+        const auto area = number(cell["areaKm2"], extended ? 0.000004 : 0.01, 10'000, "areaKm2");
+        const auto kappa = number(cell["capacityDensityKgKm2"], 0.01, 100'000, "capacityDensityKgKm2");
+        const auto capacity = area * kappa;
+        const auto quantum = density_quantum ? area * quantum_value : quantum_value;
+        if (!std::isfinite(1.0 / area) || !std::isfinite(capacity) || capacity <= 0 ||
+            !std::isfinite(quantum) || quantum <= 0 || quantum > 10'000)
+            throw std::invalid_argument("Invalid derived density gain, capacity or quantum at " + name);
         config.populations.push_back({ name, {
             number(cell["initialBiomassKg"], 0, 1'000'000, "initialBiomassKg"),
-            number(cell["areaKm2"], 0.01, 10'000, "areaKm2"),
+            area,
             number(cell["growthPerDay"], 0, 10, "growthPerDay"),
-            number(cell["capacityDensityKgKm2"], 0.01, 100'000, "capacityDensityKgKm2"),
-        }, number(position["x"], 0, 660, "x"), number(position["y"], 0, 450, "y") });
+            kappa,
+        }, number(position["x"], 0, 660, "x"), number(position["y"], 0, 450, "y"), quantum });
     }
     config.degrees.resize(config.populations.size());
     std::set<std::pair<int, int>> pairs;
@@ -131,7 +192,7 @@ configuration read_configuration(Value& request)
         ++config.degrees[first];
         ++config.degrees[second];
     }
-    const auto series = config.complete ? 7 * cells.Size() + 2 * edges.Size() : cells.Size();
+    const auto series = config.cell_series() * cells.Size() + config.edge_series() * edges.Size();
     if (series * (config.end_day * config.samples_per_day + 1) > 1'000'000)
         throw std::invalid_argument("Web grid exceeds 1,000,000 values");
     if (series * (config.end_day * 100 + 1) > 12'000'000)
@@ -153,15 +214,12 @@ template<class Callback>
 void for_outputs(const configuration& config, Callback callback)
 {
     for (const auto& cell : config.populations) {
-        if (config.complete)
-            for (const auto output : cell_outputs)
-                callback(cell.id, output);
-        else
-            callback(cell.id, cell_outputs[0]);
+        for (const auto output : std::span(cell_outputs).first(config.cell_series()))
+            callback(cell.id, output);
     }
-    if (config.complete)
+    if (config.edge_series() != 0)
         for (const auto& edge : config.edges)
-            for (const auto output : edge_outputs)
+            for (const auto output : std::span(edge_outputs).first(config.edge_series()))
                 callback(edge.id, output);
 }
 
@@ -189,7 +247,7 @@ void write_pirt(json_writer& writer, const configuration& config)
         writer.EndArray(); writer.EndObject(); writer.EndObject();
     };
     for (const auto& cell : config.populations) {
-        parameter(cell.id, "B", cell.parameters.biomass, config.quantum);
+        parameter(cell.id, "B", cell.parameters.biomass, cell.quantum);
         parameter(cell.id, "A", cell.parameters.area);
         parameter(cell.id, "r", cell.parameters.growth);
         parameter(cell.id, "kappa", cell.parameters.kappa);
@@ -342,7 +400,7 @@ void apply_parameters(irt::project& project, const configuration& config)
     for (const auto& cell : config.populations) {
         auto& b = instance_parameter(project, cell.id, "B").reals;
         b[irt::qss_integrator_tag::X] = cell.parameters.biomass;
-        b[irt::qss_integrator_tag::dQ] = config.quantum;
+        b[irt::qss_integrator_tag::dQ] = cell.quantum;
         set_constant(cell.id, "A", cell.parameters.area);
         set_constant(cell.id, "r", cell.parameters.growth);
         set_constant(cell.id, "kappa", cell.parameters.kappa);
@@ -436,7 +494,7 @@ std::vector<double> verify_project(irt::project& project, configuration& config,
         auto& parameters = cell.parameters;
         const auto& b = irt::get_dyn<irt::qss3_integrator>(
             checked_model(project, cell.id, "B", irt::dynamics_type::qss3_integrator));
-        if (b.X != parameters.biomass || b.dQ != config.quantum)
+        if (b.X != parameters.biomass || b.dQ != cell.quantum)
             throw run_error("INITIALIZATION_ERROR", "Invalid hydrated integrator at " + cell.id);
         parameters = { b.X, constant(cell.id, "A", parameters.area), constant(cell.id, "r", parameters.growth),
             constant(cell.id, "kappa", parameters.kappa) };
@@ -581,8 +639,15 @@ int run_generic_graph(const Value& request, bool export_files)
     require_native(player.start(), "INITIALIZATION_ERROR", "Start native simulation player");
     while (!player.finished()) {
         const auto status = player.advance(std::chrono::milliseconds(2));
-        if (sink.limit_exceeded || player.step() > 500'000)
-            throw run_error("COMPUTATION_LIMIT", "Native graph exceeded its observation or event budget");
+        if (sink.limit_exceeded || player.step() > 500'000) {
+            std::ostringstream message;
+            message << "Native graph reached " << (sink.limit_exceeded ? "the observation limit" : "the player step limit")
+                    << " at day " << std::setprecision(9) << player.current_time()
+                    << " after " << player.step() << " steps (limit 500000), "
+                    << sink.raw_count << " raw samples (limit 8000000), "
+                    << sink.publication_count << " publications (limit 12000000)";
+            throw run_error("COMPUTATION_LIMIT", message.str());
+        }
         require_native(status, "EXECUTION_ERROR", "Advance native simulation player");
     }
     const auto simulated = clock_type::now();
@@ -592,7 +657,7 @@ int run_generic_graph(const Value& request, bool export_files)
     rapidjson::StringBuffer result;
     json_writer writer(result);
     writer.StartObject();
-    writer.Key("schemaVersion"); writer.Int(1);
+    writer.Key("schemaVersion"); writer.Int(config.version);
     writer.Key("kind"); writer.String("graph-generic");
     writer.Key("status"); writer.String("completed");
     writer.Key("source"); writer.String("irritator-native");

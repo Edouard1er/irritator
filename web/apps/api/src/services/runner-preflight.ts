@@ -1,6 +1,6 @@
 import { pathToFileURL } from 'node:url';
 import { cellIds, edgeIds, type Graph6dConfiguration } from '../../../../packages/contracts/graph6d.js';
-import type { GenericGraph } from '../../../../packages/contracts/graph-generic.js';
+import type { GenericGraph, GenericGraphV2 } from '../../../../packages/contracts/graph-generic.js';
 import { ApiError } from '../../../../packages/contracts/index.js';
 import { readConfig } from '../config/index.js';
 import { ProcessEngine } from './engine.js';
@@ -26,6 +26,15 @@ export const localGenericGraphProbe: GenericGraph = {
   edges: [{ id: 'AB', sourceId: 'A', targetId: 'B', conductanceKm2PerDay: 0.05 }],
 };
 
+const localSpatialGraphProbe: GenericGraphV2 = {
+  ...localGenericGraphProbe, schemaVersion: 2, observationProfile: 'spatial-flux',
+  simulation: { beginDay: 0, endDay: 1, quantum: { unit: 'kg/km2', value: 0.001 }, sampleStepDay: 1 },
+  populations: [
+    { ...localGenericGraphProbe.populations[0]!, areaKm2: 0.000004, initialBiomassKg: 0.00002 },
+    { ...localGenericGraphProbe.populations[1]!, initialBiomassKg: 15 },
+  ],
+};
+
 export async function checkLocalRunner(engine: ProcessEngine): Promise<void> {
   await engine.capabilities();
   // Exercise parameter hydration, asset loading and the full v2 result contract.
@@ -35,6 +44,14 @@ export async function checkLocalRunner(engine: ProcessEngine): Promise<void> {
       graph.observations['root/A/degree']?.[0] !== 1 ||
       graph.nativeModelCount !== 44 || graph.steps === 0)
     throw new ApiError('RUNNER_INCOMPATIBLE', 'Runner did not reproduce the native generic graph probe', 502);
+  const spatial = await engine.runGenericGraph(localSpatialGraphProbe).catch(error => {
+    if (error instanceof ApiError && ['INVALID_MODEL', 'RUNNER_PROTOCOL_ERROR'].includes(error.code))
+      throw new ApiError('RUNNER_INCOMPATIBLE', 'Runner does not support generic graph v2', 502);
+    throw error;
+  });
+  if (Math.abs((spatial.observations['root/A/density']?.[0] ?? Infinity) - 5) > 1e-12 ||
+      spatial.observationSources['root/AB/flux'] !== 'root/AB/obs_flux')
+    throw new ApiError('RUNNER_INCOMPATIBLE', 'Runner did not reproduce the native spatial graph probe', 502);
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
