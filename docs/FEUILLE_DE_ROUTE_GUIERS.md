@@ -13,7 +13,8 @@ Le [plan expérimental](PLAN_EXPERIMENTAL.md) et la [matrice de capitalisation v
 | **8C-N.2** | Preuve native expérimentale SSPRK(3,3) acceptée sur le domaine qualifié. J à 65 jours échoue au bilan propre dans les sous-normaux. À Courant 0,02, certains pas raffinés échouent au bilan sur H et le coordinateur atteint sa limite à 83,7608 jours sur le témoin de 90 jours. [Rapport 8C-N.2](../GRAPHE_INCREMENT_8C_N2_NATIF.md) |
 | **Intégration durable SSPRK** | Ouverte et soumise à revue. Le prototype reste isolé. |
 | **Correction générale de QSS3** | Ouverte. Le diagnostic J et les limites de positivité du moteur historique restent applicables. |
-| **7D** | Croissance logistique et réaction-diffusion, avec qualification des bilans et de la discrétisation. |
+| **7D.1** | Banc natif de réaction-diffusion livré. Les deux profils passent les témoins de diffusion pure et de croissance seule sur H. La fixture L6 dépasse le seuil de production cumulée pour les deux profils. La qualification couplée sur H et le mode cartographique restent ouverts. [Rapport 7D.1](../GRAPHE_INCREMENT_7D_1_REACTION_DIFFUSION.md) |
+| **7D.2** | À qualifier après 7D.1. Coupler croissance, diffusion, pêche et réserves. Fermer le bilan entre stock libre, captures retenues, captures récupérées et production biologique nette. |
 | **8D** | Accessibilité et habitats liés au Typha, après qualification des données et des hypothèses. |
 | **9A** | Coûts, revenus et rentabilité à partir des captures récupérées. |
 | **9B** | Comportements et décisions des pêcheurs. |
