@@ -1,0 +1,298 @@
+{
+  "graphId": "guiers-H-8a",
+  "metricCrs": "EPSG:32628",
+  "domainSha256": "55c430ce2cd58dcb79b5580ec5b94403470d24f9ff6bd57e68685fb9fbb27169",
+  "ecologicalGeometrySha256": "cb78bf45ff3d7d483679581a6f550ea2d91c329a7b00a94f748c67311d0f70c9",
+  "sites": [
+    {
+      "id": "X1",
+      "name": "Point expérimental 1",
+      "nodeId": "N0448",
+      "coordinates": [
+        -15.917953532733605,
+        16.004406198717742
+      ],
+      "type": "model-position",
+      "qualification": "experimental",
+      "provenance": "Position intérieure d’un triangle de H",
+      "constraints": []
+    },
+    {
+      "id": "X2",
+      "name": "Point expérimental 2",
+      "nodeId": "N0602",
+      "coordinates": [
+        -15.904711951208132,
+        16.070220762604098
+      ],
+      "type": "model-position",
+      "qualification": "experimental",
+      "provenance": "Position intérieure d’un triangle de H",
+      "constraints": []
+    },
+    {
+      "id": "X3",
+      "name": "Point expérimental 3",
+      "nodeId": "N0374",
+      "coordinates": [
+        -15.923567213351838,
+        16.11902407113057
+      ],
+      "type": "model-position",
+      "qualification": "experimental",
+      "provenance": "Position intérieure d’un triangle de H",
+      "constraints": []
+    },
+    {
+      "id": "X4",
+      "name": "Point expérimental 4",
+      "nodeId": "N1164",
+      "coordinates": [
+        -15.82422185237891,
+        16.210078668824767
+      ],
+      "type": "model-position",
+      "qualification": "experimental",
+      "provenance": "Position intérieure d’un triangle de H",
+      "constraints": []
+    }
+  ],
+  "geometries": [
+    {
+      "id": "G1",
+      "zoneId": "Z1",
+      "zoneName": "Secteur central",
+      "siteId": "X2",
+      "metric": [
+        [
+          403233.8974675265,
+          1776914.324134763
+        ],
+        [
+          403233.8974675265,
+          1775914.324134763
+        ],
+        [
+          402633.8974675265,
+          1775114.324134763
+        ]
+      ],
+      "coordinates": [
+        [
+          -15.904711951208132,
+          16.070220762604098
+        ],
+        [
+          -15.90467109821365,
+          16.061181539100602
+        ],
+        [
+          -15.910247152716535,
+          16.053926398513717
+        ]
+      ],
+      "lengthKm": 2.0,
+      "portions": [
+        {
+          "cellId": "C0134",
+          "boundaryTie": false,
+          "lengthKm": 0.9143241347633302,
+          "coordinates": [
+            [
+              -15.904711951208132,
+              16.070220762604098
+            ],
+            [
+              -15.904674597308254,
+              16.061955982697732
+            ]
+          ]
+        },
+        {
+          "cellId": "C0133",
+          "boundaryTie": false,
+          "lengthKm": 0.08567586523666978,
+          "coordinates": [
+            [
+              -15.904674597308254,
+              16.061955982697732
+            ],
+            [
+              -15.90467109821365,
+              16.061181539100602
+            ]
+          ]
+        },
+        {
+          "cellId": "C0133",
+          "boundaryTie": false,
+          "lengthKm": 0.3898291125442133,
+          "coordinates": [
+            [
+              -15.90467109821365,
+              16.061181539100602
+            ],
+            [
+              -15.906844853876535,
+              16.058353289455617
+            ]
+          ]
+        },
+        {
+          "cellId": "C0105",
+          "boundaryTie": false,
+          "lengthKm": 0.6101708874557866,
+          "coordinates": [
+            [
+              -15.906844853876535,
+              16.058353289455617
+            ],
+            [
+              -15.910247152716535,
+              16.053926398513717
+            ]
+          ]
+        }
+      ],
+      "unassignedKm": 0,
+      "provenance": "Hypothèse expérimentale sur HydroLAKES H · EPSG:32628 · portions 7C"
+    },
+    {
+      "id": "G2",
+      "zoneId": "Z2",
+      "zoneName": "Secteur nord",
+      "siteId": "X4",
+      "metric": [
+        [
+          411905.357222983,
+          1792350.229957582
+        ],
+        [
+          411905.357222983,
+          1794350.229957582
+        ]
+      ],
+      "coordinates": [
+        [
+          -15.82422185237891,
+          16.210078668824767
+        ],
+        [
+          -15.824297044541476,
+          16.228157241239344
+        ]
+      ],
+      "lengthKm": 2.0,
+      "portions": [
+        {
+          "cellId": "C0317",
+          "boundaryTie": false,
+          "lengthKm": 0.6497700424180366,
+          "coordinates": [
+            [
+              -15.82422185237891,
+              16.210078668824767
+            ],
+            [
+              -15.824246270737444,
+              16.215952129615385
+            ]
+          ]
+        },
+        {
+          "cellId": "C0318",
+          "boundaryTie": false,
+          "lengthKm": 0.9999999999997672,
+          "coordinates": [
+            [
+              -15.824246270737444,
+              16.215952129615385
+            ],
+            [
+              -15.824283870385653,
+              16.224991414659392
+            ]
+          ]
+        },
+        {
+          "cellId": "C0319",
+          "boundaryTie": false,
+          "lengthKm": 0.3502299575821962,
+          "coordinates": [
+            [
+              -15.824283870385653,
+              16.224991414659392
+            ],
+            [
+              -15.824297044541476,
+              16.228157241239344
+            ]
+          ]
+        }
+      ],
+      "unassignedKm": 0,
+      "provenance": "Hypothèse expérimentale sur HydroLAKES H · EPSG:32628 · portions 7C"
+    },
+    {
+      "id": "G3",
+      "zoneId": "Z2",
+      "zoneName": "Secteur nord",
+      "siteId": "X4",
+      "metric": [
+        [
+          411905.357222983,
+          1792350.229957582
+        ],
+        [
+          410905.357222983,
+          1792350.229957582
+        ]
+      ],
+      "coordinates": [
+        [
+          -15.82422185237891,
+          16.210078668824767
+        ],
+        [
+          -15.833577236113694,
+          16.21004216008527
+        ]
+      ],
+      "lengthKm": 1.0,
+      "portions": [
+        {
+          "cellId": "C0317",
+          "boundaryTie": false,
+          "lengthKm": 0.9053572229829151,
+          "coordinates": [
+            [
+              -15.82422185237891,
+              16.210078668824767
+            ],
+            [
+              -15.832691817644617,
+              16.210045633022727
+            ]
+          ]
+        },
+        {
+          "cellId": "C0293",
+          "boundaryTie": false,
+          "lengthKm": 0.09464277701708489,
+          "coordinates": [
+            [
+              -15.832691817644617,
+              16.210045633022727
+            ],
+            [
+              -15.833577236113694,
+              16.21004216008527
+            ]
+          ]
+        }
+      ],
+      "unassignedKm": 0,
+      "provenance": "Hypothèse expérimentale sur HydroLAKES H · EPSG:32628 · portions 7C"
+    }
+  ]
+}

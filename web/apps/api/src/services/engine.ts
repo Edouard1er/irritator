@@ -9,6 +9,8 @@ import { genericGraphLimits, parseGenericGraph, parseGenericGraphV2, parseGeneri
   type GenericGraphConfiguration, type GenericGraphResult } from '../../../../packages/contracts/graph-generic.js';
 import { mobilityLimits, type MobilityRequest, type MobilityResult } from '../../../../packages/contracts/guiers-mobility.js';
 import { planMobility, readMobilityResult } from './guiers-mobility.js';
+import { fishingLimits, type FishingRequest, type FishingResult } from '../../../../packages/contracts/guiers-fishing.js';
+import { planFishing, readFishingResult } from './guiers-fishing.js';
 
 // 82 aligned series of up to 10,001 doubles. This budget applies only to 6D.
 const graph6dStdoutLimit = 24 * 1024 * 1024;
@@ -83,6 +85,8 @@ export interface Engine {
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<GenericGraphResult<Graph>>;
   runGuiersMobility?(configuration: MobilityRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<MobilityResult, 'runId'>>;
+  runGuiersFishing?(configuration: FishingRequest, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<FishingResult, 'runId'>>;
   close(): Promise<void>;
 }
 export type LaunchProcess = (executable: string, args: string[]) => ChildProcessWithoutNullStreams;
@@ -244,6 +248,12 @@ export class ProcessEngine implements Engine {
     const plan = planMobility(configuration);
     return this.runNativeProject('--guiers-mobility', plan.nativeRequest, mobilityLimits.responseBytes, 'Guiers mobility',
       value => readMobilityResult(value, plan), signal, reportFailure);
+  }
+  async runGuiersFishing(configuration: FishingRequest, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void) {
+    const plan = planFishing(configuration);
+    return this.runNativeProject('--guiers-fishing', plan.nativeRequest, fishingLimits.responseBytes, 'Guiers fishing',
+      value => readFishingResult(value, plan), signal, reportFailure);
   }
   private async runNativeProject<Result>(command: string, effective: unknown, stdoutLimit: number, label: string,
     parse: (value: unknown) => Result, signal?: AbortSignal,

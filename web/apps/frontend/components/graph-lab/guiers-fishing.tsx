@@ -1,0 +1,466 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { errorText, requestApiJson } from '@/lib/api/client';
+import { boatAt, mobilityPhaseNames, simulatedTime } from '@/lib/graph-lab/guiers-mobility';
+import type { GuiersCell } from '@/lib/graph-lab/guiers-native';
+import { usePlayback } from '@/lib/graph-lab/use-playback';
+import type { Position } from '../../../../packages/contracts/geo-atlas';
+import type { NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
+import {
+  effortAt, fishingPresets, makeFishingPreset, netAt,
+  type FishingCatalog, type FishingPreset, type FishingRequest, type FishingResult, type NetPhase, type NetResult,
+} from '../../../../packages/contracts/guiers-fishing';
+import graph from './graph-lab.module.css';
+import styles from './guiers-fishing.module.css';
+
+const endpoint = '/api/v2/guiers-fishing';
+const comparables = ['S0', 'S1', 'S2'] as const;
+const actionNames = { deploy: 'Pose', haul: 'Relève', remove: 'Retrait' };
+const phaseNames: Record<NetPhase, string> = {
+  undeployed: 'Non déployé', active: 'Immergé', retained: 'Maintenu après relève', removed: 'Retiré',
+};
+const format = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 });
+const dayLabel = (day: number) => {
+  const minutes = Math.round(day * 1440);
+  return 'Jour ' + (1 + Math.floor(minutes / 1440)) + ' · ' + simulatedTime((minutes % 1440) / 1440);
+};
+const displayDate = (day: number | undefined) => day === undefined ? '—' : dayLabel(day);
+const measures = {
+  activeKm: { label: 'Longueur active', unit: 'km de filet actif' },
+  cumulativeKmHours: { label: 'Effort cumulé', unit: 'km·h' },
+  density: { label: 'Densité d’effort', unit: 'km⁻¹' },
+};
+type Measure = keyof typeof measures;
+type Boat = FishingResult['boats'][number];
+
+export function useGuiersFishing(cells?: readonly GuiersCell[]) {
+  const [visible, setVisible] = useState(false);
+  const [assets, setAssets] = useState<{ catalog: FishingCatalog; network: NavigationGraph }>();
+  const [result, setResult] = useState<FishingResult>();
+  const [comparison, setComparison] = useState<Partial<Record<FishingPreset, FishingResult>>>({});
+  const [selectedNetId, selectNet] = useState<string>();
+  const [selectedBoatId, selectBoat] = useState<string>();
+  const [mode, setMode] = useState<Measure | 'ecology'>('ecology');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string>();
+  const [speed, setSpeed] = useState(60);
+  const pending = useRef<AbortController | undefined>(undefined);
+  const clock = usePlayback(0, result?.endDay ?? 0, speed / 1440);
+  const edges = useMemo(() => new Map(assets?.network.edges.map(edge => [edge.id, edge])), [assets]);
+  const nodes = useMemo(() => new Map(assets?.network.nodes.map(node => [node.id, node.coordinates])), [assets]);
+  const sites = useMemo(() => new Map(assets?.network.sites.map(site => [site.id, site])), [assets]);
+  const geometries = useMemo(() => new Map(result?.geometries.map(item => [item.id, item])), [result]);
+  const dates = useMemo(() => result ? [...new Set([0, ...result.events.map(event => event.day),
+    ...result.boats.flatMap(boat => boat.trips.flatMap(trip => [trip.startDay, trip.finishDay]))])]
+    .sort((a, b) => a - b) : [], [result]);
+  const scales = useMemo(() => {
+    const max = { activeKm: 0, cumulativeKmHours: 0, density: 0 };
+    if (!result || !cells) return max;
+    for (const cell of cells) {
+      const history = result.effort.cells[cell.id] ?? [];
+      const peak = history.reduce((upper, change) => Math.max(upper, change.afterKm), 0);
+      max.activeKm = Math.max(max.activeKm, peak);
+      max.density = Math.max(max.density, peak / cell.areaKm2);
+      max.cumulativeKmHours = Math.max(max.cumulativeKmHours, effortAt(history, result.endDay).cumulativeKmHours);
+    }
+    return max;
+  }, [result, cells]);
+
+  useEffect(() => {
+    if (!visible || assets) return;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+    Promise.all([requestApiJson(`${endpoint}/catalog`, { signal }),
+      requestApiJson('/api/v2/guiers-mobility/graph', { signal })]).then(([catalog, network]) => {
+      if (controller.signal.aborted) return;
+      const data = catalog as FishingCatalog;
+      const navigation = network as NavigationGraph;
+      if (data.graphId !== navigation.id || !Array.isArray(data.geometries) || !Array.isArray(navigation.edges))
+        throw new Error('Les référentiels de pêche sont incohérents.');
+      setAssets({ catalog: data, network: navigation });
+    }).catch(failure => { if (!controller.signal.aborted) setError(errorText(failure)); });
+    return () => controller.abort();
+  }, [visible, assets]);
+
+  useEffect(() => () => pending.current?.abort(), []);
+
+  function display(next: FishingResult) {
+    clock.seek(0);
+    setResult(next);
+    selectNet(next.nets[0]?.id);
+    selectBoat(next.boats[0]?.id);
+  }
+
+  async function simulate(programs: readonly { label: FishingPreset; configuration: FishingRequest }[]) {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setLoading(true);
+    setError(undefined);
+    clock.pause();
+    const results: Partial<Record<FishingPreset, FishingResult>> = {};
+    try {
+      for (const { label, configuration } of programs) {
+        const value = await requestApiJson(`${endpoint}/run`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(configuration),
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65000)]),
+        }) as FishingResult;
+        if (controller.signal.aborted) return;
+        if (value?.observation !== 'constant-queue-hsm-output-watch' || value.graphId !== assets?.network.id ||
+            typeof value.runId !== 'string' || value.boats.some(boat => boat.trips.some(trip =>
+              trip.segments.some(segment => !edges.has(segment.edgeId)))))
+          throw new Error('La trace native de pêche est incohérente.');
+        results[label] = value;
+      }
+      setComparison(programs.length > 1 ? results : {});
+      display(results[programs[0]!.label]!);
+    } catch (failure) {
+      if (!controller.signal.aborted) setError(errorText(failure));
+    } finally {
+      pending.current = undefined;
+      setLoading(false);
+    }
+  }
+
+  function show(checked: boolean) {
+    setVisible(checked);
+    setError(undefined);
+    if (!checked) {
+      clock.pause();
+      pending.current?.abort();
+    }
+  }
+  return { visible, show, assets, result, comparison, selectedNetId, selectNet, selectedBoatId, selectBoat,
+    clock, speed, setSpeed, edges, nodes, sites, geometries, mode, setMode, scales, dates, loading, error,
+    simulate, display, cancel: () => pending.current?.abort() };
+}
+
+type Fishing = ReturnType<typeof useGuiersFishing>;
+
+export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: {
+  fishing: Fishing; ecologicalDay?: number | undefined; alignEcology?: (() => void) | undefined;
+}) {
+  const { assets, result, clock, dates, loading, comparison } = fishing;
+  const [scenario, setScenario] = useState<FishingPreset>('reference');
+  const [geometryId, setGeometryId] = useState('G1');
+  const geometry = assets?.catalog.geometries.find(item => item.id === geometryId);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!assets) return;
+    const form = new FormData(event.currentTarget);
+    const configuration = scenario === 'reference' ? makeFishingPreset(assets.catalog, scenario, {
+      geometryId, origin: String(form.get('origin')), speedKmh: Number(form.get('speed')),
+      startHour: Number(form.get('time')?.toString().slice(0, 2)) + Number(form.get('time')?.toString().slice(3, 5)) / 60,
+      immersionHours: Number(form.get('immersion')), haulHour: Number(form.get('haul')),
+      keepBoat: form.has('stay'), declaredLengthKm: Number(form.get('length')),
+    }) : makeFishingPreset(assets.catalog, scenario);
+    if (scenario === 'reference') {
+      const boat = configuration.boats[0]!;
+      const net = configuration.nets[0]!;
+      boat.id = String(form.get('boat'));
+      net.boatId = boat.id;
+      net.id = String(form.get('net'));
+      for (const trip of boat.trips) {
+        trip.id = 'Sortie-' + trip.operation;
+        trip.netId = net.id;
+      }
+      const mesh = String(form.get('mesh') ?? '');
+      if (mesh !== '') net.meshMm = Number(mesh);
+    }
+    void fishing.simulate([{ label: scenario, configuration }]);
+  }
+
+  const previous = dates.findLast(date => date < clock.day);
+  const next = dates.find(date => date > clock.day);
+  const current = result && effortAt(result.effort.lake, clock.day);
+  const activeCount = result?.nets.filter(net => netAt(net, clock.day, 0).active).length ?? 0;
+  return <section className={styles.controls} aria-label="Activités et filets">
+    {fishing.error && <p role="alert">{fishing.error}</p>}
+    {!assets && !fishing.error && <p role="status">Chargement des lieux de pêche…</p>}
+    {assets && <form className={styles.form} onSubmit={submit}>
+      <label>Programme de pêche
+        <select value={scenario} onChange={event => setScenario(event.target.value as FishingPreset)}>
+          {Object.entries(fishingPresets).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
+      {scenario === 'reference' && <>
+        <label>Point de départ
+          <select name="origin" defaultValue="X1">{assets.catalog.sites.map(site =>
+            <option key={site.id} value={site.id}>{site.name}</option>)}</select>
+        </label>
+        <label>Lieu et tracé du filet
+          <select value={geometryId} onChange={event => setGeometryId(event.target.value)}>
+            {assets.catalog.geometries.map(item => <option key={item.id} value={item.id}>
+              {item.zoneName} · {item.id} · {format.format(item.lengthKm)} km
+            </option>)}
+          </select>
+        </label>
+        <label>Départ au jour 1<input name="time" type="time" defaultValue="06:00" required /></label>
+        <label>Vitesse (km/h)<input name="speed" type="number" min={0.01} max={100} step="any" defaultValue={6} required /></label>
+        <label>Immersion souhaitée (h)<input name="immersion" type="number" min={0.01} max={144}
+          step="any" defaultValue={24} required /></label>
+        <label>Relève après la pose (h)<input name="haul" type="number" min={0} max={144}
+          step="any" defaultValue={12} required aria-describedby="guiers-haul-hint" />
+          <small id="guiers-haul-hint">0 pour passer directement au retrait</small>
+        </label>
+        <label className={styles.check}><input name="stay" type="checkbox" /> Rester sur place après la pose</label>
+        <details className={styles.wide}>
+          <summary>Pirogue et caractéristiques du filet</summary>
+          <div className={styles.form}>
+            <label>Identifiant de pirogue<input name="boat" defaultValue="P001" maxLength={32} required pattern="[A-Za-z0-9][A-Za-z0-9_\x2D]*" /></label>
+            <label>Identifiant du filet<input name="net" defaultValue="F001" maxLength={32} required pattern="[A-Za-z0-9][A-Za-z0-9_\x2D]*" /></label>
+            <label>Longueur déclarée (km)<input key={geometryId} name="length" type="number" min={0.000001}
+              step="any" defaultValue={geometry?.lengthKm} required /></label>
+            <label>Maille facultative (mm)<input name="mesh" type="number" min={0.000001} step="any" /></label>
+          </div>
+        </details>
+      </>}
+      <div className={styles.actions}>
+        <button className={graph.primary} disabled={loading}>Simuler la pêche</button>
+        <button type="button" disabled={loading} onClick={() => void fishing.simulate(comparables.map(label =>
+          ({ label, configuration: makeFishingPreset(assets.catalog, label) })))}>Comparer S0, S1 et S2</button>
+        {loading && <button type="button" onClick={fishing.cancel}>Annuler la simulation de pêche</button>}
+      </div>
+    </form>}
+    {loading && <p role="status">Calcul des activités de pêche…</p>}
+    {comparison.S0 && <section aria-label="Comparaison des scénarios" className={styles.comparison}>
+      <table>
+        <caption>Effort à la fin de chaque scénario (km·h)</caption>
+        <thead><tr><th scope="col">Scénario</th><th scope="col">Pirogues actives</th><th scope="col">Secteur central</th>
+          <th scope="col">Secteur nord</th><th scope="col">Lac</th></tr></thead>
+        <tbody>{comparables.map(label => {
+          const run = comparison[label]!;
+          const total = (history: typeof run.effort.lake) => format.format(effortAt(history, run.endDay).cumulativeKmHours);
+          return <tr key={label}>
+            <th scope="row"><button aria-pressed={run === result} onClick={() => fishing.display(run)}>{fishingPresets[label]}</button></th>
+            <td>{run.boats.filter(boat => boat.trips.length).length}</td>
+            <td>{total(run.effort.zones.Z1 ?? [])}</td><td>{total(run.effort.zones.Z2 ?? [])}</td><td>{total(run.effort.lake)}</td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </section>}
+    {result && <section className={styles.reader} aria-label="Lecteur de pêche">
+      <div className={styles.actions}>
+        <button type="button" onClick={() => clock.seek(0)}>Début</button>
+        <button type="button" disabled={previous === undefined} onClick={() => clock.seek(previous!)}>Étape de pêche précédente</button>
+        <button type="button" onClick={clock.toggle}>{clock.playing ? 'Pause pêche' : 'Lire les activités'}</button>
+        <button type="button" disabled={next === undefined} onClick={() => clock.seek(next!)}>Étape de pêche suivante</button>
+      </div>
+      <label>Vitesse de lecture de la pêche
+        <select value={fishing.speed} onChange={event => fishing.setSpeed(Number(event.target.value))}>
+          {[30, 60, 120, 360].map(speed => <option key={speed} value={speed}>{speed} min simulées/s</option>)}
+        </select>
+      </label>
+      <label className={styles.wide}>Instant de pêche <output aria-live="off">{dayLabel(clock.day)}</output>
+        <input aria-label="Instant de pêche" type="range" min={0} max={result.endDay} step="any"
+          value={clock.day} aria-valuetext={dayLabel(clock.day)} onChange={event => clock.seek(Number(event.target.value))} />
+      </label>
+      {current && <p className={styles.wide} data-fishing-totals>
+        {activeCount} {activeCount > 1 ? 'filets actifs' : 'filet actif'} · {format.format(current.activeKm)} km
+        · {format.format(current.cumulativeKmHours)} km·h cumulés
+      </p>}
+      <p className={styles.wide}>Pêche et diffusion exécutées séparément.
+        {ecologicalDay !== undefined && <> Carte écologique au jour {format.format(ecologicalDay)}.
+          {' '}<button type="button" onClick={alignEcology}>Aligner la date écologique</button></>}
+      </p>
+    </section>}
+  </section>;
+}
+
+export function FishingMapTools({ fishing }: { fishing: Fishing }) {
+  return <label>Couleur des cellules
+    <select aria-label="Couleur des cellules" value={fishing.mode}
+      onChange={event => fishing.setMode(event.target.value as Fishing['mode'])}>
+      <option value="ecology">Biomasse ou densité de poissons</option>
+      {Object.entries(measures).map(([value, measure]) => <option key={value} value={value}>{measure.label}</option>)}
+    </select>
+  </label>;
+}
+
+export function fishingFill(fishing: Fishing, cell: GuiersCell) {
+  const { mode, result, scales, clock } = fishing;
+  if (mode === 'ecology' || !result) return '#bac6d1';
+  const effort = effortAt(result.effort.cells[cell.id] ?? [], clock.day);
+  const value = mode === 'density' ? effort.activeKm / cell.areaKm2 : effort[mode];
+  if (value === 0) return '#f2edf5';
+  const ratio = value / scales[mode];
+  return 'hsl(279 65% ' + (78 - 53 * Math.sqrt(ratio)) + '%)';
+}
+
+export function FishingLegend({ fishing }: { fishing: Fishing }) {
+  if (fishing.mode === 'ecology') return null;
+  const { mode } = fishing;
+  return <p className={styles.legend}><strong>{measures[mode].label}</strong> · {measures[mode].unit}
+    {' '}<span className={styles.ramp} /> {format.format(fishing.scales[mode])}
+    {' '}<span className={styles.zero} /> zéro
+    {' '}<span className={styles.missing} /> indisponible
+  </p>;
+}
+
+function boatPosition(fishing: Fishing, boat: Boat) {
+  const trip = boat.trips.findLast(trip => trip.startDay <= fishing.clock.day);
+  const state = trip && boatAt(trip, fishing.clock.day, fishing.edges);
+  const position = state?.position ?? (state?.nodeId ? fishing.nodes.get(state.nodeId) : undefined)
+    ?? fishing.sites.get(boat.initialSite)!.coordinates;
+  return { trip, state, position };
+}
+
+function keyboard(event: KeyboardEvent, select: () => void) {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  event.stopPropagation();
+  select();
+}
+
+export function GuiersFishingOverlay({ fishing, project, zoom }: {
+  fishing: Fishing; project: (coordinates: Position) => Position; zoom: number;
+}) {
+  const { result, geometries, clock } = fishing;
+  const planned = useMemo(() => new Set(result?.boats.flatMap(boat =>
+    boat.trips.flatMap(trip => trip.segments.map(segment => segment.edgeId)))), [result]);
+  if (!result) return null;
+  const line = (coordinates: Position[]) => coordinates.map(point => project(point).join(',')).join(' ');
+  return <g aria-label="Filets et sorties de pêche" className={styles.overlay}>
+    {[...planned].map(id => <polyline key={id} points={line(fishing.edges.get(id)!.coordinates)}
+      className={styles.route} vectorEffect="non-scaling-stroke" />)}
+    {[...geometries.values()].map(geometry => {
+      const [x, y] = project(fishing.sites.get(geometry.siteId)!.coordinates);
+      return <g key={geometry.id} transform={'translate(' + x + ' ' + y + ') scale(' + 1 / zoom + ')'}>
+        <title>{geometry.zoneName} · point d’opération {geometry.siteId}</title>
+        <rect width={8} height={8} x={-4} y={-4} className={styles.site} />
+      </g>;
+    })}
+    {result.nets.map(net => {
+      const geometry = geometries.get(net.geometryId)!;
+      const state = netAt(net, clock.day, geometry.lengthKm);
+      const selected = fishing.selectedNetId === net.id;
+      if (!state.active) return null;
+      const select = () => { fishing.selectNet(net.id); fishing.selectBoat(net.boatId); };
+      return <g key={net.id} role="button" tabIndex={0} aria-pressed={selected} aria-label={'Filet ' + net.id}
+        data-fishing-net={net.id} data-net-phase={state.phase}
+        onPointerDown={event => event.stopPropagation()} onClick={select} onKeyDown={event => keyboard(event, select)}>
+        <polyline points={line(geometry.coordinates)} className={styles.hit} vectorEffect="non-scaling-stroke" />
+        <polyline points={line(geometry.coordinates)} className={selected ? styles.selectedNet : styles.net}
+          vectorEffect="non-scaling-stroke" />
+      </g>;
+    })}
+    {[...result.boats].sort((a, b) => Number(a.id === fishing.selectedBoatId) - Number(b.id === fishing.selectedBoatId))
+      .map(boat => {
+        const { position, state } = boatPosition(fishing, boat);
+        const [x, y] = project(position);
+        const select = () => fishing.selectBoat(boat.id);
+        const selected = boat.id === fishing.selectedBoatId;
+        return <g key={boat.id} data-fishing-boat={boat.id} data-phase={state?.phase ?? 'idle'}
+          className={selected ? styles.selectedBoat : styles.boat} role="button" tabIndex={0}
+          transform={'translate(' + x + ' ' + y + ') scale(' + 1 / zoom + ')'}
+          aria-label={'Pirogue de pêche ' + boat.id} aria-pressed={selected}
+          onPointerDown={event => event.stopPropagation()} onClick={select} onKeyDown={event => keyboard(event, select)}>
+          <circle r={7} /><path d="M-5 0Q0-5 5 0Q0 5-5 0Z" />
+          {selected && <text x={9} y={-7}>{boat.id}</text>}
+        </g>;
+      })}
+  </g>;
+}
+
+export function GuiersFishingReading({ fishing, locate }: { fishing: Fishing; locate: (id: string) => void }) {
+  const { result, clock } = fishing;
+  if (!result) return null;
+  const net = result.nets.find(net => net.id === fishing.selectedNetId);
+  const boat = result.boats.find(boat => boat.id === fishing.selectedBoatId);
+  const motion = boat && boatPosition(fishing, boat);
+  return <>
+    <section className={styles.reading} aria-label="Fiche de pirogue de pêche">
+      <h2>Pirogue {boat?.id}</h2>
+      <label>Pirogue de pêche<select value={boat?.id ?? ''} onChange={event => fishing.selectBoat(event.target.value)}>
+        {result.boats.map(item => <option key={item.id}>{item.id}</option>)}
+      </select></label>
+      {boat && <><p>{motion?.state ? mobilityPhaseNames[motion.state.phase] : 'À l’arrêt'}
+        {motion?.trip && clock.day < motion.trip.finishDay && <> · {actionNames[motion.trip.operation]}</>}</p>
+        <p>{format.format(boat.distanceKm)} km · {format.format(boat.navigationHours)} h de navigation
+          · {format.format(boat.cumulativeKmHours)} km·h sur le programme</p>
+        <details><summary>Sorties et filets associés</summary>
+          <ul>{boat.trips.map(trip => <li key={trip.tripId}>
+            <button type="button" onClick={() => clock.seek(trip.startDay)}>{actionNames[trip.operation]} · {dayLabel(trip.startDay)}</button>
+            {' '}{trip.origin} → {trip.destination}{trip.roundTrip ? ' → ' + trip.origin : ''}
+            {' '}· {format.format(trip.lengthM / 1000)} km · {format.format(trip.cumulativeKmHours)} km·h
+          </li>)}</ul>
+          {result.nets.filter(net => net.boatId === boat.id).map(net =>
+            <button type="button" key={net.id} onClick={() => fishing.selectNet(net.id)}>{net.id}</button>)}
+        </details>
+      </>}
+    </section>
+    {net && <NetReading fishing={fishing} net={net} locate={locate} />}
+  </>;
+}
+
+function NetReading({ fishing, net, locate }: { fishing: Fishing; net: NetResult; locate: (id: string) => void }) {
+  const geometry = fishing.geometries.get(net.geometryId)!;
+  const day = fishing.clock.day;
+  const state = netAt(net, day, geometry.lengthKm);
+  const last = (kind: (typeof net.events)[number]['kind']) =>
+    net.events.findLast(event => event.kind === kind && event.day <= day)?.day;
+  const nextRemoval = net.events.find(event => event.kind === 'remove' && event.day > day)?.day;
+  const lengths = new Map<string | null, number>();
+  for (const portion of geometry.portions) lengths.set(portion.cellId, (lengths.get(portion.cellId) ?? 0) + portion.lengthKm);
+  return <section className={styles.reading} aria-label="Fiche de filet">
+    <h2>Filet {net.id}</h2>
+    <label>Filet à inspecter<select value={net.id} onChange={event => fishing.selectNet(event.target.value)}>
+      {fishing.result!.nets.map(item => <option key={item.id}>{item.id}</option>)}
+    </select></label>
+    <p data-current-net-phase={state.phase}><strong>{phaseNames[state.phase]}</strong> · {geometry.zoneName}</p>
+    <dl>
+      <dt>Propriétaire</dt><dd>{net.ownerId}</dd>
+      <dt>Pirogue</dt><dd>{net.boatId}</dd>
+      <dt>Longueur</dt><dd>{format.format(geometry.lengthKm)} km</dd>
+      <dt>Pose</dt><dd>{displayDate(last('deploy'))}</dd>
+      <dt>Dernière relève</dt><dd>{displayDate(last('haul'))}</dd>
+      <dt>{nextRemoval !== undefined ? 'Retrait à venir dans la trace' : 'Retrait'}</dt>
+      <dd>{displayDate(nextRemoval ?? last('remove'))}</dd>
+      <dt>Immersion écoulée</dt><dd>{format.format(state.immersionHours)} h</dd>
+      <dt>Effort cumulé</dt><dd>{format.format(state.cumulativeKmHours)} km·h</dd>
+    </dl>
+    <details><summary>Détails scientifiques du filet</summary>
+      <p>Filet dormant · immersion souhaitée {format.format(net.desiredImmersionHours)} h
+        {net.meshMm === undefined ? '' : ' · maille descriptive ' + format.format(net.meshMm) + ' mm'}.</p>
+      <p>{geometry.provenance} · calcul {fishing.result!.runId}.</p>
+      <ul>{[...lengths].map(([cellId, length]) => <li key={cellId ?? 'unassigned'}>
+        {cellId ? <button type="button" onClick={() => locate(cellId)}>{cellId}</button> : 'Sans attribution'}
+        {' '}· {format.format(length)} km
+      </li>)}</ul>
+      <ol>{net.events.map(event => <li key={event.tripId} data-fishing-event={event.kind}>
+        <button type="button" onClick={() => fishing.clock.seek(event.day)}>{actionNames[event.kind]} · {dayLabel(event.day)}</button>
+        {' '}{phaseNames[event.before]} → {phaseNames[event.after]} · modèle {event.nativeId}, port {event.nativePort}
+      </li>)}</ol>
+    </details>
+  </section>;
+}
+
+export function CellFishingReading({ fishing, cell }: { fishing: Fishing; cell: GuiersCell }) {
+  const { result, clock } = fishing;
+  if (!result) return null;
+  const history = result.effort.cells[cell.id] ?? [];
+  const value = effortAt(history, clock.day);
+  const contributors = result.nets.filter(net =>
+    fishing.geometries.get(net.geometryId)!.portions.some(portion => portion.cellId === cell.id));
+  const active = contributors.filter(net => netAt(net, clock.day, 0).active);
+  return <details className={styles.reading}>
+    <summary>Pêche dans la cellule {cell.id}</summary>
+    <p>{active.length} filets actifs · {format.format(value.activeKm)} km de filet actif
+      {' '}· {format.format(value.cumulativeKmHours)} km·h cumulés</p>
+    <p>Densité d’effort {format.format(value.activeKm / cell.areaKm2)} km⁻¹</p>
+    <ul>{contributors.map(net => <li key={net.id}>
+      <button type="button" onClick={() => fishing.selectNet(net.id)}>{net.id}</button>
+      {' '}{phaseNames[netAt(net, clock.day, 0).phase]}
+    </li>)}</ul>
+    <details><summary>Historique de l’effort</summary>
+      <ol>{history.map(change => <li key={change.day}>
+        <button type="button" onClick={() => clock.seek(change.day)}>{dayLabel(change.day)}</button>
+        {' '}{format.format(change.beforeKm)} → {format.format(change.afterKm)} km
+        {' '}· {format.format(24 * change.cumulativeKmDays)} km·h
+      </li>)}</ol>
+    </details>
+  </details>;
+}

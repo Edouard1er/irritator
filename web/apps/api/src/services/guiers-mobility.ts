@@ -70,9 +70,9 @@ export function parseMobilityRequest(value: unknown): MobilityRequest {
 type Stage = { step: RouteStep; returning: boolean } | { waitDay: number };
 type Trip = { boat: BoatCommand; origin: string; stages: Stage[]; outboundCount: number };
 
-export function planMobility(request: MobilityRequest) {
-  const started = performance.now();
-  const adjacent = navigationIndex(navigationGraph, new Set(request.blockedEdges));
+export function mobilityRouter(graph: NavigationGraph, blocked: string[]) {
+  const adjacent = navigationIndex(graph, new Set(blocked));
+  const positions = new Map(graph.sites.map(site => [site.id, site.nodeId]));
   const routes = new Map<string, RouteStep[]>();
   function route(from: string, to: string, boat: string) {
     const key = from + '/' + to;
@@ -83,16 +83,23 @@ export function planMobility(request: MobilityRequest) {
     routes.set(key, found);
     return found;
   }
+  return { positions, route };
+}
+
+export function planMobility(request: MobilityRequest,
+  router?: ReturnType<typeof mobilityRouter>, stageLimit = mobilityLimits.stages) {
+  const started = performance.now();
+  const { positions, route } = router ?? mobilityRouter(navigationGraph, request.blockedEdges);
   let count = 0;
   const trips = request.boats.map((boat): Trip => {
-    const origin = sites.get(boat.origin)!.nodeId;
-    const destination = sites.get(boat.destination)!.nodeId;
+    const origin = positions.get(boat.origin)!;
+    const destination = positions.get(boat.destination)!;
     const outbound = route(origin, destination, boat.id);
     const stages: Stage[] = outbound.map(step => ({ step, returning: false }));
     if (boat.waitDay > 0) stages.push({ waitDay: boat.waitDay });
     if (boat.roundTrip) stages.push(...route(destination, origin, boat.id).map(step => ({ step, returning: true })));
     count += stages.length;
-    if (count > mobilityLimits.stages) throw new ApiError('COMPUTATION_LIMIT', 'Budget de segments et attentes dépassé.', 422);
+    if (count > stageLimit) throw new ApiError('COMPUTATION_LIMIT', 'Budget de segments et attentes dépassé.', 422);
     return { boat, origin, stages, outboundCount: outbound.length };
   });
   const nativeRequest = {
@@ -153,16 +160,18 @@ function boatResult(trip: Trip, emissions: Emission[]): BoatResult {
   return { ...boat, lengthM: distanceM, finishDay: emissions.at(-1)!.day, events, segments };
 }
 
-export function readMobilityResult(value: unknown, plan: ReturnType<typeof planMobility>): Omit<MobilityResult, 'runId'> {
+export function readMobilityResult(value: unknown, plan: ReturnType<typeof planMobility>,
+  fishing?: { nets: number; operations: number }): Omit<MobilityResult, 'runId'> {
   const native = value as Record<string, unknown> | null;
   function measurement(value: unknown): value is number {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0;
   }
   if (!native || native.schemaVersion !== 1 || native.source !== 'irritator-native' ||
-      native.observation !== 'constant-queue-output-watch' || native.nativeModels !== plan.count ||
+      native.observation !== (fishing ? 'constant-queue-hsm-output-watch' : 'constant-queue-output-watch') ||
+      native.nativeModels !== plan.count + (fishing?.nets ?? 0) ||
       !Array.isArray(native.emissions) || native.emissions.length !== plan.count ||
       !measurement(native.nativeSteps) || !Number.isInteger(native.nativeSteps) ||
-      native.nativeSteps < 1 || native.nativeSteps > plan.count ||
+      native.nativeSteps < (plan.count > 0 ? 1 : 0) || native.nativeSteps > plan.count + (fishing?.operations ?? 0) ||
       !measurement(native.nativeMs) || !measurement(native.collectionMs) ||
       native.collectionMs > native.nativeMs) throw new Error('Résultat natif de mobilité invalide.');
   const traces: Emission[][] = plan.trips.map(() => []);
@@ -199,7 +208,7 @@ export function readMobilityResult(value: unknown, plan: ReturnType<typeof planM
     schemaVersion: 1, graphId: plan.request.graphId, endDay: plan.request.endDay,
     source: 'irritator-native', observation: 'constant-queue-output-watch',
     boats: plan.trips.map((trip, i) => boatResult(trip, traces[i]!)),
-    diagnostics: { nativeModels: plan.count, nativeEmissions: native.emissions.length,
+    diagnostics: { nativeModels: Number(native.nativeModels), nativeEmissions: native.emissions.length,
       nativeSteps: native.nativeSteps, nativeMs: native.nativeMs, collectionMs: native.collectionMs, routingMs: plan.routingMs },
   };
 }

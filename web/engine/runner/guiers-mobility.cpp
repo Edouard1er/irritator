@@ -35,6 +35,9 @@ double number(const Value& object, const char* key, double low, double high)
 struct itinerary {
     double start;
     std::vector<double> delays;
+    unsigned arrival = 0;
+    unsigned net = 0;
+    unsigned operation = 0;
 };
 
 struct emission {
@@ -48,15 +51,53 @@ double milliseconds(clock_type::duration duration)
 {
     return std::chrono::duration<double, std::milli>(duration).count();
 }
+
+unsigned index(const Value& object, const char* key, unsigned limit)
+{
+    const auto& value = field(object, key);
+    if (!value.IsUint() || value.GetUint() >= limit)
+        throw std::invalid_argument(std::string("Invalid fishing index: ") + key);
+    return value.GetUint();
 }
 
-int run_guiers_mobility(const Value& request)
+void configure_net(irt::hierarchical_state_machine& hsm)
+{
+    using machine = irt::hierarchical_state_machine;
+    using port = machine::variable;
+    constexpr machine::state_id root = 0, ready = 1, immersed = 2,
+                                active = 3, retained = 4, removed = 5;
+    require_native(hsm.set_state(root, machine::invalid_state_id, ready),
+                   "INITIALIZATION_ERROR", "Initialize fishing states");
+    require_native(hsm.set_state(ready, root), "INITIALIZATION_ERROR", "Configure undeployed net");
+    require_native(hsm.set_state(immersed, root, active), "INITIALIZATION_ERROR", "Configure immersion");
+    require_native(hsm.set_state(active, immersed), "INITIALIZATION_ERROR", "Configure active net");
+    require_native(hsm.set_state(retained, immersed), "INITIALIZATION_ERROR", "Configure retained net");
+    require_native(hsm.set_state(removed, root), "INITIALIZATION_ERROR", "Configure removed net");
+    auto transition = [&](machine::state_id from, machine::state_id to,
+                          unsigned operation, port output) {
+        auto& state = hsm.states[from];
+        const auto mask = static_cast<irt::u8>(0b1000u >> operation);
+        state.condition.set(mask, mask);
+        state.if_transition = to;
+        state.if_action.set_output(output, 1.f);
+    };
+    transition(ready, immersed, 0, port::port_0);
+    transition(removed, immersed, 0, port::port_0);
+    transition(active, retained, 1, port::port_1);
+    transition(retained, retained, 1, port::port_1);
+    transition(immersed, removed, 2, port::port_2);
+}
+}
+
+int run_guiers_mobility(const Value& request, bool fishing)
 {
     const auto started = clock_type::now();
     const double end = number(request, "endDay", 1e-6, 100.);
-    const auto& boats = field(request, "boats");
+    const auto& boats = field(request, fishing ? "trips" : "boats");
+    const unsigned nets = fishing ? index(request, "netCount", 101) : 0;
+    const unsigned max_trips = fishing ? 300 : max_boats;
     if (number(request, "schemaVersion", 1., 1.) != 1. ||
-        !boats.IsArray() || boats.Empty() || boats.Size() > max_boats)
+        !boats.IsArray() || (!fishing && boats.Empty()) || boats.Size() > max_trips)
         throw std::invalid_argument("Invalid mobility version or fleet size");
     unsigned count = boats.Size();
     std::vector<itinerary> fleet;
@@ -64,7 +105,7 @@ int run_guiers_mobility(const Value& request)
         const auto start = number(boat, "startDay", 0., end);
         const auto speed = number(boat, "speedKmh", 0.01, 100.);
         const auto& stages = field(boat, "stages");
-        if (!stages.IsArray() || stages.Size() > max_models - count)
+        if (!stages.IsArray() || stages.Size() > max_models - nets - count)
             throw run_error("COMPUTATION_LIMIT", "Mobility stage budget exceeded");
         count += stages.Size();
         itinerary trip{start, {}};
@@ -83,22 +124,41 @@ int run_guiers_mobility(const Value& request)
             planned = deadline;
             trip.delays.push_back(delay);
         }
+        if (fishing) {
+            trip.net = index(boat, "net", nets);
+            trip.operation = index(boat, "operation", 3);
+            trip.arrival = index(boat, "arrivalStage", stages.Size() + 1);
+        }
         fleet.push_back(std::move(trip));
     }
     if (count - boats.Size() > 10000)
         throw run_error("COMPUTATION_LIMIT", "Mobility stage budget exceeded");
 
-    irt::simulation sim;
-    if (!sim.grow_models_to(count) || !sim.grow_connections_to(count))
+    irt::simulation_reserve_definition reserve;
+    if (fishing) reserve.hsms = static_cast<int>(nets);
+    irt::simulation sim{reserve};
+    if (!sim.grow_models_to(count + nets) || !sim.grow_connections_to(count + nets))
         throw run_error("MEMORY_LIMIT", "Reserve mobility models and links");
     sim.limits.set_bound(0., std::nextafter(end, std::numeric_limits<double>::infinity()));
     std::map<irt::model_id, std::pair<unsigned, unsigned>> watches;
+    std::map<irt::model_id, unsigned> net_watches;
+    std::vector<irt::model_id> net_ids;
+    for (unsigned i = 0; i < nets; ++i) {
+        auto& machine = sim.hsms.alloc();
+        configure_net(machine);
+        auto& wrapper = sim.alloc<irt::hsm_wrapper>();
+        const auto id = sim.get_id(wrapper);
+        sim.parameters[id].set_hsm_wrapper(irt::ordinal(sim.hsms.get_id(machine)));
+        net_ids.push_back(id);
+        net_watches.emplace(id, i);
+    }
     for (unsigned boat_index = 0; boat_index < fleet.size(); ++boat_index) {
         const auto& trip = fleet[boat_index];
         auto& start = sim.alloc<irt::constant>();
         auto previous = sim.get_id(start);
         sim.parameters[previous].set_constant(boat_index + 1., trip.start);
         watches.emplace(previous, std::pair{boat_index, 0U});
+        auto arrival = previous;
 
         for (unsigned i = 0; i < trip.delays.size(); ++i) {
             auto& stage = sim.alloc<irt::queue>();
@@ -107,23 +167,38 @@ int run_guiers_mobility(const Value& request)
             require_native(sim.connect(sim.models.get(previous), 0, irt::get_model(stage), 0),
                            "INITIALIZATION_ERROR", "Connect mobility stage");
             watches.emplace(id, std::pair{boat_index, i + 1});
+            if (i + 1 == trip.arrival)
+                arrival = id;
             previous = id;
         }
+        if (fishing)
+            require_native(sim.connect(sim.models.get(arrival), 0,
+                                       sim.models.get(net_ids[trip.net]), trip.operation),
+                           "INITIALIZATION_ERROR", "Connect arrival to fishing net");
     }
     require_native(sim.initialize(), "INITIALIZATION_ERROR", "Initialize mobility fleet");
     for (const auto& [id, _] : watches)
         require_native(sim.watch(id), "OBSERVATION_ERROR", "Watch mobility output");
+    for (const auto& [id, _] : net_watches)
+        require_native(sim.watch(id), "OBSERVATION_ERROR", "Watch fishing net output");
 
     std::vector<emission> emissions;
     emissions.reserve(count);
+    std::vector<emission> net_emissions;
     unsigned steps = 0;
     clock_type::duration collection{};
     while (sim.next_time() <= end) {
-        if (++steps > count)
+        if (++steps > count + (fishing ? fleet.size() : 0))
             throw run_error("COMPUTATION_LIMIT", "Mobility scheduler budget exceeded");
         require_native(sim.run(), "EXECUTION_ERROR", "Advance mobility fleet");
         const auto before_collection = clock_type::now();
         for (const auto& event : sim.watched_events()) {
+            if (const auto net = net_watches.find(event.mdl); net != net_watches.end()) {
+                if (event.port < 0 || event.port >= 3 || event.value != 1. || net_emissions.size() >= fleet.size())
+                    throw run_error("OBSERVATION_ERROR", "Invalid fishing net output");
+                net_emissions.push_back({event.t, net->second, static_cast<unsigned>(event.port), event.mdl});
+                continue;
+            }
             const auto [boat, stage] = watches.at(event.mdl);
             if (event.port != 0 || event.value != boat + 1. || emissions.size() >= count)
                 throw run_error("OBSERVATION_ERROR", "Invalid mobility output");
@@ -134,6 +209,8 @@ int run_guiers_mobility(const Value& request)
     }
     if (emissions.size() != count)
         throw run_error("OBSERVATION_ERROR", "Missing mobility emissions");
+    if (fishing && net_emissions.size() != fleet.size())
+        throw std::invalid_argument("A fishing net did not accept its operation");
     require_native(sim.finalize(), "EXECUTION_ERROR", "Finalize mobility fleet");
     const auto native_ms = milliseconds(clock_type::now() - started);
     std::ranges::sort(emissions, [](const emission& a, const emission& b) {
@@ -145,22 +222,31 @@ int run_guiers_mobility(const Value& request)
     writer.StartObject();
     writer.Key("schemaVersion"); writer.Uint(1);
     writer.Key("source"); writer.String("irritator-native");
-    writer.Key("observation"); writer.String("constant-queue-output-watch");
-    writer.Key("nativeModels"); writer.Uint(count);
+    writer.Key("observation"); writer.String(fishing ? "constant-queue-hsm-output-watch" : "constant-queue-output-watch");
+    writer.Key("nativeModels"); writer.Uint(count + nets);
     writer.Key("nativeSteps"); writer.Uint(steps);
     writer.Key("nativeMs"); writer.Double(native_ms);
     writer.Key("collectionMs"); writer.Double(milliseconds(collection));
-    writer.Key("emissions"); writer.StartArray();
-    for (const auto& event : emissions) {
-        writer.StartArray();
-        writer.Double(event.day);
-        writer.Uint(event.boat);
-        writer.Uint(event.stage);
-        const auto id = std::to_string(irt::ordinal(event.native_id));
-        writer.String(id.c_str());
+    auto write_emissions = [&](const char* key, const std::vector<emission>& events) {
+        writer.Key(key); writer.StartArray();
+        for (const auto& event : events) {
+            writer.StartArray();
+            writer.Double(event.day);
+            writer.Uint(event.boat);
+            writer.Uint(event.stage);
+            const auto id = std::to_string(irt::ordinal(event.native_id));
+            writer.String(id.c_str());
+            writer.EndArray();
+        }
         writer.EndArray();
+    };
+    write_emissions("emissions", emissions);
+    if (fishing) {
+        std::ranges::sort(net_emissions, [](const emission& a, const emission& b) {
+            return std::tie(a.day, a.boat, a.stage) < std::tie(b.day, b.boat, b.stage);
+        });
+        write_emissions("netEmissions", net_emissions);
     }
-    writer.EndArray();
     writer.EndObject();
     std::cout << output.GetString() << '\n';
     return 0;

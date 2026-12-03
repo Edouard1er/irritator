@@ -12,6 +12,10 @@ import { usePlayback, type PlaybackSpeed } from '@/lib/graph-lab/use-playback';
 import type { GeoAtlasFeature } from '../../../../packages/contracts/geo-atlas';
 import { PlaybackPanel } from './simulation-view';
 import { GuiersMobilityControls, GuiersMobilityOverlay, GuiersMobilityReading, useGuiersMobility } from './guiers-mobility';
+import {
+  CellFishingReading, FishingLegend, FishingMapTools, fishingFill, GuiersFishingControls, GuiersFishingOverlay,
+  GuiersFishingReading, useGuiersFishing,
+} from './guiers-fishing';
 import { CellReading, ExchangeReading, GuiersFluxLegend, GuiersIndicators, GuiersLegend, GuiersProvenance } from './guiers-native-readings';
 import graph from './graph-lab.module.css';
 import mobilityStyles from './guiers-mobility.module.css';
@@ -29,6 +33,7 @@ async function loadAsset(name: string, integrity: string, signal: AbortSignal): 
 export function GuiersNativeWorkspace() {
   const mobility = useGuiersMobility();
   const [reference, setReference] = useState<GuiersReference>();
+  const fishing = useGuiersFishing(reference?.cells);
   const [links, setLinks] = useState<GuiersLink[]>();
   const [linksError, setLinksError] = useState<string>();
   const [referenceError, setReferenceError] = useState<string>();
@@ -177,6 +182,12 @@ export function GuiersNativeWorkspace() {
           Pirogues et déplacements
         </label>
         {mobility.visible && <GuiersMobilityControls mobility={mobility} ecologicalDay={run?.days[index]} />}
+        <label className={styles.boundaries}>
+          <input type="checkbox" checked={fishing.visible} onChange={event => fishing.show(event.target.checked)} />
+          Activités de pêche et filets
+        </label>
+        {fishing.visible && <GuiersFishingControls fishing={fishing} ecologicalDay={run?.days[index]}
+          alignEcology={() => clock.seek(fishing.clock.day)} />}
         <div className={styles.layout}>
           <section className={styles.mapCard} aria-label="Restitution cartographique">
             <div className={styles.mapTools}>
@@ -194,6 +205,7 @@ export function GuiersNativeWorkspace() {
                 <input type="checkbox" checked={mobility.showNetwork} disabled={!mobility.network}
                   onChange={event => mobility.setShowNetwork(event.target.checked)} /> Graphe de navigation
               </label>}
+              {fishing.visible && <FishingMapTools fishing={fishing} />}
             </div>
             {showFlux && flux && <div className={styles.fluxTools}>
               <label>Interfaces affichées
@@ -214,9 +226,13 @@ export function GuiersNativeWorkspace() {
             <GeoAtlasMap features={mapFeatures} selected={selectedId}
               onSelect={id => { setSelectedId(id); setSelectedExchange(undefined); }} simulation={{
               cells: reference.cells, showBoundaries: boundaries, focus,
-              fill: id => guiersColor(run?.cells.get(id)?.[variable][index], run?.scales[variable]),
-              overlay: mobility.visible ? (project, zoom) =>
-                <GuiersMobilityOverlay mobility={mobility} project={project} zoom={zoom} /> : undefined,
+              fill: id => fishing.visible && fishing.mode !== 'ecology'
+                ? fishingFill(fishing, reference.byId.get(id)!)
+                : guiersColor(run?.cells.get(id)?.[variable][index], run?.scales[variable]),
+              overlay: mobility.visible || fishing.visible ? (project, zoom) => <>
+                {mobility.visible && <GuiersMobilityOverlay mobility={mobility} project={project} zoom={zoom} />}
+                {fishing.visible && <GuiersFishingOverlay fishing={fishing} project={project} zoom={zoom} />}
+              </> : undefined,
               exchanges: flux && {
                 links: flux.links, selected: selectedExchange, onSelect: setSelectedExchange,
                 style: id => {
@@ -231,7 +247,11 @@ export function GuiersNativeWorkspace() {
                 },
               },
             }} />
-            <GuiersLegend variable={variable} scale={run?.scales[variable]} />
+            {fishing.visible && fishing.mode !== 'ecology' ? <FishingLegend fishing={fishing} />
+              : <GuiersLegend variable={variable} scale={run?.scales[variable]} />}
+            {fishing.visible && fishing.result && <p className={mobilityStyles.legend}>
+              Itinéraires de pêche en tirets bleus · filets immergés en rose · lieux de pêche en carrés.
+            </p>}
             {mobility.visible && mobility.result && <p className={mobilityStyles.legend}>
               Itinéraire prévu en tirets ocre · distance parcourue en vert · destinations en losange.
             </p>}
@@ -239,6 +259,7 @@ export function GuiersNativeWorkspace() {
           </section>
           <aside className={graph.panel} aria-label="Inspection de la carte">
             {mobility.visible && <GuiersMobilityReading mobility={mobility} />}
+            {fishing.visible && <GuiersFishingReading fishing={fishing} locate={id => locate(reference.byId.get(id)!)} />}
             <form className={styles.search} onSubmit={search}>
               <label htmlFor="guiers-cell-search">Identifiant de cellule</label>
               <div className={styles.searchRow}>
@@ -260,6 +281,7 @@ export function GuiersNativeWorkspace() {
             {selected ? <CellReading cell={selected} run={run} index={index} onLocate={locate}
               reference={reference} onExchange={setSelectedExchange} />
               : !exchange && <p className={graph.note}>Sélectionnez une cellule sur la carte ou recherchez son identifiant.</p>}
+            {selected && fishing.visible && <CellFishingReading fishing={fishing} cell={selected} />}
           </aside>
         </div>
         <GuiersProvenance run={run} frame={frame} />
