@@ -34,7 +34,7 @@ const measures = {
 type Measure = keyof typeof measures;
 type Boat = FishingResult['boats'][number];
 
-export function useGuiersFishing(cells?: readonly GuiersCell[]) {
+export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = false) {
   const [visible, setVisible] = useState(false);
   const [assets, setAssets] = useState<{ catalog: FishingCatalog; network: NavigationGraph }>();
   const [result, setResult] = useState<FishingResult>();
@@ -68,7 +68,7 @@ export function useGuiersFishing(cells?: readonly GuiersCell[]) {
   }, [result, cells]);
 
   useEffect(() => {
-    if (!visible || assets) return;
+    if ((!visible && !loadAssets) || assets) return;
     const controller = new AbortController();
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
     Promise.all([requestApiJson(`${endpoint}/catalog`, { signal }),
@@ -81,7 +81,7 @@ export function useGuiersFishing(cells?: readonly GuiersCell[]) {
       setAssets({ catalog: data, network: navigation });
     }).catch(failure => { if (!controller.signal.aborted) setError(errorText(failure)); });
     return () => controller.abort();
-  }, [visible, assets]);
+  }, [visible, assets, loadAssets]);
 
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -365,7 +365,10 @@ export function GuiersFishingOverlay({ fishing, project, zoom }: {
   </g>;
 }
 
-export function GuiersFishingReading({ fishing, locate }: { fishing: Fishing; locate: (id: string) => void }) {
+export function GuiersFishingReading({ fishing, locate, netCapture }: {
+  fishing: Fishing; locate: (id: string) => void;
+  netCapture?: (netId: string, day: number) => number;
+}) {
   const { result, clock } = fishing;
   if (!result) return null;
   const net = result.nets.find(net => net.id === fishing.selectedNetId);
@@ -381,6 +384,8 @@ export function GuiersFishingReading({ fishing, locate }: { fishing: Fishing; lo
         {motion?.trip && clock.day < motion.trip.finishDay && <> · {actionNames[motion.trip.operation]}</>}</p>
         <p>{format.format(boat.distanceKm)} km · {format.format(boat.navigationHours)} h de navigation
           · {format.format(boat.cumulativeKmHours)} km·h sur le programme</p>
+        {netCapture && <p>Captures cumulées des filets de la pirogue · {format.format(result.nets
+          .filter(net => net.boatId === boat.id).reduce((sum, net) => sum + netCapture(net.id, clock.day), 0))} kg</p>}
         <details><summary>Sorties et filets associés</summary>
           <ul>{boat.trips.map(trip => <li key={trip.tripId}>
             <button type="button" onClick={() => clock.seek(trip.startDay)}>{actionNames[trip.operation]} · {dayLabel(trip.startDay)}</button>
@@ -392,17 +397,23 @@ export function GuiersFishingReading({ fishing, locate }: { fishing: Fishing; lo
         </details>
       </>}
     </section>
-    {net && <NetReading fishing={fishing} net={net} locate={locate} />}
+    {net && <NetReading fishing={fishing} net={net} locate={locate} netCapture={netCapture} />}
   </>;
 }
 
-function NetReading({ fishing, net, locate }: { fishing: Fishing; net: NetResult; locate: (id: string) => void }) {
+function NetReading({ fishing, net, locate, netCapture }: {
+  fishing: Fishing; net: NetResult; locate: (id: string) => void;
+  netCapture: ((netId: string, day: number) => number) | undefined;
+}) {
   const geometry = fishing.geometries.get(net.geometryId)!;
   const day = fishing.clock.day;
   const state = netAt(net, day, geometry.lengthKm);
   const last = (kind: (typeof net.events)[number]['kind']) =>
     net.events.findLast(event => event.kind === kind && event.day <= day)?.day;
   const nextRemoval = net.events.find(event => event.kind === 'remove' && event.day > day)?.day;
+  const recoveredThrough = net.events.findLast(event => event.kind !== 'deploy' && event.day <= day);
+  const captured = netCapture?.(net.id, day);
+  const attributed = recoveredThrough ? netCapture?.(net.id, recoveredThrough.day) : 0;
   const lengths = new Map<string | null, number>();
   for (const portion of geometry.portions) lengths.set(portion.cellId, (lengths.get(portion.cellId) ?? 0) + portion.lengthKm);
   return <section className={styles.reading} aria-label="Fiche de filet">
@@ -421,6 +432,12 @@ function NetReading({ fishing, net, locate }: { fishing: Fishing; net: NetResult
       <dd>{displayDate(nextRemoval ?? last('remove'))}</dd>
       <dt>Immersion écoulée</dt><dd>{format.format(state.immersionHours)} h</dd>
       <dt>Effort cumulé</dt><dd>{format.format(state.cumulativeKmHours)} km·h</dd>
+      {captured !== undefined && attributed !== undefined && <>
+        <dt>Captures cumulées</dt><dd>{format.format(captured)} kg</dd>
+        <dt>Captures attribuées aux opérations</dt><dd>{format.format(attributed)} kg</dd>
+        <dt>Captures depuis la dernière opération de récupération</dt>
+        <dd>{format.format(captured - attributed)} kg</dd>
+      </>}
     </dl>
     <details><summary>Détails scientifiques du filet</summary>
       <p>Filet dormant · immersion souhaitée {format.format(net.desiredImmersionHours)} h
@@ -433,6 +450,11 @@ function NetReading({ fishing, net, locate }: { fishing: Fishing; net: NetResult
       <ol>{net.events.map(event => <li key={event.tripId} data-fishing-event={event.kind}>
         <button type="button" onClick={() => fishing.clock.seek(event.day)}>{actionNames[event.kind]} · {dayLabel(event.day)}</button>
         {' '}{phaseNames[event.before]} → {phaseNames[event.after]} · modèle {event.nativeId}, port {event.nativePort}
+        {netCapture && event.kind !== 'deploy' && (() => {
+          const previous = net.events.findLast(other => other.day < event.day && other.kind !== 'deploy');
+          const delta = netCapture(net.id, event.day) - (previous ? netCapture(net.id, previous.day) : 0);
+          return ' · ' + format.format(delta) + ' kg attribués';
+        })()}
       </li>)}</ol>
     </details>
   </section>;

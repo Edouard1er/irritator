@@ -13,6 +13,7 @@ compile_commands.json
 !/docs/SIG_HYBRIDE_GUIERS_V2.md
 !/docs/MATRICE_CAPITALISATION_VIABFISHSNG.md
 !/docs/PLAN_EXPERIMENTAL.md
+!/docs/FEUILLE_DE_ROUTE_GUIERS.md
 /local-sig-guiers/
 /scripts/guiers/__pycache__/
 /out

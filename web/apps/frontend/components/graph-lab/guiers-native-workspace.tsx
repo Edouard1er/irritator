@@ -12,6 +12,7 @@ import { usePlayback, type PlaybackSpeed } from '@/lib/graph-lab/use-playback';
 import type { GeoAtlasFeature } from '../../../../packages/contracts/geo-atlas';
 import { PlaybackPanel } from './simulation-view';
 import { GuiersMobilityControls, GuiersMobilityOverlay, GuiersMobilityReading, useGuiersMobility } from './guiers-mobility';
+import { GuiersCoupledWorkspace } from './guiers-coupled';
 import {
   CellFishingReading, FishingLegend, FishingMapTools, fishingFill, GuiersFishingControls, GuiersFishingOverlay,
   GuiersFishingReading, useGuiersFishing,
@@ -34,6 +35,7 @@ export function GuiersNativeWorkspace() {
   const mobility = useGuiersMobility();
   const [reference, setReference] = useState<GuiersReference>();
   const fishing = useGuiersFishing(reference?.cells);
+  const [coupled, setCoupled] = useState(false);
   const [links, setLinks] = useState<GuiersLink[]>();
   const [linksError, setLinksError] = useState<string>();
   const [referenceError, setReferenceError] = useState<string>();
@@ -145,10 +147,11 @@ export function GuiersNativeWorkspace() {
     <div className={`${graph.workspace} ${styles.workspace}`}>
       <header className={styles.header}>
         <div>
-          <h1>Diffusion dans le lac de Guiers</h1>
-          <p>Biomasse et densité simulées sur 100 jours.</p>
+          <h1>{coupled ? 'Diffusion et pêche dans le lac de Guiers' : 'Diffusion dans le lac de Guiers'}</h1>
+          <p>{coupled ? 'Biomasse, activités de pêche et captures dans une même simulation.' :
+            'Biomasse et densité simulées sur 100 jours.'}</p>
         </div>
-        <div className={styles.runControls} aria-label="Exécution native">
+        {!coupled && <div className={styles.runControls} aria-label="Exécution native">
           <label>Dates à collecter
             <select disabled={collectFlux || pendingStep !== undefined} value={requestedStep}
               onChange={event => setStep(event.target.value === '1' ? 1 : 0.1)}>
@@ -163,7 +166,7 @@ export function GuiersNativeWorkspace() {
           <button type="button" className={graph.primary} disabled={!reference || pendingStep !== undefined}
             onClick={() => void simulate()}>Simuler</button>
           {pendingStep !== undefined && <button type="button" onClick={cancel} disabled={cancelled}>Annuler</button>}
-        </div>
+        </div>}
       </header>
       {referenceError && <div className={graph.notice} role="alert">
         <p>{referenceError}</p>
@@ -171,6 +174,16 @@ export function GuiersNativeWorkspace() {
       </div>}
       {!referenceError && !reference && <p role="status">Chargement de la géographie de référence…</p>}
       {linksError && <p className={graph.notice} role="alert">Interfaces géographiques indisponibles. {linksError}</p>}
+      <label className={styles.boundaries}>
+        <input type="checkbox" checked={coupled} disabled={!reference} onChange={event => {
+          clock.pause();
+          mobility.clock.pause();
+          fishing.clock.pause();
+          setCoupled(event.target.checked);
+        }} /> Diffusion et pêche couplées
+      </label>
+      {reference && coupled && <GuiersCoupledWorkspace reference={reference} links={links} />}
+      {!coupled && <>
       {runError && <p className={graph.notice} role="alert">Simulation indisponible. {runError}</p>}
       {pendingStep !== undefined && !cancelled && <p role="status">Calcul natif en cours · pas de {pendingStep === 1 ? '1' : '0,1'} jour…</p>}
       {cancelled && <p role="status">Simulation annulée.</p>}
@@ -285,6 +298,7 @@ export function GuiersNativeWorkspace() {
           </aside>
         </div>
         <GuiersProvenance run={run} frame={frame} />
+      </>}
       </>}
     </div>
   </main>;

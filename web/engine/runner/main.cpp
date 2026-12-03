@@ -358,7 +358,7 @@ D execute(const D& doc,const D& catalog) {
 int run_graph6d(std::string_view scenario, std::string_view variant = "graph-6d-gain-observation");
 int run_configured_graph6d(const rapidjson::Value& request);
 int run_generic_graph(const rapidjson::Value& request, bool export_files);
-int run_guiers_mobility(const rapidjson::Value& request, bool fishing);
+int run_guiers_mobility(const rapidjson::Value& request, bool fishing, bool coupled);
 #endif
 
 int main(int argc,char** argv) {
@@ -376,7 +376,8 @@ int main(int argc,char** argv) {
 #ifdef IRRITATOR_RUNNER_NATIVE_PROJECTS
         const auto command = argc == 2 ? std::string_view(argv[1]) : std::string_view{};
         const bool generic = command == "--graph-generic" || command == "--graph-generic-export";
-        const bool fishing = command == "--guiers-fishing";
+        const bool coupled = command == "--guiers-coupled";
+        const bool fishing = command == "--guiers-fishing" || coupled;
         const bool mobility = command == "--guiers-mobility" || fishing;
         if (generic || mobility || command == "--graph6d-configured") {
             std::string input;
@@ -399,7 +400,7 @@ int main(int argc,char** argv) {
                 fail("LIMIT_EXCEEDED", "Generic graph v1 stdin exceeds 128 KiB");
             try {
                 if (mobility)
-                    return run_guiers_mobility(request, fishing);
+                    return run_guiers_mobility(request, fishing, coupled);
                 return generic ? run_generic_graph(request, command == "--graph-generic-export") : run_configured_graph6d(request);
             } catch (const std::invalid_argument& error) {
                 fail("INVALID_MODEL", error.what());
@@ -409,6 +410,7 @@ int main(int argc,char** argv) {
                 result.native = error.native_code;
                 throw result;
             } catch (const std::bad_alloc&) {
+                if (coupled) fail("MEMORY_LIMIT", "Native coupled graph memory allocation failed");
                 if (generic && request.IsObject() && request.HasMember("schemaVersion") && request["schemaVersion"] == 2)
                     fail("MEMORY_LIMIT", "Native graph memory allocation failed");
                 throw;

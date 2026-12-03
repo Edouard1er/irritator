@@ -11,6 +11,8 @@ import { mobilityLimits, type MobilityRequest, type MobilityResult } from '../..
 import { planMobility, readMobilityResult } from './guiers-mobility.js';
 import { fishingLimits, type FishingRequest, type FishingResult } from '../../../../packages/contracts/guiers-fishing.js';
 import { planFishing, readFishingResult } from './guiers-fishing.js';
+import type { CoupledRequest, CoupledResult } from '../../../../packages/contracts/guiers-coupled.js';
+import { planCoupled, readCoupledResult } from './guiers-coupled.js';
 
 // 82 aligned series of up to 10,001 doubles. This budget applies only to 6D.
 const graph6dStdoutLimit = 24 * 1024 * 1024;
@@ -87,6 +89,8 @@ export interface Engine {
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<MobilityResult, 'runId'>>;
   runGuiersFishing?(configuration: FishingRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<FishingResult, 'runId'>>;
+  runGuiersCoupled?(configuration: CoupledRequest, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<CoupledResult, 'runId'>>;
   close(): Promise<void>;
 }
 export type LaunchProcess = (executable: string, args: string[]) => ChildProcessWithoutNullStreams;
@@ -255,13 +259,26 @@ export class ProcessEngine implements Engine {
     return this.runNativeProject('--guiers-fishing', plan.nativeRequest, fishingLimits.responseBytes, 'Guiers fishing',
       value => readFishingResult(value, plan), signal, reportFailure);
   }
+  async runGuiersCoupled(configuration: CoupledRequest, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void) {
+    const plan = planCoupled(configuration);
+    return this.runNativeProject('--guiers-coupled', plan.nativeRequest, fishingLimits.responseBytes, 'Guiers coupled',
+      value => readCoupledResult(value, plan), signal, reportFailure);
+  }
   private async runNativeProject<Result>(command: string, effective: unknown, stdoutLimit: number, label: string,
     parse: (value: unknown) => Result, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Result> {
     let result: RunnerResult | undefined;
     try {
       result = await this.invoke([command], JSON.stringify(effective), signal, stdoutLimit);
-      if (result.exitCode !== 0) throw nativeProjectError(graph6dNativeError(result)?.nativeCode, label);
+      if (result.exitCode !== 0) {
+        const failure = graph6dNativeError(result);
+        if (command === '--guiers-coupled' && failure?.nativeCode === 'NUMERICAL_DOMAIN')
+          throw new ApiError(failure.nativeCode, failure.nativeMessage, 422);
+        if (command === '--guiers-coupled' && failure?.nativeCode === 'OUTPUT_LIMIT')
+          throw nativeProjectError('LIMIT_EXCEEDED', label);
+        throw nativeProjectError(failure?.nativeCode, label);
+      }
       try {
         return parse(result.value);
       } catch {

@@ -1,0 +1,50 @@
+import { expect, test } from '@playwright/test';
+
+test('Guiers 8C compare les scénarios sur une horloge native commune', async ({ page }, testInfo) => {
+  let runs = 0;
+  page.on('request', request => {
+    if (request.method() === 'POST' && request.url().endsWith('/api/v2/guiers-coupled/run')) runs++;
+  });
+  await page.goto('/guiers-natif', { waitUntil: 'domcontentloaded' });
+  await page.getByLabel('Diffusion et pêche couplées').check();
+  const compare = page.getByRole('button', { name: 'Comparer S0, S1 et S2' });
+  await expect(compare).toBeEnabled();
+  const started = Date.now();
+  await compare.click();
+  const comparison = page.getByRole('region', { name: 'Comparaison des scénarios de pêche' });
+  await expect(comparison).toBeVisible();
+  const calculationMs = Date.now() - started;
+  await expect(comparison.getByRole('row').filter({ hasText: 'S0 · Concentration' })).toContainText('480');
+  await expect(comparison.getByRole('row').filter({ hasText: 'S1 · Réduction' })).toContainText('240');
+  await expect(comparison.getByRole('row').filter({ hasText: 'S2 · Redistribution' })).toContainText('480');
+  const reader = page.getByRole('region', { name: 'Lecture de la simulation couplée' });
+  const slider = reader.getByRole('slider');
+  const map = page.getByRole('region', { name: 'Carte du couplage' });
+  const scale = await map.getByText('Échelle commune', { exact: false }).innerText();
+  const seek = (day: number) => slider.evaluate((node: HTMLInputElement, day) => new Promise<number>(resolve => {
+    const start = performance.now();
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set!;
+    set.call(node, String(day));
+    node.dispatchEvent(new Event('input', { bubbles: true }));
+    node.dispatchEvent(new Event('change', { bubbles: true }));
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now() - start)));
+  }), day);
+  const interaction = await seek(0.8);
+  await expect(map.locator('[data-fishing-net]').first()).toBeVisible();
+  await page.getByRole('combobox', { name: 'Cellule', exact: true }).selectOption('C0134');
+  await expect(page.getByRole('region', { name: 'Bilan couplé de la cellule' })).toContainText('Diffusion nette cumulée');
+  await expect(page.getByRole('region', { name: 'Fiche de filet' })).toContainText('Captures cumulées');
+  await page.screenshot({ path: testInfo.outputPath('01-couplage-filet-actif.png'), fullPage: true });
+  await comparison.getByRole('button', { name: 'S2 · Redistribution' }).click();
+  await expect(slider).toHaveValue('0.8');
+  await expect(map.getByText('Échelle commune', { exact: false })).toHaveText(scale);
+  await reader.getByRole('button', { name: 'Fin', exact: true }).click();
+  await map.getByRole('button', { name: 'Recentrer le lac' }).click();
+  await expect(map.locator('[data-fishing-net]')).toHaveCount(0);
+  await expect(reader).toContainText('11,37 kg');
+  await page.screenshot({ path: testInfo.outputPath('02-comparaison-mbane.png'), fullPage: true });
+  await page.getByLabel('Diffusion et pêche couplées').uncheck();
+  await expect(page.getByRole('button', { name: 'Simuler', exact: true })).toBeVisible();
+  expect(runs).toBe(3);
+  await testInfo.attach('mesures', { body: JSON.stringify({ calculationMs, interaction, runs }), contentType: 'application/json' });
+});

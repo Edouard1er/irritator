@@ -15,6 +15,7 @@ const config: NextConfig = {
       { source: '/api/v2/graph-generic/run', destination: `${api}/api/v2/graph-generic/run` },
       { source: '/api/v2/guiers-mobility/:path*', destination: `${api}/api/v2/guiers-mobility/:path*` },
       { source: '/api/v2/guiers-fishing/:path*', destination: `${api}/api/v2/guiers-fishing/:path*` },
+      { source: '/api/v2/guiers-coupled/run', destination: `${api}/api/v2/guiers-coupled/run` },
     ];
   },
 };

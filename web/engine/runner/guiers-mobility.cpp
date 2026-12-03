@@ -6,7 +6,10 @@
 #include <chrono>
 #include <iostream>
 #include <map>
+#include <optional>
+#include <set>
 #include <vector>
+#include "guiers-coupled.hpp"
 
 namespace {
 constexpr unsigned max_boats = 100;
@@ -60,7 +63,7 @@ unsigned index(const Value& object, const char* key, unsigned limit)
     return value.GetUint();
 }
 
-void configure_net(irt::hierarchical_state_machine& hsm)
+void configure_net(irt::hierarchical_state_machine& hsm, bool coupled)
 {
     using machine = irt::hierarchical_state_machine;
     using port = machine::variable;
@@ -79,7 +82,7 @@ void configure_net(irt::hierarchical_state_machine& hsm)
         const auto mask = static_cast<irt::u8>(0b1000u >> operation);
         state.condition.set(mask, mask);
         state.if_transition = to;
-        state.if_action.set_output(output, 1.f);
+        state.if_action.set_output(output, coupled && operation == 2 ? 0.f : 1.f);
     };
     transition(ready, immersed, 0, port::port_0);
     transition(removed, immersed, 0, port::port_0);
@@ -87,9 +90,47 @@ void configure_net(irt::hierarchical_state_machine& hsm)
     transition(retained, retained, 1, port::port_1);
     transition(immersed, removed, 2, port::port_2);
 }
+
+guiers_coupled::configuration ecology_configuration(const Value& request, unsigned nets, double end)
+{
+    const auto& input = field(request, "ecology");
+    guiers_coupled::configuration config{
+        number(input, "quantumDensity", 0.001, 0.1),
+        number(input, "sampleStepDay", 0.001, 1.)};
+    const auto& cells = field(input, "cells");
+    const auto& edges = field(input, "edges");
+    const auto& shares = field(input, "shares");
+    if (!cells.IsArray() || cells.Empty() || cells.Size() > 449 ||
+        !edges.IsArray() || edges.Size() > 679 || !shares.IsArray() || shares.Size() > 1000)
+        throw std::invalid_argument("Invalid coupled topology dimensions");
+    if ((std::ceil(end / config.step) + 1.) *
+        (4 + 6 * cells.Size() + edges.Size() + 3 * shares.Size()) > 1'000'000.)
+        throw run_error("OUTPUT_LIMIT", "Coupled grid exceeds its observation budget");
+    for (const auto& cell : cells.GetArray())
+        config.cells.push_back({number(cell, "areaKm2", 4e-6, 1e4),
+                                number(cell, "initialBiomassKg", 0., 1e9)});
+    std::set<std::pair<unsigned, unsigned>> seen;
+    for (const auto& edge : edges.GetArray()) {
+        const auto from = index(edge, "from", cells.Size());
+        const auto to = index(edge, "to", cells.Size());
+        if (from >= to || !seen.emplace(from, to).second)
+            throw std::invalid_argument("Unexpected coupled interface endpoints");
+        config.edges.push_back({from, to, number(edge, "conductance", 0., 1e3)});
+    }
+    seen.clear();
+    for (const auto& share : shares.GetArray()) {
+        const auto net = index(share, "net", nets);
+        const auto cell = index(share, "cell", cells.Size());
+        if (!seen.emplace(net, cell).second)
+            throw std::invalid_argument("Repeated coupled net and cell");
+        config.shares.push_back({net, cell, number(share, "lengthKm", 1e-9, 100.),
+                                 number(share, "beta", 0., 1.)});
+    }
+    return config;
+}
 }
 
-int run_guiers_mobility(const Value& request, bool fishing)
+int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
 {
     const auto started = clock_type::now();
     const double end = number(request, "endDay", 1e-6, 100.);
@@ -134,10 +175,14 @@ int run_guiers_mobility(const Value& request, bool fishing)
     if (count - boats.Size() > 10000)
         throw run_error("COMPUTATION_LIMIT", "Mobility stage budget exceeded");
 
+    const auto config = coupled ? ecology_configuration(request, nets, end)
+                                : guiers_coupled::configuration{};
+    const auto added_models = config.model_budget();
     irt::simulation_reserve_definition reserve;
     if (fishing) reserve.hsms = static_cast<int>(nets);
     irt::simulation sim{reserve};
-    if (!sim.grow_models_to(count + nets) || !sim.grow_connections_to(count + nets))
+    if (!sim.grow_models_to(count + nets + added_models) ||
+        !sim.grow_connections_to(count + nets + 3 * added_models))
         throw run_error("MEMORY_LIMIT", "Reserve mobility models and links");
     sim.limits.set_bound(0., std::nextafter(end, std::numeric_limits<double>::infinity()));
     std::map<irt::model_id, std::pair<unsigned, unsigned>> watches;
@@ -145,7 +190,7 @@ int run_guiers_mobility(const Value& request, bool fishing)
     std::vector<irt::model_id> net_ids;
     for (unsigned i = 0; i < nets; ++i) {
         auto& machine = sim.hsms.alloc();
-        configure_net(machine);
+        configure_net(machine, coupled);
         auto& wrapper = sim.alloc<irt::hsm_wrapper>();
         const auto id = sim.get_id(wrapper);
         sim.parameters[id].set_hsm_wrapper(irt::ordinal(sim.hsms.get_id(machine)));
@@ -176,7 +221,10 @@ int run_guiers_mobility(const Value& request, bool fishing)
                                        sim.models.get(net_ids[trip.net]), trip.operation),
                            "INITIALIZATION_ERROR", "Connect arrival to fishing net");
     }
+    std::optional<guiers_coupled::graph> ecology;
+    if (coupled) ecology.emplace(sim, config, end, net_ids);
     require_native(sim.initialize(), "INITIALIZATION_ERROR", "Initialize mobility fleet");
+    if (ecology) ecology->start();
     for (const auto& [id, _] : watches)
         require_native(sim.watch(id), "OBSERVATION_ERROR", "Watch mobility output");
     for (const auto& [id, _] : net_watches)
@@ -186,17 +234,35 @@ int run_guiers_mobility(const Value& request, bool fishing)
     emissions.reserve(count);
     std::vector<emission> net_emissions;
     unsigned steps = 0;
+    unsigned same_date_steps = 0;
+    double previous_date = -1.;
+    bool operation_at_date = false;
     clock_type::duration collection{};
-    while (sim.next_time() <= end) {
-        if (++steps > count + (fishing ? fleet.size() : 0))
+    while (sim.next_time() <= end || (ecology && ecology->next_sample() <= end)) {
+        if (ecology && ecology->next_sample() < sim.next_time()) {
+            ecology->sample(ecology->next_sample());
+            continue;
+        }
+        if (!ecology && ++steps > count + (fishing ? fleet.size() : 0))
             throw run_error("COMPUTATION_LIMIT", "Mobility scheduler budget exceeded");
+        if (ecology) {
+            const auto date = sim.next_time();
+            same_date_steps = date == previous_date ? same_date_steps + 1 : 1;
+            previous_date = date;
+            if (ecology->steps >= 500'000 || same_date_steps > 2'000)
+                throw run_error("COMPUTATION_LIMIT", "Coupled scheduler budget exceeded at day " + std::to_string(date));
+        }
         require_native(sim.run(), "EXECUTION_ERROR", "Advance mobility fleet");
         const auto before_collection = clock_type::now();
+        if (ecology && !sim.watched_events().empty()) ++steps;
         for (const auto& event : sim.watched_events()) {
             if (const auto net = net_watches.find(event.mdl); net != net_watches.end()) {
-                if (event.port < 0 || event.port >= 3 || event.value != 1. || net_emissions.size() >= fleet.size())
+                if (event.port < 0 || event.port >= 3 ||
+                    event.value != (coupled && event.port == 2 ? 0. : 1.) ||
+                    net_emissions.size() >= fleet.size())
                     throw run_error("OBSERVATION_ERROR", "Invalid fishing net output");
                 net_emissions.push_back({event.t, net->second, static_cast<unsigned>(event.port), event.mdl});
+                operation_at_date = true;
                 continue;
             }
             const auto [boat, stage] = watches.at(event.mdl);
@@ -206,11 +272,20 @@ int run_guiers_mobility(const Value& request, bool fishing)
         }
         sim.clear_watched_events();
         collection += clock_type::now() - before_collection;
+        if (ecology) {
+            ecology->step();
+            if (sim.next_time() > previous_date &&
+                (operation_at_date || ecology->next_sample() == previous_date)) {
+                ecology->sample(previous_date);
+                operation_at_date = false;
+            }
+        }
     }
     if (emissions.size() != count)
         throw run_error("OBSERVATION_ERROR", "Missing mobility emissions");
     if (fishing && net_emissions.size() != fleet.size())
         throw std::invalid_argument("A fishing net did not accept its operation");
+    if (ecology) ecology->finish();
     require_native(sim.finalize(), "EXECUTION_ERROR", "Finalize mobility fleet");
     const auto native_ms = milliseconds(clock_type::now() - started);
     std::ranges::sort(emissions, [](const emission& a, const emission& b) {
@@ -246,6 +321,11 @@ int run_guiers_mobility(const Value& request, bool fishing)
             return std::tie(a.day, a.boat, a.stage) < std::tie(b.day, b.boat, b.stage);
         });
         write_emissions("netEmissions", net_emissions);
+    }
+    if (ecology) {
+        ecology->model_count += count + nets;
+        ecology->connection_count += count;
+        ecology->write(writer);
     }
     writer.EndObject();
     std::cout << output.GetString() << '\n';

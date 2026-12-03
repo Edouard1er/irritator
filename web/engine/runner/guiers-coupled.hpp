@@ -1,0 +1,386 @@
+#pragma once
+
+// Additive pure-diffusion composition using the same QSS3 density gain,
+// oriented gradient and opposite fluxes as the historical Cell/Edge registry.
+namespace guiers_coupled {
+using irt::model_id;
+using graph_native::run_error;
+using graph_native::require_native;
+
+struct cell_input { double area, initial; };
+struct edge_input { unsigned from, to; double conductance; };
+struct share_input { unsigned net, cell; double length, beta; };
+
+struct configuration {
+    double quantum, step;
+    std::vector<cell_input> cells;
+    std::vector<edge_input> edges;
+    std::vector<share_input> shares;
+
+    unsigned model_budget() const
+    {
+        return static_cast<unsigned>(3 * cells.size() + 5 * edges.size() + 7 * shares.size());
+    }
+};
+
+struct cell {
+    model_id stock, density, effort{}, harvest{};
+    std::vector<model_id> incoming, efforts, harvests;
+};
+
+struct edge {
+    model_id flux;
+    double origin = 0., integral = 0.;
+    std::array<double, 3> jet{};
+
+    double integrated(double date) const
+    {
+        const auto h = date - origin;
+        return integral + h * (jet[0] + h * (jet[1] / 2. + h * jet[2] / 3.));
+    }
+};
+
+struct share { model_id effort, rate, cumulative; };
+
+struct polynomial {
+    double origin;
+    std::array<double, 4> coefficients;
+
+    double minimum(double date) const
+    {
+        const auto [a, b, c, d] = coefficients;
+        const auto h = date - origin;
+        const auto value = [&](double t) { return ((d * t + c) * t + b) * t + a; };
+        const auto final = value(h);
+        if (!std::isfinite(final)) return final;
+        auto result = std::min(a, final);
+        const auto test = [&](double t) {
+            if (t > 0. && t < h) result = std::min(result, value(t));
+        };
+        if (d == 0.) {
+            if (c != 0.) test(-b / (2. * c));
+        } else {
+            const auto discriminant = c * c - 3. * d * b;
+            if (discriminant >= 0.) {
+                const auto q = -c - std::copysign(std::sqrt(discriminant), c);
+                test(q / (3. * d));
+                if (q != 0.) test(b / q);
+            }
+        }
+        return result;
+    }
+};
+
+class graph {
+public:
+    graph(irt::simulation& sim, const configuration& config, double end,
+          const std::vector<model_id>& nets)
+        : m_sim(sim), m_config(config), m_end(end), m_grid_count(static_cast<unsigned>(std::ceil(end / config.step)))
+    {
+        for (const auto& input : config.cells) {
+            const auto stock = integrator(input.initial, input.area * config.quantum);
+            const auto density = gain(stock, 1. / input.area);
+            m_cells.push_back({stock, density});
+        }
+        for (const auto& input : config.edges) {
+            const auto gradient = alloc<irt::qss3_wsum_2>();
+            sim.parameters[gradient].set_wsum2(1., -1.);
+            connect(m_cells[input.from].density, gradient, 0);
+            connect(m_cells[input.to].density, gradient, 1);
+            const auto flux = gain(gradient, input.conductance);
+            m_cells[input.to].incoming.push_back(flux);
+            m_cells[input.from].incoming.push_back(gain(flux, -1.));
+            m_edges.push_back({flux});
+        }
+        for (const auto& input : config.shares) {
+            const auto effort = alloc<irt::qss3_gain>();
+            sim.parameters[effort].set_gain(input.length);
+            connect(nets[input.net], effort, 0, 0);
+            connect(nets[input.net], effort, 0, 2);
+            const auto intensity = gain(effort, input.beta);
+            const auto product = alloc<irt::qss3_multiplier>();
+            auto& target = m_cells[input.cell];
+            connect(intensity, product, 0);
+            connect(target.density, product, 1);
+            const auto rate = gain(product, 1.);
+            const auto cumulative = integrator(0., 0.001);
+            connect(rate, cumulative);
+            target.efforts.push_back(effort);
+            target.harvests.push_back(rate);
+            m_shares.push_back({effort, rate, cumulative});
+        }
+        for (auto& target : m_cells) {
+            const auto diffusion = sum(target.incoming);
+            target.effort = sum(target.efforts);
+            target.harvest = sum(target.harvests);
+            if (irt::is_defined(target.harvest)) {
+                const auto derivative = alloc<irt::qss3_wsum_2>();
+                sim.parameters[derivative].set_wsum2(1., -1.);
+                if (irt::is_defined(diffusion))
+                    connect(diffusion, derivative);
+                connect(target.harvest, derivative, 1);
+                connect(derivative, target.stock);
+            } else if (irt::is_defined(diffusion)) {
+                connect(diffusion, target.stock);
+            }
+        }
+    }
+
+    void start()
+    {
+        for (unsigned i = 0; i < m_cells.size(); ++i) {
+            const auto& cell = m_cells[i];
+            track(cell.stock, "biomass of cell index " + std::to_string(i));
+            track(cell.density, "density of cell index " + std::to_string(i));
+        }
+        for (unsigned i = 0; i < m_shares.size(); ++i)
+            track(m_shares[i].rate, "catch rate of share index " + std::to_string(i));
+        for (unsigned i = 0; i < m_edges.size(); ++i) {
+            const auto& gain = irt::get_dyn<irt::qss3_gain>(m_sim.models.get(m_edges[i].flux));
+            // An unconnected port would never appear in active_output_ports.
+            m_flux_ports.emplace(gain.y[0], i);
+        }
+    }
+
+    double next_sample() const
+    {
+        if (m_grid > m_grid_count) return std::numeric_limits<double>::infinity();
+        return m_grid == m_grid_count ? m_end : std::min(m_end, m_grid * m_config.step);
+    }
+
+    void step()
+    {
+        ++steps;
+        for (const auto type : m_sim.transitions.types())
+            transitions += m_sim.transitions.models(type).size();
+        const auto date = m_sim.current_time();
+        for (const auto type : {irt::dynamics_type::qss3_integrator, irt::dynamics_type::qss3_gain})
+            for (const auto id : m_sim.transitions.models(type))
+                if (const auto found = m_checked.find(id); found != m_checked.end()) {
+                    validate_segment(found->second, date);
+                    found->second.segment = native_segment(id);
+                }
+        messages += m_sim.active_output_messages.size();
+        for (std::size_t i = 0; i < m_sim.active_output_ports.size(); ++i) {
+            const auto port = m_sim.active_output_ports[i];
+            if (const auto found = m_flux_ports.find(port); found != m_flux_ports.end()) {
+                auto& edge = m_edges[found->second];
+                edge.integral = edge.integrated(date);
+                edge.origin = date;
+                const auto& message = m_sim.active_output_messages[i];
+                edge.jet = {message[0], message[1], message[2]};
+            }
+        }
+    }
+
+    void finish() const
+    {
+        for (const auto& [id, check] : m_checked)
+            validate_segment(check, m_end);
+    }
+
+    void sample(double date)
+    {
+        if (m_sim.next_time() <= date)
+            throw run_error("OBSERVATION_ERROR", "Coupled date is not physically closed");
+        const auto began = graph_native::clock_type::now();
+        if (date == next_sample()) m_grid = date == m_end ? m_grid_count + 1 : m_grid + 1;
+        const auto columns = 4 + 6 * m_cells.size() + m_edges.size() + 3 * m_shares.size();
+        if ((m_dates.size() + 1) * columns > 1'000'000)
+            throw run_error("OUTPUT_LIMIT", "Coupled observation budget exceeded");
+        m_dates.push_back(date);
+        std::vector<double> diffusion(m_cells.size()), captures(m_cells.size());
+        double mass = 0., caught = 0., initial = 0.;
+        for (unsigned i = 0; i < m_shares.size(); ++i) {
+            const auto& share = m_shares[i];
+            const double effort = read_gain(share.effort, date);
+            const double rate = read_gain(share.rate, date);
+            const double cumulative = read_stock(share.cumulative, date);
+            if (rate < -1e-12 || cumulative < -1e-12)
+                throw run_error("NUMERICAL_DOMAIN", "Negative native catch at day " + std::to_string(date));
+            append(m_captures, effort, rate, cumulative);
+            captures[m_config.shares[i].cell] += cumulative;
+            caught += cumulative;
+        }
+        for (unsigned i = 0; i < m_edges.size(); ++i) {
+            const auto& input = m_config.edges[i];
+            const double integral = m_edges[i].integrated(date);
+            diffusion[input.from] -= integral;
+            diffusion[input.to] += integral;
+            append(m_flux, read_gain(m_edges[i].flux, date));
+        }
+        for (unsigned i = 0; i < m_cells.size(); ++i) {
+            const auto& cell = m_cells[i];
+            const double stock = read_stock(cell.stock, date);
+            const double density = read_gain(cell.density, date);
+            if (stock < -1e-12 || density < -1e-12)
+                throw run_error("NUMERICAL_DOMAIN", "Negative native biomass or density in cell index " +
+                                std::to_string(i) + " at day " + std::to_string(date));
+            const auto residual = stock + captures[i] - diffusion[i] - m_config.cells[i].initial;
+            append(m_values, stock, density, read_sum(cell.effort, date),
+                   read_sum(cell.harvest, date), diffusion[i], residual);
+            mass += stock;
+            initial += m_config.cells[i].initial;
+        }
+        append(m_mass, mass, caught, mass + caught - initial);
+        collection += graph_native::clock_type::now() - began;
+    }
+
+    template<class Writer>
+    void write(Writer& writer) const
+    {
+        writer.Key("coupled"); writer.StartObject();
+        writer.Key("coreSha256"); writer.String(IRRITATOR_RUNNER_QSS_CORE_SHA256);
+        writer.Key("engineVersion"); writer.String(IRRITATOR_RUNNER_ENGINE_VERSION);
+        writer.Key("physicalSteps"); writer.Uint64(steps);
+        writer.Key("transitions"); writer.Uint64(transitions);
+        writer.Key("messages"); writer.Uint64(messages);
+        writer.Key("models"); writer.Uint(model_count);
+        writer.Key("connections"); writer.Uint(connection_count);
+        writer.Key("collectionMs");
+        writer.Double(std::chrono::duration<double, std::milli>(collection).count());
+        const auto values = [&](const char* key, const std::vector<double>& data) {
+            writer.Key(key); writer.StartArray();
+            for (const auto value : data) writer.Double(value);
+            writer.EndArray();
+        };
+        values("dates", m_dates);
+        values("cells", m_values);
+        values("flux", m_flux);
+        values("shares", m_captures);
+        values("mass", m_mass);
+        writer.EndObject();
+    }
+
+    std::uint64_t steps = 0;
+    unsigned model_count = 0, connection_count = 0;
+
+private:
+    struct checked_segment { std::string label; polynomial segment; };
+
+    polynomial native_segment(model_id id) const
+    {
+        const auto& model = m_sim.models.get(id);
+        if (model.type == irt::dynamics_type::qss3_integrator) {
+            const auto& stock = irt::get_dyn<irt::qss3_integrator>(model);
+            return {stock.physical_origin, {stock.X, stock.u, stock.mu / 2., stock.pu / 3.}};
+        }
+        const auto& gain = irt::get_dyn<irt::qss3_gain>(model);
+        return {model.tl, {gain.k * gain.value[0], gain.k * gain.value[1],
+                           gain.k * gain.value[2], 0.}};
+    }
+
+    void track(model_id id, std::string label)
+    {
+        m_checked.emplace(id, checked_segment{std::move(label), native_segment(id)});
+    }
+
+    static void validate_segment(const checked_segment& check, double date)
+    {
+        if (date <= check.segment.origin) return;
+        const auto minimum = check.segment.minimum(date);
+        if (!std::isfinite(minimum) || minimum < -1e-12) {
+            std::ostringstream error;
+            error.precision(17);
+            error << "Negative or non-finite " << check.label << " on [" << check.segment.origin
+                  << ", " << date << "], minimum " << minimum << ", jet";
+            for (const auto coefficient : check.segment.coefficients)
+                error << ' ' << coefficient;
+            throw run_error("NUMERICAL_DOMAIN", error.str());
+        }
+    }
+
+    template<class Dynamics>
+    model_id alloc()
+    {
+        ++model_count;
+        return m_sim.get_id(m_sim.alloc<Dynamics>());
+    }
+
+    void connect(model_id from, model_id to, int input = 0, int output = 0)
+    {
+        require_native(m_sim.connect(m_sim.models.get(from), output, m_sim.models.get(to), input),
+                       "INITIALIZATION_ERROR", "Connect coupled ecology");
+        ++connection_count;
+    }
+
+    model_id gain(model_id from, double coefficient)
+    {
+        const auto to = alloc<irt::qss3_gain>();
+        m_sim.parameters[to].set_gain(coefficient);
+        connect(from, to);
+        return to;
+    }
+
+    model_id integrator(double initial, double quantum)
+    {
+        const auto id = alloc<irt::qss3_integrator>();
+        m_sim.parameters[id].set_integrator(initial, quantum);
+        return id;
+    }
+
+    model_id sum(std::vector<model_id> inputs)
+    {
+        while (inputs.size() > 1) {
+            std::vector<model_id> next;
+            for (std::size_t i = 0; i < inputs.size(); i += 2) {
+                if (i + 1 == inputs.size()) {
+                    next.push_back(inputs[i]);
+                    break;
+                }
+                const auto id = alloc<irt::qss3_sum_2>();
+                connect(inputs[i], id);
+                connect(inputs[i + 1], id, 1);
+                next.push_back(id);
+            }
+            inputs = std::move(next);
+        }
+        return inputs.empty() ? model_id{} : inputs.front();
+    }
+
+    template<class Dynamics>
+    double read(model_id id, double date) const
+    {
+        const auto& model = m_sim.models.get(id);
+        const auto value = irt::get_dyn<Dynamics>(model).observation(date, date - model.tl).value;
+        if (!std::isfinite(value))
+            throw run_error("OBSERVATION_ERROR", "Non-finite coupled observation");
+        return value;
+    }
+
+    double read_gain(model_id id, double date) const { return read<irt::qss3_gain>(id, date); }
+    double read_stock(model_id id, double date) const { return read<irt::qss3_integrator>(id, date); }
+    double read_sum(model_id id, double date) const
+    {
+        if (!irt::is_defined(id)) return 0.;
+        const auto& model = m_sim.models.get(id);
+        if (model.type == irt::dynamics_type::qss3_gain) return read_gain(id, date);
+        // The generic observation method for qss3_sum_2 uses its order-two
+        // branch. Read the coefficients of the actual order-three output.
+        const auto& v = irt::get_dyn<irt::qss3_sum_2>(model).values;
+        const auto h = date - model.tl;
+        return v[0] + v[1] + h * (v[2] + v[3] + h * (v[4] + v[5]));
+    }
+
+    template<class... Values>
+    static void append(std::vector<double>& target, Values... values)
+    {
+        if (!(std::isfinite(values) && ...))
+            throw run_error("OBSERVATION_ERROR", "Non-finite coupled balance");
+        (target.push_back(values), ...);
+    }
+
+    irt::simulation& m_sim;
+    const configuration& m_config;
+    double m_end;
+    unsigned m_grid_count, m_grid = 0;
+    std::uint64_t transitions = 0, messages = 0;
+    graph_native::clock_type::duration collection{};
+    std::vector<cell> m_cells;
+    std::vector<edge> m_edges;
+    std::vector<share> m_shares;
+    std::unordered_map<irt::output_port_id, unsigned> m_flux_ports;
+    std::unordered_map<model_id, checked_segment> m_checked;
+    std::vector<double> m_dates, m_values, m_flux, m_captures, m_mass;
+};
+}
