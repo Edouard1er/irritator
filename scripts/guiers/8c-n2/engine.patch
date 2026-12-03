@@ -1,0 +1,95 @@
+diff --git a/lib/include/irritator/core.hpp b/lib/include/irritator/core.hpp
+--- a/lib/include/irritator/core.hpp
++++ b/lib/include/irritator/core.hpp
+@@ -1183,12 +1183,13 @@
+     state_observer,
+     group_aggregate,
+     event_calendar,
+     temporal_pair,
++    n2_conservative,
+ };
+ 
+ constexpr int dynamics_type_last() noexcept
+ {
+-    return static_cast<int>(dynamics_type::temporal_pair);
++    return static_cast<int>(dynamics_type::n2_conservative);
+ }
+ 
+ constexpr int dynamics_type_size() noexcept { return dynamics_type_last() + 1; }
+@@ -9368,3 +9369,5 @@
++#include "n2-atom.hpp"
++
+ using dynamics_list = type_list<qss1_integrator,
+                                 qss1_multiplier,
+                                 qss1_cross,
+@@ -9528,7 +9531,8 @@
+                                 state_observer,
+                                 group_aggregate,
+                                 event_calendar,
+-                                temporal_pair>;
++                                temporal_pair,
++                                n2_conservative>;
+ 
+ template<typename T, typename... Ts>
+ consteval int type_list_index(type_list<Ts...>) noexcept
+diff --git a/lib/include/irritator/io.hpp b/lib/include/irritator/io.hpp
+--- a/lib/include/irritator/io.hpp
++++ b/lib/include/irritator/io.hpp
+@@ -205,6 +205,7 @@
+     "group_aggregate",
+     "event_calendar",
+     "temporal_pair",
++    "n2_conservative",
+ };
+ 
+ //! Try to get the dymamics type from a string. If the string is unknown,
+diff --git a/lib/include/irritator/helpers.hpp b/lib/include/irritator/helpers.hpp
+--- a/lib/include/irritator/helpers.hpp
++++ b/lib/include/irritator/helpers.hpp
+@@ -712,4 +712,6 @@
+     case dynamics_type::temporal_pair:
+         return std::invoke(std::forward<Function>(f), event_model_tag<event_kind::temporal_pair>{}, std::forward<Args>(args)...);
++    case dynamics_type::n2_conservative:
++        return std::invoke(std::forward<Function>(f), n2_conservative_tag{}, std::forward<Args>(args)...);
+     case dynamics_type::group_aggregate:
+         return std::invoke(std::forward<Function>(f), event_model_tag<event_kind::group>{}, std::forward<Args>(args)...);
+diff --git a/lib/src/json.cpp b/lib/src/json.cpp
+--- a/lib/src/json.cpp
++++ b/lib/src/json.cpp
+@@ -6551,7 +6551,10 @@
+               ch.id.mdl_type,
+               [&]<typename Tag>(const Tag tag, auto& files, auto& ids,
+                                 auto& compo, auto& param, auto& w) noexcept {
+-                  write(w, files, ids, tag, compo, param);
++                  if constexpr (std::is_same_v<Tag, n2_conservative_tag>)
++                      w.Null(); // Experimental harness-only state.
++                  else
++                      write(w, files, ids, tag, compo, param);
+               },
+               files, ids, compo, param, w);
+         }
+diff --git a/lib/src/io.cpp b/lib/src/io.cpp
+--- a/lib/src/io.cpp
++++ b/lib/src/io.cpp
+@@ -52,5 +52,8 @@
+ auto get_dynamics_type(std::string_view dynamics_name) noexcept
+   -> std::optional<dynamics_type>
+ {
++    if (dynamics_name == "n2_conservative")
++        return std::nullopt;
++
+     struct string_to_type {
+         std::string_view name;
+diff --git a/lib/src/parameter.cpp b/lib/src/parameter.cpp
+--- a/lib/src/parameter.cpp
++++ b/lib/src/parameter.cpp
+@@ -849,6 +849,9 @@
+     param.integers[time_func_tag::i_type] = ordinal(dyn.function);
+ }
+ 
++static void model_init(const parameter&, n2_conservative&) noexcept {}
++static void parameter_init(parameter&, const n2_conservative&) noexcept {}
++
+ parameter::parameter(const model& mdl) noexcept
+ {
+     dispatch(mdl, [&]<typename Dynamics>(const Dynamics& dyn) noexcept {
