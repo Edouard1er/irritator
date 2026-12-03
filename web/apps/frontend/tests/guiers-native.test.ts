@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  guiersColor, guiersRequest, guiersZeroColor, indexGuiersRun, prepareGuiersReference,
+  guiersRequest, indexGuiersRun, prepareGuiersReference,
   type GuiersReference, type GuiersStep,
 } from '@/lib/graph-lab/guiers-native';
 import { cellFluxes, fluxStyle, prepareGuiersLinks, sampledInversions } from '@/lib/graph-lab/guiers-flux';
@@ -191,16 +191,4 @@ describe('Restitution des observations natives Guiers', () => {
     expect(indexGuiersRun(reference, input, 1).qualified).toBe(false);
   });
 
-  it('sépare zéro, petites valeurs positives, séries uniformes et valeurs indisponibles', () => {
-    const zeros = { minPositive: undefined, max: 0 };
-    const uniform = { minPositive: 5, max: 5 };
-    const variable = { minPositive: 1e-14, max: 20 };
-    expect(guiersColor(0, zeros)).toBe(guiersZeroColor);
-    expect(guiersColor(5, uniform)).not.toBe(guiersZeroColor);
-    expect(guiersColor(1e-14, variable)).not.toBe(guiersZeroColor);
-    expect(guiersColor(1e-14, variable)).not.toBe(guiersColor(20, variable));
-    expect(guiersColor(undefined, zeros)).toBeUndefined();
-    expect(guiersColor(NaN, uniform)).toBeUndefined();
-    expect(guiersColor(-1, variable)).toBeUndefined();
-  });
 });

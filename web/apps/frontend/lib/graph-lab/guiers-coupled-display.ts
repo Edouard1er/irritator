@@ -1,0 +1,61 @@
+import { coupledCellColumns, coupledShareColumns, type CoupledResult } from '../../../../packages/contracts/guiers-coupled';
+import { includeGuiersValue, type GuiersMetric, type GuiersScale } from './guiers-display';
+
+export const guiersMeasures = {
+  biomass: { label: 'Biomasse', unit: 'kg' },
+  density: { label: 'Concentration des poissons', unit: 'kg/km²' },
+  effort: { label: 'Effort local', unit: 'km de filet actif' },
+  harvest: { label: 'Prélèvement', unit: 'kg/j' },
+  capture: { label: 'Captures cumulées', unit: 'kg' },
+} as const satisfies Record<GuiersMetric, { label: string; unit: string }>;
+
+const cellMetrics = ['biomass', 'density', 'effort', 'harvest'] as const;
+
+export function coupledCellValue(result: CoupledResult, frame: number, cell: number, column: number) {
+  return result.series.cells[(frame * result.cells.length + cell) * coupledCellColumns.length + column]!;
+}
+
+export function coupledCapturesByCell(result: CoupledResult, frame: number) {
+  const catches = new Float64Array(result.cells.length);
+  const offset = frame * result.shares.length * coupledShareColumns.length;
+  result.shares.forEach(({ cell }, i) => { catches[cell]! += result.series.shares[offset + i * coupledShareColumns.length + 2]!; });
+  return catches;
+}
+
+export function coupledMapScales(results: readonly CoupledResult[]) {
+  const scales: Record<GuiersMetric, GuiersScale> = {
+    biomass: { minPositive: undefined, max: 0 },
+    density: { minPositive: undefined, max: 0 },
+    effort: { minPositive: undefined, max: 0 },
+    harvest: { minPositive: undefined, max: 0 },
+    capture: { minPositive: undefined, max: 0 },
+  };
+  let fluxMaximum = 0;
+  for (const result of results) {
+    for (let offset = 0; offset < result.series.cells.length; offset += coupledCellColumns.length) {
+      cellMetrics.forEach((key, column) => includeGuiersValue(scales[key], result.series.cells[offset + column]!));
+    }
+    for (let frame = 0; frame < result.series.dates.length; frame++) {
+      for (const value of coupledCapturesByCell(result, frame)) includeGuiersValue(scales.capture, value);
+    }
+    for (const value of result.series.flux) {
+      if (Number.isFinite(value)) fluxMaximum = Math.max(fluxMaximum, Math.abs(value));
+    }
+  }
+  return { scales, fluxMaximum };
+}
+
+export function coupledTimeline(result: CoupledResult) {
+  const events = new Map<number, Set<string>>();
+  function add(day: number, label: string) {
+    const labels = events.get(day) ?? new Set<string>();
+    labels.add(label);
+    events.set(day, labels);
+  }
+  result.series.dates.forEach(day => add(day, 'Observation écologique'));
+  result.activity.boats.forEach(boat => boat.trips.forEach(trip =>
+    trip.events.forEach(event => add(event.day, 'Navigation'))));
+  const operations = { deploy: 'Pose', haul: 'Relève', remove: 'Retrait' };
+  result.activity.events.forEach(event => add(event.day, operations[event.kind]));
+  return { events, dates: [...events.keys()].sort((a, b) => a - b) };
+}

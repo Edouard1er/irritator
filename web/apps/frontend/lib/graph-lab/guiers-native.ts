@@ -1,6 +1,7 @@
 import { geometryPoints, validateAtlasGeometry, type GeoGeometry, type Position } from '../../../../packages/contracts/geo-atlas';
 import { graphBudget, parseGenericGraphResult, parseGenericGraphV2, type GenericGraphV2 } from '../../../../packages/contracts/graph-generic';
 import { indexGuiersFlux, type GuiersLink } from './guiers-flux';
+import { includeGuiersValue, type GuiersScale } from './guiers-display';
 
 export type GuiersStep = 1 | 0.1;
 export type GuiersVariable = 'biomass' | 'density';
@@ -113,11 +114,6 @@ function orderById(rows: unknown, expected: readonly { id: string }[], label: st
   });
 }
 
-export interface GuiersScale {
-  minPositive: number | undefined;
-  max: number;
-}
-
 export function indexGuiersRun(reference: GuiersReference, input: unknown, step: GuiersStep, links?: readonly GuiersLink[]) {
   const requested = guiersRequest(reference, step, links !== undefined);
   const raw = record(input);
@@ -151,14 +147,10 @@ export function indexGuiersRun(reference: GuiersReference, input: unknown, step:
 
   const stride = Math.round(1 / step);
   const days = Array.from({ length: frameCount }, (_, index) => result.beginDay + index / stride);
-  const extrema = {
-    biomass: { minPositive: Infinity, max: 0 },
-    density: { minPositive: Infinity, max: 0 },
+  const scales: Record<GuiersVariable, GuiersScale> = {
+    biomass: { minPositive: undefined, max: 0 },
+    density: { minPositive: undefined, max: 0 },
   };
-  function include(extent: typeof extrema.biomass, value: number) {
-    if (value > 0) extent.minPositive = Math.min(extent.minPositive, value);
-    extent.max = Math.max(extent.max, value);
-  }
   const frames = days.map((day, i) => {
     let mass = 0;
     let minDensity = Infinity;
@@ -168,8 +160,8 @@ export function indexGuiersRun(reference: GuiersReference, input: unknown, step:
       const b = biomass[i]!;
       const d = density[i]!;
       if (b < 0 || d < 0) throw new Error(`Observation négative · ${cell.id}, jour ${day}.`);
-      include(extrema.biomass, b);
-      include(extrema.density, d);
+      includeGuiersValue(scales.biomass, b);
+      includeGuiersValue(scales.density, d);
       mass += b;
       minDensity = Math.min(minDensity, d);
       maxDensity = Math.max(maxDensity, d);
@@ -187,25 +179,9 @@ export function indexGuiersRun(reference: GuiersReference, input: unknown, step:
     initialBiomassMatches && maximumMassDrift <= initialMass * 1e-6 && maximumMismatch <= 0.1;
   if (links && !qualified)
     throw new Error('Le résultat des flux ne satisfait pas les contrôles de la campagne 7C.');
-  const scale = ({ minPositive, max }: typeof extrema.biomass): GuiersScale =>
-    ({ minPositive: Number.isFinite(minPositive) ? minPositive : undefined, max });
-
   return { result, provenance, cells, days, frames, initialMass, maximumMassDrift, maximumMismatch, qualified,
     flux: links ? indexGuiersFlux(links, result) : undefined,
-    scales: { biomass: scale(extrema.biomass), density: scale(extrema.density) } };
+    scales };
 }
 
 export type GuiersRun = ReturnType<typeof indexGuiersRun>;
-
-export const guiersPalette = ['#d9f0ee', '#b4e2dc', '#83cdc7', '#52b0b2', '#2f8f9c', '#1b6c81', '#104a66', '#092d49'];
-export const guiersZeroColor = '#f7fbfa';
-
-export function guiersColor(value: number | undefined, scale: GuiersScale | undefined) {
-  if (value === undefined || !Number.isFinite(value) || value < 0 || !scale) return undefined;
-  if (value === 0) return guiersZeroColor;
-  const min = scale.minPositive;
-  if (min === undefined) return undefined;
-  if (min === scale.max) return guiersPalette[3];
-  const fraction = Math.min(1, Math.max(0, (value - min) / (scale.max - min)));
-  return guiersPalette[Math.min(guiersPalette.length - 1, Math.floor(fraction * guiersPalette.length))];
-}

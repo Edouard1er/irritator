@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { errorText, requestApiJson } from '@/lib/api/client';
+import { formatGuiersNumber } from '@/lib/graph-lab/guiers-display';
 import { boatAt, mobilityPhaseNames, segmentGeometry, simulatedTime } from '@/lib/graph-lab/guiers-mobility';
 import { usePlayback } from '@/lib/graph-lab/use-playback';
 import type { Position } from '../../../../packages/contracts/geo-atlas';
@@ -15,8 +16,7 @@ const eventName = {
   departure: 'Départ', enter: 'Entrée sur le segment', exit: 'Sortie du segment',
   arrival: 'Arrivée', wait: 'Début de l’attente', return: 'Départ en retour', finish: 'Fin de sortie',
 };
-const km = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
-const kmText = (metres: number) => `${km.format(metres / 1000)} km`;
+const kmText = (metres: number) => `${formatGuiersNumber(metres / 1000)} km`;
 
 export function useGuiersMobility() {
   const [visible, setVisible] = useState(false);
@@ -161,7 +161,7 @@ export function GuiersMobilityControls({ mobility, ecologicalDay }: { mobility: 
           min={0} max={end} step="any" value={clock.day} disabled={end === 0}
           onChange={event => clock.seek(Number(event.target.value))} />
       </label>
-      {ecologicalDay !== undefined && <p>Écologie au jour {km.format(ecologicalDay)} · calculs indépendants.</p>}
+      {ecologicalDay !== undefined && <p>Écologie au jour {String(ecologicalDay).replace('.', ',')} · calculs indépendants.</p>}
     </section>}
   </section>;
 }
@@ -255,7 +255,7 @@ export function GuiersMobilityReading({ mobility }: { mobility: Mobility }) {
       <dt>Départ</dt><dd>{siteName(boat.origin)}</dd>
       <dt>Destination</dt><dd>{siteName(boat.destination)}</dd>
       <dt>Temps écoulé</dt><dd>{simulatedTime(Math.max(0, Math.min(boat.finishDay, clock.day) - boat.startDay))}</dd>
-      <dt>Vitesse simulée</dt><dd>{km.format(boat.speedKmh)} km/h</dd>
+      <dt>Vitesse simulée</dt><dd>{formatGuiersNumber(boat.speedKmh)} km/h</dd>
       <dt>Distance parcourue</dt><dd>{kmText(state.distanceM)}</dd>
       <dt>Distance restante</dt><dd>{kmText(boat.lengthM - state.distanceM)}</dd>
       <dt>Durée prévue</dt><dd>{simulatedTime(boat.finishDay - boat.startDay)}</dd>
@@ -279,7 +279,7 @@ export function GuiersMobilityReading({ mobility }: { mobility: Mobility }) {
         <summary>Itinéraire et cellules traversées ({portions.length} portions)</summary>
         <p>{boat.segments.map(segment => `${segment.edgeId}${segment.reversed ? ' ←' : ' →'}`).join(' · ') || 'Trajet sans segment.'}</p>
         <ol>{portions.map(portion => <li key={portion.key}>
-          {portion.cellId ?? 'Hors association'} · {km.format(portion.metres)} m · {km.format(portion.minutes)} min
+          {portion.cellId ?? 'Hors association'} · {formatGuiersNumber(portion.metres)} m · {formatGuiersNumber(portion.minutes)} min
           {portion.boundaryTie && ' · frontière attribuée à une cellule'}
           <br />{portion.entry.map(x => x.toFixed(6)).join(', ')} → {portion.exit.map(x => x.toFixed(6)).join(', ')}
         </li>)}</ol>

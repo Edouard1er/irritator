@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { errorText, requestApiJson } from '@/lib/api/client';
 import { boatAt, mobilityPhaseNames, simulatedTime } from '@/lib/graph-lab/guiers-mobility';
+import { formatGuiersNumber } from '@/lib/graph-lab/guiers-display';
 import type { GuiersCell } from '@/lib/graph-lab/guiers-native';
 import { usePlayback } from '@/lib/graph-lab/use-playback';
 import type { Position } from '../../../../packages/contracts/geo-atlas';
@@ -20,7 +21,6 @@ const actionNames = { deploy: 'Pose', haul: 'Relève', remove: 'Retrait' };
 const phaseNames: Record<NetPhase, string> = {
   undeployed: 'Non déployé', active: 'Immergé', retained: 'Maintenu après relève', removed: 'Retiré',
 };
-const format = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 });
 const dayLabel = (day: number) => {
   const minutes = Math.round(day * 1440);
   return 'Jour ' + (1 + Math.floor(minutes / 1440)) + ' · ' + simulatedTime((minutes % 1440) / 1440);
@@ -194,7 +194,7 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
         <label>Lieu et tracé du filet
           <select value={geometryId} onChange={event => setGeometryId(event.target.value)}>
             {assets.catalog.geometries.map(item => <option key={item.id} value={item.id}>
-              {item.zoneName} · {item.id} · {format.format(item.lengthKm)} km
+              {item.zoneName} · {item.id} · {formatGuiersNumber(item.lengthKm)} km
             </option>)}
           </select>
         </label>
@@ -233,7 +233,7 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
           <th scope="col">Secteur nord</th><th scope="col">Lac</th></tr></thead>
         <tbody>{comparables.map(label => {
           const run = comparison[label]!;
-          const total = (history: typeof run.effort.lake) => format.format(effortAt(history, run.endDay).cumulativeKmHours);
+          const total = (history: typeof run.effort.lake) => formatGuiersNumber(effortAt(history, run.endDay).cumulativeKmHours);
           return <tr key={label}>
             <th scope="row"><button aria-pressed={run === result} onClick={() => fishing.display(run)}>{fishingPresets[label]}</button></th>
             <td>{run.boats.filter(boat => boat.trips.length).length}</td>
@@ -259,11 +259,11 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
           value={clock.day} aria-valuetext={dayLabel(clock.day)} onChange={event => clock.seek(Number(event.target.value))} />
       </label>
       {current && <p className={styles.wide} data-fishing-totals>
-        {activeCount} {activeCount > 1 ? 'filets actifs' : 'filet actif'} · {format.format(current.activeKm)} km
-        · {format.format(current.cumulativeKmHours)} km·h cumulés
+        {activeCount} {activeCount > 1 ? 'filets actifs' : 'filet actif'} · {formatGuiersNumber(current.activeKm)} km
+        · {formatGuiersNumber(current.cumulativeKmHours)} km·h cumulés
       </p>}
       <p className={styles.wide}>Pêche et diffusion exécutées séparément.
-        {ecologicalDay !== undefined && <> Carte écologique au jour {format.format(ecologicalDay)}.
+        {ecologicalDay !== undefined && <> Carte écologique au jour {formatGuiersNumber(ecologicalDay)}.
           {' '}<button type="button" onClick={alignEcology}>Aligner la date écologique</button></>}
       </p>
     </section>}
@@ -294,7 +294,7 @@ export function FishingLegend({ fishing }: { fishing: Fishing }) {
   if (fishing.mode === 'ecology') return null;
   const { mode } = fishing;
   return <p className={styles.legend}><strong>{measures[mode].label}</strong> · {measures[mode].unit}
-    {' '}<span className={styles.ramp} /> {format.format(fishing.scales[mode])}
+    {' '}<span className={styles.ramp} /> {formatGuiersNumber(fishing.scales[mode])}
     {' '}<span className={styles.zero} /> zéro
     {' '}<span className={styles.missing} /> indisponible
   </p>;
@@ -315,8 +315,9 @@ function keyboard(event: KeyboardEvent, select: () => void) {
   select();
 }
 
-export function GuiersFishingOverlay({ fishing, project, zoom }: {
+export function GuiersFishingOverlay({ fishing, project, zoom, layers }: {
   fishing: Fishing; project: (coordinates: Position) => Position; zoom: number;
+  layers?: { network: boolean; routes: boolean; nets: boolean; boats: boolean };
 }) {
   const { result, geometries, clock } = fishing;
   const planned = useMemo(() => new Set(result?.boats.flatMap(boat =>
@@ -324,16 +325,20 @@ export function GuiersFishingOverlay({ fishing, project, zoom }: {
   if (!result) return null;
   const line = (coordinates: Position[]) => coordinates.map(point => project(point).join(',')).join(' ');
   return <g aria-label="Filets et sorties de pêche" className={styles.overlay}>
-    {[...planned].map(id => <polyline key={id} points={line(fishing.edges.get(id)!.coordinates)}
+    {layers?.network && <g aria-label="Graphe de navigation" className={styles.network}>
+      {[...fishing.edges.values()].map(edge => <polyline key={edge.id} points={line(edge.coordinates)}
+        vectorEffect="non-scaling-stroke" />)}
+    </g>}
+    {(layers?.routes ?? true) && [...planned].map(id => <polyline key={id} points={line(fishing.edges.get(id)!.coordinates)}
       className={styles.route} vectorEffect="non-scaling-stroke" />)}
-    {[...geometries.values()].map(geometry => {
+    {(layers?.routes ?? true) && [...geometries.values()].map(geometry => {
       const [x, y] = project(fishing.sites.get(geometry.siteId)!.coordinates);
       return <g key={geometry.id} transform={'translate(' + x + ' ' + y + ') scale(' + 1 / zoom + ')'}>
         <title>{geometry.zoneName} · point d’opération {geometry.siteId}</title>
         <rect width={8} height={8} x={-4} y={-4} className={styles.site} />
       </g>;
     })}
-    {result.nets.map(net => {
+    {(layers?.nets ?? true) && result.nets.map(net => {
       const geometry = geometries.get(net.geometryId)!;
       const state = netAt(net, clock.day, geometry.lengthKm);
       const selected = fishing.selectedNetId === net.id;
@@ -347,7 +352,7 @@ export function GuiersFishingOverlay({ fishing, project, zoom }: {
           vectorEffect="non-scaling-stroke" />
       </g>;
     })}
-    {[...result.boats].sort((a, b) => Number(a.id === fishing.selectedBoatId) - Number(b.id === fishing.selectedBoatId))
+    {(layers?.boats ?? true) && [...result.boats].sort((a, b) => Number(a.id === fishing.selectedBoatId) - Number(b.id === fishing.selectedBoatId))
       .map(boat => {
         const { position, state } = boatPosition(fishing, boat);
         const [x, y] = project(position);
@@ -382,15 +387,15 @@ export function GuiersFishingReading({ fishing, locate, netCapture }: {
       </select></label>
       {boat && <><p>{motion?.state ? mobilityPhaseNames[motion.state.phase] : 'À l’arrêt'}
         {motion?.trip && clock.day < motion.trip.finishDay && <> · {actionNames[motion.trip.operation]}</>}</p>
-        <p>{format.format(boat.distanceKm)} km · {format.format(boat.navigationHours)} h de navigation
-          · {format.format(boat.cumulativeKmHours)} km·h sur le programme</p>
-        {netCapture && <p>Captures cumulées des filets de la pirogue · {format.format(result.nets
+        <p>{formatGuiersNumber(boat.distanceKm)} km · {formatGuiersNumber(boat.navigationHours)} h de navigation
+          · {formatGuiersNumber(boat.cumulativeKmHours)} km·h sur le programme</p>
+        {netCapture && <p>Captures cumulées des filets de la pirogue · {formatGuiersNumber(result.nets
           .filter(net => net.boatId === boat.id).reduce((sum, net) => sum + netCapture(net.id, clock.day), 0))} kg</p>}
         <details><summary>Sorties et filets associés</summary>
           <ul>{boat.trips.map(trip => <li key={trip.tripId}>
             <button type="button" onClick={() => clock.seek(trip.startDay)}>{actionNames[trip.operation]} · {dayLabel(trip.startDay)}</button>
             {' '}{trip.origin} → {trip.destination}{trip.roundTrip ? ' → ' + trip.origin : ''}
-            {' '}· {format.format(trip.lengthM / 1000)} km · {format.format(trip.cumulativeKmHours)} km·h
+            {' '}· {formatGuiersNumber(trip.lengthM / 1000)} km · {formatGuiersNumber(trip.cumulativeKmHours)} km·h
           </li>)}</ul>
           {result.nets.filter(net => net.boatId === boat.id).map(net =>
             <button type="button" key={net.id} onClick={() => fishing.selectNet(net.id)}>{net.id}</button>)}
@@ -425,27 +430,27 @@ function NetReading({ fishing, net, locate, netCapture }: {
     <dl>
       <dt>Propriétaire</dt><dd>{net.ownerId}</dd>
       <dt>Pirogue</dt><dd>{net.boatId}</dd>
-      <dt>Longueur</dt><dd>{format.format(geometry.lengthKm)} km</dd>
+      <dt>Longueur</dt><dd>{formatGuiersNumber(geometry.lengthKm)} km</dd>
       <dt>Pose</dt><dd>{displayDate(last('deploy'))}</dd>
       <dt>Dernière relève</dt><dd>{displayDate(last('haul'))}</dd>
       <dt>{nextRemoval !== undefined ? 'Retrait à venir dans la trace' : 'Retrait'}</dt>
       <dd>{displayDate(nextRemoval ?? last('remove'))}</dd>
-      <dt>Immersion écoulée</dt><dd>{format.format(state.immersionHours)} h</dd>
-      <dt>Effort cumulé</dt><dd>{format.format(state.cumulativeKmHours)} km·h</dd>
+      <dt>Immersion écoulée</dt><dd>{formatGuiersNumber(state.immersionHours)} h</dd>
+      <dt>Effort cumulé</dt><dd>{formatGuiersNumber(state.cumulativeKmHours)} km·h</dd>
       {captured !== undefined && attributed !== undefined && <>
-        <dt>Captures cumulées</dt><dd>{format.format(captured)} kg</dd>
-        <dt>Captures attribuées aux opérations</dt><dd>{format.format(attributed)} kg</dd>
+        <dt>Captures cumulées</dt><dd>{formatGuiersNumber(captured)} kg</dd>
+        <dt>Captures attribuées aux opérations</dt><dd>{formatGuiersNumber(attributed)} kg</dd>
         <dt>Captures depuis la dernière opération de récupération</dt>
-        <dd>{format.format(captured - attributed)} kg</dd>
+        <dd>{formatGuiersNumber(captured - attributed)} kg</dd>
       </>}
     </dl>
     <details><summary>Détails scientifiques du filet</summary>
-      <p>Filet dormant · immersion souhaitée {format.format(net.desiredImmersionHours)} h
-        {net.meshMm === undefined ? '' : ' · maille descriptive ' + format.format(net.meshMm) + ' mm'}.</p>
+      <p>Filet dormant · immersion souhaitée {formatGuiersNumber(net.desiredImmersionHours)} h
+        {net.meshMm === undefined ? '' : ' · maille descriptive ' + formatGuiersNumber(net.meshMm) + ' mm'}.</p>
       <p>{geometry.provenance} · calcul {fishing.result!.runId}.</p>
       <ul>{[...lengths].map(([cellId, length]) => <li key={cellId ?? 'unassigned'}>
         {cellId ? <button type="button" onClick={() => locate(cellId)}>{cellId}</button> : 'Sans attribution'}
-        {' '}· {format.format(length)} km
+        {' '}· {formatGuiersNumber(length)} km
       </li>)}</ul>
       <ol>{net.events.map(event => <li key={event.tripId} data-fishing-event={event.kind}>
         <button type="button" onClick={() => fishing.clock.seek(event.day)}>{actionNames[event.kind]} · {dayLabel(event.day)}</button>
@@ -453,7 +458,7 @@ function NetReading({ fishing, net, locate, netCapture }: {
         {netCapture && event.kind !== 'deploy' && (() => {
           const previous = net.events.findLast(other => other.day < event.day && other.kind !== 'deploy');
           const delta = netCapture(net.id, event.day) - (previous ? netCapture(net.id, previous.day) : 0);
-          return ' · ' + format.format(delta) + ' kg attribués';
+          return ' · ' + formatGuiersNumber(delta) + ' kg attribués';
         })()}
       </li>)}</ol>
     </details>
@@ -470,9 +475,9 @@ export function CellFishingReading({ fishing, cell }: { fishing: Fishing; cell: 
   const active = contributors.filter(net => netAt(net, clock.day, 0).active);
   return <details className={styles.reading}>
     <summary>Pêche dans la cellule {cell.id}</summary>
-    <p>{active.length} filets actifs · {format.format(value.activeKm)} km de filet actif
-      {' '}· {format.format(value.cumulativeKmHours)} km·h cumulés</p>
-    <p>Densité d’effort {format.format(value.activeKm / cell.areaKm2)} km⁻¹</p>
+    <p>{active.length} filets actifs · {formatGuiersNumber(value.activeKm)} km de filet actif
+      {' '}· {formatGuiersNumber(value.cumulativeKmHours)} km·h cumulés</p>
+    <p>Densité d’effort {formatGuiersNumber(value.activeKm / cell.areaKm2)} km⁻¹</p>
     <ul>{contributors.map(net => <li key={net.id}>
       <button type="button" onClick={() => fishing.selectNet(net.id)}>{net.id}</button>
       {' '}{phaseNames[netAt(net, clock.day, 0).phase]}
@@ -480,8 +485,8 @@ export function CellFishingReading({ fishing, cell }: { fishing: Fishing; cell: 
     <details><summary>Historique de l’effort</summary>
       <ol>{history.map(change => <li key={change.day}>
         <button type="button" onClick={() => clock.seek(change.day)}>{dayLabel(change.day)}</button>
-        {' '}{format.format(change.beforeKm)} → {format.format(change.afterKm)} km
-        {' '}· {format.format(24 * change.cumulativeKmDays)} km·h
+        {' '}{formatGuiersNumber(change.beforeKm)} → {formatGuiersNumber(change.afterKm)} km
+        {' '}· {formatGuiersNumber(24 * change.cumulativeKmDays)} km·h
       </li>)}</ol>
     </details>
   </details>;

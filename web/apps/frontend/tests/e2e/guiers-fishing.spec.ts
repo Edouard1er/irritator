@@ -82,7 +82,7 @@ test('restitue les opérations natives, l’effort par cellule et les scénarios
   await expect.poll(async () => Math.abs(Number(await slider.inputValue()) - removal!.day)).toBeLessThan(1e-12);
   await expect(net).toHaveCount(0);
   await expect(reading).toContainText('Retiré');
-  await expect(reader.locator('[data-fishing-totals]')).toContainText('48 km·h cumulés');
+  await expect(reader.locator('[data-fishing-totals]')).toContainText('48,00 km·h cumulés');
   await mode.selectOption('cumulativeKmHours');
   await expect(page.getByText(/Effort cumulé.*indisponible/)).toBeVisible();
   expect(postUrls).toHaveLength(1);
@@ -96,7 +96,7 @@ test('restitue les opérations natives, l’effort par cellule et les scénarios
   const table = page.getByRole('table', { name: 'Effort à la fin de chaque scénario' });
   await expect(table.getByRole('row', { name: /S0/ })).toContainText('480');
   await expect(table.getByRole('row', { name: /S1/ })).toContainText('240');
-  await expect(table.getByRole('row', { name: /S2/ }).getByRole('cell')).toHaveText(['10', '240', '240', '480']);
+  await expect(table.getByRole('row', { name: /S2/ }).getByRole('cell')).toHaveText(['10', '240,00', '240,00', '480,00']);
   await table.screenshot({ path: info.outputPath('07-comparaison.png') });
   await table.getByRole('button', { name: /S2/ }).click();
   await page.getByRole('button', { name: 'Recentrer le lac' }).click();

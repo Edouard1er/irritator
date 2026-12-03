@@ -4,17 +4,22 @@ import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from
 import { Maximize, Minimize } from 'lucide-react';
 import styles from './logistic-spatial.module.css';
 
-export function SpatialFullscreen({ as: Tag = 'div', active, label, controls, children, className, ...attributes }: {
+let exclusiveRequest = false;
+
+export function SpatialFullscreen({ as: Tag = 'div', active, label, controls, exclusive = false, toolbarClassName, children, className, ...attributes }: {
   as?: 'div' | 'section';
   active: boolean;
   label?: string | undefined;
   controls?: ReactNode;
-} & Pick<ComponentProps<'section'>, 'children' | 'className' | 'aria-labelledby'>) {
+  exclusive?: boolean;
+  toolbarClassName?: string;
+} & Pick<ComponentProps<'section'>, 'children' | 'className' | 'aria-label' | 'aria-labelledby'>) {
   const target = useRef<HTMLElement | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const available = useRef(active);
   const pending = useRef(false);
   const [expanded, setExpanded] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -32,6 +37,7 @@ export function SpatialFullscreen({ as: Tag = 'div', active, label, controls, ch
       const previous = owned;
       owned = document.fullscreenElement === element;
       setExpanded(owned);
+      setBlocked(exclusive && !!document.fullscreenElement && !owned);
       if ((owned || (previous && !element.contains(document.fullscreenElement))) && available.current) {
         button.current?.focus({ preventScroll: true });
       }
@@ -66,12 +72,14 @@ export function SpatialFullscreen({ as: Tag = 'div', active, label, controls, ch
       document.removeEventListener('keydown', keyboard);
       if (document.fullscreenElement === element) void document.exitFullscreen().catch(() => {});
     };
-  }, [label]);
+  }, [exclusive, label]);
 
   async function toggle() {
     const element = target.current;
     if (!element || !available.current || pending.current) return;
+    if (exclusive && (exclusiveRequest || (document.fullscreenElement && document.fullscreenElement !== element))) return;
     pending.current = true;
+    if (exclusive) exclusiveRequest = true;
     setError('');
     try {
       if (document.fullscreenElement === element) await document.exitFullscreen();
@@ -85,13 +93,14 @@ export function SpatialFullscreen({ as: Tag = 'div', active, label, controls, ch
       if (element.isConnected) setError('Le plein écran est indisponible.');
     } finally {
       pending.current = false;
+      if (exclusive) exclusiveRequest = false;
     }
   }
 
   return <Tag ref={element => { target.current = element; }}
     className={label ? [className, styles.fullscreenTarget].filter(Boolean).join(' ') : className} {...attributes}>
-    {label && <div className={styles.fullscreenToolbar}>
-      <button type="button" ref={button} onClick={() => void toggle()} disabled={!active} aria-pressed={expanded}
+    {label && <div className={[styles.fullscreenToolbar, toolbarClassName].filter(Boolean).join(' ')}>
+      <button type="button" ref={button} onClick={() => void toggle()} disabled={!active || blocked} aria-pressed={expanded}
         aria-label={expanded ? `Quitter le plein écran · ${label}` : `Plein écran · ${label}`}>
         {expanded ? <Minimize size={15} aria-hidden="true" /> : <Maximize size={15} aria-hidden="true" />}
         {expanded ? 'Quitter le plein écran' : 'Plein écran'}{!expanded && <span className="sr-only"> · {label}</span>}

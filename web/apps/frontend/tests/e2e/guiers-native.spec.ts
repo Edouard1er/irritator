@@ -30,7 +30,7 @@ test('affiche et anime les deux grilles réellement collectées dans le lac de G
   await expect(cells).toHaveCount(449);
   await expect(page.getByRole('link', { name: 'Carte de diffusion' })).toHaveAttribute('aria-current', 'page');
   await expect(requestCount()).toBe(0);
-  await expect(stats).toContainText('220,122 km²');
+  await expect(stats).toContainText('220,12 km²');
   await page.screenshot({ path: info.outputPath('01-geographie.png') });
 
   await page.getByRole('button', { name: 'Agrandir le fond géographique' }).click();
@@ -111,7 +111,7 @@ test('affiche et anime les deux grilles réellement collectées dans le lac de G
   await expect(page.getByText('root/C0234/density', { exact: true })).toBeVisible();
   await page.getByText('Provenance et qualification scientifique').click();
   await expect(page.getByText('Configuration qualifiée en 7A-FINAL')).toBeVisible();
-  await expect(page.getByText('0,1 j · 1001 dates collectées')).toBeVisible();
+  await expect(page.getByText('0,10 j · 1001 dates collectées')).toBeVisible();
   await page.screenshot({ path: info.outputPath('03-biomasse-et-provenance-jour-100.png'), fullPage: true });
   await page.getByRole('button', { name: 'Revenir au début' }).click();
   await expect(slider).toHaveAttribute('aria-valuetext', '0,0 jours');

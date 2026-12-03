@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
+import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
 import { errorText, requestApiJson } from '@/lib/api/client';
+import { guiersColor } from '@/lib/graph-lab/guiers-display';
 import {
-  guiersColor, guiersRequest, indexGuiersRun, prepareGuiersReference,
+  guiersRequest, indexGuiersRun, prepareGuiersReference,
   type GuiersCell, type GuiersReference, type GuiersRun, type GuiersStep, type GuiersVariable,
 } from '@/lib/graph-lab/guiers-native';
 import { fluxStyle, prepareGuiersLinks, type GuiersLink } from '@/lib/graph-lab/guiers-flux';
@@ -187,8 +189,10 @@ export function GuiersNativeWorkspace() {
       {runError && <p className={graph.notice} role="alert">Simulation indisponible. {runError}</p>}
       {pendingStep !== undefined && !cancelled && <p role="status">Calcul natif en cours · pas de {pendingStep === 1 ? '1' : '0,1'} jour…</p>}
       {cancelled && <p role="status">Simulation annulée.</p>}
-      {reference && <>
+      {reference && <SpatialFullscreen exclusive active label="Espace de simulation" className={styles.fullWorkspace}
+        toolbarClassName={styles.fullscreenToolbar}>
         <GuiersIndicators reference={reference} frame={frame} />
+        <SpatialFullscreen exclusive active label="Carte" className={styles.fullMap} toolbarClassName={styles.fullscreenToolbar}>
         {run && <PlaybackPanel clock={clock} result={run.result} speed={speed} onSpeed={setSpeed} grid={{ days: run.days, index }} />}
         <label className={styles.boundaries}>
           <input type="checkbox" checked={mobility.visible} onChange={event => mobility.show(event.target.checked)} />
@@ -241,7 +245,7 @@ export function GuiersNativeWorkspace() {
               cells: reference.cells, showBoundaries: boundaries, focus,
               fill: id => fishing.visible && fishing.mode !== 'ecology'
                 ? fishingFill(fishing, reference.byId.get(id)!)
-                : guiersColor(run?.cells.get(id)?.[variable][index], run?.scales[variable]),
+                : guiersColor(run?.cells.get(id)?.[variable][index], run?.scales[variable], variable),
               overlay: mobility.visible || fishing.visible ? (project, zoom) => <>
                 {mobility.visible && <GuiersMobilityOverlay mobility={mobility} project={project} zoom={zoom} />}
                 {fishing.visible && <GuiersFishingOverlay fishing={fishing} project={project} zoom={zoom} />}
@@ -263,7 +267,7 @@ export function GuiersNativeWorkspace() {
             {fishing.visible && fishing.mode !== 'ecology' ? <FishingLegend fishing={fishing} />
               : <GuiersLegend variable={variable} scale={run?.scales[variable]} />}
             {fishing.visible && fishing.result && <p className={mobilityStyles.legend}>
-              Itinéraires de pêche en tirets bleus · filets immergés en rose · lieux de pêche en carrés.
+              Itinéraires de pêche en tirets bleus · filets immergés en cyan · lieux de pêche en carrés.
             </p>}
             {mobility.visible && mobility.result && <p className={mobilityStyles.legend}>
               Itinéraire prévu en tirets ocre · distance parcourue en vert · destinations en losange.
@@ -297,8 +301,9 @@ export function GuiersNativeWorkspace() {
             {selected && fishing.visible && <CellFishingReading fishing={fishing} cell={selected} />}
           </aside>
         </div>
+        </SpatialFullscreen>
         <GuiersProvenance run={run} frame={frame} />
-      </>}
+      </SpatialFullscreen>}
       </>}
     </div>
   </main>;

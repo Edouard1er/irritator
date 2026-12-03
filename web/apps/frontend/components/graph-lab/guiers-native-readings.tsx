@@ -1,10 +1,12 @@
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import {
-  guiersGeography, guiersPalette, guiersZeroColor,
-  type GuiersCell, type GuiersReference, type GuiersRun, type GuiersScale, type GuiersVariable,
+  guiersGeography, type GuiersCell, type GuiersReference, type GuiersRun,
 } from '@/lib/graph-lab/guiers-native';
+import { formatGuiersNumber, guiersInvalidColor, guiersPalettes, guiersSelectionColor, guiersZeroColor,
+  type GuiersMetric, type GuiersScale } from '@/lib/graph-lab/guiers-display';
 import { cellFluxes, sampledInversions, type GuiersExchange, type GuiersFluxRun } from '@/lib/graph-lab/guiers-flux';
-import { format, formatParameter, TrajectoryGraphic } from './readings';
+import { format, TrajectoryGraphic } from './readings';
+import { GuiersValue } from './guiers-value';
 import graph from './graph-lab.module.css';
 import styles from './guiers-native.module.css';
 
@@ -14,51 +16,55 @@ const variables = {
   density: { label: 'Densité native', unit: 'kg/km²' },
 };
 
-const scientificNumber = new Intl.NumberFormat('fr-FR', { notation: 'scientific', maximumSignificantDigits: 6 });
-function measurement(value: number, unit: string) {
-  const number = value !== 0 && Math.abs(value) < 1e-4 ? scientificNumber.format(value) : formatParameter(value, 8);
-  return `${number} ${unit}`;
+function measurement(value: number | undefined, unit: string) {
+  return <GuiersValue value={value} unit={unit} />;
 }
 
-function Readings({ entries }: { entries: [string, string][] }) {
+function Readings({ entries }: { entries: [string, ReactNode][] }) {
   return <dl className={graph.detail}>
     {entries.map(([label, value]) => <div className={graph.detailRow} key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
   </dl>;
 }
 
 export function GuiersIndicators({ reference, frame }: { reference: GuiersReference; frame?: Frame }) {
-  const stats = [
-    ['Cellules aquatiques', format(reference.cells.length, 0)],
-    ['Surface aquatique', format(reference.areaKm2, 3) + ' km²'],
-    ['Biomasse totale', frame && format(frame.mass) + ' kg'],
-    ['Densité moyenne continue (M/A)', frame && format(frame.meanDensity, 3) + ' kg/km²'],
-    ['Densité native minimale', frame && format(frame.minDensity, 3) + ' kg/km²'],
-    ['Densité native maximale', frame && format(frame.maxDensity, 3) + ' kg/km²'],
+  const stats: [string, ReactNode][] = [
+    ['Cellules aquatiques', <GuiersValue value={reference.cells.length} count />],
+    ['Surface aquatique', measurement(reference.areaKm2, 'km²')],
+    ['Biomasse totale', measurement(frame?.mass, 'kg')],
+    ['Densité moyenne continue (M/A)', measurement(frame?.meanDensity, 'kg/km²')],
+    ['Densité native minimale', measurement(frame?.minDensity, 'kg/km²')],
+    ['Densité native maximale', measurement(frame?.maxDensity, 'kg/km²')],
   ];
   return <dl className={`${graph.stats} ${styles.stats}`} aria-label="Indicateurs globaux">
     {stats.map(([label, value]) => <div className={graph.stat} key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}
   </dl>;
 }
 
-export function GuiersLegend({ variable, scale }: { variable: GuiersVariable; scale?: GuiersScale }) {
-  const { label, unit } = variables[variable];
+export function GuiersLegend({ variable, scale, measure, common = false }: {
+  variable: GuiersMetric; scale?: GuiersScale; measure?: { label: string; unit: string }; common?: boolean;
+}) {
+  const { label, unit } = measure ?? variables[variable as keyof typeof variables];
   const min = scale?.minPositive;
+  const palette = guiersPalettes[variable];
   return <section className={styles.legend} aria-label="Légende cartographique">
     <div className={styles.legendHeading}>
       <strong>{label} ({unit})</strong>
-      <small>{scale ? 'Échelle fixe pour toutes les dates' : 'Résultats disponibles après simulation'}</small>
+      <small>{scale ? common ? 'Échelle commune à tous les scénarios et toutes les dates'
+        : 'Échelle fixe pour toutes les dates' : 'Résultats disponibles après simulation'}</small>
     </div>
-    {scale && min !== undefined && (min === scale.max
-      ? <p><i style={{ background: guiersPalette[3] }} /> Valeur positive unique · {measurement(min, unit)}</p>
+    {scale && (min === undefined ? <p>Aucune valeur positive</p> : min === scale.max
+      ? <p><i style={{ background: palette[Math.floor(palette.length / 2)] }} /> Valeur positive unique · {measurement(min, unit)}</p>
       : <>
         <div className={styles.ramp} aria-hidden="true">
-          {guiersPalette.map(color => <span key={color} style={{ background: color }} />)}
+          {palette.map(color => <span key={color} style={{ background: color }} />)}
         </div>
-        <div className={styles.bounds}><span>{formatParameter(min, 8)}</span><span>{formatParameter(scale.max, 8)}</span></div>
+        <div className={styles.bounds}>{measurement(min, unit)}{measurement(scale.max, unit)}</div>
       </>)}
     <div className={styles.legendKeys}>
-      {scale && <span><i style={{ background: guiersZeroColor }} /> 0 {unit}</span>}
+      {scale && <span><i style={{ background: guiersZeroColor }} /> {measurement(0, unit)}</span>}
       <span><i className={styles.unavailable} /> Valeur indisponible</span>
+      {scale && <span><i style={{ background: guiersInvalidColor }} /> Valeur invalide</span>}
+      <span><i style={{ borderColor: guiersSelectionColor, borderWidth: 2 }} /> Sélection</span>
     </div>
   </section>;
 }
@@ -81,8 +87,8 @@ function GuiersTrajectory({ label, unit, subject, days, values, index }: {
   }, [days, values]);
   const day = days[index]!;
   const value = values[index]!;
-  const min = formatParameter(chart.min, 6);
-  const max = formatParameter(chart.max, 6);
+  const min = formatGuiersNumber(chart.min);
+  const max = formatGuiersNumber(chart.max);
   return <figure className={styles.chart}>
     <figcaption>
       <strong>{label} ({unit})</strong>
@@ -90,7 +96,7 @@ function GuiersTrajectory({ label, unit, subject, days, values, index }: {
     </figcaption>
     <TrajectoryGraphic label={`Trajectoire · ${label} de ${subject} (${unit})`}
       beginDay={chart.start} endDay={chart.end} path={chart.path}
-      marker={{ x: chart.x(day), y: chart.y(value), label: `Jour ${format(day, 1)} · ${measurement(value, unit)}` }} />
+      marker={{ x: chart.x(day), y: chart.y(value), label: `Jour ${format(day, 1)} · ${formatGuiersNumber(value)} ${unit}` }} />
   </figure>;
 }
 
@@ -111,8 +117,8 @@ export function CellReading({ cell, run, index, reference, onLocate, onExchange 
     <Readings entries={[
       ['Surface aquatique', cell.areaKm2 < 0.001
         ? measurement(cell.areaKm2 * 1e6, 'm²') : measurement(cell.areaKm2, 'km²')],
-      ['Biomasse', biomass === undefined ? '—' : measurement(biomass, 'kg')],
-      ['Densité native', density === undefined ? '—' : measurement(density, 'kg/km²')],
+      ['Biomasse', measurement(biomass, 'kg')],
+      ['Densité native', measurement(density, 'kg/km²')],
       ['Nombre de voisins', String(cell.neighbors.length)],
     ]} />
     {run && series && <>
@@ -152,7 +158,7 @@ export function GuiersFluxLegend({ flux, index, threshold }: { flux: GuiersFluxR
   }
   return <section className={styles.legend} aria-label="Légende des flux">
     <div className={styles.legendHeading}><strong>Flux de biomasse ({fluxUnit})</strong>
-      <small>Échelle fixe · 0 à {measurement(flux.maxMagnitude, fluxUnit)}</small>
+      <small>Échelle fixe · {formatGuiersNumber(0)} à {measurement(flux.maxMagnitude, fluxUnit)}</small>
     </div>
     <p>La pointe indique le sens de l’échange net entre deux cellules. L’épaisseur indique sa magnitude.</p>
     <div className={styles.legendKeys}>
@@ -256,7 +262,7 @@ export function GuiersProvenance({ run, frame }: { run?: GuiersRun; frame?: Fram
         ['Observation du flux', provenance.flux],
         ['Lectures du flux', format(provenance.fluxReads, 0)],
       ] as [string, string][] : []),
-      ['Pas d’observation', `${formatParameter(run.result.observationStepDay)} j · ${run.days.length} dates collectées`],
+      ['Pas d’observation', <>{measurement(run.result.observationStepDay, 'j')} · {run.days.length} dates collectées</>],
       ['Observation de la biomasse', provenance.biomass],
       ['Observation de la densité', provenance.density],
       ['Convention temporelle', 'Après stabilisation physique de la date, bornes incluses'],

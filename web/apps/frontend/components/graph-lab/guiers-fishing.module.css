@@ -41,11 +41,12 @@
 .zero { background: #f2edf5; width: 0.75rem; margin-left: 0.5rem; }
 .missing { background: #bac6d1; width: 0.75rem; margin-left: 0.5rem; }
 
-.overlay .route { fill: none; stroke: #31637c; stroke-width: 1.4; stroke-dasharray: 4 3; pointer-events: none; }
+.overlay .route { fill: none; stroke: #27537c; stroke-width: 1.4; stroke-dasharray: 4 3; pointer-events: none; }
+.network polyline { fill: none; stroke: #526579; stroke-width: .8; opacity: .65; pointer-events: none; }
 .overlay .site { fill: #fff8f1; stroke: #9c422f; stroke-width: 1.5; pointer-events: none; }
 .net, .selectedNet, .hit { fill: none; stroke-linecap: round; stroke-linejoin: round; }
-.net, .selectedNet { stroke: #b32672; stroke-width: 3; pointer-events: none; }
-.selectedNet { stroke: #991450; stroke-width: 4.5; }
+.net, .selectedNet { stroke: #65ecf4; stroke-width: 3; filter: drop-shadow(0 0 1px #073145); pointer-events: none; }
+.selectedNet { stroke: #a7f9ff; stroke-width: 4.5; }
 .hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
 .overlay g[role='button']:focus-visible { outline: 2px solid #27386a; }
 .boat, .selectedBoat { cursor: pointer; }

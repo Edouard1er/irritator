@@ -108,7 +108,7 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
             const style = exchanges.style(id);
             if (!style) return null;
             const selected = exchanges.selected === id;
-            return <path key={id} d={d} data-exchange={id} data-direction={style.direction} fill="none"
+            return <path key={id} d={d} data-exchange={id} data-direction={style.direction} aria-current={selected || undefined} fill="none"
               vectorEffect="non-scaling-stroke" stroke={selected ? '#8f320d' : style.missing ? '#647483' : '#5c267f'}
               strokeWidth={style.width + (selected ? 1 : 0)} strokeOpacity={style.opacity}
               strokeDasharray={style.missing ? '4 3' : undefined}
