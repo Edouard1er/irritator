@@ -24,13 +24,13 @@ export interface GuiersReference {
   geometry: PolygonGeometry;
   grids: Record<GuiersResolution, GuiersGrid>;
 }
-interface LocalSource {
+export interface LocalSource {
   id: string; url: string; attribution: string; version: string; files: Record<string, string>; acquiredAt: string;
   observationDate: null; license: null; rights: 'local_study_reviewed'; rightsEvidence: string;
   declaredCrs: string; metadataCrs: string | null; readCrs: 'EPSG:4326'; encoding: string; transformation: string;
   technical: 'checked_by_pipeline'; empirical: 'unconfirmed'; institutional: 'unconfirmed'; permittedUse: string;
 }
-interface CandidateFeature<G extends GeoGeometry = GeoGeometry> {
+export interface CandidateFeature<G extends GeoGeometry = GeoGeometry> {
   type: 'Feature'; id: string; geometry: G;
   properties: { sourceId: string; name?: string | null; population?: number | null; id?: string | number | null };
 }
@@ -159,7 +159,7 @@ export function validateGrid(input: unknown, resolution: GuiersResolution, villa
   }
 }
 
-function validateCandidateSource(input: unknown, layer: CandidateLayer): asserts input is LocalSource {
+export function validateCandidateSource(input: unknown, layer: CandidateLayer): asserts input is LocalSource {
   const s = fields(input, ['id', 'url', 'attribution', 'version', 'files', 'acquiredAt', 'observationDate', 'license', 'rights',
     'rightsEvidence', 'declaredCrs', 'metadataCrs', 'readCrs', 'encoding', 'transformation', 'technical', 'empirical',
     'institutional', 'permittedUse']);
@@ -174,6 +174,27 @@ function validateCandidateSource(input: unknown, layer: CandidateLayer): asserts
   const files = fields(s.files, ['shp', 'shx', 'dbf', 'prj', 'cpg', 'qmd'].map(ext => `${layer}.${ext}`));
   for (const ext of ['shp', 'shx', 'dbf', 'prj']) requireSig(Object.hasOwn(files, `${layer}.${ext}`), 'Composant de source absent.');
   requireSig(Object.values(files).every(hash => text(hash, 64) && /^[a-f0-9]{64}$/.test(hash)), 'Empreinte de source invalide.');
+}
+
+export function validateCandidateFeature(input: unknown, layer: CandidateLayer, source: { id: string; version: string },
+  ids: Set<string>, budget: { vertices: number }): asserts input is CandidateFeature {
+  const f = fields(input, ['type', 'id', 'geometry', 'properties']);
+  const prefix = `${layer}:${source.version}:`;
+  requireSig(f.type === 'Feature' && text(f.id, 96) && f.id.startsWith(prefix) &&
+    /^\d{3,}$/.test(f.id.slice(prefix.length)) && !ids.has(f.id), 'Identifiant candidat invalide ou dupliqué.');
+  ids.add(f.id);
+  validateAtlasGeometry(f.geometry, budget, true);
+  requireSig(geometryPoints(f.geometry).every(localPosition) &&
+    (layer === 'villages') === (f.geometry.type === 'Point'), 'Type ou emprise de couche incompatible.');
+  const p = fields(f.properties);
+  requireSig(Object.keys(p).length <= 24 && Object.entries(p).every(([k, v]) =>
+    /^[\w-]{1,64}$/.test(k) && (v === null || text(v) || v === '' || numeric(v, -1e12, 1e12))),
+    'Attributs de couche invalides.');
+  requireSig(p.sourceId === source.id, 'Source d’objet incohérente.');
+  if (layer === 'villages') {
+    requireSig((p.name === null || text(p.name, 160)) && (p.population === null ||
+      (Number.isSafeInteger(p.population) && numeric(p.population, 0, 1e9))), 'Nom ou population de village invalide.');
+  }
 }
 
 function sha256(value: unknown): value is string {
@@ -273,24 +294,8 @@ export function parseGuiersCandidate(raw: string, reference: GuiersReference): G
     validateCandidateSource(source, layer);
     commits.add(source.version);
     for (const rawFeature of array(layers[layer], 1, layer === 'lac' ? 1 : 128)) {
-      const f = fields(rawFeature, ['type', 'id', 'geometry', 'properties']);
-      const prefix = `${layer}:${source.version}:`;
-      requireSig(f.type === 'Feature' && text(f.id, 96) && f.id.startsWith(prefix) &&
-        /^\d{3,}$/.test(f.id.slice(prefix.length)) && !ids.has(f.id), 'Identifiant candidat invalide ou dupliqué.');
-      ids.add(f.id);
-      validateAtlasGeometry(f.geometry, budget, true);
-      requireSig(geometryPoints(f.geometry).every(localPosition) &&
-        (layer === 'villages') === (f.geometry.type === 'Point'), 'Type ou emprise de couche incompatible.');
-      const p = fields(f.properties);
-      requireSig(Object.keys(p).length <= 24 && Object.entries(p).every(([k, v]) =>
-        /^[\w-]{1,64}$/.test(k) && (v === null || text(v) || v === '' || numeric(v, -1e12, 1e12))),
-        'Attributs de couche invalides.');
-      requireSig(p.sourceId === source.id, 'Source d’objet incohérente.');
-      if (layer === 'villages') {
-        requireSig((p.name === null || text(p.name, 160)) && (p.population === null ||
-          (Number.isSafeInteger(p.population) && numeric(p.population, 0, 1e9))), 'Nom ou population de village invalide.');
-        villageIds.add(f.id);
-      }
+      validateCandidateFeature(rawFeature, layer, source, ids, budget);
+      if (layer === 'villages') villageIds.add(rawFeature.id);
     }
   }
   requireSig(commits.size === 1, 'Les couches candidates doivent provenir de la même version source.');

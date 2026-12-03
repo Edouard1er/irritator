@@ -4,9 +4,9 @@ Le [plan expérimental](PLAN_EXPERIMENTAL.md) et la [matrice de capitalisation v
 
 | Incrément | Travaux à qualifier |
 | --- | --- |
-| **8B-UI** | Palette de densité du rouge pâle au rouge vif. Plein écran de la carte et de l’espace de simulation. Formatage commun à deux décimales et notation scientifique pour les petites valeurs non nulles. Conserver la précision intégrale des calculs, des entrées et des exports. |
+| **8B-UI** | Accepté. Palette rouge de densité, pleins écrans carte et espace, mode atelier et formatage des mesures. [Recette 8B-UI](../GRAPHE_INCREMENT_8B_UI.md) |
 | **8B-R** | Sélectionner des groupes de cellules pour définir des réserves. Afficher leurs dates d’ouverture et de fermeture, leur couleur et leur motif, avec une fermeture sur tout l’horizon ou sur une période. Interdire effectivement la pêche. Les restrictions de navigation ont leur propre règle. Définir le sort des filets déjà actifs à la fermeture et la superposition des réserves. Préserver la diffusion à travers leurs limites. |
-| **8B-SIG** | Capitaliser les audits SIG V1 et V2 et réutiliser les couches `villages` et `tipha_theoric` via l’import local autorisé. La publication d’une géométrie exige des droits confirmés. Conserver les positions d’origine des villages et identifier séparément les accès nautiques. Présenter les cinq polygones de Typha comme hypothèses géographiques, avec deux couches indépendantes et désactivables. |
+| **8B-SIG** | Import H+ et couches indépendantes livrés sur le parcours natif. Audit des sources réelles reproduit localement et qualification fonctionnelle sur données synthétiques. Les droits d’usage des couches réelles restent à établir. [Recette 8B-SIG](../GRAPHE_INCREMENT_8B_SIG.md) |
 | **8C.2** | Qualifier le transfert natif des captures des filets vers les pêcheurs lors d’une relève ou d’un retrait, avec inventaires et bilan de trois stocks. |
 | **8C-N** | Qualifier la positivité et la robustesse du prélèvement à proximité de l’épuisement. Rejouer obligatoirement le contre-exemple J de 8C.1 et vérifier les gardes natives entre publications, la quantification près de zéro, le prélèvement admissible et les bilans de masse locaux et globaux. |
 | **8C-R** | Qualifier les interactions entre réserves, redistribution de l’effort, captures et diffusion. |

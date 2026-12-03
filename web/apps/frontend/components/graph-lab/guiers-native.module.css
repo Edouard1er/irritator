@@ -182,6 +182,24 @@
 .layerLegend i { display: inline-block; vertical-align: middle; width: 16px; border-top: 2px solid #526579; }
 .layerLegend .routeLine { border-top: 2px dashed #27537c; }
 .layerLegend .netLine { border-top: 4px solid #65ecf4; filter: drop-shadow(0 0 1px #073145); }
+.layerLegend .villageKey {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  background: #492b61;
+  clip-path: polygon(0 45%, 50% 0, 100% 45%, 100% 100%, 0 100%);
+}
+.layerLegend .typhaKey { height: 10px; border: 1px dashed #395625; background: #d0dcb8; }
+.sigControls { padding: 6px 16px 8px; border-top: 1px solid #e1e8ea; font-size: .85rem; }
+.sigControls p, .sigInspection p, .sigCell p { margin: 4px 0; }
+.sigControls summary, .sigInspection summary, .sigCell summary { cursor: pointer; }
+.sigControls input[type="file"] { display: block; max-width: 100%; margin: 4px 0; }
+.sigPreview { margin: 6px 0; padding: 8px; border: 1px solid #b9d4c3; border-radius: 6px; }
+.sigInspection, .sigCell { border-top: 1px solid #dce8e7; padding: 8px 0; margin: 6px 0; overflow-wrap: anywhere; }
+.sigInspection label { display: block; margin-bottom: 6px; }
+.sigInspection select, .sigInspection input { display: block; max-width: 100%; }
+.sigInspection article { padding: 6px 0; }
+.sigInspection data, .sigCell data { white-space: nowrap; }
 .timeSources { justify-content: space-between; color: #405d68; }
 .fullMapStatus { display: none; }
 .coupledMap:fullscreen .fullMapStatus { display: inline; color: #594319; }

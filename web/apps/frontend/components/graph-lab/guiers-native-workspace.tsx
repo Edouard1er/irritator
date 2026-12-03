@@ -12,6 +12,7 @@ import {
 import { fluxStyle, prepareGuiersLinks, type GuiersLink } from '@/lib/graph-lab/guiers-flux';
 import { usePlayback, type PlaybackSpeed } from '@/lib/graph-lab/use-playback';
 import type { GeoAtlasFeature } from '../../../../packages/contracts/geo-atlas';
+import nativeTarget from '../../../../packages/contracts/guiers-native-reference.json';
 import { PlaybackPanel } from './simulation-view';
 import { GuiersMobilityControls, GuiersMobilityOverlay, GuiersMobilityReading, useGuiersMobility } from './guiers-mobility';
 import { GuiersCoupledWorkspace } from './guiers-coupled';
@@ -20,6 +21,7 @@ import {
   GuiersFishingReading, useGuiersFishing,
 } from './guiers-fishing';
 import { CellReading, ExchangeReading, GuiersFluxLegend, GuiersIndicators, GuiersLegend, GuiersProvenance } from './guiers-native-readings';
+import { GuiersCellTypha, GuiersSigControls, GuiersSigInspection, GuiersSigLegend, guiersSigView, useGuiersNativeSig } from './guiers-native-sig';
 import graph from './graph-lab.module.css';
 import mobilityStyles from './guiers-mobility.module.css';
 import styles from './guiers-native.module.css';
@@ -33,9 +35,15 @@ async function loadAsset(name: string, integrity: string, signal: AbortSignal): 
   return response.json();
 }
 
+function sha256Integrity(hex: string) {
+  return 'sha256-' + btoa(hex.replace(/../g, byte => String.fromCharCode(parseInt(byte, 16))));
+}
+
 export function GuiersNativeWorkspace() {
   const mobility = useGuiersMobility();
   const [reference, setReference] = useState<GuiersReference>();
+  const sig = useGuiersNativeSig(reference);
+  const sigView = guiersSigView(sig);
   const fishing = useGuiersFishing(reference?.cells);
   const [coupled, setCoupled] = useState(false);
   const [links, setLinks] = useState<GuiersLink[]>();
@@ -72,8 +80,8 @@ export function GuiersNativeWorkspace() {
     const controller = new AbortController();
     const { signal } = controller;
     Promise.all([
-      loadAsset('parts.geojson', 'sha256-y3i/Rf89fUg2eVgab1UOotkcMpp7AKlPdIxnMR0PcMk=', signal),
-      loadAsset('pure.json', 'sha256-r1RRJn707IuDqJs9Pl/Bp7CB80eIPA+kNCqvcgEzH0I=', signal),
+      loadAsset('parts.geojson', sha256Integrity(nativeTarget.partsSha256), signal),
+      loadAsset('pure.json', sha256Integrity(nativeTarget.pureSha256), signal),
     ]).then(([geography, configuration]) => {
       if (!signal.aborted) setReference(prepareGuiersReference(geography, configuration));
     }).catch(error => {
@@ -132,6 +140,7 @@ export function GuiersNativeWorkspace() {
   }
 
   function locate(cell: GuiersCell) {
+    sig.clearFocus();
     setSelectedId(cell.id);
     setSelectedExchange(undefined);
     setFocus({ center: cell.center, zoom: cell.areaKm2 < 0.001 ? 64 : 8 });
@@ -184,7 +193,7 @@ export function GuiersNativeWorkspace() {
           setCoupled(event.target.checked);
         }} /> Diffusion et pêche couplées
       </label>
-      {reference && coupled && <GuiersCoupledWorkspace reference={reference} links={links} />}
+      {reference && coupled && <GuiersCoupledWorkspace reference={reference} links={links} sig={sig} />}
       {!coupled && <>
       {runError && <p className={graph.notice} role="alert">Simulation indisponible. {runError}</p>}
       {pendingStep !== undefined && !cancelled && <p role="status">Calcul natif en cours · pas de {pendingStep === 1 ? '1' : '0,1'} jour…</p>}
@@ -224,6 +233,7 @@ export function GuiersNativeWorkspace() {
               </label>}
               {fishing.visible && <FishingMapTools fishing={fishing} />}
             </div>
+            <GuiersSigControls sig={sig} view={sigView} ready={Boolean(reference)} />
             {showFlux && flux && <div className={styles.fluxTools}>
               <label>Interfaces affichées
                 <select value={cellOnly ? 'cell' : 'all'} onChange={event => setCellOnly(event.target.value === 'cell')}>
@@ -242,7 +252,8 @@ export function GuiersNativeWorkspace() {
             </div>}
             <GeoAtlasMap features={mapFeatures} selected={selectedId}
               onSelect={id => { setSelectedId(id); setSelectedExchange(undefined); }} simulation={{
-              cells: reference.cells, showBoundaries: boundaries, focus,
+              cells: reference.cells, showBoundaries: boundaries, focus: (sigView.active && sig.focus) ?? focus,
+              geography: sigView.geography, geographyRestricted: sigView.restricted,
               fill: id => fishing.visible && fishing.mode !== 'ecology'
                 ? fishingFill(fishing, reference.byId.get(id)!)
                 : guiersColor(run?.cells.get(id)?.[variable][index], run?.scales[variable], variable),
@@ -266,6 +277,7 @@ export function GuiersNativeWorkspace() {
             }} />
             {fishing.visible && fishing.mode !== 'ecology' ? <FishingLegend fishing={fishing} />
               : <GuiersLegend variable={variable} scale={run?.scales[variable]} />}
+            <GuiersSigLegend sig={sig} view={sigView} />
             {fishing.visible && fishing.result && <p className={mobilityStyles.legend}>
               Itinéraires de pêche en tirets bleus · filets immergés en cyan · lieux de pêche en carrés.
             </p>}
@@ -275,6 +287,7 @@ export function GuiersNativeWorkspace() {
             {showFlux && flux && <GuiersFluxLegend flux={flux} index={index} threshold={threshold} />}
           </section>
           <aside className={graph.panel} aria-label="Inspection de la carte">
+            <GuiersSigInspection sig={sig} view={sigView} />
             {mobility.visible && <GuiersMobilityReading mobility={mobility} />}
             {fishing.visible && <GuiersFishingReading fishing={fishing} locate={id => locate(reference.byId.get(id)!)} />}
             <form className={styles.search} onSubmit={search}>
@@ -299,6 +312,7 @@ export function GuiersNativeWorkspace() {
               reference={reference} onExchange={setSelectedExchange} />
               : !exchange && <p className={graph.note}>Sélectionnez une cellule sur la carte ou recherchez son identifiant.</p>}
             {selected && fishing.visible && <CellFishingReading fishing={fishing} cell={selected} />}
+            {selected && <GuiersCellTypha id={selected.id} view={sigView} />}
           </aside>
         </div>
         </SpatialFullscreen>

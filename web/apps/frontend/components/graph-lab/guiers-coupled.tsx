@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
 import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
+import { GuiersCellTypha, GuiersSigControls, GuiersSigInspection, GuiersSigLegend, guiersSigView, type SigState } from './guiers-native-sig';
 import { ClientError, errorText, requestApiJson } from '@/lib/api/client';
 import { coupledCapturesByCell, coupledCellValue, coupledMapScales, coupledTimeline, guiersMeasures } from '@/lib/graph-lab/guiers-coupled-display';
 import { formatGuiersNumber, guiersColor, guiersDateLabel, type GuiersMetric } from '@/lib/graph-lab/guiers-display';
@@ -70,8 +71,8 @@ function comparisonSummary(runs: readonly [FishingPreset, CoupledResult][], cata
   });
 }
 
-export function GuiersCoupledWorkspace({ reference, links }: {
-  reference: GuiersReference; links: GuiersLink[] | undefined;
+export function GuiersCoupledWorkspace({ reference, links, sig }: {
+  reference: GuiersReference; links: GuiersLink[] | undefined; sig: SigState;
 }) {
   const fishing = useGuiersFishing(reference.cells, true);
   const [results, setResults] = useState<[FishingPreset, CoupledResult][]>([]);
@@ -83,6 +84,7 @@ export function GuiersCoupledWorkspace({ reference, links }: {
   const [loading, setLoading] = useState(false);
   const [metric, setMetric] = useState<GuiersMetric>('density');
   const [presentation, setPresentation] = useState(false);
+  const sigView = guiersSigView(sig, presentation);
   const [speed, setSpeed] = useState(1);
   const [selected, setSelected] = useState<string>();
   const [selectedExchange, setSelectedExchange] = useState<string>();
@@ -163,6 +165,7 @@ export function GuiersCoupledWorkspace({ reference, links }: {
   function locate(id: string) {
     const cell = reference.byId.get(id);
     if (!cell) return;
+    sig.clearFocus();
     setSelected(id);
     setFocus({ center: cell.center, zoom: cell.areaKm2 < 0.001 ? 64 : 8 });
   }
@@ -280,8 +283,10 @@ export function GuiersCoupledWorkspace({ reference, links }: {
               </label>)}
             </div>
           </div>
+          <GuiersSigControls sig={sig} view={sigView} ready />
           <GeoAtlasMap features={features} selected={selected} onSelect={setSelected} simulation={{
-            cells: reference.cells, showBoundaries: visible.boundaries, focus,
+            cells: reference.cells, showBoundaries: visible.boundaries, focus: (sigView.active && sig.focus) ?? focus,
+            geography: sigView.geography, geographyRestricted: sigView.restricted,
             fill: id => {
               const i = index.get(id);
               return result && i !== undefined
@@ -296,6 +301,7 @@ export function GuiersCoupledWorkspace({ reference, links }: {
             } } : undefined,
           }} />
           <GuiersLegend variable={metric} scale={result ? scales[metric] : undefined} measure={measure} common={results.length > 1} />
+          <GuiersSigLegend sig={sig} view={sigView} />
           {result && <div className={styles.layerLegend}>
             {visible.network && <span><i className={styles.networkLine} /> Graphe navigable</span>}
             {visible.routes && <span><i className={styles.routeLine} /> Itinéraires et points d’opération</span>}
@@ -304,15 +310,16 @@ export function GuiersCoupledWorkspace({ reference, links }: {
             {visible.flux && <span><b className={styles.fluxArrow}>➝</b> Flux nets (kg/j) · échelle fixe jusqu’à <GuiersValue value={fluxMaximum} unit="kg/j" /></span>}
           </div>}
         </section>
-        {result && <aside className={`${graph.panel} ${styles.coupledInspection}`} aria-label="Inspection du couplage">
+        {(result || sigView.active) && <aside className={`${graph.panel} ${styles.coupledInspection}`} aria-label="Inspection du couplage">
+          <GuiersSigInspection sig={sig} view={sigView} />
           <label>Cellule <select value={selected ?? ''} onChange={event => {
             if (event.target.value) locate(event.target.value);
             else setSelected(undefined);
           }}>
             <option value="">Choisir une cellule</option>
-            {result.cells.map(cell => <option key={cell.id}>{cell.id}</option>)}
+            {reference.cells.map(cell => <option key={cell.id}>{cell.id}</option>)}
           </select></label>
-          {selectedIndex !== undefined && <section aria-label="Bilan couplé de la cellule">
+          {selectedIndex !== undefined && result && <section aria-label="Bilan couplé de la cellule">
             <h2>Cellule {selected}</h2>
             <dl className={styles.coupledDetails}>
               {metrics.map(key => <div key={key}><dt>{guiersMeasures[key].label}</dt>
@@ -325,11 +332,12 @@ export function GuiersCoupledWorkspace({ reference, links }: {
               <p>Résidu <GuiersValue value={coupledCellValue(result, frame, selectedIndex, 5)} unit="kg" /></p>
             </details>
           </section>}
-          {visible.flux && exchange && exchangeRate !== undefined && <section aria-label="Flux couplé de l’interface">
+          {selected && <GuiersCellTypha id={selected} view={sigView} />}
+          {result && visible.flux && exchange && exchangeRate !== undefined && <section aria-label="Flux couplé de l’interface">
             <h2>Interface {exchange.id}</h2>
             <p>{result.cells[exchange.from]!.id} → {result.cells[exchange.to]!.id} · <GuiersValue value={exchangeRate} unit="kg/j" /></p>
           </section>}
-          <GuiersFishingReading fishing={overlay} locate={locate} netCapture={netCapture} />
+          {result && <GuiersFishingReading fishing={overlay} locate={locate} netCapture={netCapture} />}
         </aside>}
       </div>
     </SpatialFullscreen>

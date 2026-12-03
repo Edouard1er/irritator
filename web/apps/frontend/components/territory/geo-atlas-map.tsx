@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { geometryPoints, type GeoAtlasFeature, type GeoGeometry, type Position } from '../../../../packages/contracts/geo-atlas';
 export type DrawMode = 'browse' | 'point' | 'sector' | 'verbal';
 type WaterGeometry = Exclude<GeoGeometry, { type: 'Point' }>;
@@ -9,6 +9,8 @@ type SimulationLayer = {
   fill: (id: string) => string | undefined;
   showBoundaries: boolean;
   focus?: { center: Position; zoom: number };
+  geography?: SimulationGeography;
+  geographyRestricted?: boolean;
   overlay?: ((project: (position: Position) => Position, zoom: number) => ReactNode) | undefined;
   exchanges?: {
     links: readonly { id: string; coordinates: [Position, Position] }[];
@@ -17,6 +19,15 @@ type SimulationLayer = {
     onSelect: (id: string) => void;
   };
 };
+export interface SimulationGeography {
+  points?: readonly { id: string; coordinates: Position; label: string; name?: string }[];
+  areas?: readonly { id: string; geometry: WaterGeometry; label: string }[];
+  showPoints: boolean;
+  showAreas: boolean;
+  showNames: boolean;
+  selected?: string;
+  onSelect: (id: string) => void;
+}
 export interface AtlasMapLayers {
   frame: WaterGeometry;
   water: WaterGeometry;
@@ -42,18 +53,26 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
   const exchanges = simulation?.exchanges;
   const links = exchanges?.links;
   const focus = simulation?.focus;
+  const geography = simulation?.geography;
+  const points = geography?.points;
+  const areas = geography?.areas;
   const maxZoom = simulation ? 64 : 8;
-  const drag=useRef<{x:number;y:number;pan:typeof pan; moved:boolean; feature?:string; exchange?:string} | undefined>(undefined);
+  const drag=useRef<{x:number;y:number;pan:typeof pan; moved:boolean; feature?:string; exchange?:string; geography?:string} | undefined>(undefined);
   const projection=useMemo(()=>{
     const outlines=features.filter(f=>f.properties.kind==='water-outline');
     const pts = simulationCells ? simulationCells.flatMap(cell => geometryPoints(cell.geometry))
       : layers?.frame ? geometryPoints(layers.frame) : (outlines.length?outlines:features).flatMap(f=>geometryPoints(f.geometry));
+    if (points) pts.push(...points.map(point => point.coordinates));
+    if (areas) for (const area of areas) pts.push(...geometryPoints(area.geometry));
     if(!pts.length) return undefined;
-    const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
-    const xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);
+    let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
+    for (const [x, y] of pts) {
+      xmin = Math.min(xmin, x); xmax = Math.max(xmax, x);
+      ymin = Math.min(ymin, y); ymax = Math.max(ymax, y);
+    }
     const lon=(xmin+xmax)/2,lat=(ymin+ymax)/2,aspect=Math.cos(lat*Math.PI/180),scale=430/Math.max((xmax-xmin)*aspect,ymax-ymin,.01);
     return { project:(p:Position)=>[300+(p[0]-lon)*aspect*scale,250-(p[1]-lat)*scale] as Position, inverse:(x:number,y:number)=>[lon+(x-300)/scale/aspect,lat-(y-250)/scale] as Position };
-  },[features,layers?.frame,simulationCells]);
+  },[features,layers?.frame,simulationCells,points,areas]);
   const paths = useMemo(() => {
     const project = projection?.project;
     return project && simulationCells?.map(({ id, geometry }) => ({ id, d: polygonPath(geometry, project) }));
@@ -63,12 +82,23 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
     const [x2, y2] = projection.project(target);
     return { id, d: `M${x1},${y1}L${(x1 + x2) / 2},${(y1 + y2) / 2}L${x2},${y2}` };
   }), [projection, links]);
+  const staticAreaPaths = useMemo(() => projection && areas?.map(area => ({
+    id: area.id, label: area.label, d: polygonPath(area.geometry, projection.project),
+  })), [projection, areas]);
+  const staticPoints = useMemo(() => projection && points?.map(point => ({
+    ...point, center: projection.project(point.coordinates),
+  })), [projection, points]);
   useEffect(() => {
+    if (simulation?.geographyRestricted) {
+      setPan({ x: 0, y: 0 });
+      setZoom(1);
+      return;
+    }
     if (!focus || !projection) return;
     const [x, y] = projection.project(focus.center);
     setPan({ x: x - 300, y: y - 250 });
     setZoom(focus.zoom);
-  }, [projection, focus]);
+  }, [projection, focus, simulation?.geographyRestricted]);
   if(!projection) return <div className="geo-empty"><h3>Fond géographique réel manquant</h3><p>Le contour du lac n’est pas encore disponible. Dites simplement le nom du lieu ou utilisez une carte papier ; aucun point n’est placé au hasard.</p></div>;
   const drawing=mode==='point'||mode==='sector';
   const line=(points:Position[])=>projectedLine(points, projection.project);
@@ -82,9 +112,9 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
     </div>
     <svg viewBox={`${300-300/zoom+pan.x} ${250-250/zoom+pan.y} ${600/zoom} ${500/zoom}`} role="group" tabIndex={0} aria-label={drawing?'Placer sur la carte : flèches pour déplacer le repère, Entrée pour poser': simulation ? 'Carte des cellules aquatiques du lac de Guiers' : 'Carte géographique des lieux'}
       onKeyDown={e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();const dx=e.key==='ArrowRight'?15:e.key==='ArrowLeft'?-15:0,dy=e.key==='ArrowDown'?15:e.key==='ArrowUp'?-15:0;if(drawing)setCursor(p=>({x:p.x+dx/zoom,y:p.y+dy/zoom}));else setPan(p=>({x:p.x+dx/zoom,y:p.y+dy/zoom}));}if(drawing&&e.key==='Enter'){e.preventDefault();place(cursor.x,cursor.y);}}}
-      onPointerDown={e=>{if(e.button!==0)return; const target=e.target as Element; drag.current={x:e.clientX,y:e.clientY,pan,moved:false,feature:target.closest('[data-feature]')?.getAttribute('data-feature')??undefined,exchange:target.closest('[data-exchange]')?.getAttribute('data-exchange')??undefined};e.currentTarget.setPointerCapture(e.pointerId);}}
+      onPointerDown={e=>{if(e.button!==0)return; const target=e.target as Element; drag.current={x:e.clientX,y:e.clientY,pan,moved:false,feature:target.closest('[data-feature]')?.getAttribute('data-feature')??undefined,exchange:target.closest('[data-exchange]')?.getAttribute('data-exchange')??undefined,geography:target.closest('[data-simulation-geography]')?.getAttribute('data-simulation-geography')??undefined};e.currentTarget.setPointerCapture(e.pointerId);}}
       onPointerMove={e=>{const d=drag.current;if(!d)return;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>6)d.moved=true;if(d.moved){const matrix=e.currentTarget.getScreenCTM();if(matrix)setPan({x:d.pan.x-(e.clientX-d.x)/matrix.a,y:d.pan.y-(e.clientY-d.y)/matrix.d});}}}
-      onPointerUp={e=>{const d=drag.current;drag.current=undefined;if(d&&!d.moved){if(drawing){const matrix=e.currentTarget.getScreenCTM();if(matrix){const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());place(p.x,p.y);}}else if(d.exchange)exchanges?.onSelect(d.exchange);else if(d.feature)onSelect(d.feature);}}}
+      onPointerUp={e=>{const d=drag.current;drag.current=undefined;if(d&&!d.moved){if(drawing){const matrix=e.currentTarget.getScreenCTM();if(matrix){const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());place(p.x,p.y);}}else if(d.geography)geography?.onSelect(d.geography);else if(d.exchange)exchanges?.onSelect(d.exchange);else if(d.feature)onSelect(d.feature);}}}
       onPointerCancel={()=>{drag.current=undefined;}}>
       <title>{simulation ? 'Portions aquatiques HydroLAKES' : layers ? 'Contour aquatique et couches de terrain candidates' : 'Contour de référence et lieux déclarés ; aucune frontière réglementaire'}</title>
       {paths && simulation && <>
@@ -96,6 +126,8 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
           {paths.map(({ id, d }) => <path key={id} data-feature={id} d={d} fillRule="evenodd"
             fill={simulation.fill(id) ?? `url(#${clipId})`}><title>{id}</title></path>)}
         </g>
+        {geography?.showAreas && staticAreaPaths && <SimulationAreas areas={staticAreaPaths}
+          selected={geography.selected} onSelect={geography.onSelect} />}
         <path className="geo-simulation-selection" pointerEvents="none" fill="none" vectorEffect="non-scaling-stroke"
           d={paths.find(cell => cell.id === selected)?.d} />
         {exchanges && exchangePaths && <g className="geo-simulation-exchanges" aria-label="Échanges nets de biomasse">
@@ -118,6 +150,8 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
           })}
         </g>}
         {simulation.overlay?.(projection.project, zoom)}
+        {geography?.showPoints && staticPoints && <SimulationPoints points={staticPoints} zoom={zoom}
+          showNames={geography.showNames} selected={geography.selected} onSelect={geography.onSelect} />}
       </>}
       {layers && <>
         <defs><clipPath id={clipId}><path d={path(layers.water)} clipRule="evenodd"/></clipPath></defs>
@@ -162,6 +196,54 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
     {drawing&&<p>Appuyez pour poser un {mode==='point'?'repère':'sommet'}. Glissez pour déplacer la carte. Au clavier : flèches, puis Entrée. Vous pouvez toujours préférer une description.</p>}
   </div>;
 }
+
+function selectWithKeyboard(event: KeyboardEvent, id: string, select: (id: string) => void) {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  event.stopPropagation();
+  select(id);
+}
+
+const SimulationAreas = memo(function SimulationAreas({ areas, selected, onSelect }: {
+  areas: { id: string; label: string; d: string }[]; selected?: string; onSelect: (id: string) => void;
+}) {
+  return <g aria-label="Zones de Typha théorique">
+    {areas.map(area => <g key={area.id}>
+      <path d={area.d} fillRule="evenodd" className="geo-native-typha-fill" aria-hidden="true" />
+      <path d={area.d} className="geo-native-typha-outline" data-simulation-geography={area.id}
+        role="button" tabIndex={0} aria-label={area.label} aria-pressed={area.id === selected}
+        onKeyDown={event => selectWithKeyboard(event, area.id, onSelect)}>
+        <title>{area.label}</title>
+      </path>
+    </g>)}
+  </g>;
+});
+
+const SimulationPoints = memo(function SimulationPoints({ points, zoom, showNames, selected, onSelect }: {
+  points: { id: string; name?: string; label: string; center: Position }[]; zoom: number; showNames: boolean;
+  selected?: string; onSelect: (id: string) => void;
+}) {
+  // Leave room between names at the current zoom and give the selected village priority.
+  const visible: [number, number, number][] = [];
+  const ordered = [...points].sort((a, b) => Number(b.id === selected) - Number(a.id === selected));
+  return <g aria-label="Villages">
+    {ordered.map(({ id, name, label, center: [x, y] }) => {
+      const selectedPoint = id === selected;
+      const width = ((name?.length ?? 0) * 5 + 6) / zoom;
+      const show = showNames && name && (selectedPoint || !visible.some(([px, py, w]) =>
+        Math.abs(y - py) < 11 / zoom && x < px + w && px < x + width));
+      if (show) visible.push([x, y, width]);
+      return <g key={id} data-simulation-geography={id} role="button" tabIndex={0}
+        aria-label={label} aria-pressed={selectedPoint} className="geo-native-village"
+        onKeyDown={event => selectWithKeyboard(event, id, onSelect)}>
+        <circle cx={x} cy={y} r={9 / zoom} className="geo-native-village-hit" />
+        <path d="M-4,4V-1L0,-5L4,-1V4Z" transform={`translate(${x} ${y}) scale(${1 / zoom})`} />
+        {show && <text x={x + 7 / zoom} y={y - 4 / zoom} fontSize={11 / zoom}>{name}</text>}
+        <title>{label}</title>
+      </g>;
+    })}
+  </g>;
+});
 
 function projectedLine(points: Position[], project: (p: Position) => Position) {
   return points.map((p, i) => `${i ? 'L' : 'M'}${project(p).join(',')}`).join(' ');

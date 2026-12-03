@@ -357,6 +357,14 @@ def json_file(path, data, pretty=False):
     path.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False, **options)+"\n", encoding="utf-8")
 
 
+def protected_output(path):
+    local_root = Path(__file__).resolve().parents[2] / "local-sig-guiers"
+    out = path.resolve()
+    require(out.is_relative_to(local_root) and out != local_root and not out.exists(),
+            "Choisir un nouveau sous-dossier de local-sig-guiers")
+    return out
+
+
 def candidate_mask(hydro, hydro_hash, records, sources, args, expected, checks):
     perimeter = getattr(args, "perimeter_geojson", None)
     author = (getattr(args, "mask_author", None) or "Décision du doctorant, recette V2 du 27 novembre 2026").strip()
@@ -437,6 +445,8 @@ def main():
     parser.add_argument("--etienne-commit", help="Commit complet attesté si la copie locale est fournie sans son dépôt Git")
     parser.add_argument("--acquired-at", type=date.fromisoformat, help="Date réelle d’acquisition locale des couches E")
     parser.add_argument("--local-use-proof", help="Référence documentée autorisant la dérivation et la consultation locale des couches E")
+    parser.add_argument("--native-enrichment", action="store_true", help="Auditer aussi les couches sur les parties natives H")
+    parser.add_argument("--presentation-proof", help="Référence distincte couvrant la présentation des couches natives en atelier ou plein écran")
     parser.add_argument("--perimeter-geojson", type=Path, help="Polygon ou MultiPolygon RFC 7946 (WGS84), proposé par le chercheur")
     parser.add_argument("--mask-author", help="Auteur de la décision de périmètre, requis pour un polygone explicite")
     parser.add_argument("--out", required=True, type=Path, help="Nouveau dossier sous local-sig-guiers, hors build public")
@@ -449,15 +459,17 @@ def main():
 
 
 def execute(args):
-    local_root = Path(__file__).resolve().parents[2] / "local-sig-guiers"
-    out = args.out.resolve()
-    require(out.is_relative_to(local_root) and out != local_root and not out.exists(),
-            "Choisir un nouveau sous-dossier de local-sig-guiers")
+    out = protected_output(args.out)
     proof = (args.local_use_proof or "").strip()
+    native = getattr(args, "native_enrichment", False)
+    presentation = (getattr(args, "presentation_proof", None) or "").strip()
     require(not args.etienne or args.acquired_at is not None, "--acquired-at requis avec --etienne")
     require(not args.etienne_commit or args.etienne, "--etienne-commit requiert --etienne")
     require(not proof or (args.etienne and len(proof) <= 512 and not re.search(r"(?:[A-Za-z]:[\\/]|^/)", proof)),
             "Référence d’autorisation locale attendue, sans chemin absolu")
+    require(not presentation or (native and proof and len(presentation) <= 512 and
+                                not re.search(r"(?:[A-Za-z]:[\\/]|^/)", presentation)),
+            "Référence de présentation attendue avec --native-enrichment et --local-use-proof")
     expected = json.loads(MANIFEST.read_text(encoding="utf-8"))
     hydro, hydro_geometry, hydro_attributes, hydro_source, hydro_hash = read_hydro(args.hydro, expected["hydrolakes"])
     sources, anomalies, records = {}, [], {}
@@ -578,7 +590,15 @@ def execute(args):
                               blockedLegacyInterfaces=graph["blockedLegacyInterfaces"]) for key, graph in graphs.items()}
     manifest = dict(version=2, hydro={**hydro_source, "sourceAttributes": hydro_attributes}, viabFishSng=sources,
                     fishingMask=mask_provenance, sensitivity=sensitivity)
+    if native:
+        from build_native_sig import native_enrichment
+        native_report, native_package = native_enrichment(hydro, hydro_hash, records, sources,
+                                                         local_use_proof=proof, presentation_proof=presentation)
     out.mkdir(parents=True)
+    if native:
+        json_file(out/"native-sig-audit.json", native_report, pretty=True)
+        if native_package is not None:
+            json_file(out/"native-sig-local.json", native_package)
     json_file(out/"report.json", report, pretty=True)
     json_file(out/"provenance.json", manifest, pretty=True)
     json_file(out/"reference-H.json", dict(kind="irritator.guiers.reference", version=1, hydroSha256=hydro_hash,

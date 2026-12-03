@@ -70,5 +70,14 @@
 .geo-sig-parts{stroke:#285a63;stroke-width:1.1}
 .geo-sig-links{stroke:#a04e17;stroke-width:1;stroke-opacity:.72}
 .geo-sig-village-name{fill:#342254;stroke:white;stroke-width:2px;paint-order:stroke;pointer-events:none;vector-effect:non-scaling-stroke}
+.geo-native-typha-fill{fill:#6b8b32;fill-opacity:.32;pointer-events:none}
+.geo-native-typha-outline{fill:none;stroke:#395625;stroke-width:1.6;stroke-dasharray:5 2;vector-effect:non-scaling-stroke;pointer-events:stroke;cursor:pointer}
+.geo-native-typha-outline:focus-visible,.geo-native-typha-outline[aria-pressed=true]{outline:none;stroke:#243911;stroke-width:3;stroke-dasharray:none}
+.geo-native-village{cursor:pointer}
+.geo-native-village-hit{fill:transparent}
+.geo-native-village path{fill:#492b61;stroke:#fff;stroke-width:1.5;vector-effect:non-scaling-stroke}
+.geo-native-village:focus-visible{outline:none}
+.geo-native-village:focus-visible path,.geo-native-village[aria-pressed=true] path{fill:#251532;stroke:#ffd878;stroke-width:2}
+.geo-native-village text{fill:#342254;stroke:#fff;stroke-width:2.5;paint-order:stroke;pointer-events:none;vector-effect:non-scaling-stroke}
 .geo-sig-parameters input{display:block;width:9em;max-width:100%}
 .geo-sig-trajectory{display:block;width:min(100%,26rem);height:5rem;color:#145b7c}
