@@ -85,11 +85,10 @@ bool qualification_enabled(const configuration& config)
            config.populations.size() == 449 && config.edges.size() == 679;
 }
 
-bool native_spatial_observation_enabled(const configuration& config)
+bool native_spatial_observation_enabled()
 {
     const auto* flag = std::getenv("IRRITATOR_SPATIAL_NATIVE_OBSERVATION");
-    return flag && std::string_view(flag) == "1" && config.version == 2 &&
-           config.profile == observation_profile::spatial;
+    return flag && std::string_view(flag) == "1";
 }
 
 void fields(const Value& value, std::initializer_list<const char*> names)
@@ -119,7 +118,8 @@ std::string id(const Value& value)
     throw std::invalid_argument("Invalid graph identifier");
 }
 
-configuration read_configuration(Value& request, int native_centidays = 1)
+configuration read_configuration(Value& request, int native_centidays = 1,
+                                 bool use_dated_observation = false)
 {
     fields(request, { "schemaVersion", "kind", "simulation", "observationProfile", "populations", "edges" });
     const auto version = number(request["schemaVersion"], 1, 2, "schemaVersion");
@@ -218,7 +218,11 @@ configuration read_configuration(Value& request, int native_centidays = 1)
     const auto series = config.cell_series() * cells.Size() + config.edge_series() * edges.Size();
     if (series * (config.end_day * config.samples_per_day + 1) > 1'000'000)
         throw std::invalid_argument("Web grid exceeds 1,000,000 values");
-    if (series * (config.end_day * 100 / native_centidays + 1) > 12'000'000)
+    // In dated Spatial with flux the atoms are read once per returned date.
+    // Passive runs still reserve the full native resampling grid.
+    const auto native_intervals = use_dated_observation && profile == observation_profile::spatial_flux
+        ? config.end_day * config.samples_per_day : config.end_day * 100 / native_centidays;
+    if (series * (native_intervals + 1) > 12'000'000)
         throw std::invalid_argument("Native observation grid exceeds 12,000,000 candidate values");
     return config;
 }
@@ -623,14 +627,39 @@ struct physical_counters {
     std::uint64_t passive_control_transitions = 0;
 };
 
+double read_native_gain(const irt::model& model, double date)
+{
+    const auto value = irt::get_dyn<irt::qss3_gain>(model).observation(date, date - model.tl).value;
+    if (!std::isfinite(value))
+        throw run_error("OBSERVATION_ERROR", "Non-finite native gain observation");
+    return value;
+}
+
+struct no_physical_trace {
+    void operator()(const irt::simulation&) const noexcept {}
+};
+
+template<class Trace = no_physical_trace>
 physical_counters collect_native_spatial(irt::project& project, const configuration& config,
                                          dated_qss_observation& reader, grid_sink& sink,
-                                         std::uint64_t step_budget)
+                                         std::uint64_t step_budget, Trace trace = {})
 {
     auto& sim = project.sim;
     std::vector<const irt::model*> density_models;
+    density_models.reserve(config.populations.size());
     for (const auto& cell : config.populations)
         density_models.push_back(&checked_model(project, cell.id, "density", irt::dynamics_type::qss3_gain));
+    std::vector<const irt::model*> flux_models;
+    if (config.profile == observation_profile::spatial_flux) {
+        flux_models.reserve(config.edges.size());
+        for (const auto& edge : config.edges) {
+            const auto source = edge_outputs[0].gain_source;
+            const auto& channel = sink.channels.at(2 * density_models.size() + flux_models.size());
+            if (channel.native_path != series_path(edge.id, source))
+                throw run_error("INITIALIZATION_ERROR", "Invalid flux observation path for " + edge.id);
+            flux_models.push_back(&checked_model(project, edge.id, source, irt::dynamics_type::qss3_gain));
+        }
+    }
 
     // run() uses an exclusive limit. Every physical and control step below
     // is additionally gated by next_time(), with an inclusive horizon.
@@ -656,6 +685,7 @@ physical_counters collect_native_spatial(irt::project& project, const configurat
                 throw run_error("COMPUTATION_LIMIT", message.str());
             }
             advance_native_simulation(sim, "EXECUTION_ERROR", "Close physical bags");
+            trace(sim);
             ++counts.steps;
             for (const auto type : sim.transitions.types()) {
                 auto& count = type == irt::dynamics_type::state_observer
@@ -667,14 +697,11 @@ physical_counters collect_native_spatial(irt::project& project, const configurat
         const auto before = clock_type::now();
         reader.read(date, step_budget - counts.steps - reader.control_steps);
         for (std::size_t i = 0; i < density_models.size(); ++i) {
-            const auto& density = *density_models[i];
-            const auto& gain = irt::get_dyn<irt::qss3_gain>(density);
-            const auto rho = gain.observation(date, date - density.tl).value;
-            if (!std::isfinite(rho))
-                throw run_error("OBSERVATION_ERROR", "Non-finite native quantified density");
             sink.channels[2 * i].values[frame] = reader.value(i);
-            sink.channels[2 * i + 1].values[frame] = rho;
+            sink.channels[2 * i + 1].values[frame] = read_native_gain(*density_models[i], date);
         }
+        for (std::size_t i = 0; i < flux_models.size(); ++i)
+            sink.channels[2 * density_models.size() + i].values[frame] = read_native_gain(*flux_models[i], date);
         sink.collection_time += clock_type::now() - before;
     }
     sim.limits.set_bound(0., config.end_day);
@@ -683,12 +710,15 @@ physical_counters collect_native_spatial(irt::project& project, const configurat
 
 #ifdef IRRITATOR_GUIERS_PROBE
 #include "guiers-probe.hpp"
+#include "guiers-flux-witness.hpp"
 #endif
 } // namespace
 
 #ifdef IRRITATOR_GUIERS_PROBE
 int run_guiers_probe(const Value& request, const Value& options)
 {
+    if (options.HasMember("datedFluxWitness"))
+        return witness_guiers_flux(request, options);
     return probe_graph(request, options);
 }
 #endif
@@ -698,7 +728,9 @@ int run_generic_graph(const Value& request, bool export_files)
     const auto start = clock_type::now();
     rapidjson::Document effective;
     effective.CopyFrom(request, effective.GetAllocator());
-    auto config = read_configuration(effective);
+    const bool dated = !export_files && native_spatial_observation_enabled();
+    auto config = read_configuration(effective, 1, dated);
+    const bool dated_flux = dated && config.profile == observation_profile::spatial_flux;
     rapidjson::StringBuffer graph, pirt;
     json_writer graph_writer(graph), pirt_writer(pirt);
     write_irt(graph_writer, config);
@@ -725,7 +757,7 @@ int run_generic_graph(const Value& request, bool export_files)
     apply_parameters(project, config);
     const auto native_model_count = project.sim.models.ssize();
     std::optional<dated_qss_observation> reader;
-    if (!export_files && native_spatial_observation_enabled(config)) {
+    if (dated && (config.profile == observation_profile::spatial || dated_flux)) {
         std::vector<irt::model_id> integrators;
         for (const auto& cell : config.populations)
             integrators.push_back(resolve_model(project, cell.id, "B").second);
@@ -822,9 +854,14 @@ int run_generic_graph(const Value& request, bool export_files)
     writer.Key("configuration"); effective.Accept(writer);
     if (reader) {
         writer.Key("observationProvenance"); writer.StartObject();
-        writer.Key("profile"); writer.String("spatial");
+        writer.Key("profile"); writer.String(profile_name(config.profile).data());
         writer.Key("biomass"); writer.String("qss-state-observer");
         writer.Key("density"); writer.String("qss3-density-gain");
+        if (dated_flux) {
+            writer.Key("flux"); writer.String("qss3-terminal-flux-gain");
+            writer.Key("fluxUnit"); writer.String("kg/j");
+            writer.Key("fluxReads"); writer.Uint64(config.edges.size() * (intervals + 1));
+        }
         writer.Key("timeConvention"); writer.String("after-physical-closure-inclusive");
         writer.Key("qss3CoreSha256"); writer.String(IRRITATOR_RUNNER_QSS_CORE_SHA256);
         writer.Key("physicalSteps"); writer.Uint64(physical.steps);

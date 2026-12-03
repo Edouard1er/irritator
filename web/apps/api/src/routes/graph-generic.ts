@@ -9,12 +9,13 @@ import { withClientSignal } from './v1.js';
 
 export function genericGraphRoutes(app: FastifyInstance, engine: Engine): void {
   const run = engine.runGenericGraph?.bind(engine);
-  for (const [version, limits, parse] of [
-    [1, genericGraphLimits, parseGenericGraph], [2, genericGraphV2Limits, parseGenericGraphV2],
+  for (const [version, limits] of [
+    [1, genericGraphLimits], [2, genericGraphV2Limits],
   ] as const) app.post(`/api/v${version}/graph-generic/run`, { bodyLimit: limits.bodyBytes }, async (request, reply) => {
     let configuration;
     try {
-      configuration = parse(request.body);
+      configuration = version === 1 ? parseGenericGraph(request.body)
+        : parseGenericGraphV2(request.body, process.env.IRRITATOR_SPATIAL_NATIVE_OBSERVATION === '1');
     } catch (error) {
       throw new ApiError('INVALID_MODEL', (error as Error).message, 400);
     }

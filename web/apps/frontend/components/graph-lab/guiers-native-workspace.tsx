@@ -7,10 +7,11 @@ import {
   guiersColor, guiersRequest, indexGuiersRun, prepareGuiersReference,
   type GuiersCell, type GuiersReference, type GuiersRun, type GuiersStep, type GuiersVariable,
 } from '@/lib/graph-lab/guiers-native';
+import { fluxStyle, prepareGuiersLinks, type GuiersLink } from '@/lib/graph-lab/guiers-flux';
 import { usePlayback, type PlaybackSpeed } from '@/lib/graph-lab/use-playback';
 import type { GeoAtlasFeature } from '../../../../packages/contracts/geo-atlas';
 import { PlaybackPanel } from './simulation-view';
-import { CellReading, GuiersIndicators, GuiersLegend, GuiersProvenance } from './guiers-native-readings';
+import { CellReading, ExchangeReading, GuiersFluxLegend, GuiersIndicators, GuiersLegend, GuiersProvenance } from './guiers-native-readings';
 import graph from './graph-lab.module.css';
 import styles from './guiers-native.module.css';
 
@@ -25,6 +26,8 @@ async function loadAsset(name: string, integrity: string, signal: AbortSignal): 
 
 export function GuiersNativeWorkspace() {
   const [reference, setReference] = useState<GuiersReference>();
+  const [links, setLinks] = useState<GuiersLink[]>();
+  const [linksError, setLinksError] = useState<string>();
   const [referenceError, setReferenceError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [run, setRun] = useState<GuiersRun>();
@@ -33,6 +36,12 @@ export function GuiersNativeWorkspace() {
   const [cancelled, setCancelled] = useState(false);
   const pending = useRef<AbortController | undefined>(undefined);
   const [step, setStep] = useState<GuiersStep>(1);
+  const [collectFlux, setCollectFlux] = useState(false);
+  const [showFlux, setShowFlux] = useState(false);
+  const [cellOnly, setCellOnly] = useState(false);
+  const [hideSmall, setHideSmall] = useState(true);
+  const [threshold, setThreshold] = useState(0.0001);
+  const [selectedExchange, setSelectedExchange] = useState<string>();
   const [selectedId, setSelectedId] = useState<string>();
   const [searchError, setSearchError] = useState<string>();
   const [focus, setFocus] = useState<{ center: GuiersCell['center']; zoom: number }>();
@@ -43,6 +52,9 @@ export function GuiersNativeWorkspace() {
   const index = run ? Math.min(run.days.length - 1, Math.round(clock.day * Math.round(1 / run.result.sampleStepDay))) : 0;
   const frame = run?.frames[index];
   const selected = selectedId ? reference?.byId.get(selectedId) : undefined;
+  const flux = run?.flux;
+  const exchange = selectedExchange ? flux?.exchanges.get(selectedExchange) : undefined;
+  const requestedStep = collectFlux ? 1 : step;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,27 +70,42 @@ export function GuiersNativeWorkspace() {
     return () => controller.abort();
   }, [attempt]);
 
+  useEffect(() => {
+    if (!reference) return;
+    const controller = new AbortController();
+    loadAsset('links.geojson', 'sha256-ciDS7hbofHpf6xc7ecXMoA7P/aOd4SIHi1jrc2MDzZc=', controller.signal)
+      .then(data => {
+        if (!controller.signal.aborted) setLinks(prepareGuiersLinks(reference, data));
+      }).catch(error => {
+        if (!controller.signal.aborted) setLinksError(errorText(error));
+      });
+    return () => controller.abort();
+  }, [reference]);
+
   useEffect(() => () => pending.current?.abort(), []);
 
   async function simulate() {
-    if (!reference || pending.current) return;
+    if (!reference || pending.current || (collectFlux && !links)) return;
+    const fluxLinks = collectFlux ? links : undefined;
     const controller = new AbortController();
     pending.current = controller;
     clock.pause();
-    setPendingStep(step);
+    setPendingStep(requestedStep);
     setRunError(undefined);
     setCancelled(false);
     try {
       const data = await requestApiJson('/api/v2/graph-generic/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(guiersRequest(reference, step)),
+        body: JSON.stringify(guiersRequest(reference, requestedStep, collectFlux)),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65000)]),
       });
       if (controller.signal.aborted) return;
-      const next = indexGuiersRun(reference, data, step);
+      const next = indexGuiersRun(reference, data, requestedStep, fluxLinks);
       clock.seek(next.result.beginDay);
       setRun(next);
+      setShowFlux(Boolean(next.flux));
+      setSelectedExchange(undefined);
     } catch (error) {
       if (!controller.signal.aborted) setRunError(errorText(error));
     } finally {
@@ -94,6 +121,7 @@ export function GuiersNativeWorkspace() {
 
   function locate(cell: GuiersCell) {
     setSelectedId(cell.id);
+    setSelectedExchange(undefined);
     setFocus({ center: cell.center, zoom: cell.areaKm2 < 0.001 ? 64 : 8 });
   }
 
@@ -114,10 +142,15 @@ export function GuiersNativeWorkspace() {
         </div>
         <div className={styles.runControls} aria-label="Exécution native">
           <label>Dates à collecter
-            <select disabled={pendingStep !== undefined} value={step} onChange={event => setStep(event.target.value === '1' ? 1 : 0.1)}>
+            <select disabled={collectFlux || pendingStep !== undefined} value={requestedStep}
+              onChange={event => setStep(event.target.value === '1' ? 1 : 0.1)}>
               <option value={1}>1 jour · 101 dates</option>
               <option value={0.1}>0,1 jour · 1 001 dates</option>
             </select>
+          </label>
+          <label className={styles.fluxCheckbox}>
+            <input type="checkbox" checked={collectFlux} disabled={!links || pendingStep !== undefined}
+              onChange={event => setCollectFlux(event.target.checked)} /> Collecter les flux de biomasse
           </label>
           <button type="button" className={graph.primary} disabled={!reference || pendingStep !== undefined}
             onClick={() => void simulate()}>Simuler</button>
@@ -129,6 +162,7 @@ export function GuiersNativeWorkspace() {
         <button type="button" onClick={() => { setReferenceError(undefined); setAttempt(attempt + 1); }}>Recharger la carte</button>
       </div>}
       {!referenceError && !reference && <p role="status">Chargement de la géographie de référence…</p>}
+      {linksError && <p className={graph.notice} role="alert">Interfaces géographiques indisponibles. {linksError}</p>}
       {runError && <p className={graph.notice} role="alert">Simulation indisponible. {runError}</p>}
       {pendingStep !== undefined && !cancelled && <p role="status">Calcul natif en cours · pas de {pendingStep === 1 ? '1' : '0,1'} jour…</p>}
       {cancelled && <p role="status">Simulation annulée.</p>}
@@ -145,14 +179,48 @@ export function GuiersNativeWorkspace() {
               <label className={styles.boundaries}>
                 <input type="checkbox" checked={boundaries} onChange={event => setBoundaries(event.target.checked)} /> Limites des cellules
               </label>
+              <label className={styles.boundaries}>
+                <input type="checkbox" checked={showFlux} disabled={!flux} onChange={event => setShowFlux(event.target.checked)} /> Flux de biomasse
+              </label>
             </div>
-            <GeoAtlasMap features={mapFeatures} selected={selectedId} onSelect={setSelectedId} simulation={{
+            {showFlux && flux && <div className={styles.fluxTools}>
+              <label>Interfaces affichées
+                <select value={cellOnly ? 'cell' : 'all'} onChange={event => setCellOnly(event.target.value === 'cell')}>
+                  <option value="all">Tout le lac</option>
+                  <option value="cell" disabled={!selected}>Cellule sélectionnée</option>
+                </select>
+              </label>
+              <label>Seuil visuel (kg/j)
+                <input type="number" min={0} step="any" value={threshold}
+                  onChange={event => setThreshold(Math.max(0, Number(event.target.value) || 0))} />
+              </label>
+              <label className={styles.boundaries}>
+                <input type="checkbox" checked={hideSmall} onChange={event => setHideSmall(event.target.checked)} />
+                Masquer les flux nuls ou sous le seuil
+              </label>
+            </div>}
+            <GeoAtlasMap features={mapFeatures} selected={selectedId}
+              onSelect={id => { setSelectedId(id); setSelectedExchange(undefined); }} simulation={{
               cells: reference.cells, showBoundaries: boundaries, focus,
               fill: id => guiersColor(run?.cells.get(id)?.[variable][index], run?.scales[variable]),
+              exchanges: flux && {
+                links: flux.links, selected: selectedExchange, onSelect: setSelectedExchange,
+                style: id => {
+                  if (!showFlux) return;
+                  const item = flux.exchanges.get(id);
+                  const value = item?.values[index];
+                  if (id !== selectedExchange) {
+                    if (cellOnly && selected && item?.link.sourceId !== selected.id && item?.link.targetId !== selected.id) return;
+                    if (hideSmall && value !== undefined && (value === 0 || Math.abs(value) < threshold)) return;
+                  }
+                  return fluxStyle(value, flux.maxMagnitude);
+                },
+              },
             }} />
             <GuiersLegend variable={variable} scale={run?.scales[variable]} />
+            {showFlux && flux && <GuiersFluxLegend flux={flux} index={index} threshold={threshold} />}
           </section>
-          <aside className={graph.panel} aria-label="Inspection d’une cellule">
+          <aside className={graph.panel} aria-label="Inspection de la carte">
             <form className={styles.search} onSubmit={search}>
               <label htmlFor="guiers-cell-search">Identifiant de cellule</label>
               <div className={styles.searchRow}>
@@ -163,8 +231,17 @@ export function GuiersNativeWorkspace() {
               </div>
               {searchError && <p id="guiers-search-error" role="alert">{searchError}</p>}
             </form>
-            {selected ? <CellReading cell={selected} run={run} index={index} onLocate={locate} reference={reference} />
-              : <p className={graph.note}>Sélectionnez une cellule sur la carte ou recherchez son identifiant.</p>}
+            {flux && <label className={styles.exchangeSearch}>Identifiant d’interface
+              <select value={selectedExchange ?? ''} onChange={event => setSelectedExchange(event.target.value || undefined)}>
+                <option value="">Choisir une interface</option>
+                {flux.links.map(link => <option key={link.id} value={link.id}>{link.id} · {link.sourceId} / {link.targetId}</option>)}
+              </select>
+            </label>}
+            {run && exchange && <ExchangeReading exchange={exchange} run={run} index={index}
+              onLocate={id => locate(reference.byId.get(id)!)} onClose={() => setSelectedExchange(undefined)} />}
+            {selected ? <CellReading cell={selected} run={run} index={index} onLocate={locate}
+              reference={reference} onExchange={setSelectedExchange} />
+              : !exchange && <p className={graph.note}>Sélectionnez une cellule sur la carte ou recherchez son identifiant.</p>}
           </aside>
         </div>
         <GuiersProvenance run={run} frame={frame} />

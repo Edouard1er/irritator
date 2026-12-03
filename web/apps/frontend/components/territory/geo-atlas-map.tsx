@@ -3,11 +3,18 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { geometryPoints, type GeoAtlasFeature, type GeoGeometry, type Position } from '../../../../packages/contracts/geo-atlas';
 export type DrawMode = 'browse' | 'point' | 'sector' | 'verbal';
 type WaterGeometry = Exclude<GeoGeometry, { type: 'Point' }>;
+type ExchangeStyle = { direction: number; width: number; opacity: number; missing?: boolean };
 type SimulationLayer = {
   cells: readonly { id: string; geometry: WaterGeometry }[];
   fill: (id: string) => string | undefined;
   showBoundaries: boolean;
   focus?: { center: Position; zoom: number };
+  exchanges?: {
+    links: readonly { id: string; coordinates: [Position, Position] }[];
+    style: (id: string) => ExchangeStyle | undefined;
+    selected?: string;
+    onSelect: (id: string) => void;
+  };
 };
 export interface AtlasMapLayers {
   frame: WaterGeometry;
@@ -31,9 +38,11 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
   const [zoom,setZoom]=useState(1),[pan,setPan]=useState({x:0,y:0}),[cursor,setCursor]=useState({x:300,y:250});
   const clipId = useId();
   const simulationCells = simulation?.cells;
+  const exchanges = simulation?.exchanges;
+  const links = exchanges?.links;
   const focus = simulation?.focus;
   const maxZoom = simulation ? 64 : 8;
-  const drag=useRef<{x:number;y:number;pan:typeof pan; moved:boolean; feature?:string} | undefined>(undefined);
+  const drag=useRef<{x:number;y:number;pan:typeof pan; moved:boolean; feature?:string; exchange?:string} | undefined>(undefined);
   const projection=useMemo(()=>{
     const outlines=features.filter(f=>f.properties.kind==='water-outline');
     const pts = simulationCells ? simulationCells.flatMap(cell => geometryPoints(cell.geometry))
@@ -48,6 +57,11 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
     const project = projection?.project;
     return project && simulationCells?.map(({ id, geometry }) => ({ id, d: polygonPath(geometry, project) }));
   }, [projection, simulationCells]);
+  const exchangePaths = useMemo(() => projection && links?.map(({ id, coordinates: [source, target] }) => {
+    const [x1, y1] = projection.project(source);
+    const [x2, y2] = projection.project(target);
+    return { id, d: `M${x1},${y1}L${(x1 + x2) / 2},${(y1 + y2) / 2}L${x2},${y2}` };
+  }), [projection, links]);
   useEffect(() => {
     if (!focus || !projection) return;
     const [x, y] = projection.project(focus.center);
@@ -67,9 +81,9 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
     </div>
     <svg viewBox={`${300-300/zoom+pan.x} ${250-250/zoom+pan.y} ${600/zoom} ${500/zoom}`} role="group" tabIndex={0} aria-label={drawing?'Placer sur la carte : flèches pour déplacer le repère, Entrée pour poser': simulation ? 'Carte des cellules aquatiques du lac de Guiers' : 'Carte géographique des lieux'}
       onKeyDown={e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();const dx=e.key==='ArrowRight'?15:e.key==='ArrowLeft'?-15:0,dy=e.key==='ArrowDown'?15:e.key==='ArrowUp'?-15:0;if(drawing)setCursor(p=>({x:p.x+dx/zoom,y:p.y+dy/zoom}));else setPan(p=>({x:p.x+dx/zoom,y:p.y+dy/zoom}));}if(drawing&&e.key==='Enter'){e.preventDefault();place(cursor.x,cursor.y);}}}
-      onPointerDown={e=>{if(e.button!==0)return; drag.current={x:e.clientX,y:e.clientY,pan,moved:false,feature:(e.target as Element).closest('[data-feature]')?.getAttribute('data-feature')??undefined};e.currentTarget.setPointerCapture(e.pointerId);}}
+      onPointerDown={e=>{if(e.button!==0)return; const target=e.target as Element; drag.current={x:e.clientX,y:e.clientY,pan,moved:false,feature:target.closest('[data-feature]')?.getAttribute('data-feature')??undefined,exchange:target.closest('[data-exchange]')?.getAttribute('data-exchange')??undefined};e.currentTarget.setPointerCapture(e.pointerId);}}
       onPointerMove={e=>{const d=drag.current;if(!d)return;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>6)d.moved=true;if(d.moved){const matrix=e.currentTarget.getScreenCTM();if(matrix)setPan({x:d.pan.x-(e.clientX-d.x)/matrix.a,y:d.pan.y-(e.clientY-d.y)/matrix.d});}}}
-      onPointerUp={e=>{const d=drag.current;drag.current=undefined;if(d&&!d.moved){if(drawing){const matrix=e.currentTarget.getScreenCTM();if(matrix){const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());place(p.x,p.y);}}else if(d.feature)onSelect(d.feature);}}}
+      onPointerUp={e=>{const d=drag.current;drag.current=undefined;if(d&&!d.moved){if(drawing){const matrix=e.currentTarget.getScreenCTM();if(matrix){const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());place(p.x,p.y);}}else if(d.exchange)exchanges?.onSelect(d.exchange);else if(d.feature)onSelect(d.feature);}}}
       onPointerCancel={()=>{drag.current=undefined;}}>
       <title>{simulation ? 'Portions aquatiques HydroLAKES' : layers ? 'Contour aquatique et couches de terrain candidates' : 'Contour de référence et lieux déclarés ; aucune frontière réglementaire'}</title>
       {paths && simulation && <>
@@ -83,6 +97,25 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
         </g>
         <path className="geo-simulation-selection" pointerEvents="none" fill="none" vectorEffect="non-scaling-stroke"
           d={paths.find(cell => cell.id === selected)?.d} />
+        {exchanges && exchangePaths && <g className="geo-simulation-exchanges" aria-label="Échanges nets de biomasse">
+          <defs>{[1, -1].map(direction => <marker key={direction} id={`${clipId}-exchange-${direction}`}
+            markerUnits="userSpaceOnUse" markerWidth={7 / zoom} markerHeight={7 / zoom} viewBox="-3.5 -3.5 7 7"
+            refX="0" refY="0" orient="auto">
+            <path d={direction > 0 ? 'M-3,-3 L3,0 L-3,3Z' : 'M3,-3 L-3,0 L3,3Z'} fill="context-stroke" />
+          </marker>)}</defs>
+          {exchangePaths.map(({ id, d }) => {
+            const style = exchanges.style(id);
+            if (!style) return null;
+            const selected = exchanges.selected === id;
+            return <path key={id} d={d} data-exchange={id} data-direction={style.direction} fill="none"
+              vectorEffect="non-scaling-stroke" stroke={selected ? '#8f320d' : style.missing ? '#647483' : '#5c267f'}
+              strokeWidth={style.width + (selected ? 1 : 0)} strokeOpacity={style.opacity}
+              strokeDasharray={style.missing ? '4 3' : undefined}
+              markerMid={style.direction ? `url(#${clipId}-exchange-${style.direction})` : undefined}>
+              <title>Interface {id}{style.missing ? ' · valeur indisponible' : ''}</title>
+            </path>;
+          })}
+        </g>}
       </>}
       {layers && <>
         <defs><clipPath id={clipId}><path d={path(layers.water)} clipRule="evenodd"/></clipPath></defs>

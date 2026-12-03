@@ -6,10 +6,12 @@ import {
   guiersColor, guiersRequest, guiersZeroColor, indexGuiersRun, prepareGuiersReference,
   type GuiersReference, type GuiersStep,
 } from '@/lib/graph-lab/guiers-native';
+import { cellFluxes, fluxStyle, prepareGuiersLinks, sampledInversions } from '@/lib/graph-lab/guiers-flux';
 import { graphBudget } from '../../../packages/contracts/graph-generic';
 
 const partsPath = resolve('public/geography/guiers-native-parts.geojson');
 const requestPath = resolve('public/geography/guiers-native-pure.json');
+const linksPath = resolve('public/geography/guiers-native-links.geojson');
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 let reference: GuiersReference;
 
@@ -80,6 +82,49 @@ describe('Géographie de référence Guiers', () => {
     expect(() => prepareGuiersReference(parts, reference.request)).toThrow(/longitude\/latitude/);
     parts.features[0] = parts.features[1];
     expect(() => prepareGuiersReference(parts, reference.request)).toThrow(/en double/);
+  });
+});
+
+describe('Flux de biomasse 7C', () => {
+  it('associe les chemins et la géométrie originale même si leur ordre change', () => {
+    expect(createHash('sha256').update(readFileSync(linksPath)).digest('hex'))
+      .toBe('7220d2ee16e87c7a5feb173b79c5cca00ecffda39de122078b58eb736303cd97');
+    const geography = read(linksPath);
+    geography.features.reverse();
+    const links = prepareGuiersLinks(reference, geography);
+    const input = nativeResponse();
+    input.configuration.observationProfile = 'spatial-flux';
+    Object.assign(input.observationProvenance, {
+      profile: 'spatial-flux', flux: 'qss3-terminal-flux-gain', fluxUnit: 'kg/j', fluxReads: 679 * 101,
+    });
+    for (const { id } of links) {
+      input.observations[`root/${id}/flux`] = Array(101).fill(0);
+      input.observationSources[`root/${id}/flux`] = `root/${id}/obs_flux`;
+    }
+    const values = input.observations['root/E0056/flux']!;
+    values[0] = -0.5;
+    values[2] = 0.125;
+    const run = indexGuiersRun(reference, input, 1, links);
+    const exchange = run.flux!.exchanges.get('E0056')!;
+    expect(exchange.values).toBe(values);
+    expect(exchange.fluxPath).toBe('root/E0056/obs_flux');
+    expect(sampledInversions(values)).toEqual([[0, 2]]);
+    expect(run.flux!.maxMagnitude).toBe(0.5);
+    const sourceFlux = cellFluxes(run.flux!.incident.get(exchange.link.sourceId)!, exchange.link.sourceId, 101);
+    expect(sourceFlux.incoming[0]).toBe(0.5);
+    expect(sourceFlux.outgoing[2]).toBe(0.125);
+    expect(sourceFlux.net[2]).toBe(-0.125);
+    const targetFlux = cellFluxes(run.flux!.incident.get(exchange.link.targetId)!, exchange.link.targetId, 101);
+    expect(targetFlux.net[0]).toBe(-0.5);
+    expect(fluxStyle(-0.5, 0.5).width).toBe(fluxStyle(0.5, 0.5).width);
+    expect(fluxStyle(-0.5, 0.5).direction).toBe(-1);
+    expect(fluxStyle(0, 0.5)).toMatchObject({ direction: 0 });
+    expect(fluxStyle(undefined, 0.5)).toMatchObject({ direction: 0, missing: true });
+
+    delete input.observations['root/E0056/flux'];
+    expect(() => indexGuiersRun(reference, input, 1, links)).toThrow(/incohérente/);
+    geography.features[0] = geography.features[1];
+    expect(() => prepareGuiersLinks(reference, geography)).toThrow(/en double/);
   });
 });
 

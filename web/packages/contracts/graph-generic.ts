@@ -81,17 +81,19 @@ function identifier(value: unknown): string {
   return value;
 }
 
-export function graphBudget(graph: GenericGraphConfiguration) {
+export function graphBudget(graph: GenericGraphConfiguration, datedFlux = false) {
   const outputs = profileOutputs[graph.observationProfile];
   const seriesCount = outputs.cells.length * graph.populations.length + outputs.edges.length * graph.edges.length;
   const frameCount = Math.round(graph.simulation.endDay / graph.simulation.sampleStepDay) + 1;
+  const nativeFrames = datedFlux && graph.observationProfile === 'spatial-flux'
+    ? frameCount : graph.simulation.endDay * 100 + 1;
   return { seriesCount, frameCount, webValues: frameCount * seriesCount,
-    nativeCandidates: (graph.simulation.endDay * 100 + 1) * seriesCount };
+    nativeCandidates: nativeFrames * seriesCount };
 }
 
 function parseGraph(value: unknown, version: 1): GenericGraph;
-function parseGraph(value: unknown, version: 2): GenericGraphV2;
-function parseGraph(value: unknown, version: 1 | 2): GenericGraphConfiguration {
+function parseGraph(value: unknown, version: 2, datedFlux: boolean): GenericGraphV2;
+function parseGraph(value: unknown, version: 1 | 2, datedFlux = false): GenericGraphConfiguration {
   const graph = fields(value, ['schemaVersion', 'kind', 'simulation', 'observationProfile', 'populations', 'edges']);
   if (graph.schemaVersion !== version || graph.kind !== 'graph-generic')
     throw new Error('Version de graphe personnalisé inconnue.');
@@ -161,7 +163,7 @@ function parseGraph(value: unknown, version: 1 | 2): GenericGraphConfiguration {
         observationProfile, populations, edges }
     : { schemaVersion: 1, kind: 'graph-generic', simulation: { beginDay: 0, endDay, quantumKg: quantumValue, sampleStepDay },
         observationProfile: observationProfile as GenericGraph['observationProfile'], populations, edges };
-  const budget = graphBudget(parsed);
+  const budget = graphBudget(parsed, datedFlux);
   if (budget.webValues > genericGraphLimits.webValues)
     throw new Error('La restitution dépasse 1 000 000 de valeurs. Réduisez l’horizon, augmentez le pas ou sélectionnez le profil Biomasse.');
   if (budget.nativeCandidates > genericGraphLimits.nativeCandidates)
@@ -173,8 +175,8 @@ export function parseGenericGraph(value: unknown): GenericGraph {
   return parseGraph(value, 1);
 }
 
-export function parseGenericGraphV2(value: unknown): GenericGraphV2 {
-  return parseGraph(value, 2);
+export function parseGenericGraphV2(value: unknown, datedFlux = false): GenericGraphV2 {
+  return parseGraph(value, 2, datedFlux);
 }
 
 export function componentCount(graph: GenericGraphConfiguration, positiveOnly: boolean) {
@@ -198,8 +200,7 @@ export function componentCount(graph: GenericGraphConfiguration, positiveOnly: b
   return count;
 }
 
-export interface SpatialObservationProvenance {
-  profile: 'spatial';
+interface DatedObservationProvenance {
   biomass: 'qss-state-observer';
   density: 'qss3-density-gain';
   timeConvention: 'after-physical-closure-inclusive';
@@ -213,6 +214,15 @@ export interface SpatialObservationProvenance {
   controlCouplingCount: number;
   hydratedQuantumKg: Record<string, number>;
 }
+
+export type SpatialObservationProvenance = DatedObservationProvenance & (
+  { profile: 'spatial' } | {
+    profile: 'spatial-flux';
+    flux: 'qss3-terminal-flux-gain';
+    fluxUnit: 'kg/j';
+    fluxReads: number;
+  }
+);
 
 export interface GenericGraphResult<Graph extends GenericGraphConfiguration = GenericGraph> {
   schemaVersion: Graph['schemaVersion'];
@@ -252,8 +262,6 @@ export function parseGenericGraphResult<Graph extends GenericGraphConfiguration>
   value: unknown, requested: Graph,
 ): GenericGraphResult<Graph> {
   const result = record(value);
-  const parse = requested.schemaVersion === 1 ? parseGenericGraph : parseGenericGraphV2;
-  const configuration = parse(result.configuration);
   const { frameCount, seriesCount } = graphBudget(requested);
   const { endDay, sampleStepDay } = requested.simulation;
   const observations = record(result.observations);
@@ -261,6 +269,8 @@ export function parseGenericGraphResult<Graph extends GenericGraphConfiguration>
   const nativeInstances = record(result.nativeInstances);
   const gains = record(result.densityGains);
   const provenance = result.observationProvenance === undefined ? undefined : record(result.observationProvenance);
+  const configuration = requested.schemaVersion === 1 ? parseGenericGraph(result.configuration)
+    : parseGenericGraphV2(result.configuration, provenance?.profile === 'spatial-flux');
   const observationStep = provenance ? sampleStepDay : genericGraphLimits.nativeStepDay;
   if (result.schemaVersion !== requested.schemaVersion || result.kind !== 'graph-generic' || result.status !== 'completed' ||
       result.source !== 'irritator-native' || result.solver !== 'QSS3' || typeof result.engineVersion !== 'string' ||
@@ -280,8 +290,9 @@ export function parseGenericGraphResult<Graph extends GenericGraphConfiguration>
     scalar(result[key], 0, Number.MAX_VALUE, key);
 
   if (provenance) {
-    if (requested.schemaVersion !== 2 || requested.observationProfile !== 'spatial' ||
-        provenance.profile !== 'spatial' || provenance.biomass !== 'qss-state-observer' ||
+    if (requested.schemaVersion !== 2 ||
+        (requested.observationProfile !== 'spatial' && requested.observationProfile !== 'spatial-flux') ||
+        provenance.profile !== requested.observationProfile || provenance.biomass !== 'qss-state-observer' ||
         provenance.density !== 'qss3-density-gain' || provenance.timeConvention !== 'after-physical-closure-inclusive' ||
         typeof provenance.qss3CoreSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(provenance.qss3CoreSha256))
       throw new Error('Provenance de l’observation native invalide.');
@@ -293,6 +304,10 @@ export function parseGenericGraphResult<Graph extends GenericGraphConfiguration>
         provenance.replies !== frameCount * requested.populations.length ||
         result.rawCount !== 0 || result.publicationCount !== 0)
       throw new Error('Comptage de l’observation native incohérent.');
+    if (provenance.profile === 'spatial-flux' &&
+        (provenance.flux !== 'qss3-terminal-flux-gain' || provenance.fluxUnit !== 'kg/j' ||
+        provenance.fluxReads !== frameCount * requested.edges.length))
+      throw new Error('Provenance ou comptage des flux natifs invalide.');
     const quanta = record(provenance.hydratedQuantumKg);
     const { unit, value: quantum } = requested.simulation.quantum;
     if (Object.keys(quanta).length !== requested.populations.length ||
@@ -309,7 +324,8 @@ export function parseGenericGraphResult<Graph extends GenericGraphConfiguration>
       const key = instance + '/' + name;
       const series = observations[key];
       if (observationSources[key] !== instance + '/' + source ||
-          !Array.isArray(series) || series.length !== frameCount || !series.every(Number.isFinite))
+          !Array.isArray(series) || series.length !== frameCount || !series.every(Number.isFinite) ||
+          (provenance?.profile === 'spatial-flux' && (name === 'B' || name === 'density') && series.some(value => value < 0)))
         throw new Error('Série native invalide : ' + key);
     }
   };

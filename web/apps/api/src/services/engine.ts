@@ -220,14 +220,15 @@ export class ProcessEngine implements Engine {
   async runGenericGraph<Graph extends GenericGraphConfiguration>(configuration: Graph, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<GenericGraphResult<Graph>> {
     let effective;
+    const dated = process.env.IRRITATOR_SPATIAL_NATIVE_OBSERVATION === '1';
     try {
-      const parse = configuration.schemaVersion === 2 ? parseGenericGraphV2 : parseGenericGraph;
-      effective = parse(configuration) as Graph;
+      effective = (configuration.schemaVersion === 2 ? parseGenericGraphV2(configuration, dated)
+        : parseGenericGraph(configuration)) as Graph;
     } catch (error) {
       throw new ApiError('INVALID_MODEL', (error as Error).message, 400);
     }
-    const nativeSpatialRequested = process.env.IRRITATOR_SPATIAL_NATIVE_OBSERVATION === '1' &&
-      effective.schemaVersion === 2 && effective.observationProfile === 'spatial';
+    const nativeSpatialRequested = dated && effective.schemaVersion === 2 &&
+      (effective.observationProfile === 'spatial' || effective.observationProfile === 'spatial-flux');
     const result = await this.runNativeProject('--graph-generic', effective, genericGraphLimits.responseBytes, 'generic graph',
       value => parseGenericGraphResult(value, effective), signal, reportFailure);
     if (nativeSpatialRequested && !result.observationProvenance)

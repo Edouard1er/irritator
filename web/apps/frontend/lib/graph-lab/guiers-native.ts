@@ -1,5 +1,6 @@
 import { geometryPoints, validateAtlasGeometry, type GeoGeometry, type Position } from '../../../../packages/contracts/geo-atlas';
 import { graphBudget, parseGenericGraphResult, parseGenericGraphV2, type GenericGraphV2 } from '../../../../packages/contracts/graph-generic';
+import { indexGuiersFlux, type GuiersLink } from './guiers-flux';
 
 export type GuiersStep = 1 | 0.1;
 export type GuiersVariable = 'biomass' | 'density';
@@ -89,8 +90,9 @@ export function prepareGuiersReference(geography: unknown, configuration: unknow
 
 export type GuiersReference = ReturnType<typeof prepareGuiersReference>;
 
-export function guiersRequest(reference: GuiersReference, step: GuiersStep): GenericGraphV2 {
-  return { ...reference.request, simulation: { ...reference.request.simulation, sampleStepDay: step } };
+export function guiersRequest(reference: GuiersReference, step: GuiersStep, withFlux = false): GenericGraphV2 {
+  return { ...reference.request, observationProfile: withFlux ? 'spatial-flux' : 'spatial',
+    simulation: { ...reference.request.simulation, sampleStepDay: step } };
 }
 
 // Keep the order of the qualified request when using the shared contract validator.
@@ -116,8 +118,8 @@ export interface GuiersScale {
   max: number;
 }
 
-export function indexGuiersRun(reference: GuiersReference, input: unknown, step: GuiersStep) {
-  const requested = guiersRequest(reference, step);
+export function indexGuiersRun(reference: GuiersReference, input: unknown, step: GuiersStep, links?: readonly GuiersLink[]) {
+  const requested = guiersRequest(reference, step, links !== undefined);
   const raw = record(input);
   if (raw.observationProvenance === undefined) {
     throw new Error('Observations natives Spatial absentes. Activez IRRITATOR_SPATIAL_NATIVE_OBSERVATION=1 côté serveur.');
@@ -183,10 +185,13 @@ export function indexGuiersRun(reference: GuiersReference, input: unknown, step:
   const qualified = result.engineVersion === '0.1.0' && provenance.qss3CoreSha256 === qualifiedCore &&
     result.nativeModelCount === 12_987 && result.couplingCount === 16_601 &&
     initialBiomassMatches && maximumMassDrift <= initialMass * 1e-6 && maximumMismatch <= 0.1;
+  if (links && !qualified)
+    throw new Error('Le résultat des flux ne satisfait pas les contrôles de la campagne 7C.');
   const scale = ({ minPositive, max }: typeof extrema.biomass): GuiersScale =>
     ({ minPositive: Number.isFinite(minPositive) ? minPositive : undefined, max });
 
   return { result, provenance, cells, days, frames, initialMass, maximumMassDrift, maximumMismatch, qualified,
+    flux: links ? indexGuiersFlux(links, result) : undefined,
     scales: { biomass: scale(extrema.biomass), density: scale(extrema.density) } };
 }
 
