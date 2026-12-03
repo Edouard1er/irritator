@@ -1,0 +1,65 @@
+diff --git a/lib/include/irritator/core.hpp b/lib/include/irritator/core.hpp
+index e75ca51..12fcc7c 100644
+--- a/lib/include/irritator/core.hpp
++++ b/lib/include/irritator/core.hpp
+@@ -3472,6 +3472,41 @@ struct abstract_integrator<3> {
+         return success();
+     }
+ 
++    // Recover a missed positive crossing after either cubic formula.
++    // With a >= 0, b > 0, c < 0 the monic cubic is strictly increasing
++    // on [0, +infinity); -c/b is an upper bound in exact arithmetic.
++    static time recover_lost_crossing(real a, real b, real c) noexcept
++    {
++        constexpr auto infinity = time_domain<time>::infinity;
++        if (!(a >= zero && b > zero && c < zero) ||
++            !std::isfinite(a) || !std::isfinite(b) || !std::isfinite(c))
++            return infinity;
++
++        auto lo = zero;
++        auto hi = -c / b;
++        if (!std::isnormal(hi))
++            return infinity;
++
++        const auto residual = [&](real t) {
++            return std::fma(t, std::fma(t, t + a, b), c);
++        };
++        if (residual(hi) < zero)
++            hi = std::nextafter(hi, infinity);
++        if (!std::isfinite(hi) || residual(hi) < zero)
++            return infinity;
++
++        for (int i = 0; i <= std::numeric_limits<real>::digits + 2; ++i) {
++            const auto mid = lo + (hi - lo) / two;
++            if (mid == lo || mid == hi)
++                break;
++            if (residual(mid) < zero)
++                lo = mid;
++            else
++                hi = mid;
++        }
++        return hi;
++    }
++
+     status external(const time e, const message& msg) noexcept
+     {
+         constexpr real pi_div_3 = 1.0471975511965976;
+@@ -3654,6 +3689,18 @@ struct abstract_integrator<3> {
+                 }
+             }
+ 
++            // Inside the band, an infinite legacy result may have discarded
++            // a positive crossing through cancellation. Recover only where
++            // the normalized polynomial proves a unique outward crossing.
++            if (sigma == time_domain<time>::infinity && !is_zero(pu) &&
++                std::abs(X - q) < dQ) {
++                const auto upper =
++                  recover_lost_crossing(a, b, three * (X - q - dQ) / pu);
++                const auto lower =
++                  recover_lost_crossing(a, b, three * (X - q + dQ) / pu);
++                sigma = std::min(upper, lower);
++            }
++
+             if ((std::abs(X - q)) > dQ)
+                 sigma = time_domain<time>::zero;
+         }
