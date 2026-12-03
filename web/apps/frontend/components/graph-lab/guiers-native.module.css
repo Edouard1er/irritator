@@ -1,0 +1,83 @@
+.workspace { max-width: 1360px; }
+
+.header, .runControls, .mapTools, .legendHeading, .bounds, .cellHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.header h1 { font-size: clamp(24px, 3vw, 34px); }
+.header p { margin: 0; color: #526a77; }
+.runControls { align-items: end; justify-content: flex-start; }
+.runControls label, .search { display: grid; gap: 5px; font-weight: 600; }
+.runControls label { font-size: 12px; }
+.workspace .stats { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.stats dd { font-size: clamp(14px, 1.4vw, 22px); }
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.mapCard {
+  overflow: hidden;
+  background: white;
+  border: 1px solid #dfe6e9;
+  border-radius: 12px;
+  min-width: 0;
+}
+
+.mapTools, .legend { padding: 12px 16px; }
+.mapTools { border-bottom: 1px solid #dfe6e9; }
+.boundaries { display: flex; align-items: center; gap: 6px; }
+.mapCard :global(.geo-map) { background: #edf3f3; }
+.mapCard :global(.geo-map) svg { height: clamp(360px, 52vh, 580px); cursor: grab; }
+.mapCard :global(.geo-map) svg:active { cursor: grabbing; }
+.mapCard :global(.geo-simulation-cells) path { cursor: pointer; vector-effect: non-scaling-stroke; }
+.mapCard :global(.geo-simulation-boundaries) path { stroke: #285a6b; stroke-opacity: .6; stroke-width: .65; }
+.mapCard :global(.geo-simulation-selection) { stroke: #ad4512; stroke-width: 2; }
+.legend { border-top: 1px solid #dfe6e9; }
+.legend p { margin: 8px 0 0; }
+.ramp { display: flex; height: 12px; margin-top: 8px; }
+.ramp span { flex: 1; }
+.bounds { font-variant-numeric: tabular-nums; }
+.legendKeys { display: flex; flex-wrap: wrap; gap: 5px 16px; margin-top: 6px; }
+.legend i {
+  display: inline-block;
+  width: 15px;
+  height: 12px;
+  vertical-align: middle;
+  border: 1px solid #8eabb7;
+  border-radius: 2px;
+}
+.unavailable { background: repeating-linear-gradient(135deg, #bcd1d9 0 3px, #8eabb7 3px 4px); }
+
+.search { padding-bottom: 12px; border-bottom: 1px solid #dfe6e9; }
+.searchRow { display: flex; gap: 8px; }
+.search > p { margin: 0; color: #8e3519; }
+.cellHeading { margin: 12px 0 6px; }
+.cellHeading h2 { margin: 0; }
+.cellHeading span { color: #526a77; }
+.chart { margin: 12px 0; }
+.chart figcaption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
+.chart svg { display: block; height: 110px; }
+.cellScience { border-top: 1px solid #dfe6e9; margin-top: 12px; padding-top: 10px; }
+.cellScience summary, .provenance summary { cursor: pointer; font-weight: 650; }
+.cellScience dl { margin-top: 10px; overflow-wrap: anywhere; }
+.neighbors { display: grid; gap: 4px; margin-top: 10px; }
+.provenance dl { overflow-wrap: anywhere; margin-top: 12px; }
+.provenance dl > div { flex-wrap: wrap; }
+
+@media (max-width: 950px) {
+  .workspace .stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+  .workspace { padding: 14px; }
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  .workspace .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

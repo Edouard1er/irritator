@@ -64,8 +64,8 @@ function nativeResult(run: Graph6dRun | Graph6dConfiguredRun, topology: GraphTop
 
 const sum = (values: readonly number[]) => values.reduce((total, sample) => total + sample, 0);
 type NativeSeries = Pick<Graph6dRun, 'beginDay' | 'endDay' | 'frameCount' | 'observations' |
-  'solver' | 'runId' | 'engineVersion' | 'project' | 'simulationMs' | 'observationStepDay' |
-  'nativeVariant' | 'observationSources'> & { sampleStepDay: number };
+  'solver' | 'runId' | 'engineVersion' | 'project' | 'simulationMs' |
+  'nativeVariant' | 'observationSources'> & { sampleStepDay: number; observationStepDay: number };
 
 export function observedResult(run: NativeSeries, topology: GraphTopology, {
   equilibriumKg, configuration, growthPerDay, gridOnly = false, biomassOnly = false,

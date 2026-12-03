@@ -52,5 +52,5 @@ export function usePlayback(beginDay: number, endDay: number, speed: PlaybackSpe
     setPlaying(true);
   }
 
-  return { ...clock, playing, seek, toggle };
+  return { ...clock, playing, seek, toggle, pause: () => setPlaying(false) };
 }

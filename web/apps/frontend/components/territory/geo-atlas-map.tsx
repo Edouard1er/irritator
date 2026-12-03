@@ -1,8 +1,14 @@
 'use client';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { geometryPoints, type GeoAtlasFeature, type GeoGeometry, type Position } from '../../../../packages/contracts/geo-atlas';
 export type DrawMode = 'browse' | 'point' | 'sector' | 'verbal';
 type WaterGeometry = Exclude<GeoGeometry, { type: 'Point' }>;
+type SimulationLayer = {
+  cells: readonly { id: string; geometry: WaterGeometry }[];
+  fill: (id: string) => string | undefined;
+  showBoundaries: boolean;
+  focus?: { center: Position; zoom: number };
+};
 export interface AtlasMapLayers {
   frame: WaterGeometry;
   water: WaterGeometry;
@@ -21,37 +27,63 @@ export interface AtlasMapLayers {
   density?: { id: string; corners: Position[]; geometry?: WaterGeometry; kgM2: number; fill: string }[];
   legend: string;
 }
-export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertices=[], onPlace, layers}: {features:GeoAtlasFeature[]; selected?:string; onSelect:(id:string)=>void; mode?:DrawMode; vertices?:Position[]; onPlace?:(p:Position)=>void; layers?:AtlasMapLayers}) {
+export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertices=[], onPlace, layers, simulation}: {features:GeoAtlasFeature[]; selected?:string; onSelect:(id:string)=>void; mode?:DrawMode; vertices?:Position[]; onPlace?:(p:Position)=>void; layers?:AtlasMapLayers; simulation?:SimulationLayer}) {
   const [zoom,setZoom]=useState(1),[pan,setPan]=useState({x:0,y:0}),[cursor,setCursor]=useState({x:300,y:250});
   const clipId = useId();
+  const simulationCells = simulation?.cells;
+  const focus = simulation?.focus;
+  const maxZoom = simulation ? 64 : 8;
   const drag=useRef<{x:number;y:number;pan:typeof pan; moved:boolean; feature?:string} | undefined>(undefined);
   const projection=useMemo(()=>{
     const outlines=features.filter(f=>f.properties.kind==='water-outline');
-    const pts=layers?.frame ? geometryPoints(layers.frame) : (outlines.length?outlines:features).flatMap(f=>geometryPoints(f.geometry));
+    const pts = simulationCells ? simulationCells.flatMap(cell => geometryPoints(cell.geometry))
+      : layers?.frame ? geometryPoints(layers.frame) : (outlines.length?outlines:features).flatMap(f=>geometryPoints(f.geometry));
     if(!pts.length) return undefined;
     const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
     const xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys),ymax=Math.max(...ys);
     const lon=(xmin+xmax)/2,lat=(ymin+ymax)/2,aspect=Math.cos(lat*Math.PI/180),scale=430/Math.max((xmax-xmin)*aspect,ymax-ymin,.01);
     return { project:(p:Position)=>[300+(p[0]-lon)*aspect*scale,250-(p[1]-lat)*scale] as Position, inverse:(x:number,y:number)=>[lon+(x-300)/scale/aspect,lat-(y-250)/scale] as Position };
-  },[features,layers?.frame]);
+  },[features,layers?.frame,simulationCells]);
+  const paths = useMemo(() => {
+    const project = projection?.project;
+    return project && simulationCells?.map(({ id, geometry }) => ({ id, d: polygonPath(geometry, project) }));
+  }, [projection, simulationCells]);
+  useEffect(() => {
+    if (!focus || !projection) return;
+    const [x, y] = projection.project(focus.center);
+    setPan({ x: x - 300, y: y - 250 });
+    setZoom(focus.zoom);
+  }, [projection, focus]);
   if(!projection) return <div className="geo-empty"><h3>Fond géographique réel manquant</h3><p>Le contour du lac n’est pas encore disponible. Dites simplement le nom du lieu ou utilisez une carte papier ; aucun point n’est placé au hasard.</p></div>;
   const drawing=mode==='point'||mode==='sector';
-  const line=(points:Position[])=>points.map((p,i)=>`${i?'L':'M'}${projection.project(p).join(',')}`).join(' ');
-  const path=(g:GeoGeometry|null)=>!g||g.type==='Point'?'':(g.type==='Polygon'?[g.coordinates]:g.coordinates).map(poly=>poly.map(r=>line(r)+'Z').join(' ')).join(' ');
+  const line=(points:Position[])=>projectedLine(points, projection.project);
+  const path=(g:GeoGeometry|null)=>!g||g.type==='Point'?'':polygonPath(g, projection.project);
   const place=(x:number,y:number)=>onPlace?.(projection.inverse(x,y));
   const displayVertices=vertices.length>1&&String(vertices[0])===String(vertices.at(-1))?vertices.slice(0,-1):vertices;
   return <div className="geo-map">
     <div className="geo-map-controls" role="group" aria-label="Déplacement de la carte géographique">
-      <button aria-label="Agrandir le fond géographique" disabled={zoom>=8} onClick={()=>setZoom(z=>Math.min(8,z*1.5))}>+</button><button aria-label="Réduire le fond géographique" disabled={zoom<=1} onClick={()=>setZoom(z=>Math.max(1,z/1.5))}>−</button><button onClick={()=>{setZoom(1);setPan({x:0,y:0});setCursor({x:300,y:250});}}>Recentrer le lac</button>
+      <button aria-label="Agrandir le fond géographique" disabled={zoom>=maxZoom} onClick={()=>setZoom(z=>Math.min(maxZoom,z*1.5))}>+</button><button aria-label="Réduire le fond géographique" disabled={zoom<=1} onClick={()=>setZoom(z=>Math.max(1,z/1.5))}>−</button><button onClick={()=>{setZoom(1);setPan({x:0,y:0});setCursor({x:300,y:250});}}>Recentrer le lac</button>
       <button aria-label="Déplacer vers le nord" onClick={()=>setPan(p=>({...p,y:p.y-60/zoom}))}>↑</button><button aria-label="Déplacer vers l’ouest" onClick={()=>setPan(p=>({...p,x:p.x-60/zoom}))}>←</button><button aria-label="Déplacer vers l’est" onClick={()=>setPan(p=>({...p,x:p.x+60/zoom}))}>→</button><button aria-label="Déplacer vers le sud" onClick={()=>setPan(p=>({...p,y:p.y+60/zoom}))}>↓</button>
     </div>
-    <svg viewBox={`${300-300/zoom+pan.x} ${250-250/zoom+pan.y} ${600/zoom} ${500/zoom}`} role="group" tabIndex={0} aria-label={drawing?'Placer sur la carte : flèches pour déplacer le repère, Entrée pour poser':'Carte géographique des lieux'}
+    <svg viewBox={`${300-300/zoom+pan.x} ${250-250/zoom+pan.y} ${600/zoom} ${500/zoom}`} role="group" tabIndex={0} aria-label={drawing?'Placer sur la carte : flèches pour déplacer le repère, Entrée pour poser': simulation ? 'Carte des cellules aquatiques du lac de Guiers' : 'Carte géographique des lieux'}
       onKeyDown={e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();const dx=e.key==='ArrowRight'?15:e.key==='ArrowLeft'?-15:0,dy=e.key==='ArrowDown'?15:e.key==='ArrowUp'?-15:0;if(drawing)setCursor(p=>({x:p.x+dx/zoom,y:p.y+dy/zoom}));else setPan(p=>({x:p.x+dx/zoom,y:p.y+dy/zoom}));}if(drawing&&e.key==='Enter'){e.preventDefault();place(cursor.x,cursor.y);}}}
       onPointerDown={e=>{if(e.button!==0)return; drag.current={x:e.clientX,y:e.clientY,pan,moved:false,feature:(e.target as Element).closest('[data-feature]')?.getAttribute('data-feature')??undefined};e.currentTarget.setPointerCapture(e.pointerId);}}
       onPointerMove={e=>{const d=drag.current;if(!d)return;if(Math.hypot(e.clientX-d.x,e.clientY-d.y)>6)d.moved=true;if(d.moved){const matrix=e.currentTarget.getScreenCTM();if(matrix)setPan({x:d.pan.x-(e.clientX-d.x)/matrix.a,y:d.pan.y-(e.clientY-d.y)/matrix.d});}}}
       onPointerUp={e=>{const d=drag.current;drag.current=undefined;if(d&&!d.moved){if(drawing){const matrix=e.currentTarget.getScreenCTM();if(matrix){const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());place(p.x,p.y);}}else if(d.feature)onSelect(d.feature);}}}
       onPointerCancel={()=>{drag.current=undefined;}}>
-      <title>{layers ? 'Contour aquatique et couches de terrain candidates' : 'Contour de référence et lieux déclarés ; aucune frontière réglementaire'}</title>
+      <title>{simulation ? 'Portions aquatiques HydroLAKES' : layers ? 'Contour aquatique et couches de terrain candidates' : 'Contour de référence et lieux déclarés ; aucune frontière réglementaire'}</title>
+      {paths && simulation && <>
+        <defs><pattern id={clipId} width="5" height="5" patternUnits="userSpaceOnUse">
+          <rect width="5" height="5" fill="#bcd1d9"/>
+          <path d="M0 5L5 0" stroke="#8eabb7" strokeWidth="0.7"/>
+        </pattern></defs>
+        <g className={simulation.showBoundaries ? 'geo-simulation-cells geo-simulation-boundaries' : 'geo-simulation-cells'}>
+          {paths.map(({ id, d }) => <path key={id} data-feature={id} d={d} fillRule="evenodd"
+            fill={simulation.fill(id) ?? `url(#${clipId})`}><title>{id}</title></path>)}
+        </g>
+        <path className="geo-simulation-selection" pointerEvents="none" fill="none" vectorEffect="non-scaling-stroke"
+          d={paths.find(cell => cell.id === selected)?.d} />
+      </>}
       {layers && <>
         <defs><clipPath id={clipId}><path d={path(layers.water)} clipRule="evenodd"/></clipPath></defs>
         {layers.removed && <path d={path(layers.removed)} fillRule="evenodd" className="geo-sig-removed"><title>Eau hors du périmètre étudié</title></path>}
@@ -91,7 +123,16 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
       {drawing&&<path className="geo-cursor" d={`M${cursor.x-12/zoom},${cursor.y}h${24/zoom}M${cursor.x},${cursor.y-12/zoom}v${24/zoom}`}/>}
       <text x={540/zoom+300-300/zoom+pan.x} y={90/zoom+250-250/zoom+pan.y} fontSize={16/zoom}>↑ N</text>
     </svg>
-    <p className="geo-legend">{layers?.legend ?? '≈ Eau : contour de référence · ● Lieu indiqué · ▧ Secteur déclaré, non vérifié · ✓ Sélection (trait épais)'}</p>
+    {!simulation && <p className="geo-legend">{layers?.legend ?? '≈ Eau : contour de référence · ● Lieu indiqué · ▧ Secteur déclaré, non vérifié · ✓ Sélection (trait épais)'}</p>}
     {drawing&&<p>Appuyez pour poser un {mode==='point'?'repère':'sommet'}. Glissez pour déplacer la carte. Au clavier : flèches, puis Entrée. Vous pouvez toujours préférer une description.</p>}
   </div>;
+}
+
+function projectedLine(points: Position[], project: (p: Position) => Position) {
+  return points.map((p, i) => `${i ? 'L' : 'M'}${project(p).join(',')}`).join(' ');
+}
+
+function polygonPath(geometry: WaterGeometry, project: (p: Position) => Position) {
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+  return polygons.map(polygon => polygon.map(ring => projectedLine(ring, project) + 'Z').join(' ')).join(' ');
 }

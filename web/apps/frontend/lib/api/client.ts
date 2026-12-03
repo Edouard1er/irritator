@@ -11,8 +11,11 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(normalize(value));
 }
 export async function apiJson(path: string, init?: RequestInit, fetcher: typeof fetch = fetch): Promise<unknown> {
+  return requestApiJson(`/api/v1/${path}`, init, fetcher);
+}
+export async function requestApiJson(path: `/api/${string}`, init?: RequestInit, fetcher: typeof fetch = fetch): Promise<unknown> {
   let response: Response;
-  try { response = await fetcher(`/api/v1/${path}`, { ...init, cache: 'no-store', signal: init?.signal ?? AbortSignal.timeout(65000) }); }
+  try { response = await fetcher(path, { ...init, cache: 'no-store', signal: init?.signal ?? AbortSignal.timeout(65000) }); }
   catch (e) {
     if (e && typeof e === 'object' && 'name' in e && e.name === 'TimeoutError') throw new ClientError('ENGINE_TIMEOUT', 'Le délai de réponse HTTP est dépassé.');
     throw new ClientError('ENGINE_UNAVAILABLE', 'Fastify est inaccessible. Vérifiez le serveur local sur le port 3001.');

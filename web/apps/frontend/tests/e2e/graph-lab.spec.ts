@@ -10,7 +10,10 @@ test('ouvre Graphe dans sa propre route et garde les niveaux dans leur état', a
   const one = nav.getByRole('button', { name: 'Niveau 1 — Atelier actuel' });
   const two = nav.getByRole('button', { name: 'Niveau 2 — Lac de Guiers' });
   const graph = nav.getByRole('link', { name: 'Graphe', exact: true });
-  await expect(nav.locator(':scope > *')).toHaveText(['Niveau 1 — Atelier actuel', 'Niveau 2 — Lac de Guiers', 'Graphe']);
+  const map = nav.getByRole('link', { name: 'Carte de diffusion', exact: true });
+  await expect(nav.locator(':scope > *')).toHaveText([
+    'Niveau 1 — Atelier actuel', 'Niveau 2 — Lac de Guiers', 'Graphe', 'Carte de diffusion',
+  ]);
   await expect(one).toHaveAttribute('aria-current', 'page');
   await page.locator('#level-one').getByLabel('Nom du modèle').fill('niveau1-graphe');
   await two.click();
@@ -36,6 +39,12 @@ test('ouvre Graphe dans sa propre route et garde les niveaux dans leur état', a
   await expect(two).toHaveAttribute('aria-current', 'page');
   await expect(scientific).toHaveAttribute('aria-pressed', 'true');
   await page.goForward();
+  await expect(graph).toHaveAttribute('aria-current', 'page');
+  await map.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/guiers-natif$/);
+  await expect(map).toHaveAttribute('aria-current', 'page');
+  await page.goBack();
   await expect(graph).toHaveAttribute('aria-current', 'page');
   await one.click();
   await expect(page.locator('#level-one').getByLabel('Nom du modèle')).toHaveValue('niveau1-graphe');

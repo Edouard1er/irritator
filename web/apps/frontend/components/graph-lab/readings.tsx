@@ -50,13 +50,21 @@ export function Trajectory({ label, result, frame, scaleMaximum, population, div
     return { x, y, path };
   }, [result, beginDay, endDay, population, divisor, scaleMaximum]);
   const biomass = population === undefined ? frame.totalKg : frame.biomassKg[population]!;
+  return <TrajectoryGraphic label={label} beginDay={beginDay} endDay={endDay} path={chart.path}
+    marker={{ x: chart.x(frame.day), y: chart.y(biomass / divisor),
+      label: `${format(frame.day, 1)} j · ${format(biomass / divisor)} ${divisor === 1 ? 'kg' : 'kg/km²'}` }} />;
+}
+
+export function TrajectoryGraphic({ label, beginDay, endDay, path, marker }: {
+  label: string; beginDay: number; endDay: number; path: string; marker: { x: number; y: number; label: string };
+}) {
   return <svg className={styles.spark} viewBox="0 0 260 100" role="img" aria-label={label}>
     <path d="M10 8V86H250" fill="none" stroke="#c4d2d7" />
-    <path d={chart.path} fill="none" stroke="#176d80" strokeWidth={2} />
+    <path d={path} fill="none" stroke="#176d80" strokeWidth={2} />
     <text x={10} y={98} fontSize={10} fill="#526a77">{format(beginDay, 0)} j</text>
     <text x={250} y={98} textAnchor="end" fontSize={10} fill="#526a77">{format(endDay, 0)} j</text>
-    <circle cx={chart.x(frame.day)} cy={chart.y(biomass / divisor)} r={3.5} fill="#b85a18">
-      <title>{format(frame.day, 1)} j · {format(biomass / divisor)} {divisor === 1 ? 'kg' : 'kg/km²'}</title>
+    <circle cx={marker.x} cy={marker.y} r={3.5} fill="#b85a18">
+      <title>{marker.label}</title>
     </circle>
   </svg>;
 }
