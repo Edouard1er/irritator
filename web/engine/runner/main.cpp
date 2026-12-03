@@ -358,6 +358,7 @@ D execute(const D& doc,const D& catalog) {
 int run_graph6d(std::string_view scenario, std::string_view variant = "graph-6d-gain-observation");
 int run_configured_graph6d(const rapidjson::Value& request);
 int run_generic_graph(const rapidjson::Value& request, bool export_files);
+int run_guiers_mobility(const rapidjson::Value& request);
 #endif
 
 int main(int argc,char** argv) {
@@ -375,24 +376,29 @@ int main(int argc,char** argv) {
 #ifdef IRRITATOR_RUNNER_NATIVE_PROJECTS
         const auto command = argc == 2 ? std::string_view(argv[1]) : std::string_view{};
         const bool generic = command == "--graph-generic" || command == "--graph-generic-export";
-        if (generic || command == "--graph6d-configured") {
+        const bool mobility = command == "--guiers-mobility";
+        if (generic || mobility || command == "--graph6d-configured") {
             std::string input;
             char buffer[4096];
             while (std::cin.read(buffer, sizeof buffer) || std::cin.gcount()) {
                 input.append(buffer, static_cast<std::size_t>(std::cin.gcount()));
-                if (input.size() > (generic ? 192 * 1024 : 4096))
-                    fail("LIMIT_EXCEEDED", generic ? "Generic graph stdin exceeds 192 KiB" : "Configured 6D stdin exceeds 4 KiB");
+                if (input.size() > (mobility ? 512 * 1024 : generic ? 192 * 1024 : 4096))
+                    fail("LIMIT_EXCEEDED", mobility ? "Mobility stdin exceeds 512 KiB" :
+                        generic ? "Generic graph stdin exceeds 192 KiB" : "Configured 6D stdin exceeds 4 KiB");
             }
             if (input.find('\0') != std::string::npos) fail("INVALID_JSON", "NUL byte in JSON document");
             D request;
             request.Parse<rapidjson::kParseValidateEncodingFlag | rapidjson::kParseIterativeFlag |
                           rapidjson::kParseFullPrecisionFlag>(input.data(), input.size());
-            if (request.HasParseError()) fail("INVALID_JSON", generic ? "Invalid generic graph JSON" : "Invalid configured 6D JSON");
+            if (request.HasParseError()) fail("INVALID_JSON", mobility ? "Invalid mobility JSON" :
+                generic ? "Invalid generic graph JSON" : "Invalid configured 6D JSON");
             unique_keys(request);
             if (generic && input.size() > 128 * 1024 &&
                 (!request.IsObject() || !request.HasMember("schemaVersion") || request["schemaVersion"] != 2))
                 fail("LIMIT_EXCEEDED", "Generic graph v1 stdin exceeds 128 KiB");
             try {
+                if (mobility)
+                    return run_guiers_mobility(request);
                 return generic ? run_generic_graph(request, command == "--graph-generic-export") : run_configured_graph6d(request);
             } catch (const std::invalid_argument& error) {
                 fail("INVALID_MODEL", error.what());

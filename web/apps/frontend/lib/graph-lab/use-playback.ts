@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 export const playbackSpeeds = [1, 5, 20, 50] as const;
 export type PlaybackSpeed = typeof playbackSpeeds[number];
 
-export function usePlayback(beginDay: number, endDay: number, speed: PlaybackSpeed) {
+export function usePlayback(beginDay: number, endDay: number, speed: number) {
   const [clock, setClock] = useState({ day: beginDay, phase: 0 });
   const current = useRef(clock);
   const [playing, setPlaying] = useState(false);

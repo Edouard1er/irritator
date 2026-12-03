@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { geometryPoints, type GeoAtlasFeature, type GeoGeometry, type Position } from '../../../../packages/contracts/geo-atlas';
 export type DrawMode = 'browse' | 'point' | 'sector' | 'verbal';
 type WaterGeometry = Exclude<GeoGeometry, { type: 'Point' }>;
@@ -9,6 +9,7 @@ type SimulationLayer = {
   fill: (id: string) => string | undefined;
   showBoundaries: boolean;
   focus?: { center: Position; zoom: number };
+  overlay?: ((project: (position: Position) => Position, zoom: number) => ReactNode) | undefined;
   exchanges?: {
     links: readonly { id: string; coordinates: [Position, Position] }[];
     style: (id: string) => ExchangeStyle | undefined;
@@ -116,6 +117,7 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
             </path>;
           })}
         </g>}
+        {simulation.overlay?.(projection.project, zoom)}
       </>}
       {layers && <>
         <defs><clipPath id={clipId}><path d={path(layers.water)} clipRule="evenodd"/></clipPath></defs>

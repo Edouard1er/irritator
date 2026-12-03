@@ -11,8 +11,10 @@ import { fluxStyle, prepareGuiersLinks, type GuiersLink } from '@/lib/graph-lab/
 import { usePlayback, type PlaybackSpeed } from '@/lib/graph-lab/use-playback';
 import type { GeoAtlasFeature } from '../../../../packages/contracts/geo-atlas';
 import { PlaybackPanel } from './simulation-view';
+import { GuiersMobilityControls, GuiersMobilityOverlay, GuiersMobilityReading, useGuiersMobility } from './guiers-mobility';
 import { CellReading, ExchangeReading, GuiersFluxLegend, GuiersIndicators, GuiersLegend, GuiersProvenance } from './guiers-native-readings';
 import graph from './graph-lab.module.css';
+import mobilityStyles from './guiers-mobility.module.css';
 import styles from './guiers-native.module.css';
 
 const mapFeatures: GeoAtlasFeature[] = [];
@@ -25,6 +27,7 @@ async function loadAsset(name: string, integrity: string, signal: AbortSignal): 
 }
 
 export function GuiersNativeWorkspace() {
+  const mobility = useGuiersMobility();
   const [reference, setReference] = useState<GuiersReference>();
   const [links, setLinks] = useState<GuiersLink[]>();
   const [linksError, setLinksError] = useState<string>();
@@ -169,6 +172,11 @@ export function GuiersNativeWorkspace() {
       {reference && <>
         <GuiersIndicators reference={reference} frame={frame} />
         {run && <PlaybackPanel clock={clock} result={run.result} speed={speed} onSpeed={setSpeed} grid={{ days: run.days, index }} />}
+        <label className={styles.boundaries}>
+          <input type="checkbox" checked={mobility.visible} onChange={event => mobility.show(event.target.checked)} />
+          Pirogues et déplacements
+        </label>
+        {mobility.visible && <GuiersMobilityControls mobility={mobility} ecologicalDay={run?.days[index]} />}
         <div className={styles.layout}>
           <section className={styles.mapCard} aria-label="Restitution cartographique">
             <div className={styles.mapTools}>
@@ -182,6 +190,10 @@ export function GuiersNativeWorkspace() {
               <label className={styles.boundaries}>
                 <input type="checkbox" checked={showFlux} disabled={!flux} onChange={event => setShowFlux(event.target.checked)} /> Flux de biomasse
               </label>
+              {mobility.visible && <label className={styles.boundaries}>
+                <input type="checkbox" checked={mobility.showNetwork} disabled={!mobility.network}
+                  onChange={event => mobility.setShowNetwork(event.target.checked)} /> Graphe de navigation
+              </label>}
             </div>
             {showFlux && flux && <div className={styles.fluxTools}>
               <label>Interfaces affichées
@@ -203,6 +215,8 @@ export function GuiersNativeWorkspace() {
               onSelect={id => { setSelectedId(id); setSelectedExchange(undefined); }} simulation={{
               cells: reference.cells, showBoundaries: boundaries, focus,
               fill: id => guiersColor(run?.cells.get(id)?.[variable][index], run?.scales[variable]),
+              overlay: mobility.visible ? (project, zoom) =>
+                <GuiersMobilityOverlay mobility={mobility} project={project} zoom={zoom} /> : undefined,
               exchanges: flux && {
                 links: flux.links, selected: selectedExchange, onSelect: setSelectedExchange,
                 style: id => {
@@ -218,9 +232,13 @@ export function GuiersNativeWorkspace() {
               },
             }} />
             <GuiersLegend variable={variable} scale={run?.scales[variable]} />
+            {mobility.visible && mobility.result && <p className={mobilityStyles.legend}>
+              Itinéraire prévu en tirets ocre · distance parcourue en vert · destinations en losange.
+            </p>}
             {showFlux && flux && <GuiersFluxLegend flux={flux} index={index} threshold={threshold} />}
           </section>
           <aside className={graph.panel} aria-label="Inspection de la carte">
+            {mobility.visible && <GuiersMobilityReading mobility={mobility} />}
             <form className={styles.search} onSubmit={search}>
               <label htmlFor="guiers-cell-search">Identifiant de cellule</label>
               <div className={styles.searchRow}>

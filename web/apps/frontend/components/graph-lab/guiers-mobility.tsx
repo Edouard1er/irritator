@@ -1,0 +1,289 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { errorText, requestApiJson } from '@/lib/api/client';
+import { boatAt, mobilityPhaseNames, segmentGeometry, simulatedTime } from '@/lib/graph-lab/guiers-mobility';
+import { usePlayback } from '@/lib/graph-lab/use-playback';
+import type { Position } from '../../../../packages/contracts/geo-atlas';
+import type { BoatResult, MobilityRequest, MobilityResult, NavigationEdge, NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
+import graphStyles from './graph-lab.module.css';
+import styles from './guiers-mobility.module.css';
+
+const endpoint = '/api/v2/guiers-mobility';
+const uiSpeedMinutes = [10, 30, 60, 120];
+const eventName = {
+  departure: 'Départ', enter: 'Entrée sur le segment', exit: 'Sortie du segment',
+  arrival: 'Arrivée', wait: 'Début de l’attente', return: 'Départ en retour', finish: 'Fin de sortie',
+};
+const km = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+const kmText = (metres: number) => `${km.format(metres / 1000)} km`;
+
+export function useGuiersMobility() {
+  const [visible, setVisible] = useState(false);
+  const [showNetwork, setShowNetwork] = useState(false);
+  const [network, setNetwork] = useState<NavigationGraph>();
+  const [result, setResult] = useState<MobilityResult>();
+  const [selectedId, select] = useState<string>();
+  const [requestPending, setRequestPending] = useState(false);
+  const [error, setError] = useState<string>();
+  const [speed, setSpeed] = useState(30);
+  const pending = useRef<AbortController | undefined>(undefined);
+  const end = result ? Math.max(...result.boats.map(boat => boat.finishDay)) : 0;
+  const clock = usePlayback(0, end, speed / 1440);
+  const edges = useMemo(() => new Map(network?.edges.map(edge => [edge.id, edge])), [network]);
+  const dates = useMemo(() => result
+    ? [...new Set([0, ...result.boats.flatMap(boat => boat.events.map(event => event.day))])].sort((a, b) => a - b)
+    : [], [result]);
+  const boat = result?.boats.find(boat => boat.id === selectedId);
+
+  useEffect(() => {
+    if (!visible || network) return;
+    const controller = new AbortController();
+    requestApiJson(`${endpoint}/graph`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) })
+      .then(value => {
+        if (controller.signal.aborted) return;
+        const data = value as NavigationGraph | null;
+        if (data?.schemaVersion !== 1 || data.metricCrs !== 'EPSG:32628' || !Array.isArray(data.edges) ||
+            !Array.isArray(data.nodes) || !Array.isArray(data.sites) || data.sites.length < 2)
+          throw new Error('Référentiel de navigation incohérent.');
+        setNetwork(data);
+      }).catch(failure => { if (!controller.signal.aborted) setError(errorText(failure)); });
+    return () => controller.abort();
+  }, [visible, network]);
+
+  useEffect(() => () => pending.current?.abort(), []);
+
+  async function simulate(configuration: MobilityRequest) {
+    if (pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setRequestPending(true);
+    setError(undefined);
+    clock.pause();
+    try {
+      const value = await requestApiJson(`${endpoint}/run`, { method: 'POST',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(configuration),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65000)]) });
+      if (controller.signal.aborted) return;
+      const data = value as MobilityResult | null;
+      if (data?.schemaVersion !== 1 || data.source !== 'irritator-native' ||
+          data.observation !== 'constant-queue-output-watch' || data.graphId !== network?.id ||
+          typeof data.runId !== 'string' || data.boats.length !== configuration.boats.length ||
+          data.boats.some(boat => !boat.events.length || boat.segments.some(segment => !edges.has(segment.edgeId))))
+        throw new Error('Trace native de mobilité incohérente.');
+      setResult(data);
+      select(data.boats[0]?.id);
+      clock.seek(0);
+    } catch (failure) {
+      if (!controller.signal.aborted) setError(errorText(failure));
+    } finally {
+      pending.current = undefined;
+      setRequestPending(false);
+    }
+  }
+
+  function show(checked: boolean) {
+    setError(undefined);
+    setVisible(checked);
+    if (!checked) clock.pause();
+  }
+
+  return { visible, show, network, showNetwork, setShowNetwork, result, boat, select, edges, dates, end,
+    clock, speed, setSpeed, error, requestPending, simulate, cancel: () => pending.current?.abort() };
+}
+
+type Mobility = ReturnType<typeof useGuiersMobility>;
+
+export function GuiersMobilityControls({ mobility, ecologicalDay }: { mobility: Mobility; ecologicalDay?: number | undefined }) {
+  const { network, result, dates, clock, end, error, requestPending } = mobility;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!network) return;
+    const form = new FormData(event.currentTarget);
+    const origin = String(form.get('origin'));
+    const destination = String(form.get('destination'));
+    const boats = [{
+      id: 'P01', origin, destination, speedKmh: Number(form.get('speed')),
+      startDay: 0, waitDay: Number(form.get('wait')) / 1440, roundTrip: form.has('round'),
+    }];
+    if (form.has('fleet')) {
+      boats.push({ ...boats[0]!, id: 'P02', origin: destination, destination: origin });
+      const third = network.sites.find(site => site.id !== origin && site.id !== destination);
+      if (third) boats.push({ ...boats[0]!, id: 'P03', origin: third.id, startDay: 5 / 1440 });
+    }
+    void mobility.simulate({ schemaVersion: 1, graphId: network.id, endDay: 7, boats, blockedEdges: [] });
+  }
+
+  const previous = dates.findLast(date => date < clock.day);
+  const next = dates.find(date => date > clock.day);
+  return <section className={styles.controls} aria-label="Expérience de mobilité">
+    {error && <p role="alert">{error}</p>}
+    {!network && !error && <p role="status">Chargement du graphe de navigation…</p>}
+    {network && <form onSubmit={submit} className={styles.form}>
+      <label>Départ expérimental
+        <select name="origin" defaultValue={network.sites[0]!.id}>
+          {network.sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
+        </select>
+      </label>
+      <label>Destination
+        <select name="destination" defaultValue={network.sites[1]!.id}>
+          {network.sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
+        </select>
+      </label>
+      <label>Vitesse simulée (km/h)<input name="speed" type="number" min={0.01} max={100} step="any" defaultValue={6} required /></label>
+      <label>Attente (min)<input name="wait" type="number" min={0} max={120} step={1} defaultValue={10} required /></label>
+      <label className={styles.check}><input name="round" type="checkbox" defaultChecked /> Aller-retour</label>
+      <label className={styles.check}><input name="fleet" type="checkbox" /> Plusieurs pirogues</label>
+      <button className={graphStyles.primary} disabled={requestPending}>Simuler les déplacements</button>
+      {requestPending && <button type="button" onClick={mobility.cancel}>Annuler les déplacements</button>}
+    </form>}
+    {!result && <p>Points de départ fictifs, passages candidats sur HydroLAKES H.</p>}
+    {result && <section className={styles.reader} aria-label="Lecteur de mobilité">
+      <label>Pirogue
+        <select value={mobility.boat?.id ?? ''} onChange={event => mobility.select(event.target.value)}>
+          {result.boats.map(boat => <option key={boat.id}>{boat.id}</option>)}
+        </select>
+      </label>
+      <div role="group" aria-label="Commandes de lecture des pirogues">
+        <button type="button" onClick={() => clock.seek(0)}>Retour au départ</button>
+        <button type="button" disabled={previous === undefined} onClick={() => clock.seek(previous!)}>Événement précédent</button>
+        <button type="button" disabled={end === 0} onClick={clock.toggle}>{clock.playing ? 'Pause mobilité' : 'Lire les déplacements'}</button>
+        <button type="button" disabled={next === undefined} onClick={() => clock.seek(next!)}>Événement suivant</button>
+      </div>
+      <label>Vitesse de lecture
+        <select value={mobility.speed} onChange={event => mobility.setSpeed(Number(event.target.value))}>
+          {uiSpeedMinutes.map(speed => <option key={speed} value={speed}>{speed} min simulées/s</option>)}
+        </select>
+      </label>
+      <label className={styles.scrubber}>Temps de mobilité <output aria-live="off">{simulatedTime(clock.day)}</output>
+        <input aria-label="Instant de mobilité" aria-valuetext={simulatedTime(clock.day)} type="range"
+          min={0} max={end} step="any" value={clock.day} disabled={end === 0}
+          onChange={event => clock.seek(Number(event.target.value))} />
+      </label>
+      {ecologicalDay !== undefined && <p>Écologie au jour {km.format(ecologicalDay)} · calculs indépendants.</p>}
+    </section>}
+  </section>;
+}
+
+type Project = (position: Position) => Position;
+const path = (coordinates: Position[], project: Project) => coordinates.map((point, index) =>
+  `${index === 0 ? 'M' : 'L'}${project(point).join(',')}`).join('');
+
+export function GuiersMobilityOverlay({ mobility, project, zoom }: { mobility: Mobility; project: Project; zoom: number }) {
+  const { network, edges, result, boat, showNetwork, clock } = mobility;
+  const networkPath = useMemo(() => network && showNetwork
+    ? network.edges.map(edge => path(edge.coordinates, project)).join('') : undefined, [network, project, showNetwork]);
+  const nodes = useMemo(() => new Map(network?.nodes.map(node => [node.id, node.coordinates])), [network]);
+  const origins = new Map(network?.sites.map(site => [site.id, site]));
+  const destinations = new Set(result?.boats.map(boat => boat.destination));
+  const planned = useMemo(() => boat?.segments.map(segment =>
+    path(edges.get(segment.edgeId)!.coordinates, project)).join(''), [boat, edges, project]);
+  if (!network) return null;
+  return <g aria-label="Pirogues et déplacements" className={styles.overlay}>
+    {networkPath && <path data-navigation-network d={networkPath} className={styles.network} vectorEffect="non-scaling-stroke" />}
+    {planned && <path data-mobility-planned d={planned} className={styles.planned} vectorEffect="non-scaling-stroke" />}
+    {boat && <path data-mobility-travelled className={styles.travelled} vectorEffect="non-scaling-stroke"
+      d={boat.segments.filter(segment => segment.fromDay < clock.day).map(segment => path(segmentGeometry(
+        edges.get(segment.edgeId)!, segment, (clock.day - segment.fromDay) / (segment.toDay - segment.fromDay),
+      ), project)).join('')} />}
+    {network.sites.map(site => {
+      const [x, y] = project(site.coordinates);
+      const destination = destinations.has(site.id);
+      return <g key={site.id} transform={`translate(${x} ${y}) scale(${1 / zoom})`}>
+        <title>{site.name}{destination ? ' · Destination' : ''}</title>
+        {destination ? <rect x={-4} y={-4} width={8} height={8} transform="rotate(45)" className={styles.destination} />
+          : <circle r={4} className={styles.site} />}
+        <text x={8} y={4} className={styles.pinLabel}>{site.id}</text>
+      </g>;
+    })}
+    {result?.boats.map(item => {
+      const position = boatAt(item, clock.day, edges);
+      const coordinates = position.position ?? (position.nodeId ? nodes.get(position.nodeId) : undefined)
+        ?? origins.get(item.origin)!.coordinates;
+      const [x, y] = project(coordinates);
+      const selected = boat?.id === item.id;
+      return <g key={item.id} data-boat={item.id} data-phase={position.phase}
+        transform={`translate(${x} ${y}) scale(${1 / zoom})`}
+        className={selected ? styles.selectedBoat : styles.boat} role="button" tabIndex={0}
+        aria-label={`Pirogue ${item.id} · ${mobilityPhaseNames[position.phase]}`} aria-pressed={selected}
+        onPointerDown={event => event.stopPropagation()}
+        onClick={() => mobility.select(item.id)}
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.stopPropagation();
+            mobility.select(item.id);
+          }
+        }}>
+        <circle r={8} />
+        <path d="M-5 0Q0-5 5 0Q0 5-5 0Z" />
+        <text x={10} y={-7} className={styles.pinLabel}>{item.id}</text>
+      </g>;
+    })}
+  </g>;
+}
+
+function traversedCells(boat: BoatResult, edges: ReadonlyMap<string, NavigationEdge>) {
+  return boat.segments.flatMap((segment, i) => {
+    const edge = edges.get(segment.edgeId)!;
+    const portions = segment.reversed ? [...edge.portions].reverse() : edge.portions;
+    return portions.map((portion, j) => ({
+      key: `${i}/${j}`, cellId: portion.cellId, boundaryTie: portion.boundaryTie,
+      metres: portion.toM - portion.fromM,
+      minutes: (portion.toM - portion.fromM) / (1000 * boat.speedKmh) * 60,
+      entry: segment.reversed ? portion.exit : portion.entry,
+      exit: segment.reversed ? portion.entry : portion.exit,
+    }));
+  });
+}
+
+export function GuiersMobilityReading({ mobility }: { mobility: Mobility }) {
+  const { boat, edges, clock, network, result } = mobility;
+  const portions = useMemo(() => boat ? traversedCells(boat, edges) : [], [boat, edges]);
+  if (!boat || !network || !result) return null;
+  const state = boatAt(boat, clock.day, edges);
+  const last = boat.events.findLast(event => event.day <= clock.day);
+  const arrival = boat.events.find(event => event.kind === 'arrival');
+  const phase = arrival?.day === clock.day && !boat.roundTrip && boat.waitDay === 0
+    ? 'Arrivée à destination · sortie terminée' : mobilityPhaseNames[state.phase];
+  const siteName = (id: string) => network.sites.find(site => site.id === id)?.name ?? id;
+  return <section className={styles.reading} aria-label="Fiche de mobilité">
+    <h2>Pirogue {boat.id}</h2>
+    <strong data-mobility-phase>{phase}</strong>
+    <dl>
+      <dt>Départ</dt><dd>{siteName(boat.origin)}</dd>
+      <dt>Destination</dt><dd>{siteName(boat.destination)}</dd>
+      <dt>Temps écoulé</dt><dd>{simulatedTime(Math.max(0, Math.min(boat.finishDay, clock.day) - boat.startDay))}</dd>
+      <dt>Vitesse simulée</dt><dd>{km.format(boat.speedKmh)} km/h</dd>
+      <dt>Distance parcourue</dt><dd>{kmText(state.distanceM)}</dd>
+      <dt>Distance restante</dt><dd>{kmText(boat.lengthM - state.distanceM)}</dd>
+      <dt>Durée prévue</dt><dd>{simulatedTime(boat.finishDay - boat.startDay)}</dd>
+      <dt>Itinéraire</dt><dd>{boat.segments.length} segments · {kmText(boat.lengthM)}</dd>
+    </dl>
+    <p>{state.interpolated ? 'Position interpolée sur le segment simulé.' : 'Position au nœud de navigation.'}</p>
+    <details>
+      <summary>Détails scientifiques</summary>
+      <p>Navigation expérimentale · {network.provenance} · {network.metricCrs}.</p>
+      {network.hypotheses.map(hypothesis => <p key={hypothesis}>{hypothesis}</p>)}
+      <p>Sorties natives constant/queue · calcul {result.runId}.</p>
+      <p>Dernière émission {last?.nativeId ?? '—'}</p>
+      <details>
+        <summary>Chronologie des événements ({boat.events.length})</summary>
+        <ol>{boat.events.map((event, i) => <li key={i} data-mobility-event={event.kind}>
+          <button type="button" onClick={() => clock.seek(event.day)}>{simulatedTime(event.day)}</button>
+          {' '}{eventName[event.kind]} · {event.nodeId} · {kmText(event.distanceM)} · modèle {event.nativeId}
+        </li>)}</ol>
+      </details>
+      <details>
+        <summary>Itinéraire et cellules traversées ({portions.length} portions)</summary>
+        <p>{boat.segments.map(segment => `${segment.edgeId}${segment.reversed ? ' ←' : ' →'}`).join(' · ') || 'Trajet sans segment.'}</p>
+        <ol>{portions.map(portion => <li key={portion.key}>
+          {portion.cellId ?? 'Hors association'} · {km.format(portion.metres)} m · {km.format(portion.minutes)} min
+          {portion.boundaryTie && ' · frontière attribuée à une cellule'}
+          <br />{portion.entry.map(x => x.toFixed(6)).join(', ')} → {portion.exit.map(x => x.toFixed(6)).join(', ')}
+        </li>)}</ol>
+      </details>
+    </details>
+  </section>;
+}

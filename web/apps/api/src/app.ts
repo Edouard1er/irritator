@@ -6,6 +6,7 @@ import { routes } from './routes/v1.js';
 import { graph6dConfiguredRoutes } from './routes/graph6d.js';
 import { genericGraphRoutes } from './routes/graph-generic.js';
 import { localGuiersRoutes } from './routes/local-guiers.js';
+import { guiersMobilityRoutes } from './routes/guiers-mobility.js';
 
 export function buildApp(config: Config = readConfig(), engine: Engine = new ProcessEngine(config),
   logger: FastifyServerOptions['logger'] = false) {
@@ -23,6 +24,7 @@ export function buildApp(config: Config = readConfig(), engine: Engine = new Pro
   routes(app,engine);
   graph6dConfiguredRoutes(app, engine);
   genericGraphRoutes(app, engine);
+  guiersMobilityRoutes(app, engine);
   if (config.localGuiers || config.guiersPerimeter) localGuiersRoutes(app, engine, config);
   app.addHook('onClose',async()=>engine.close());
   return app;

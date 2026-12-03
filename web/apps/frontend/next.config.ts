@@ -13,6 +13,7 @@ const config: NextConfig = {
       { source: '/api/v1/:path*', destination: `${api}/api/v1/:path*` },
       { source: '/api/v2/graph6d/run', destination: `${api}/api/v2/graph6d/run` },
       { source: '/api/v2/graph-generic/run', destination: `${api}/api/v2/graph-generic/run` },
+      { source: '/api/v2/guiers-mobility/:path*', destination: `${api}/api/v2/guiers-mobility/:path*` },
     ];
   },
 };
