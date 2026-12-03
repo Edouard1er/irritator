@@ -22,6 +22,7 @@ import {
 } from './guiers-fishing';
 import { CellReading, ExchangeReading, GuiersFluxLegend, GuiersIndicators, GuiersLegend, GuiersProvenance } from './guiers-native-readings';
 import { GuiersCellTypha, GuiersSigControls, GuiersSigInspection, GuiersSigLegend, guiersSigView, useGuiersNativeSig } from './guiers-native-sig';
+import { GuiersReserveControls, GuiersReserveReadings, reserveMapLayer, useGuiersReserves, useReserveView } from './guiers-reserves';
 import graph from './graph-lab.module.css';
 import mobilityStyles from './guiers-mobility.module.css';
 import styles from './guiers-native.module.css';
@@ -40,11 +41,16 @@ function sha256Integrity(hex: string) {
 }
 
 export function GuiersNativeWorkspace() {
-  const mobility = useGuiersMobility();
+  const reserves = useGuiersReserves();
+  const mobility = useGuiersMobility(reserves.configuration);
   const [reference, setReference] = useState<GuiersReference>();
   const sig = useGuiersNativeSig(reference);
   const sigView = guiersSigView(sig);
-  const fishing = useGuiersFishing(reference?.cells);
+  const fishing = useGuiersFishing(reference?.cells, false, reserves.configuration);
+  const observedActivity = (fishing.visible ? fishing.result : undefined) ?? (mobility.visible ? mobility.result : undefined);
+  const reserveView = useReserveView(reserves, observedActivity?.reserves?.configuration, Boolean(observedActivity));
+  const reserveDay = fishing.visible && fishing.result ? fishing.clock.day :
+    mobility.visible && mobility.result ? mobility.clock.day : undefined;
   const [coupled, setCoupled] = useState(false);
   const [links, setLinks] = useState<GuiersLink[]>();
   const [linksError, setLinksError] = useState<string>();
@@ -193,7 +199,7 @@ export function GuiersNativeWorkspace() {
           setCoupled(event.target.checked);
         }} /> Diffusion et pêche couplées
       </label>
-      {reference && coupled && <GuiersCoupledWorkspace reference={reference} links={links} sig={sig} />}
+      {reference && coupled && <GuiersCoupledWorkspace reference={reference} links={links} sig={sig} reserves={reserves} />}
       {!coupled && <>
       {runError && <p className={graph.notice} role="alert">Simulation indisponible. {runError}</p>}
       {pendingStep !== undefined && !cancelled && <p role="status">Calcul natif en cours · pas de {pendingStep === 1 ? '1' : '0,1'} jour…</p>}
@@ -234,6 +240,7 @@ export function GuiersNativeWorkspace() {
               {fishing.visible && <FishingMapTools fishing={fishing} />}
             </div>
             <GuiersSigControls sig={sig} view={sigView} ready={Boolean(reference)} />
+            <GuiersReserveControls editor={reserves} view={reserveView} reference={reference} hasResult={Boolean(observedActivity)} />
             {showFlux && flux && <div className={styles.fluxTools}>
               <label>Interfaces affichées
                 <select value={cellOnly ? 'cell' : 'all'} onChange={event => setCellOnly(event.target.value === 'cell')}>
@@ -251,9 +258,10 @@ export function GuiersNativeWorkspace() {
               </label>
             </div>}
             <GeoAtlasMap features={mapFeatures} selected={selectedId}
-              onSelect={id => { setSelectedId(id); setSelectedExchange(undefined); }} simulation={{
+              onSelect={id => { setSelectedId(id); setSelectedExchange(undefined); reserves.toggleCell(id); }} simulation={{
               cells: reference.cells, showBoundaries: boundaries, focus: (sigView.active && sig.focus) ?? focus,
               geography: sigView.geography, geographyRestricted: sigView.restricted,
+              reserves: reserveMapLayer(reserves, reserveView, reserveDay ?? clock.day),
               fill: id => fishing.visible && fishing.mode !== 'ecology'
                 ? fishingFill(fishing, reference.byId.get(id)!)
                 : guiersColor(run?.cells.get(id)?.[variable][index], run?.scales[variable], variable),
@@ -288,6 +296,8 @@ export function GuiersNativeWorkspace() {
           </section>
           <aside className={graph.panel} aria-label="Inspection de la carte">
             <GuiersSigInspection sig={sig} view={sigView} />
+            <GuiersReserveReadings editor={reserves} view={reserveView} reference={reference}
+              day={reserveDay ?? clock.day} cell={selectedId} />
             {mobility.visible && <GuiersMobilityReading mobility={mobility} />}
             {fishing.visible && <GuiersFishingReading fishing={fishing} locate={id => locate(reference.byId.get(id)!)} />}
             <form className={styles.search} onSubmit={search}>

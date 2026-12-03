@@ -103,7 +103,20 @@ guiers_coupled::configuration ecology_configuration(const Value& request, unsign
     if (!cells.IsArray() || cells.Empty() || cells.Size() > 449 ||
         !edges.IsArray() || edges.Size() > 679 || !shares.IsArray() || shares.Size() > 1000)
         throw std::invalid_argument("Invalid coupled topology dimensions");
-    if ((std::ceil(end / config.step) + 1.) *
+    if (input.HasMember("observationDays")) {
+        const auto& dates = input["observationDays"];
+        if (!dates.IsArray() || dates.Size() > 32)
+            throw std::invalid_argument("Invalid additional observation dates");
+        double previous = -1.;
+        for (const auto& date : dates.GetArray()) {
+            if (!date.IsNumber() || !std::isfinite(date.GetDouble()) ||
+                date.GetDouble() <= previous || date.GetDouble() < 0. || date.GetDouble() > end)
+                throw std::invalid_argument("Invalid additional observation date");
+            previous = date.GetDouble();
+            config.observation_days.push_back(previous);
+        }
+    }
+    if ((std::ceil(end / config.step) + 1. + config.observation_days.size()) *
         (4 + 6 * cells.Size() + edges.Size() + 3 * shares.Size()) > 1'000'000.)
         throw run_error("OUTPUT_LIMIT", "Coupled grid exceeds its observation budget");
     for (const auto& cell : cells.GetArray())

@@ -6,6 +6,7 @@ import {
   type BoatCommand, type BoatResult, type MobilityEvent, type MobilityPhase, type MobilityRequest,
   type MobilityResult, type MobilitySegment, type NavigationGraph, type RouteStep,
 } from '../../../../packages/contracts/guiers-mobility.js';
+import { parseReserves, ReserveManager } from './guiers-reserves.js';
 
 // The build_navigation.py qualification checks the generated coordinates and tuples.
 export const navigationGraph = graphAsset as unknown as NavigationGraph;
@@ -17,10 +18,11 @@ function invalid(message: string): never {
   throw new ApiError('INVALID_MODEL', message, 400);
 }
 
-function fields(value: unknown, keys: string[]) {
+function fields(value: unknown, keys: string[], optional: string[] = []) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('Objet de mobilité attendu.');
   const record = value as Record<string, unknown>;
-  if (Object.keys(record).length !== keys.length || keys.some(key => !Object.hasOwn(record, key)))
+  if (Object.keys(record).some(key => !keys.includes(key) && !optional.includes(key)) ||
+      keys.some(key => !Object.hasOwn(record, key)))
     invalid('Champs de mobilité inconnus ou manquants.');
   return record;
 }
@@ -32,7 +34,7 @@ function scalar(value: unknown, label: string, min: number, max: number) {
 }
 
 export function parseMobilityRequest(value: unknown): MobilityRequest {
-  const payload = fields(value, ['schemaVersion', 'graphId', 'endDay', 'blockedEdges', 'boats']);
+  const payload = fields(value, ['schemaVersion', 'graphId', 'endDay', 'blockedEdges', 'boats'], ['reserves']);
   if (payload.schemaVersion !== 1 || payload.graphId !== navigationGraph.id)
     invalid('Version ou référentiel de navigation inconnu.');
   const endDay = scalar(payload.endDay, 'Horizon (j)', 1e-6, mobilityLimits.days);
@@ -64,7 +66,9 @@ export function parseMobilityRequest(value: unknown): MobilityRequest {
     };
   });
   boats.sort((a, b) => a.id < b.id ? -1 : 1);
-  return { schemaVersion: 1, graphId: navigationGraph.id, endDay, blockedEdges: [...blocked], boats };
+  const reserves = parseReserves(payload.reserves);
+  return { schemaVersion: 1, graphId: navigationGraph.id, endDay, blockedEdges: [...blocked], boats,
+    ...(reserves ? { reserves } : {}) };
 }
 
 type Stage = { step: RouteStep; returning: boolean } | { waitDay: number };
@@ -83,21 +87,41 @@ export function mobilityRouter(graph: NavigationGraph, blocked: string[]) {
     routes.set(key, found);
     return found;
   }
-  return { positions, route };
+  return { positions, route, adjacent };
 }
 
+export type TripRoute = { outbound: RouteStep[]; returning: RouteStep[] };
+
 export function planMobility(request: MobilityRequest,
-  router?: ReturnType<typeof mobilityRouter>, stageLimit = mobilityLimits.stages) {
+  router?: ReturnType<typeof mobilityRouter>, stageLimit = mobilityLimits.stages, selectedRoutes?: TripRoute[]) {
   const started = performance.now();
-  const { positions, route } = router ?? mobilityRouter(navigationGraph, request.blockedEdges);
+  const { positions, route, adjacent } = router ?? mobilityRouter(navigationGraph, request.blockedEdges);
+  const reserves = request.reserves && new ReserveManager(request.reserves, navigationGraph, request.endDay);
   let count = 0;
-  const trips = request.boats.map((boat): Trip => {
+  const trips = request.boats.map((boat, i): Trip => {
     const origin = positions.get(boat.origin)!;
     const destination = positions.get(boat.destination)!;
-    const outbound = route(origin, destination, boat.id);
+    let outbound = selectedRoutes?.[i]?.outbound ?? route(origin, destination, boat.id);
+    let returning = selectedRoutes?.[i]?.returning ?? (boat.roundTrip ? route(destination, origin, boat.id) : []);
+    if (reserves?.restrictsNavigation) {
+      const context = { boatId: boat.id, siteId: boat.destination };
+      reserves.presence({ ...context, siteId: boat.origin }, origin, 0, boat.startDay);
+      const leg = reserves.leg(context, adjacent, origin, destination, outbound, boat.speedKmh, () => boat.startDay);
+      outbound = leg.steps;
+      if (boat.roundTrip) {
+        const resume = leg.arrival + boat.waitDay;
+        reserves.presence(context, destination, leg.arrival, resume);
+        const back = reserves.leg(context, adjacent, destination, origin, returning, boat.speedKmh, () => resume);
+        returning = back.steps;
+        if (back.arrival <= request.endDay)
+          reserves.presence({ ...context, siteId: boat.origin }, origin, back.arrival, request.endDay);
+      } else if (leg.arrival <= request.endDay) {
+        reserves.presence(context, destination, leg.arrival, request.endDay);
+      }
+    }
     const stages: Stage[] = outbound.map(step => ({ step, returning: false }));
     if (boat.waitDay > 0) stages.push({ waitDay: boat.waitDay });
-    if (boat.roundTrip) stages.push(...route(destination, origin, boat.id).map(step => ({ step, returning: true })));
+    stages.push(...returning.map(step => ({ step, returning: true })));
     count += stages.length;
     if (count > stageLimit) throw new ApiError('COMPUTATION_LIMIT', 'Budget de segments et attentes dépassé.', 422);
     return { boat, origin, stages, outboundCount: outbound.length };
@@ -116,7 +140,8 @@ export function planMobility(request: MobilityRequest,
       return { startDay: boat.startDay, speedKmh: boat.speedKmh, stages: inputs };
     }),
   };
-  return { request, trips, nativeRequest, count: count + trips.length, routingMs: performance.now() - started };
+  return { request, trips, nativeRequest, reserves: reserves?.result, preciseDates: Boolean(reserves || selectedRoutes),
+    count: count + trips.length, routingMs: performance.now() - started };
 }
 
 type Emission = { day: number; nativeId: string };
@@ -195,7 +220,8 @@ export function readMobilityResult(value: unknown, plan: ReturnType<typeof planM
     const expected = previous && delay
       ? previous.day + ('waitDay' in delay ? delay.waitDay : segmentDays(delay.step.edge.lengthM, trip.boat.speedKmh))
       : trip.boat.startDay;
-    if (Math.abs(day - expected) > dateTolerance || (previous && day <= previous.day))
+    if ((plan.preciseDates ? day !== expected : Math.abs(day - expected) > dateTolerance) ||
+        (previous && day <= previous.day))
       throw new Error('Durée native de mobilité incohérente.');
     trace.push({ day, nativeId });
     nativeIds.add(nativeId);
@@ -206,6 +232,7 @@ export function readMobilityResult(value: unknown, plan: ReturnType<typeof planM
     throw new Error('Chronologie native de mobilité incomplète.');
   return {
     schemaVersion: 1, graphId: plan.request.graphId, endDay: plan.request.endDay,
+    ...(plan.reserves ? { reserves: plan.reserves, configuration: plan.request } : {}),
     source: 'irritator-native', observation: 'constant-queue-output-watch',
     boats: plan.trips.map((trip, i) => boatResult(trip, traces[i]!)),
     diagnostics: { nativeModels: Number(native.nativeModels), nativeEmissions: native.emissions.length,

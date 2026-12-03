@@ -247,3 +247,33 @@
   justify-content: space-between;
   gap: .5rem;
 }
+.reserveBox {
+  margin: 0.65rem 0;
+  padding: 0.65rem 0.8rem;
+  background: #faf7ff;
+  border: 1px solid #d9c9ec;
+  border-radius: 0.45rem;
+  color: #321b4b;
+}
+
+.reserveBox summary { cursor: pointer; font-weight: 650; }
+.reserveButtons, .reserveFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.55rem 0.9rem;
+  margin-block: 0.7rem;
+}
+.reserveFields label { display: grid; gap: 0.25rem; }
+.reserveFields input { max-width: 12rem; }
+.reserveFields input, .reserveFields select { min-height: 2rem; }
+.reserveEditor p { margin-block: 0.55rem; }
+.reserveReadings {
+  margin: 0.65rem 0;
+  padding: 0.6rem 0.8rem;
+  border-inline-start: 3px solid #743cab;
+  background: #faf7ff;
+  color: #321b4b;
+}
+.reserveReadings p { margin-block: 0.4rem; }
+.reserveChoice { margin: 0.15rem 0.3rem 0.15rem 0; }

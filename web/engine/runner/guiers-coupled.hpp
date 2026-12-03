@@ -16,6 +16,7 @@ struct configuration {
     std::vector<cell_input> cells;
     std::vector<edge_input> edges;
     std::vector<share_input> shares;
+    std::vector<double> observation_days;
 
     unsigned model_budget() const
     {
@@ -144,8 +145,9 @@ public:
 
     double next_sample() const
     {
-        if (m_grid > m_grid_count) return std::numeric_limits<double>::infinity();
-        return m_grid == m_grid_count ? m_end : std::min(m_end, m_grid * m_config.step);
+        const auto extra = m_extra < m_config.observation_days.size()
+            ? m_config.observation_days[m_extra] : std::numeric_limits<double>::infinity();
+        return std::min(next_grid_sample(), extra);
     }
 
     void step()
@@ -184,7 +186,8 @@ public:
         if (m_sim.next_time() <= date)
             throw run_error("OBSERVATION_ERROR", "Coupled date is not physically closed");
         const auto began = graph_native::clock_type::now();
-        if (date == next_sample()) m_grid = date == m_end ? m_grid_count + 1 : m_grid + 1;
+        if (date == next_grid_sample()) m_grid = date == m_end ? m_grid_count + 1 : m_grid + 1;
+        if (m_extra < m_config.observation_days.size() && date == m_config.observation_days[m_extra]) ++m_extra;
         const auto columns = 4 + 6 * m_cells.size() + m_edges.size() + 3 * m_shares.size();
         if ((m_dates.size() + 1) * columns > 1'000'000)
             throw run_error("OUTPUT_LIMIT", "Coupled observation budget exceeded");
@@ -370,10 +373,17 @@ private:
         (target.push_back(values), ...);
     }
 
+    double next_grid_sample() const
+    {
+        if (m_grid > m_grid_count) return std::numeric_limits<double>::infinity();
+        return m_grid == m_grid_count ? m_end : std::min(m_end, m_grid * m_config.step);
+    }
+
     irt::simulation& m_sim;
     const configuration& m_config;
     double m_end;
     unsigned m_grid_count, m_grid = 0;
+    std::size_t m_extra = 0;
     std::uint64_t transitions = 0, messages = 0;
     graph_native::clock_type::duration collection{};
     std::vector<cell> m_cells;

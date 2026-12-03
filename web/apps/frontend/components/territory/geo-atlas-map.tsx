@@ -4,6 +4,8 @@ import { geometryPoints, type GeoAtlasFeature, type GeoGeometry, type Position }
 export type DrawMode = 'browse' | 'point' | 'sector' | 'verbal';
 type WaterGeometry = Exclude<GeoGeometry, { type: 'Point' }>;
 type ExchangeStyle = { direction: number; width: number; opacity: number; missing?: boolean };
+type ReserveMapRow = { id: string; name: string; cells: readonly string[]; state: 'scheduled' | 'active' | 'expired';
+  pattern: 'diagonal' | 'crosshatch'; selected: boolean };
 type SimulationLayer = {
   cells: readonly { id: string; geometry: WaterGeometry }[];
   fill: (id: string) => string | undefined;
@@ -11,6 +13,7 @@ type SimulationLayer = {
   focus?: { center: Position; zoom: number };
   geography?: SimulationGeography;
   geographyRestricted?: boolean;
+  reserves?: readonly ReserveMapRow[] | undefined;
   overlay?: ((project: (position: Position) => Position, zoom: number) => ReactNode) | undefined;
   exchanges?: {
     links: readonly { id: string; coordinates: [Position, Position] }[];
@@ -126,6 +129,7 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
           {paths.map(({ id, d }) => <path key={id} data-feature={id} d={d} fillRule="evenodd"
             fill={simulation.fill(id) ?? `url(#${clipId})`}><title>{id}</title></path>)}
         </g>
+        {simulation.reserves && <SimulationReserves paths={paths} rows={simulation.reserves} prefix={clipId} />}
         {geography?.showAreas && staticAreaPaths && <SimulationAreas areas={staticAreaPaths}
           selected={geography.selected} onSelect={geography.onSelect} />}
         <path className="geo-simulation-selection" pointerEvents="none" fill="none" vectorEffect="non-scaling-stroke"
@@ -195,6 +199,44 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
     {!simulation && <p className="geo-legend">{layers?.legend ?? '≈ Eau : contour de référence · ● Lieu indiqué · ▧ Secteur déclaré, non vérifié · ✓ Sélection (trait épais)'}</p>}
     {drawing&&<p>Appuyez pour poser un {mode==='point'?'repère':'sommet'}. Glissez pour déplacer la carte. Au clavier : flèches, puis Entrée. Vous pouvez toujours préférer une description.</p>}
   </div>;
+}
+
+function SimulationReserves({ paths, rows, prefix }: {
+  paths: { id: string; d: string }[]; rows: readonly ReserveMapRow[]; prefix: string;
+}) {
+  const byCell = new Map<string, ReserveMapRow[]>();
+  for (const row of rows) {
+    for (const id of row.cells) {
+      const existing = byCell.get(id) ?? [];
+      existing.push(row);
+      byCell.set(id, existing);
+    }
+  }
+  return <g aria-label="Couche des réserves" pointerEvents="none">
+    <defs>
+      {['diagonal', 'crosshatch'].map(pattern => <pattern key={pattern} id={prefix + '-reserve-' + pattern}
+        width="5" height="5" patternUnits="userSpaceOnUse">
+        <path d={pattern === 'diagonal' ? 'M0 5L5 0' : 'M0 5L5 0M0 0L5 5'} stroke="#4c1984" strokeWidth="0.75" />
+      </pattern>)}
+    </defs>
+    {paths.map(({ id, d }) => {
+      const covered = byCell.get(id);
+      if (!covered) return null;
+      const selected = covered.some(row => row.selected);
+      const active = covered.filter(row => row.state === 'active');
+      const state = active.length ? 'active' : covered.some(row => row.state === 'scheduled') ? 'scheduled' : 'expired';
+      const overlap = covered.length > 1;
+      const pattern = overlap || covered.some(row => row.pattern === 'crosshatch') ? 'crosshatch' : 'diagonal';
+      return <path key={id} d={d} fillRule="evenodd" data-reserve-cell={id} data-reserve-state={state}
+        data-reserve-overlap={overlap || undefined} data-reserve-selected={selected || undefined}
+        fill={state === 'active' || selected ? `url(#${prefix}-reserve-${pattern})` : 'none'}
+        fillOpacity={selected ? 0.9 : overlap ? 0.8 : 0.55}
+        stroke={selected ? '#391068' : state === 'expired' ? '#8a789b' : '#622da1'}
+        strokeWidth={selected ? 2 : overlap ? 1.6 : 1.25}
+        strokeDasharray={state === 'scheduled' ? '5 3' : state === 'expired' ? '1 3' : undefined}
+        vectorEffect="non-scaling-stroke"><title>{covered.map(row => row.name).join(' · ')}</title></path>;
+    })}
+  </g>;
 }
 
 function selectWithKeyboard(event: KeyboardEvent, id: string, select: (id: string) => void) {

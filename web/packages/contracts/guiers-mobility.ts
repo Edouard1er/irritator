@@ -1,4 +1,5 @@
 import type { Position } from './geo-atlas.js';
+import type { ReserveConfiguration, ReserveResult } from './guiers-reserves.js';
 
 export const mobilityLimits = { boats: 100, stages: 10000, days: 100, bodyBytes: 32 * 1024, responseBytes: 8 * 1024 * 1024 };
 
@@ -59,6 +60,7 @@ export interface MobilityRequest {
   endDay: number;
   blockedEdges: string[];
   boats: BoatCommand[];
+  reserves?: ReserveConfiguration;
 }
 
 export type MobilityPhase = 'idle' | 'departure' | 'outbound' | 'arrived' | 'waiting' | 'returning' | 'finished';
@@ -98,6 +100,8 @@ export interface MobilityResult {
   observation: 'constant-queue-output-watch';
   runId: string;
   endDay: number;
+  reserves?: ReserveResult;
+  configuration?: MobilityRequest;
   boats: BoatResult[];
   diagnostics: { nativeModels: number; nativeEmissions: number; nativeSteps: number; nativeMs: number; collectionMs: number; routingMs: number };
 }

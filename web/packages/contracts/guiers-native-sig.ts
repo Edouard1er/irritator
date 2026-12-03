@@ -2,7 +2,7 @@ import type { GeoGeometry, Position } from './geo-atlas.js';
 import {
   maxGuiersCandidateBytes, validateCandidateFeature, validateCandidateSource, type CandidateFeature, type LocalSource,
 } from './guiers-spatial.js';
-import targetH from './guiers-native-reference.json';
+import targetH from './guiers-native-reference.json' with { type: 'json' };
 
 const themes = ['villages', 'tipha_theoric'] as const;
 type Theme = typeof themes[number];

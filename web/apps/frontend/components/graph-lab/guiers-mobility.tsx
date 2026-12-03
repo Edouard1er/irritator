@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { errorText, requestApiJson } from '@/lib/api/client';
+import { ClientError, errorText, requestApiJson } from '@/lib/api/client';
+import type { ReserveConfiguration, ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
+import { GuiersNavigationDetours, GuiersReserveConflict } from './guiers-reserves';
 import { formatGuiersNumber } from '@/lib/graph-lab/guiers-display';
 import { boatAt, mobilityPhaseNames, segmentGeometry, simulatedTime } from '@/lib/graph-lab/guiers-mobility';
 import { usePlayback } from '@/lib/graph-lab/use-playback';
@@ -18,7 +20,7 @@ const eventName = {
 };
 const kmText = (metres: number) => `${formatGuiersNumber(metres / 1000)} km`;
 
-export function useGuiersMobility() {
+export function useGuiersMobility(reserves?: ReserveConfiguration) {
   const [visible, setVisible] = useState(false);
   const [showNetwork, setShowNetwork] = useState(false);
   const [network, setNetwork] = useState<NavigationGraph>();
@@ -26,13 +28,15 @@ export function useGuiersMobility() {
   const [selectedId, select] = useState<string>();
   const [requestPending, setRequestPending] = useState(false);
   const [error, setError] = useState<string>();
+  const [conflict, setConflict] = useState<ReserveConflict>();
   const [speed, setSpeed] = useState(30);
   const pending = useRef<AbortController | undefined>(undefined);
-  const end = result ? Math.max(...result.boats.map(boat => boat.finishDay)) : 0;
+  const end = result ? result.reserves ? result.endDay : Math.max(...result.boats.map(boat => boat.finishDay)) : 0;
   const clock = usePlayback(0, end, speed / 1440);
   const edges = useMemo(() => new Map(network?.edges.map(edge => [edge.id, edge])), [network]);
   const dates = useMemo(() => result
-    ? [...new Set([0, ...result.boats.flatMap(boat => boat.events.map(event => event.day))])].sort((a, b) => a - b)
+    ? [...new Set([0, ...(result.reserves ? [result.endDay, ...result.reserves.boundaryDays] : []),
+      ...result.boats.flatMap(boat => boat.events.map(event => event.day))])].sort((a, b) => a - b)
     : [], [result]);
   const boat = result?.boats.find(boat => boat.id === selectedId);
 
@@ -59,10 +63,12 @@ export function useGuiersMobility() {
     pending.current = controller;
     setRequestPending(true);
     setError(undefined);
+    setConflict(undefined);
     clock.pause();
     try {
       const value = await requestApiJson(`${endpoint}/run`, { method: 'POST',
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(configuration),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...configuration, ...(reserves ? { reserves } : {}) }),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65000)]) });
       if (controller.signal.aborted) return;
       const data = value as MobilityResult | null;
@@ -75,7 +81,10 @@ export function useGuiersMobility() {
       select(data.boats[0]?.id);
       clock.seek(0);
     } catch (failure) {
-      if (!controller.signal.aborted) setError(errorText(failure));
+      if (!controller.signal.aborted) {
+        setError(errorText(failure));
+        if (failure instanceof ClientError) setConflict(failure.restriction);
+      }
     } finally {
       pending.current = undefined;
       setRequestPending(false);
@@ -84,12 +93,13 @@ export function useGuiersMobility() {
 
   function show(checked: boolean) {
     setError(undefined);
+    setConflict(undefined);
     setVisible(checked);
     if (!checked) clock.pause();
   }
 
   return { visible, show, network, showNetwork, setShowNetwork, result, boat, select, edges, dates, end,
-    clock, speed, setSpeed, error, requestPending, simulate, cancel: () => pending.current?.abort() };
+    clock, speed, setSpeed, error, conflict, requestPending, simulate, cancel: () => pending.current?.abort() };
 }
 
 type Mobility = ReturnType<typeof useGuiersMobility>;
@@ -119,6 +129,7 @@ export function GuiersMobilityControls({ mobility, ecologicalDay }: { mobility: 
   const next = dates.find(date => date > clock.day);
   return <section className={styles.controls} aria-label="Expérience de mobilité">
     {error && <p role="alert">{error}</p>}
+    {mobility.conflict && <GuiersReserveConflict conflict={mobility.conflict} />}
     {!network && !error && <p role="status">Chargement du graphe de navigation…</p>}
     {network && <form onSubmit={submit} className={styles.form}>
       <label>Départ expérimental
@@ -262,6 +273,7 @@ export function GuiersMobilityReading({ mobility }: { mobility: Mobility }) {
       <dt>Itinéraire</dt><dd>{boat.segments.length} segments · {kmText(boat.lengthM)}</dd>
     </dl>
     <p>{state.interpolated ? 'Position interpolée sur le segment simulé.' : 'Position au nœud de navigation.'}</p>
+    <GuiersNavigationDetours result={result.reserves} boatId={boat.id} />
     <details>
       <summary>Détails scientifiques</summary>
       <p>Navigation expérimentale · {network.provenance} · {network.metricCrs}.</p>

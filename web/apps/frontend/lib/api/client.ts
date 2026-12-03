@@ -1,8 +1,9 @@
 import { attachResultUnits, catalog, runnerCapabilities, parseResult, parseWrapperResult, validateRequest, type RunRequest, type RunResult, type RunResultV2, type StructuralDiagnostic } from '@contracts';
 import type { Catalog } from '@/lib/modeling/model';
+import type { ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
 
 export class ClientError extends Error {
-  constructor(public code: string, message: string, public httpStatus = 0, public engine?: { engineCategory?: number; engineCode?: number }, public diagnostics?: StructuralDiagnostic[]) { super(message); }
+  constructor(public code: string, message: string, public httpStatus = 0, public engine?: { engineCategory?: number; engineCode?: number }, public diagnostics?: StructuralDiagnostic[], public restriction?: ReserveConflict) { super(message); }
 }
 export type HttpResult = (RunResult | RunResultV2) & { runId: string };
 function canonicalJson(value: unknown): string {
@@ -24,8 +25,8 @@ export async function requestApiJson(path: `/api/${string}`, init?: RequestInit,
   try { body = await response.json(); }
   catch { throw new ClientError(response.ok ? 'RUNNER_PROTOCOL_ERROR' : 'ENGINE_UNAVAILABLE', `Réponse HTTP ${response.status} sans document JSON valide.`, response.status); }
   if (!response.ok) {
-    const error = (body as { error?: { code?: string; message?: string; engineCategory?: number; engineCode?: number; diagnostics?: StructuralDiagnostic[] } } | null)?.error;
-    throw new ClientError(error?.code ?? 'HTTP_ERROR', error?.message ?? `Erreur HTTP ${response.status}.`, response.status, error, error?.diagnostics);
+    const error = (body as { error?: { code?: string; message?: string; engineCategory?: number; engineCode?: number; diagnostics?: StructuralDiagnostic[]; restriction?: ReserveConflict } } | null)?.error;
+    throw new ClientError(error?.code ?? 'HTTP_ERROR', error?.message ?? `Erreur HTTP ${response.status}.`, response.status, error, error?.diagnostics, error?.restriction);
   }
   return body;
 }

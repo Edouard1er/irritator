@@ -15,7 +15,11 @@ import {
   coupledFrameAt, coupledNetCapture, experimentalBetaKmPerDay,
   type CoupledRequest, type CoupledResult,
 } from '../../../../packages/contracts/guiers-coupled';
-import { effortAt, fishingPresets, netAt, type FishingCatalog, type FishingPreset } from '../../../../packages/contracts/guiers-fishing';
+import { effortAt, fishingPresets, makeFishingPreset, netAt, type FishingCatalog } from '../../../../packages/contracts/guiers-fishing';
+import type { ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
+import {
+  GuiersReserveConflict, GuiersReserveControls, GuiersReserveReadings, reserveMapLayer, useReserveView, type Reserves,
+} from './guiers-reserves';
 import { GuiersFishingOverlay, GuiersFishingReading, useGuiersFishing } from './guiers-fishing';
 import { GuiersLegend } from './guiers-native-readings';
 import { GuiersValue } from './guiers-value';
@@ -23,6 +27,10 @@ import graph from './graph-lab.module.css';
 import styles from './guiers-native.module.css';
 
 const presets = ['S0', 'S1', 'S2'] as const;
+const scenarios = { ...fishingPresets, manual: 'Sortie programmée vers Z1 ou Z2', rest: 'Repos de la flotte' };
+const scenarioNames = { ...scenarios, baseline: 'Même programme · sans réserve' };
+type Scenario = keyof typeof scenarios;
+type ScenarioResult = keyof typeof scenarioNames;
 const metricIndex = { biomass: 0, density: 1, effort: 2, harvest: 3 } as const;
 const metrics = Object.keys(guiersMeasures) as GuiersMetric[];
 const speeds = [0.25, 0.5, 1, 2, 5];
@@ -50,7 +58,7 @@ function indexResult(reference: GuiersReference, input: unknown): CoupledResult 
   return result;
 }
 
-function comparisonSummary(runs: readonly [FishingPreset, CoupledResult][], catalog: FishingCatalog) {
+function comparisonSummary(runs: readonly [ScenarioResult, CoupledResult][], catalog: FishingCatalog) {
   const zones = ['Z1', 'Z2'].map(id => ({
     id, cells: new Set(catalog.geometries.filter(item => item.zoneId === id)
       .flatMap(item => item.portions.map(part => part.cellId))),
@@ -71,15 +79,20 @@ function comparisonSummary(runs: readonly [FishingPreset, CoupledResult][], cata
   });
 }
 
-export function GuiersCoupledWorkspace({ reference, links, sig }: {
-  reference: GuiersReference; links: GuiersLink[] | undefined; sig: SigState;
+export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
+  reference: GuiersReference; links: GuiersLink[] | undefined; sig: SigState; reserves: Reserves;
 }) {
   const fishing = useGuiersFishing(reference.cells, true);
-  const [results, setResults] = useState<[FishingPreset, CoupledResult][]>([]);
-  const [preset, setPreset] = useState<FishingPreset>('reference');
-  const [active, setActive] = useState<FishingPreset>('reference');
+  const [results, setResults] = useState<[ScenarioResult, CoupledResult][]>([]);
+  const [preset, setPreset] = useState<Scenario>('reference');
+  const [active, setActive] = useState<ScenarioResult>('reference');
+  const [sector, setSector] = useState('G1');
+  const [startDay, setStartDay] = useState('0.25');
+  const [immersionHours, setImmersionHours] = useState('24');
+  const [endDay, setEndDay] = useState('7');
   const [beta, setBeta] = useState(String(experimentalBetaKmPerDay));
   const [error, setError] = useState<string>();
+  const [conflict, setConflict] = useState<ReserveConflict>();
   const [cancelled, setCancelled] = useState(false);
   const [loading, setLoading] = useState(false);
   const [metric, setMetric] = useState<GuiersMetric>('density');
@@ -92,6 +105,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig }: {
   const [visible, setVisible] = useState({ boundaries: true, flux: false, network: false, routes: true, boats: true, nets: true });
   const pending = useRef<AbortController | null>(null);
   const result = results.find(([key]) => key === active)?.[1];
+  const reserveView = useReserveView(reserves, result?.activity.reserves?.configuration, Boolean(result));
   const clock = usePlayback(0, result?.activity.endDay ?? 0, 0.2 * speed);
   const timeline = useMemo(() => result && coupledTimeline(result), [result]);
   const frame = result ? coupledFrameAt(result.series.dates, clock.day) : 0;
@@ -117,24 +131,40 @@ export function GuiersCoupledWorkspace({ reference, links, sig }: {
 
   useEffect(() => () => pending.current?.abort(), []);
 
-  function choose(key: FishingPreset, next: CoupledResult, reset = false) {
+  function choose(key: ScenarioResult, next: CoupledResult, reset = false) {
     setActive(key);
+    reserveView.setPreview(false);
     if (reset || !next.activity.nets.some(net => net.id === fishing.selectedNetId)) fishing.selectNet(next.activity.nets[0]?.id);
     if (reset || !next.activity.boats.some(boat => boat.id === fishing.selectedBoatId)) fishing.selectBoat(next.activity.boats[0]?.id);
   }
 
-  async function simulate(scenarios: readonly FishingPreset[]) {
-    if (pending.current) return;
+  async function simulate(keys: readonly ScenarioResult[]) {
+    if (pending.current || !fishing.assets || reserves.draft) return;
+    const catalog = fishing.assets.catalog;
     const controller = new AbortController();
     pending.current = controller;
     setLoading(true);
     setError(undefined);
+    setConflict(undefined);
     setCancelled(false);
     clock.pause();
-    const updates: [FishingPreset, CoupledResult][] = [];
+    const updates: [ScenarioResult, CoupledResult][] = [];
     try {
-      for (const preset of scenarios) {
-        const request: CoupledRequest = { schemaVersion: 1, preset, betaKmPerDay: Number(beta), sampleStepDay: 0.25 };
+      for (const key of keys) {
+        const scenario = key === 'baseline' ? preset : key;
+        const configuration = key === 'baseline' ? undefined : reserves.configuration;
+        const parameters = { schemaVersion: 1 as const, betaKmPerDay: Number(beta),
+          sampleStepDay: Number(endDay) > 30 && (scenario === 'rest' || scenario === 'manual') ? 1 as const : 0.25 as const };
+        const program = scenario === 'manual'
+          ? { ...makeFishingPreset(catalog, 'reference', { geometryId: sector, origin: sector === 'G2' ? 'X3' : 'X1',
+            startHour: 24 * Number(startDay), immersionHours: Number(immersionHours), haulHour: 0 }), endDay: Number(endDay) }
+          : scenario === 'rest'
+            ? { ...makeFishingPreset(catalog, 'reference'), endDay: Number(endDay), nets: [],
+              boats: [{ id: 'P001', ownerId: 'U001', initialSite: 'X1', trips: [] }] }
+            : configuration && makeFishingPreset(catalog, scenario);
+        const request: CoupledRequest = program
+          ? { ...parameters, program: { ...program, ...(configuration ? { reserves: configuration } : {}) } }
+          : { ...parameters, preset: scenario === 'manual' || scenario === 'rest' ? 'reference' : scenario };
         const payload = await requestApiJson('/api/v2/guiers-coupled/run', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request),
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65000)]),
@@ -145,7 +175,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig }: {
           !fishing.sites.has(boat.initialSite) || boat.trips.some(trip =>
             trip.segments.some(segment => !fishing.edges.has(segment.edgeId)))))
           throw new Error('La trace de navigation ne concorde pas avec le référentiel.');
-        updates.push([preset, next]);
+        updates.push([key, next]);
       }
       setResults(updates);
       choose(...updates[0]!, true);
@@ -153,6 +183,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig }: {
     } catch (failure) {
       if (!controller.signal.aborted) {
         const detail = errorText(failure);
+        if (failure instanceof ClientError) setConflict(failure.restriction);
         setError(failure instanceof ClientError && failure.code === 'NUMERICAL_DOMAIN'
           ? `${detail} Le calcul a rencontré une limite numérique du modèle, notamment possible près de l’épuisement.` : detail);
       }
@@ -177,23 +208,37 @@ export function GuiersCoupledWorkspace({ reference, links, sig }: {
   const timeLabel = guiersDateLabel(clock.day, [previous, following]);
   const dateEvents = timeline?.events.get(clock.day);
   const measure = guiersMeasures[metric];
+  const canRun = !loading && Boolean(fishing.assets) && beta !== '' && !reserves.draft;
 
   return <SpatialFullscreen exclusive active={Boolean(result)} label="Espace de simulation" className={styles.fullWorkspace}
     toolbarClassName={styles.fullscreenToolbar}>
     <div className={styles.runControls}>
-      <label>Scénario <select value={preset} onChange={event => setPreset(event.target.value as FishingPreset)}>
-        {Object.entries(fishingPresets).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+      <label>Scénario <select value={preset} onChange={event => setPreset(event.target.value as Scenario)}>
+        {Object.entries(scenarios).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select></label>
-      <button type="button" className={graph.primary} disabled={loading || !fishing.assets || beta === ''}
+      <button type="button" className={graph.primary} disabled={!canRun}
         onClick={() => void simulate([preset])}>Simuler le couplage</button>
-      <button type="button" disabled={loading || !fishing.assets || beta === ''}
+      <button type="button" disabled={!canRun}
         onClick={() => void simulate(presets)}>Comparer S0, S1 et S2</button>
+      {reserves.configuration && <button type="button" disabled={!canRun}
+        onClick={() => void simulate(['baseline', preset])}>Comparer avec et sans réserve</button>}
       {loading && <button type="button" onClick={() => {
         pending.current?.abort();
         setCancelled(true);
       }}>Annuler le couplage</button>}
       <button type="button" aria-pressed={presentation} onClick={() => setPresentation(value => !value)}>Mode atelier</button>
     </div>
+    {(preset === 'manual' || preset === 'rest') && <div className={styles.reserveFields}>
+      {preset === 'manual' && <>
+        <label>Secteur de pêche<select value={sector} onChange={event => setSector(event.target.value)}>
+          <option value="G1">Z1</option><option value="G2">Z2</option>
+        </select></label>
+        <label>Départ (j)<input type="number" min={0} step="any" value={startDay} onChange={event => setStartDay(event.target.value)} /></label>
+        <label>Immersion (h)<input type="number" min={0} step="any" value={immersionHours}
+          onChange={event => setImmersionHours(event.target.value)} /></label>
+      </>}
+      <label>Horizon (j)<input type="number" min={0} max={100} step="any" value={endDay} onChange={event => setEndDay(event.target.value)} /></label>
+    </div>}
     <p className={styles.experimental}><strong>Simulation expérimentale et non calibrée.</strong> Croissance désactivée.</p>
     <details open={!presentation} className={styles.settings}>
       <summary>Paramètres scientifiques</summary>
@@ -206,6 +251,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig }: {
       {error ? 'Nouvelle demande rejetée. ' + error : fishing.error}
       {error && result && ' Le dernier résultat valide reste affiché.'}
     </p>}
+    {conflict && <GuiersReserveConflict conflict={conflict} />}
     {loading && !cancelled && <p role="status">Simulation native couplée en cours…</p>}
     {cancelled && <p role="status">Simulation annulée.{result && ' Le dernier résultat valide reste affiché.'}</p>}
     {result && <div className={styles.coupledOverview}>
@@ -218,7 +264,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig }: {
             <th scope="col">Z1 · captures / biomasse (kg)</th><th scope="col">Z2 · captures / biomasse (kg)</th></tr></thead>
           <tbody>{summary.map((row, i) => <tr key={row.preset} data-active={active === row.preset}>
             <th scope="row"><button type="button" aria-pressed={active === row.preset} onClick={() => choose(...results[i]!)}>
-              {fishingPresets[row.preset]}</button></th>
+              {scenarioNames[row.preset]}{row.preset !== 'baseline' && results[i]?.[1].activity.reserves && ' · avec réserve'}</button></th>
             <td><GuiersValue value={row.capture} /></td><td><GuiersValue value={row.biomass} /></td>
             <td><GuiersValue value={row.effort} /></td><td><GuiersValue value={row.activeBoats} count /></td>
             {row.local.map((zone, i) => <td key={i}><GuiersValue value={zone.capture} /> / <GuiersValue value={zone.biomass} /></td>)}
@@ -253,7 +299,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig }: {
             const next = results.find(([key]) => key === event.target.value);
             if (next) choose(...next);
           }}>
-            {results.map(([key]) => <option value={key} key={key}>{fishingPresets[key]}</option>)}
+            {results.map(([key]) => <option value={key} key={key}>{scenarioNames[key]}</option>)}
           </select></label>}
         </div>
         <label className={styles.timeReadout}>
@@ -284,9 +330,14 @@ export function GuiersCoupledWorkspace({ reference, links, sig }: {
             </div>
           </div>
           <GuiersSigControls sig={sig} view={sigView} ready />
-          <GeoAtlasMap features={features} selected={selected} onSelect={setSelected} simulation={{
+          <GuiersReserveControls editor={reserves} view={reserveView} reference={reference} hasResult={Boolean(result)} />
+          <GeoAtlasMap features={features} selected={selected} onSelect={id => {
+            setSelected(id);
+            reserves.toggleCell(id);
+          }} simulation={{
             cells: reference.cells, showBoundaries: visible.boundaries, focus: (sigView.active && sig.focus) ?? focus,
             geography: sigView.geography, geographyRestricted: sigView.restricted,
+            reserves: reserveMapLayer(reserves, reserveView, clock.day),
             fill: id => {
               const i = index.get(id);
               return result && i !== undefined
@@ -310,8 +361,9 @@ export function GuiersCoupledWorkspace({ reference, links, sig }: {
             {visible.flux && <span><b className={styles.fluxArrow}>➝</b> Flux nets (kg/j) · échelle fixe jusqu’à <GuiersValue value={fluxMaximum} unit="kg/j" /></span>}
           </div>}
         </section>
-        {(result || sigView.active) && <aside className={`${graph.panel} ${styles.coupledInspection}`} aria-label="Inspection du couplage">
+        {(result || sigView.active || reserveView.rows.length > 0) && <aside className={`${graph.panel} ${styles.coupledInspection}`} aria-label="Inspection du couplage">
           <GuiersSigInspection sig={sig} view={sigView} />
+          <GuiersReserveReadings editor={reserves} view={reserveView} reference={reference} day={clock.day} cell={selected} />
           <label>Cellule <select value={selected ?? ''} onChange={event => {
             if (event.target.value) locate(event.target.value);
             else setSelected(undefined);

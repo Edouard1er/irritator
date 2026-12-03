@@ -57,5 +57,9 @@ export function coupledTimeline(result: CoupledResult) {
     trip.events.forEach(event => add(event.day, 'Navigation'))));
   const operations = { deploy: 'Pose', haul: 'Relève', remove: 'Retrait' };
   result.activity.events.forEach(event => add(event.day, operations[event.kind]));
+  result.activity.reserves?.configuration.reserves.forEach(reserve => {
+    if (reserve.startDay <= result.activity.endDay) add(reserve.startDay, 'Fermeture · ' + reserve.name);
+    if (reserve.endDay !== null && reserve.endDay <= result.activity.endDay) add(reserve.endDay, 'Réouverture · ' + reserve.name);
+  });
   return { events, dates: [...events.keys()].sort((a, b) => a - b) };
 }

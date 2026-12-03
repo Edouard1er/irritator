@@ -1,7 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { errorText, requestApiJson } from '@/lib/api/client';
+import { ClientError, errorText, requestApiJson } from '@/lib/api/client';
+import { reserveState, type ReserveConfiguration, type ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
+import { GuiersNavigationDetours, GuiersReserveConflict } from './guiers-reserves';
 import { boatAt, mobilityPhaseNames, simulatedTime } from '@/lib/graph-lab/guiers-mobility';
 import { formatGuiersNumber } from '@/lib/graph-lab/guiers-display';
 import type { GuiersCell } from '@/lib/graph-lab/guiers-native';
@@ -34,7 +36,7 @@ const measures = {
 type Measure = keyof typeof measures;
 type Boat = FishingResult['boats'][number];
 
-export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = false) {
+export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = false, reserves?: ReserveConfiguration) {
   const [visible, setVisible] = useState(false);
   const [assets, setAssets] = useState<{ catalog: FishingCatalog; network: NavigationGraph }>();
   const [result, setResult] = useState<FishingResult>();
@@ -44,6 +46,7 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
   const [mode, setMode] = useState<Measure | 'ecology'>('ecology');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string>();
+  const [conflict, setConflict] = useState<ReserveConflict>();
   const [speed, setSpeed] = useState(60);
   const pending = useRef<AbortController | undefined>(undefined);
   const clock = usePlayback(0, result?.endDay ?? 0, speed / 1440);
@@ -52,6 +55,7 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
   const sites = useMemo(() => new Map(assets?.network.sites.map(site => [site.id, site])), [assets]);
   const geometries = useMemo(() => new Map(result?.geometries.map(item => [item.id, item])), [result]);
   const dates = useMemo(() => result ? [...new Set([0, ...result.events.map(event => event.day),
+    ...(result.reserves?.boundaryDays ?? []),
     ...result.boats.flatMap(boat => boat.trips.flatMap(trip => [trip.startDay, trip.finishDay]))])]
     .sort((a, b) => a - b) : [], [result]);
   const scales = useMemo(() => {
@@ -98,13 +102,14 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
     pending.current = controller;
     setLoading(true);
     setError(undefined);
+    setConflict(undefined);
     clock.pause();
     const results: Partial<Record<FishingPreset, FishingResult>> = {};
     try {
       for (const { label, configuration } of programs) {
         const value = await requestApiJson(`${endpoint}/run`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(configuration),
+          body: JSON.stringify({ ...configuration, ...(reserves ? { reserves } : {}) }),
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65000)]),
         }) as FishingResult;
         if (controller.signal.aborted) return;
@@ -117,7 +122,10 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
       setComparison(programs.length > 1 ? results : {});
       display(results[programs[0]!.label]!);
     } catch (failure) {
-      if (!controller.signal.aborted) setError(errorText(failure));
+      if (!controller.signal.aborted) {
+        setError(errorText(failure));
+        if (failure instanceof ClientError) setConflict(failure.restriction);
+      }
     } finally {
       pending.current = undefined;
       setLoading(false);
@@ -127,6 +135,7 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
   function show(checked: boolean) {
     setVisible(checked);
     setError(undefined);
+    setConflict(undefined);
     if (!checked) {
       clock.pause();
       pending.current?.abort();
@@ -134,7 +143,7 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
   }
   return { visible, show, assets, result, comparison, selectedNetId, selectNet, selectedBoatId, selectBoat,
     clock, speed, setSpeed, edges, nodes, sites, geometries, mode, setMode, scales, dates, loading, error,
-    simulate, display, cancel: () => pending.current?.abort() };
+    simulate, display, conflict, cancel: () => pending.current?.abort() };
 }
 
 type Fishing = ReturnType<typeof useGuiersFishing>;
@@ -179,6 +188,7 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
   const activeCount = result?.nets.filter(net => netAt(net, clock.day, 0).active).length ?? 0;
   return <section className={styles.controls} aria-label="Activités et filets">
     {fishing.error && <p role="alert">{fishing.error}</p>}
+    {fishing.conflict && <GuiersReserveConflict conflict={fishing.conflict} />}
     {!assets && !fishing.error && <p role="status">Chargement des lieux de pêche…</p>}
     {assets && <form className={styles.form} onSubmit={submit}>
       <label>Programme de pêche
@@ -391,6 +401,7 @@ export function GuiersFishingReading({ fishing, locate, netCapture }: {
           · {formatGuiersNumber(boat.cumulativeKmHours)} km·h sur le programme</p>
         {netCapture && <p>Captures cumulées des filets de la pirogue · {formatGuiersNumber(result.nets
           .filter(net => net.boatId === boat.id).reduce((sum, net) => sum + netCapture(net.id, clock.day), 0))} kg</p>}
+        <GuiersNavigationDetours result={result.reserves} boatId={boat.id} />
         <details><summary>Sorties et filets associés</summary>
           <ul>{boat.trips.map(trip => <li key={trip.tripId}>
             <button type="button" onClick={() => clock.seek(trip.startDay)}>{actionNames[trip.operation]} · {dayLabel(trip.startDay)}</button>
@@ -421,12 +432,17 @@ function NetReading({ fishing, net, locate, netCapture }: {
   const attributed = recoveredThrough ? netCapture?.(net.id, recoveredThrough.day) : 0;
   const lengths = new Map<string | null, number>();
   for (const portion of geometry.portions) lengths.set(portion.cellId, (lengths.get(portion.cellId) ?? 0) + portion.lengthKm);
+  const related = fishing.result?.reserves?.configuration.reserves.filter(reserve =>
+    reserve.cellIds.some(id => (lengths.get(id) ?? 0) > 0));
   return <section className={styles.reading} aria-label="Fiche de filet">
     <h2>Filet {net.id}</h2>
     <label>Filet à inspecter<select value={net.id} onChange={event => fishing.selectNet(event.target.value)}>
       {fishing.result!.nets.map(item => <option key={item.id}>{item.id}</option>)}
     </select></label>
     <p data-current-net-phase={state.phase}><strong>{phaseNames[state.phase]}</strong> · {geometry.zoneName}</p>
+    {related && <p>{net.events.length ? 'Opérations du programme validées.' : 'Aucune opération réalisée.'}
+      {related.filter(row => reserveState(row, day) === 'active').map(row => ' · Interdit — Réserve active · ' + row.name)}
+      {!related.length && ' Le filet se situe hors des réserves configurées.'}</p>}
     <dl>
       <dt>Propriétaire</dt><dd>{net.ownerId}</dd>
       <dt>Pirogue</dt><dd>{net.boatId}</dd>
@@ -448,6 +464,8 @@ function NetReading({ fishing, net, locate, netCapture }: {
       <p>Filet dormant · immersion souhaitée {formatGuiersNumber(net.desiredImmersionHours)} h
         {net.meshMm === undefined ? '' : ' · maille descriptive ' + formatGuiersNumber(net.meshMm) + ' mm'}.</p>
       <p>{geometry.provenance} · calcul {fishing.result!.runId}.</p>
+      {related && related.length > 0 && <ul>{related.map(row => <li key={row.id}>{row.name}
+        {' · '}{displayDate(row.startDay)} → {row.endDay === null ? 'sans réouverture' : displayDate(row.endDay)}</li>)}</ul>}
       <ul>{[...lengths].map(([cellId, length]) => <li key={cellId ?? 'unassigned'}>
         {cellId ? <button type="button" onClick={() => locate(cellId)}>{cellId}</button> : 'Sans attribution'}
         {' '}· {formatGuiersNumber(length)} km

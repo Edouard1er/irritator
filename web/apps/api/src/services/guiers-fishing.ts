@@ -7,7 +7,8 @@ import {
   type EffortChange, type FishingBoat, type FishingCatalog, type FishingNet, type FishingRequest,
   type FishingResult, type FishingTrip, type NetEvent, type NetGeometry, type NetPhase, type NetResult,
 } from '../../../../packages/contracts/guiers-fishing.js';
-import { mobilityRouter, navigationGraph, planMobility, readMobilityResult } from './guiers-mobility.js';
+import { mobilityRouter, navigationGraph, planMobility, readMobilityResult, type TripRoute } from './guiers-mobility.js';
+import { parseReserves, ReserveManager } from './guiers-reserves.js';
 
 export const fishingCatalog = asset as unknown as FishingCatalog;
 if (fishingCatalog.graphId !== navigationGraph.id || fishingCatalog.domainSha256 !== navigationGraph.domainSha256 ||
@@ -43,7 +44,7 @@ function number(value: unknown, label: string, min: number, max: number) {
 }
 
 export function parseFishingRequest(value: unknown, graph = navigationGraph): FishingRequest {
-  const request = object(value, ['schemaVersion', 'graphId', 'endDay', 'blockedEdges', 'boats', 'nets']);
+  const request = object(value, ['schemaVersion', 'graphId', 'endDay', 'blockedEdges', 'boats', 'nets', 'reserves']);
   if (request.schemaVersion !== 1 || request.graphId !== graph.id) invalid('Version ou référentiel de pêche inconnu.');
   const endDay = number(request.endDay, 'Horizon (j)', 1e-6, fishingLimits.days);
   const knownEdges = new Set(graph.edges.map(edge => edge.id));
@@ -94,22 +95,28 @@ export function parseFishingRequest(value: unknown, graph = navigationGraph): Fi
   });
   boats.sort((a, b) => a.id < b.id ? -1 : 1);
   nets.sort((a, b) => a.id < b.id ? -1 : 1);
-  return { schemaVersion: 1, graphId: graph.id, endDay, blockedEdges: [...blocked], boats, nets };
+  const reserves = parseReserves(request.reserves);
+  return { schemaVersion: 1, graphId: graph.id, endDay, blockedEdges: [...blocked], boats, nets,
+    ...(reserves ? { reserves } : {}) };
 }
 
 export function planFishing(request: FishingRequest, graph: NavigationGraph = navigationGraph,
   catalog = fishingCatalog) {
   const started = performance.now();
   const router = mobilityRouter(graph, request.blockedEdges);
+  const reserves = request.reserves && new ReserveManager(request.reserves, graph, request.endDay);
   const geometryById = new Map(catalog.geometries.map(net => [net.id, net]));
   const nets = new Map(request.nets.map((net, index) => {
     const geometry = geometryById.get(net.geometryId);
     if (!geometry) invalid(net.id + ' · géométrie de filet inconnue du catalogue.', 422);
     if (Math.abs(geometry.lengthKm - net.declaredLengthKm) * 1000 > fishingLimits.lengthToleranceM)
       invalid(net.id + ' · longueur déclarée différente de la longueur géométrique.', 422);
-    return [net.id, { net, index, geometry, deployedAt: undefined as number | undefined, previousDay: -1 }];
+    const cells = [...new Set(geometry.portions.filter(portion => portion.lengthKm > 0).map(portion => portion.cellId))];
+    return [net.id, { net, index, geometry, cells, deployedAt: undefined as number | undefined,
+      deployment: undefined as FishingTrip | undefined, previousDay: -1 }];
   }));
   const commands: BoatCommand[] = [];
+  const routes: TripRoute[] = [];
   const operations: { trip: FishingTrip; net: number; operation: number }[] = [];
   const stageLimit = Math.min(fishingLimits.stages, fishingLimits.stages + fishingLimits.boats -
     request.nets.length - request.boats.reduce((sum, boat) => sum + boat.trips.length, 0));
@@ -122,43 +129,79 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = na
       if (!entry || entry.net.boatId !== boat.id) invalid(trip.id + ' · filet inconnu ou associé à une autre pirogue.', 422);
       if (lastSite !== trip.origin || trip.destination !== entry.geometry.siteId)
         invalid(trip.id + ' · point de départ discontinu ou arrivée incompatible avec le filet.', 422);
-      const { positions, route } = router;
+      const { positions, route, adjacent } = router;
       const from = positions.get(trip.origin)!;
       const to = positions.get(trip.destination)!;
-      const out = route(from, to, boat.id);
-      const back = trip.roundTrip ? route(to, from, boat.id) : [];
-      stages += out.length + back.length;
-      if (stages > stageLimit) throw new ApiError('COMPUTATION_LIMIT', 'Budget de modèles natifs dépassé.', 422);
+      let out = route(from, to, boat.id);
+      let back = trip.roundTrip ? route(to, from, boat.id) : [];
       const travel = (start: number, steps: typeof out) => steps.reduce((day, step) =>
         day + segmentDays(step.edge.lengthM, trip.speedKmh), start);
       const active = entry.deployedAt !== undefined;
       if (active === (trip.operation === 'deploy'))
         invalid(trip.id + ' · opération incompatible avec la phase du filet.', 422);
-      const start = 'startDay' in trip.timing ? trip.timing.startDay :
-        (entry.deployedAt ?? NaN) + trip.timing.afterDeployHours / 24 - travel(0, out);
-      const arrival = travel(start, out);
-      const finish = travel(arrival, back);
+      const departure = (duration: number) => 'startDay' in trip.timing ? trip.timing.startDay :
+        (entry.deployedAt ?? NaN) + trip.timing.afterDeployHours / 24 - duration;
+      const context = { boatId: boat.id, tripId: trip.id, netId: trip.netId, operation: trip.operation, siteId: trip.destination };
+      let start = departure(travel(0, out));
+      let arrival = travel(start, out);
+      let finish = travel(arrival, back);
+      if (reserves?.restrictsNavigation) {
+        const leg = reserves.leg(context, adjacent, from, to, out, trip.speedKmh, departure);
+        ({ start, arrival, steps: out } = leg);
+        if (start >= availableDay) reserves.presence({ ...context, siteId: trip.origin }, from, availableDay, start);
+        if (trip.roundTrip) {
+          const returning = reserves.leg(context, adjacent, to, from, back, trip.speedKmh, () => arrival);
+          back = returning.steps;
+          finish = returning.arrival;
+        } else {
+          finish = arrival;
+        }
+      }
+      stages += out.length + back.length;
+      if (stages > stageLimit) throw new ApiError('COMPUTATION_LIMIT', 'Budget de modèles natifs dépassé.', 422);
       if (!Number.isFinite(start) || start < availableDay || finish > request.endDay ||
           arrival <= entry.previousDay + fishingLimits.dateToleranceDay)
         invalid(trip.id + ' · horaire impossible avec la navigation, la sortie précédente ou l’horizon.', 422);
-      if (trip.operation === 'deploy') entry.deployedAt = arrival;
-      if (trip.operation === 'remove') entry.deployedAt = undefined;
+      if (reserves) {
+        if (trip.operation !== 'remove') {
+          reserves.assert('destination', context, [reserves.cell(to)], arrival, arrival, true);
+          reserves.assert('net-operation', context, entry.cells, arrival, arrival, true);
+        } else {
+          reserves.assert('net-immersion', context, entry.cells, entry.deployedAt!, arrival, false);
+          reserves.assert('net-operation', context, entry.cells, arrival, arrival, true, true);
+        }
+      }
+      if (trip.operation === 'deploy') {
+        entry.deployedAt = arrival;
+        entry.deployment = trip;
+      }
+      if (trip.operation === 'remove') {
+        entry.deployedAt = undefined;
+        entry.deployment = undefined;
+      }
       entry.previousDay = arrival;
       lastSite = trip.roundTrip ? trip.origin : trip.destination;
       availableDay = finish;
       commands.push({ id: boat.id, origin: trip.origin, destination: trip.destination, startDay: start,
         speedKmh: trip.speedKmh, roundTrip: trip.roundTrip, waitDay: 0 });
       operations.push({ trip, net: entry.index, operation: fishingOperations.indexOf(trip.operation) });
+      routes.push({ outbound: out, returning: back });
     }
+    reserves?.presence({ boatId: boat.id, siteId: lastSite }, router.positions.get(lastSite)!, availableDay, request.endDay);
+  }
+  for (const { net, cells, deployedAt, deployment } of nets.values()) {
+    if (reserves && deployment && deployedAt !== undefined)
+      reserves.assert('net-immersion', { boatId: net.boatId, tripId: deployment.id, netId: net.id, operation: 'deploy' },
+        cells, deployedAt, request.endDay, true);
   }
   const mobility = planMobility({ schemaVersion: 1, graphId: request.graphId, endDay: request.endDay,
-    blockedEdges: request.blockedEdges, boats: commands }, router, stageLimit);
+    blockedEdges: request.blockedEdges, boats: commands }, router, stageLimit, reserves ? routes : undefined);
   const nativeRequest = { schemaVersion: 1, endDay: request.endDay, netCount: request.nets.length,
     trips: mobility.nativeRequest.boats.map((command, i) => ({ ...command, net: operations[i]!.net,
       operation: operations[i]!.operation, arrivalStage: mobility.trips[i]!.outboundCount })) };
   if (Buffer.byteLength(JSON.stringify(nativeRequest)) > fishingLimits.configurationBytes)
     throw new ApiError('COMPUTATION_LIMIT', 'Configuration native de pêche trop volumineuse.', 422);
-  return { request, nets, operations, mobility, nativeRequest, preparationMs: performance.now() - started };
+  return { request, nets, operations, mobility, nativeRequest, reserves, preparationMs: performance.now() - started };
 }
 
 interface Contributions {
@@ -282,6 +325,7 @@ export function readFishingResult(value: unknown, plan: ReturnType<typeof planFi
   });
   const effort = createEffort(events, plan.nets);
   return { schemaVersion: 1, graphId: request.graphId, endDay: request.endDay, source: 'irritator-native',
+    ...(plan.reserves ? { reserves: plan.reserves.result, configuration: request } : {}),
     observation: 'constant-queue-hsm-output-watch', effortSource: 'exact-integration-between-native-events',
     geometries: [...new Map([...plan.nets.values()].map(({ geometry }) => [geometry.id, geometry])).values()],
     boats: request.boats.map(({ id, ownerId, initialSite }) => {

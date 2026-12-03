@@ -70,9 +70,11 @@ export function planCoupled(configuration: CoupledRequest) {
     for (const [cell, lengthKm] of lengths)
       shares.push({ net: index, cell, lengthKm, beta: configuration.betaKmPerDay });
   }
+  const boundaryDays = fishing.reserves?.result.boundaryDays;
   const ecology = { cells, edges, shares, quantumDensity: pure.simulation.quantum.value,
-    sampleStepDay: configuration.sampleStepDay };
-  const count = Math.ceil(fishing.request.endDay / ecology.sampleStepDay) + 1 + fishing.operations.length;
+    sampleStepDay: configuration.sampleStepDay, ...(boundaryDays?.length ? { observationDays: boundaryDays } : {}) };
+  const count = Math.ceil(fishing.request.endDay / ecology.sampleStepDay) + 1 + fishing.operations.length +
+    (boundaryDays?.length ?? 0);
   const nativeRequest = { ...fishing.nativeRequest, ecology };
   if (count * (1 + balanceWidth + cellWidth * cells.length + edges.length + shareWidth * shares.length) > 1_000_000 ||
       Buffer.byteLength(JSON.stringify(nativeRequest)) > fishingLimits.configurationBytes)
@@ -104,7 +106,8 @@ export function readCoupledResult(value: unknown, plan: ReturnType<typeof planCo
   const { shares, sampleStepDay, quantumDensity } = plan.nativeRequest.ecology;
   const dates = numbers('dates');
   const intervals = Math.ceil(activity.endDay / sampleStepDay);
-  const expectedDates = new Set([0, activity.endDay, ...activity.events.map(event => event.day)]);
+  const expectedDates = new Set([0, activity.endDay, ...activity.events.map(event => event.day),
+    ...(activity.reserves?.boundaryDays ?? [])]);
   for (let i = 1; i < intervals && i * sampleStepDay < activity.endDay; i++)
     expectedDates.add(i * sampleStepDay);
   if (dates.length !== expectedDates.size ||
@@ -139,6 +142,8 @@ export function readCoupledResult(value: unknown, plan: ReturnType<typeof planCo
       const stock = stocks[offset]!, density = stocks[offset + 1]!, activeKm = stocks[offset + 2]!;
       const rate = stocks[offset + 3]!, diffusion = stocks[offset + 4]!, residual = stocks[offset + 5]!;
       const { rate: expectedRate, caught } = byCell[i]!;
+      if ((activeKm !== 0 || rate !== 0) && plan.fishing.reserves?.matching([cell.id], day, day, true).length)
+        throw inconsistency();
       if (stock < -1e-12 || density < -1e-12 || !close(rate, expectedRate) ||
           !close(activeKm, effortAt(activity.effort.cells[cell.id] ?? [], day).activeKm) ||
           !close(residual, stock + caught - diffusion - cell.initialBiomassKg) ||
