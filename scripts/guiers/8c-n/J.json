@@ -1,0 +1,23 @@
+{
+  "config": {
+    "schemaVersion": 1,
+    "endDay": 1,
+    "trips": [{"net":0,"operation":0,"startDay":0,"stages":[],"arrivalStage":0,"speedKmh":6}],
+    "netCount": 1,
+    "ecology": {
+      "cells": [{"areaKm2":0.000004256699646,"initialBiomassKg":0.00008513399292}],
+      "shares": [{"net":0,"cell":0,"lengthKm":0.001,"beta":0.05}],
+      "edges": [],
+      "sampleStepDay": 0.05,
+      "quantumDensity": 0.001
+    }
+  },
+  "value": {
+    "schemaVersion": 1,
+    "status": "failed",
+    "error": {
+      "code": "NUMERICAL_DOMAIN",
+      "message": "Negative or non-finite density of cell index 0 on [0.89662789864896941, 0.94290714671568754], minimum -0.00055648069454583093, jet 0.00042721701827075429 -0.016764361324058924 -0.097048605929392379 0"
+    }
+  }
+}
