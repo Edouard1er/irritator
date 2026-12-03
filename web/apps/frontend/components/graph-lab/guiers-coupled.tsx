@@ -21,6 +21,7 @@ import {
   GuiersReserveConflict, GuiersReserveControls, GuiersReserveReadings, reserveMapLayer, useReserveView, type Reserves,
 } from './guiers-reserves';
 import { GuiersFishingOverlay, GuiersFishingReading, useGuiersFishing } from './guiers-fishing';
+import { GuiersReserveComparison } from './guiers-reserve-comparison';
 import { GuiersLegend } from './guiers-native-readings';
 import { GuiersValue } from './guiers-value';
 import graph from './graph-lab.module.css';
@@ -115,6 +116,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
   const netIndex = useMemo(() => new Map(result?.activity.nets.map((item, i) => [item.id, i])), [result]);
   const summary = useMemo(() => fishing.assets && comparisonSummary(results, fishing.assets.catalog),
     [results, fishing.assets]);
+  const reserveRuns = useMemo(() => results.map(([key, result]) => ({ key, result, label: scenarioNames[key] })), [results]);
   const { scales, fluxMaximum } = useMemo(() => coupledMapScales(results.map(([, run]) => run)), [results]);
   const captures = useMemo(() => result && coupledCapturesByCell(result, frame), [result, frame]);
   const selectedIndex = selected === undefined ? undefined : index.get(selected);
@@ -256,7 +258,8 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
     {cancelled && <p role="status">Simulation annulée.{result && ' Le dernier résultat valide reste affiché.'}</p>}
     {result && <div className={styles.coupledOverview}>
     {summary && summary.length > 1 && <section aria-label="Comparaison des scénarios de pêche" className={styles.comparison}>
-      <h2>Scénarios de Mbane à la fin de la simulation</h2>
+      <h2>{results.some(([key]) => key === 'baseline') ? 'Avec et sans réserve à la fin de la simulation'
+        : 'Scénarios de Mbane à la fin de la simulation'}</h2>
       <div className={styles.tableScroll}>
         <table className={styles.coupledTable}>
           <thead><tr><th scope="col">Scénario</th><th scope="col">Captures (kg)</th>
@@ -272,6 +275,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
         </table>
       </div>
     </section>}
+    {results.some(([key]) => key === 'baseline') && <GuiersReserveComparison runs={reserveRuns} day={clock.day} />}
     <dl className={styles.coupledIndicators} aria-label="Indicateurs de la simulation couplée">
       <div><dt>Poissons au départ</dt><dd><GuiersValue value={result.series.mass[0]} unit="kg" /></dd></div>
       <div><dt>Biomasse restante</dt><dd><GuiersValue value={result.series.mass[frame * 3]} unit="kg" /></dd></div>

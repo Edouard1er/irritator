@@ -98,6 +98,13 @@ test('réserves, refus préalables et comparaison sur le résultat natif', async
   await page.getByRole('button', { name: 'Comparer avec et sans réserve' }).click();
   const comparison = page.getByLabel('Comparaison des scénarios de pêche');
   await expect(comparison.getByRole('row')).toHaveCount(3);
+  const balances = page.getByRole('region', { name: 'Bilans appariés des réserves' });
+  await expect(balances.getByRole('row')).toHaveCount(3);
+  await expect(balances.getByText('Sans fermeture')).toBeVisible();
+  const downloaded = page.waitForEvent('download');
+  await balances.getByRole('button', { name: 'Exporter la comparaison (JSON)' }).click();
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toBe('guiers-comparaison-reserves.json');
   await capture(page, '05-comparaison-avec-et-sans-reserve');
   await comparison.getByRole('button', { name: /avec réserve/ }).click();
   await page.getByRole('combobox', { name: 'Cellule', exact: true }).selectOption(portion);
@@ -105,6 +112,7 @@ test('réserves, refus préalables et comparaison sur le résultat natif', async
   await capture(page, '06-temporaire-avant-fermeture');
   await seek(page, 0.75);
   await expect(graphic(portion)).toHaveAttribute('data-reserve-state', 'active');
+  await expect(balances.getByText('Active', { exact: true })).toBeVisible();
   await expect(page.getByText('Fermeture · Protection du secteur Z1', { exact: false }).first()).toBeVisible();
   await capture(page, '07-temporaire-active-carte-rouge');
   await page.getByLabel('Flux de biomasse').check();
@@ -112,6 +120,7 @@ test('réserves, refus préalables et comparaison sur le résultat natif', async
   await capture(page, '08-reserve-et-flux');
   await seek(page, 1.5);
   await expect(graphic(portion)).toHaveAttribute('data-reserve-state', 'expired');
+  await expect(balances.getByText('Réouverte', { exact: true })).toBeVisible();
   await capture(page, '09-temporaire-apres-reouverture');
 
   const requests = posts;
