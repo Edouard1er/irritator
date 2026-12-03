@@ -6,11 +6,13 @@ export const coupledCellColumns = ['biomassKg', 'densityKgKm2', 'activeKm', 'har
   'integratedDiffusionKg', 'massResidualKg'] as const;
 export const coupledShareColumns = ['activeKm', 'harvestKgPerDay', 'caughtKg'] as const;
 export const coupledBalanceColumns = ['freeKg', 'caughtKg', 'residualKg'] as const;
+export const coupledRecoveryColumns = ['retainedKg', 'recoveredKg', 'residualKg'] as const;
 
 export type CoupledRequest = {
   schemaVersion: 1;
   betaKmPerDay: number;
   sampleStepDay: typeof coupledSampleSteps[number];
+  nativeRecovery?: boolean;
 } & ({ preset: FishingPreset; repeatCycles?: number } | { program: FishingRequest });
 
 export interface CoupledCell { id: string; areaKm2: number; initialBiomassKg: number }
@@ -29,6 +31,51 @@ export interface CoupledSeries {
   mass: number[];
 }
 
+export interface CatchTransfer {
+  id: string;
+  operationId: string;
+  netId: string;
+  ownerId: string;
+  operatorBoatId: string;
+  beneficiaryId: string;
+  boatId: string;
+  day: number;
+  kind: 'haul' | 'remove';
+  quantityKg: number;
+  netBeforeKg: number;
+  netAfterKg: number;
+  /** Left and right limits for the beneficiary across all transfers at this date. */
+  beneficiaryBeforeKg: number;
+  beneficiaryAfterKg: number;
+}
+
+export interface CatchStocks {
+  freeKg: number;
+  retainedKg: number;
+  recoveredKg: number;
+  residualKg: number;
+}
+
+export interface CoupledRecovery {
+  beneficiaryKind: 'boat';
+  provenance: { inventories: 'closed-native-ledgers-and-qss3'; beforeTransfers: 'left-limit-from-native-postings' };
+  nets: { netId: string; ownerId: string; beneficiaryId: string; boatId: string }[];
+  beneficiaries: { id: string; boatId: string; netIds: string[] }[];
+  transfers: CatchTransfer[];
+  /** The left limit uses the native transfer bag and the closed date's continuous stocks. */
+  operationBalances: { day: number; before: CatchStocks; after: CatchStocks }[];
+  /** All series use the same dates as CoupledSeries. */
+  series: {
+    /** Date-major, then nets. */
+    netStock: number[];
+    /** Date-major, then beneficiaries. */
+    boatStock: number[];
+    /** Date-major, then coupledRecoveryColumns. */
+    mass: number[];
+  };
+  diagnostics: { modelCount: number; connectionCount: number; protocolSteps: number; maximumInventoryRoundoffKg: number };
+}
+
 export interface CoupledResult {
   schemaVersion: 1;
   runId: string;
@@ -40,6 +87,7 @@ export interface CoupledResult {
   shares: CoupledShare[];
   activity: Omit<FishingResult, 'runId'>;
   series: CoupledSeries;
+  recovery?: CoupledRecovery;
   diagnostics: {
     physicalSteps: number; transitions: number; messages: number;
     models: number; connections: number; collectionMs: number; nativeMs: number;
@@ -50,7 +98,7 @@ export interface CoupledResult {
     coreSha256: string;
     observations: 'native-qss3-after-physical-closure';
     diffusionIntegral: 'native-flux-polynomial-integral';
-    recovery: 'attribution-at-operation-from-native-cumulative';
+    recovery: 'attribution-at-operation-from-native-cumulative' | 'native-hsm-dated-qss3-transfer';
   };
 }
 

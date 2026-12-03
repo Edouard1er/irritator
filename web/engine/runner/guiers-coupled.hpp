@@ -1,5 +1,7 @@
 #pragma once
 
+#include "guiers-recovery.hpp"
+
 // Additive pure-diffusion composition using the same QSS3 density gain,
 // oriented gradient and opposite fluxes as the historical Cell/Edge registry.
 namespace guiers_coupled {
@@ -17,6 +19,7 @@ struct configuration {
     std::vector<edge_input> edges;
     std::vector<share_input> shares;
     std::vector<double> observation_days;
+    std::optional<recovery_configuration> recovery;
 
     unsigned model_budget() const
     {
@@ -125,10 +128,19 @@ public:
                 connect(diffusion, target.stock);
             }
         }
+        if (config.recovery) {
+            std::vector<std::vector<model_id>> sources(nets.size());
+            for (unsigned i = 0; i < m_shares.size(); ++i)
+                sources[config.shares[i].net].push_back(m_shares[i].cumulative);
+            m_recovery.emplace(sim, *config.recovery, nets, sources);
+            model_count += m_recovery->models;
+            connection_count += m_recovery->connections;
+        }
     }
 
     void start()
     {
+        if (m_recovery) m_recovery->start();
         for (unsigned i = 0; i < m_cells.size(); ++i) {
             const auto& cell = m_cells[i];
             track(cell.stock, "biomass of cell index " + std::to_string(i));
@@ -173,6 +185,12 @@ public:
                 edge.jet = {message[0], message[1], message[2]};
             }
         }
+        if (m_recovery) m_recovery->step();
+    }
+
+    void operation(unsigned net, unsigned port, double day)
+    {
+        if (m_recovery) m_recovery->operation(net, port, day);
     }
 
     void finish() const
@@ -188,11 +206,13 @@ public:
         const auto began = graph_native::clock_type::now();
         if (date == next_grid_sample()) m_grid = date == m_end ? m_grid_count + 1 : m_grid + 1;
         if (m_extra < m_config.observation_days.size() && date == m_config.observation_days[m_extra]) ++m_extra;
-        const auto columns = 4 + 6 * m_cells.size() + m_edges.size() + 3 * m_shares.size();
+        const auto columns = 4 + 6 * m_cells.size() + m_edges.size() + 3 * m_shares.size() +
+            (m_config.recovery ? m_config.recovery->frame_width() : 0);
         if ((m_dates.size() + 1) * columns > 1'000'000)
             throw run_error("OUTPUT_LIMIT", "Coupled observation budget exceeded");
         m_dates.push_back(date);
         std::vector<double> diffusion(m_cells.size()), captures(m_cells.size());
+        std::vector<long double> net_captures(m_config.recovery ? m_config.recovery->net_boats.size() : 0);
         double mass = 0., caught = 0., initial = 0.;
         for (unsigned i = 0; i < m_shares.size(); ++i) {
             const auto& share = m_shares[i];
@@ -204,6 +224,7 @@ public:
             append(m_captures, effort, rate, cumulative);
             captures[m_config.shares[i].cell] += cumulative;
             caught += cumulative;
+            if (m_recovery) net_captures[m_config.shares[i].net] += cumulative;
         }
         for (unsigned i = 0; i < m_edges.size(); ++i) {
             const auto& input = m_config.edges[i];
@@ -226,6 +247,7 @@ public:
             initial += m_config.cells[i].initial;
         }
         append(m_mass, mass, caught, mass + caught - initial);
+        if (m_recovery) m_recovery->sample(date, net_captures, mass, caught, initial);
         collection += graph_native::clock_type::now() - began;
     }
 
@@ -252,6 +274,7 @@ public:
         values("flux", m_flux);
         values("shares", m_captures);
         values("mass", m_mass);
+        if (m_recovery) m_recovery->write(writer);
         writer.EndObject();
     }
 
@@ -389,6 +412,7 @@ private:
     std::vector<cell> m_cells;
     std::vector<edge> m_edges;
     std::vector<share> m_shares;
+    std::optional<recovery> m_recovery;
     std::unordered_map<irt::output_port_id, unsigned> m_flux_ports;
     std::unordered_map<model_id, checked_segment> m_checked;
     std::vector<double> m_dates, m_values, m_flux, m_captures, m_mass;

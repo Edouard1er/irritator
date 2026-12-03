@@ -126,6 +126,13 @@
 .settings label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 6px; }
 .settings input { width: 10ch; }
 .coupledScience { padding: 10px 0; overflow-wrap: anywhere; }
+.massCharts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; margin: 12px 0; }
+.massChart { margin: 10px 0; padding: 10px; border: 1px solid #d6e2e4; border-radius: 6px; }
+.massChart figcaption { font-weight: 600; }
+.massChart svg { display: block; width: 100%; }
+.massChartScale { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; font-size: .8rem; }
+.recoveryHistory { margin: 8px 0; padding-inline-start: 22px; }
+.recoveryHistory li + li { margin-top: 6px; }
 .coupledIndicators {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));

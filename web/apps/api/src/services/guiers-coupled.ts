@@ -1,13 +1,14 @@
 import pure from '../../../frontend/public/geography/guiers-native-pure.json' with { type: 'json' };
 import { ApiError } from '../../../../packages/contracts/index.js';
 import {
-  coupledBalanceColumns, coupledCellColumns, coupledSampleSteps, coupledShareColumns,
+  coupledBalanceColumns, coupledCellColumns, coupledRecoveryColumns, coupledSampleSteps, coupledShareColumns,
   type CoupledEdge, type CoupledRequest, type CoupledResult, type CoupledShare,
 } from '../../../../packages/contracts/guiers-coupled.js';
 import { effortAt, fishingLimits, fishingPresets, makeFishingPreset,
   type FishingPreset, type FishingRequest,
 } from '../../../../packages/contracts/guiers-fishing.js';
 import { fishingCatalog, parseFishingRequest, planFishing, readFishingResult } from './guiers-fishing.js';
+import { readNativeRecovery } from './guiers-recovery.js';
 
 function invalid(message: string): never {
   throw new ApiError('INVALID_MODEL', message, 400);
@@ -15,13 +16,15 @@ function invalid(message: string): never {
 
 export function parseCoupledRequest(value: unknown): CoupledRequest {
   if (!value || typeof value !== 'object' || Array.isArray(value)) invalid('Requête couplée invalide.');
-  const { schemaVersion, betaKmPerDay, sampleStepDay, program, preset, repeatCycles, ...rest } =
+  const { schemaVersion, betaKmPerDay, sampleStepDay, program, preset, repeatCycles, nativeRecovery, ...rest } =
     value as Record<string, unknown>;
   const step = coupledSampleSteps.find(step => step === sampleStepDay);
   if (Object.keys(rest).length || schemaVersion !== 1 || typeof betaKmPerDay !== 'number' ||
-      !Number.isFinite(betaKmPerDay) || betaKmPerDay < 0 || betaKmPerDay > 1 || step === undefined)
+      !Number.isFinite(betaKmPerDay) || betaKmPerDay < 0 || betaKmPerDay > 1 || step === undefined ||
+      (nativeRecovery !== undefined && typeof nativeRecovery !== 'boolean'))
     invalid('Version, pas ou capturabilité hors limites.');
-  const common = { schemaVersion: 1 as const, betaKmPerDay, sampleStepDay: step };
+  const common = { schemaVersion: 1 as const, betaKmPerDay, sampleStepDay: step,
+    ...(nativeRecovery ? { nativeRecovery } : {}) };
   if (program !== undefined) {
     if (preset !== undefined || repeatCycles !== undefined) invalid('Choisir un programme ou un scénario.');
     return { ...common, program: parseFishingRequest(program) };
@@ -71,12 +74,17 @@ export function planCoupled(configuration: CoupledRequest) {
       shares.push({ net: index, cell, lengthKm, beta: configuration.betaKmPerDay });
   }
   const boundaryDays = fishing.reserves?.result.boundaryDays;
+  const boats = new Map(fishing.request.boats.map((boat, i) => [boat.id, i]));
+  const recovery = configuration.nativeRecovery ? { boatCount: boats.size,
+    netBoats: fishing.request.nets.map(net => boats.get(net.boatId)!) } : undefined;
   const ecology = { cells, edges, shares, quantumDensity: pure.simulation.quantum.value,
-    sampleStepDay: configuration.sampleStepDay, ...(boundaryDays?.length ? { observationDays: boundaryDays } : {}) };
+    sampleStepDay: configuration.sampleStepDay, ...(boundaryDays?.length ? { observationDays: boundaryDays } : {}),
+    ...(recovery ? { recovery } : {}) };
   const count = Math.ceil(fishing.request.endDay / ecology.sampleStepDay) + 1 + fishing.operations.length +
     (boundaryDays?.length ?? 0);
   const nativeRequest = { ...fishing.nativeRequest, ecology };
-  if (count * (1 + balanceWidth + cellWidth * cells.length + edges.length + shareWidth * shares.length) > 1_000_000 ||
+  const recoveryWidth = recovery ? recovery.boatCount + recovery.netBoats.length + coupledRecoveryColumns.length : 0;
+  if (count * (1 + balanceWidth + cellWidth * cells.length + edges.length + shareWidth * shares.length + recoveryWidth) > 1_000_000 ||
       Buffer.byteLength(JSON.stringify(nativeRequest)) > fishingLimits.configurationBytes)
     throw new ApiError('COMPUTATION_LIMIT', 'Budget de collecte couplée dépassé.', 422);
   return { fishing, configuration, nativeRequest };
@@ -161,9 +169,12 @@ export function readCoupledResult(value: unknown, plan: ReturnType<typeof planCo
         !close(residual, free + caught - initial) || Math.abs(residual) > 1e-9 + 1e-11 * initial) throw inconsistency();
     maximumMassResidualKg = Math.max(maximumMassResidualKg, Math.abs(residual));
   }
+  const series = { dates, cells: stocks, flux, shares: catchRows, mass };
+  if (Boolean(plan.configuration.nativeRecovery) !== Object.hasOwn(data, 'recovery')) throw inconsistency();
+  const recovery = plan.configuration.nativeRecovery ? readNativeRecovery(data.recovery, activity, series, shares, initial) : undefined;
   return { schemaVersion: 1, kind: 'guiers-coupled', configuration: plan.configuration,
     parameters: { growthPerDay: 0, quantumDensityKgKm2: quantumDensity, betaKmPerDay: plan.configuration.betaKmPerDay },
-    cells, edges, shares, activity, series: { dates, cells: stocks, flux, shares: catchRows, mass },
+    cells, edges, shares, activity, series, ...(recovery ? { recovery } : {}),
     diagnostics: { physicalSteps: counter('physicalSteps', activity.diagnostics.nativeSteps),
       transitions: counter('transitions', activity.diagnostics.nativeEmissions), messages: counter('messages', 0),
       models: counter('models', activity.diagnostics.nativeModels + 2 * cells.length),
@@ -172,5 +183,5 @@ export function readCoupledResult(value: unknown, plan: ReturnType<typeof planCo
       maximumMassResidualKg, maximumLocalResidualKg },
     provenance: { engineVersion: data.engineVersion, coreSha256: data.coreSha256,
       observations: 'native-qss3-after-physical-closure', diffusionIntegral: 'native-flux-polynomial-integral',
-      recovery: 'attribution-at-operation-from-native-cumulative' } };
+      recovery: recovery ? 'native-hsm-dated-qss3-transfer' : 'attribution-at-operation-from-native-cumulative' } };
 }

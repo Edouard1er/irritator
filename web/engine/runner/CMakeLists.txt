@@ -38,7 +38,7 @@ endif()
 set_property(SOURCE graph6d.cpp graph6d-config.cpp graph-generic.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/graph6d-config.hpp")
 set_property(SOURCE graph6d.cpp graph-generic.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/graph-observations.hpp")
 set_property(SOURCE graph-generic.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-probe.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-flux-witness.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/dated-qss-observation.hpp")
-set_property(SOURCE guiers-mobility.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-coupled.hpp")
+set_property(SOURCE guiers-mobility.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-coupled.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-recovery.hpp")
 target_compile_definitions(irritator-runner PRIVATE IRRITATOR_RUNNER_NATIVE_PROJECTS IRRITATOR_RUNNER_ENGINE_VERSION="${PROJECT_VERSION}" IRRITATOR_RUNNER_QSS_CORE_SHA256="${QSS_CORE_SHA256}")
 set(GRAPH6D_ASSETS
     WeightedPure.pirt

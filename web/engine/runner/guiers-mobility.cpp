@@ -116,8 +116,22 @@ guiers_coupled::configuration ecology_configuration(const Value& request, unsign
             config.observation_days.push_back(previous);
         }
     }
+    if (input.HasMember("recovery")) {
+        const auto& recovery = input["recovery"];
+        const auto boat_count = index(recovery, "boatCount", max_boats + 1);
+        const auto& net_boats = field(recovery, "netBoats");
+        if (!net_boats.IsArray() || net_boats.Size() != nets)
+            throw std::invalid_argument("Invalid native catch beneficiaries");
+        config.recovery.emplace(guiers_coupled::recovery_configuration{boat_count, {}});
+        for (const auto& boat : net_boats.GetArray()) {
+            if (!boat.IsUint() || boat.GetUint() >= boat_count)
+                throw std::invalid_argument("Invalid native catch beneficiary index");
+            config.recovery->net_boats.push_back(boat.GetUint());
+        }
+    }
+    const auto recovery_columns = config.recovery ? config.recovery->frame_width() : 0;
     if ((std::ceil(end / config.step) + 1. + config.observation_days.size()) *
-        (4 + 6 * cells.Size() + edges.Size() + 3 * shares.Size()) > 1'000'000.)
+        (4 + 6 * cells.Size() + edges.Size() + 3 * shares.Size() + recovery_columns) > 1'000'000.)
         throw run_error("OUTPUT_LIMIT", "Coupled grid exceeds its observation budget");
     for (const auto& cell : cells.GetArray())
         config.cells.push_back({number(cell, "areaKm2", 4e-6, 1e4),
@@ -191,11 +205,13 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     const auto config = coupled ? ecology_configuration(request, nets, end)
                                 : guiers_coupled::configuration{};
     const auto added_models = config.model_budget();
+    const auto recovery_models = config.recovery ? config.recovery->model_budget(config.shares.size()) : 0;
+    const auto recovery_links = config.recovery ? 9 * nets + 7 * config.shares.size() : 0;
     irt::simulation_reserve_definition reserve;
     if (fishing) reserve.hsms = static_cast<int>(nets);
     irt::simulation sim{reserve};
-    if (!sim.grow_models_to(count + nets + added_models) ||
-        !sim.grow_connections_to(count + nets + 3 * added_models))
+    if (!sim.grow_models_to(count + nets + added_models + recovery_models) ||
+        !sim.grow_connections_to(count + nets + 3 * added_models + recovery_links))
         throw run_error("MEMORY_LIMIT", "Reserve mobility models and links");
     sim.limits.set_bound(0., std::nextafter(end, std::numeric_limits<double>::infinity()));
     std::map<irt::model_id, std::pair<unsigned, unsigned>> watches;
@@ -275,6 +291,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
                     net_emissions.size() >= fleet.size())
                     throw run_error("OBSERVATION_ERROR", "Invalid fishing net output");
                 net_emissions.push_back({event.t, net->second, static_cast<unsigned>(event.port), event.mdl});
+                if (ecology) ecology->operation(net->second, static_cast<unsigned>(event.port), event.t);
                 operation_at_date = true;
                 continue;
             }

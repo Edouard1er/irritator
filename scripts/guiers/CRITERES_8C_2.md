@@ -1,0 +1,13 @@
+# Critères préalables de 8C.2
+
+Le parcours historique et les critères [8C.1](CRITERES_8C.md), [8B-R](CRITERES_8B_R.md) et [8C-R](CRITERES_8C_R.md) servent de référence. La campagne sur H suit la qualification de la fixture analytique et des cas de comptabilité native.
+
+| Contrôle | Critère |
+| --- | --- |
+| Captures et trajectoire | Mêmes intégrateurs, prélèvements, programmes et dates que le parcours historique. Comparer exactement les séries natives communes avec et sans l’option. Pour l’ODE indépendante, reprendre les seuils 8C.1, dont 0,01 kg pour les stocks et les captures et 0,001 kg/j pour les débits. |
+| Transfert | Un message d’une quantité finie et positive ou nulle par relève ou retrait admis, à la date native exacte. Comparer à la différence des cumuls continus lus indépendamment aux deux opérations, à `1e-12 kg + 8ε × max(|C_actuel|, |C_précédent|)`. Sur la fixture de 20 kg, comparer aussi chaque quantité à l’accroissement exponentiel à 0,01 kg près. |
+| Inventaires et bilan | Lire les postes natifs débité et crédité. À chaque date d’observation et aux deux côtés de la récupération, vérifier les trois stocks, `C_total = M_filets + M_récupérée` et la masse initiale. Retenir `1e-9 kg + 1e-11 × M_initiale` pour la conservation globale et les bilans locaux des populations ou zones fixes. |
+| Signe et monotonie | Conserver le seuil 8C.1 de `1e-12` dans l’unité des signaux écologiques et le rejet historique `NUMERICAL_DOMAIN` de J. Les transferts et inventaires publiés sont ≥ 0. Une correction d’arrondi de la seule différence d’inventaire est admissible dans une borne documentée proportionnelle à l’ULP des opérandes. Récupérations cumulées et historiques croissants au sens large. |
+| Causalité et confluence | Couplage depuis une opération HSM valide. Une relève garde le débit à droite, un retrait l’arrête et vide le filet. Examiner la coïncidence avec une publication QSS3, le changement d’effort, l’arrivée et les bornes de réserve. Une opération invalide ou un programme refusé ne fournit aucun transfert. Deux filets simultanés conservent leurs identités et créditent chacun une fois leur bénéficiaire. |
+| Fixtures | Référence analytique de 20 kg, relève à 0,5 j et retrait à 1 j, puis C2-A à C2-L. Inclure la relève sans nouvelles captures, plusieurs cycles, la concurrence, le regroupement des filets par pirogue et les très petites quantités. |
+| Rejeu et charge | Rejouer à entrée identique indépendamment des temps de mesure et comparer les dates communes sous deux grilles. Mesurer modèles, liens, messages, micro-étapes, durée, collecte, mémoire et taille sous les plafonds historiques. Rejouer les 159 277 valeurs 7C, les témoins 8A–8C-R et les recettes API, UI et SIG prévues. |

@@ -22,6 +22,7 @@ import {
 } from './guiers-reserves';
 import { GuiersFishingOverlay, GuiersFishingReading, useGuiersFishing } from './guiers-fishing';
 import { GuiersReserveComparison } from './guiers-reserve-comparison';
+import { GuiersCatchCharts } from './guiers-recovery';
 import { GuiersLegend } from './guiers-native-readings';
 import { GuiersValue } from './guiers-value';
 import graph from './graph-lab.module.css';
@@ -92,6 +93,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
   const [immersionHours, setImmersionHours] = useState('24');
   const [endDay, setEndDay] = useState('7');
   const [beta, setBeta] = useState(String(experimentalBetaKmPerDay));
+  const [nativeRecovery, setNativeRecovery] = useState(true);
   const [error, setError] = useState<string>();
   const [conflict, setConflict] = useState<ReserveConflict>();
   const [cancelled, setCancelled] = useState(false);
@@ -110,6 +112,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
   const clock = usePlayback(0, result?.activity.endDay ?? 0, 0.2 * speed);
   const timeline = useMemo(() => result && coupledTimeline(result), [result]);
   const frame = result ? coupledFrameAt(result.series.dates, clock.day) : 0;
+  const recovery = result?.recovery;
   const index = useMemo(() => new Map(result?.cells.map((cell, i) => [cell.id, i])), [result]);
   const edgeIndex = useMemo(() => new Map(result?.edges.map((edge, i) => [edge.id, i])), [result]);
   const geometries = useMemo(() => new Map(result?.activity.geometries.map(item => [item.id, item])), [result]);
@@ -155,7 +158,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
       for (const key of keys) {
         const scenario = key === 'baseline' ? preset : key;
         const configuration = key === 'baseline' ? undefined : reserves.configuration;
-        const parameters = { schemaVersion: 1 as const, betaKmPerDay: Number(beta),
+        const parameters = { schemaVersion: 1 as const, betaKmPerDay: Number(beta), ...(nativeRecovery ? { nativeRecovery } : {}),
           sampleStepDay: Number(endDay) > 30 && (scenario === 'rest' || scenario === 'manual') ? 1 as const : 0.25 as const };
         const program = scenario === 'manual'
           ? { ...makeFishingPreset(catalog, 'reference', { geometryId: sector, origin: sector === 'G2' ? 'X3' : 'X1',
@@ -209,6 +212,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
   const following = dates[position + 1];
   const timeLabel = guiersDateLabel(clock.day, [previous, following]);
   const dateEvents = timeline?.events.get(clock.day);
+  const dateTransfers = recovery?.transfers.filter(transfer => transfer.day === clock.day) ?? [];
   const measure = guiersMeasures[metric];
   const canRun = !loading && Boolean(fishing.assets) && beta !== '' && !reserves.draft;
 
@@ -248,6 +252,8 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
         <input type="number" min={0} max={1} step="any" value={beta}
           onChange={event => setBeta(event.target.value)} />
       </label>
+      <label><input type="checkbox" checked={nativeRecovery}
+        onChange={event => setNativeRecovery(event.target.checked)} /> Transfert natif des captures</label>
     </details>
     {(error || fishing.error) && <p role="alert" className={graph.notice}>
       {error ? 'Nouvelle demande rejetée. ' + error : fishing.error}
@@ -278,7 +284,12 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
     {results.some(([key]) => key === 'baseline') && <GuiersReserveComparison runs={reserveRuns} day={clock.day} />}
     <dl className={styles.coupledIndicators} aria-label="Indicateurs de la simulation couplée">
       <div><dt>Poissons au départ</dt><dd><GuiersValue value={result.series.mass[0]} unit="kg" /></dd></div>
-      <div><dt>Biomasse restante</dt><dd><GuiersValue value={result.series.mass[frame * 3]} unit="kg" /></dd></div>
+      <div><dt>{recovery ? 'Biomasse restante libre dans le lac' : 'Biomasse restante'}</dt><dd><GuiersValue value={result.series.mass[frame * 3]} unit="kg" /></dd></div>
+      {recovery && <>
+        <div><dt>Poissons dans les filets</dt><dd><GuiersValue value={recovery.series.mass[frame * 3]} unit="kg" /></dd></div>
+        <div><dt>Poissons récupérés</dt><dd><GuiersValue value={recovery.series.mass[frame * 3 + 1]} unit="kg" /></dd></div>
+        <div><dt>Résidu du bilan des trois stocks</dt><dd><GuiersValue value={recovery.series.mass[frame * 3 + 2]} unit="kg" /></dd></div>
+      </>}
       <div><dt>Concentration moyenne</dt><dd><GuiersValue value={result.series.mass[frame * 3]! / reference.areaKm2} unit="kg/km²" /></dd></div>
       <div><dt>Pirogues engagées</dt><dd><GuiersValue value={result.activity.boats.filter(boat => boat.trips.length > 0).length} count /></dd></div>
       <div><dt>Filets actifs</dt><dd><GuiersValue value={activeNets} count /></dd></div>
@@ -318,6 +329,10 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
           {dateEvents && <span>{[...dateEvents].join(' · ')}</span>}
           <strong className={styles.fullMapStatus}>Expérimental · non calibré · croissance désactivée</strong>
           <span>Captures cumulées <strong><GuiersValue value={result.series.mass[frame * 3 + 1]} unit="kg" /></strong></span>
+          {dateTransfers.map(transfer => <span key={transfer.id} title={`${transfer.day} j`}>
+            {transfer.kind === 'haul' ? 'Relève' : 'Retrait'} · {transfer.netId} → {transfer.beneficiaryId} ·
+            {' '}<strong><GuiersValue value={transfer.quantityKg} unit="kg" /> récupérés</strong>
+          </span>)}
         </div>
       </section>}
       <div className={styles.layout}>
@@ -393,10 +408,12 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
             <h2>Interface {exchange.id}</h2>
             <p>{result.cells[exchange.from]!.id} → {result.cells[exchange.to]!.id} · <GuiersValue value={exchangeRate} unit="kg/j" /></p>
           </section>}
-          {result && <GuiersFishingReading fishing={overlay} locate={locate} netCapture={netCapture} />}
+          {result && <GuiersFishingReading fishing={overlay} locate={locate} netCapture={netCapture}
+            recovery={recovery && { data: recovery, dates: result.series.dates, frame }} />}
         </aside>}
       </div>
     </SpatialFullscreen>
+    {result?.recovery && <GuiersCatchCharts result={result} day={clock.day} />}
     {result && <details className={styles.coupledScience}><summary>Détails scientifiques et provenance</summary>
       <p>Irritator {result.provenance.engineVersion} · observation QSS3 après traitement de tous les événements de la date.</p>
       <p>Quantum de densité <GuiersValue value={result.parameters.quantumDensityKgKm2} unit="kg/km²" /> (pas de quantification) ·
@@ -405,8 +422,10 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
         résidu maximal local <GuiersValue value={result.diagnostics.maximumLocalResidualKg} unit="kg" />.</p>
       <p>Pas physiques {formatGuiersNumber(result.diagnostics.physicalSteps, 'count')} · transitions {formatGuiersNumber(result.diagnostics.transitions, 'count')}
         {' '}· messages {formatGuiersNumber(result.diagnostics.messages, 'count')}.</p>
-      <p>Les relèves et retraits attribuent des différences du cumul natif à leur date.
-        Le modèle 8C.1 représente le stock libre et le cumul des captures.</p>
+      {recovery ? <p>Chaque relève ou retrait valide déclenche une lecture continue datée de QSS3 et un transfert natif.
+        La pirogue associée au filet porte le stock récupéré. Les courbes utilisent les observations aux dates fermées et les sauts issus des transferts.</p>
+        : <p>Les relèves et retraits attribuent des différences du cumul natif à leur date.
+          Le modèle 8C.1 représente le stock libre et le cumul des captures.</p>}
       <p>Empreinte SHA-256 du noyau <code>{result.provenance.coreSha256}</code></p>
       <p>Exécution <code>{result.runId}</code></p>
     </details>}

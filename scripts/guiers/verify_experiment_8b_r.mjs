@@ -5,8 +5,9 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import target from '../../web/packages/contracts/guiers-native-reference.json' with { type: 'json' };
 
-const [runner, appFile, out, historical] = process.argv.slice(2).map(file => resolve(file));
-assert.ok(historical, 'Usage: node verify_experiment_8b_r.mjs RUNNER API_APP OUTPUT REFERENCE_8C');
+const [runner, appFile, out, historical] = process.argv.slice(2, 6).map(file => resolve(file));
+const nativeRecovery = process.argv[6] === '--native-recovery';
+assert.ok(historical, 'Usage: node verify_experiment_8b_r.mjs RUNNER API_APP OUTPUT REFERENCE_8C [--native-recovery]');
 process.env.IRRITATOR_RUNNER = runner;
 const { buildApp } = await import(pathToFileURL(appFile));
 const compiled = new URL('../../../', pathToFileURL(appFile));
@@ -41,13 +42,18 @@ const options = (program, ...reserves) => ({ ...base, program: { ...program, res
 
 async function post(request, kind = 'coupled') {
   const begin = performance.now();
-  const response = await app.inject({ method: 'POST', url: '/api/v2/guiers-' + kind + '/run', payload: request });
+  const payload = nativeRecovery && kind === 'coupled' ? { ...request, nativeRecovery: true } : request;
+  const response = await app.inject({ method: 'POST', url: '/api/v2/guiers-' + kind + '/run', payload });
   return { response, value: response.json(), durationMs: performance.now() - begin };
 }
 
 async function run(name, request) {
   const { response, value, durationMs } = await post(request);
   assert.equal(response.statusCode, 200, name + ' · ' + response.body.slice(0, 1200));
+  if (nativeRecovery) {
+    assert.equal(value.provenance.recovery, 'native-hsm-dated-qss3-transfer');
+    assert.equal(value.recovery.transfers.length, value.activity.events.filter(event => event.kind !== 'deploy').length);
+  }
   for (const [frame, day] of value.series.dates.entries()) {
     const configured = value.activity.reserves?.configuration.reserves ?? [];
     const blocked = new Set(configured.filter(row => reserveOverlaps(row, day, day, true)).flatMap(row => row.cellIds));
@@ -74,6 +80,7 @@ async function refused(name, request, reason, kind = 'coupled') {
   assert.equal(value.error.restriction.reason, reason);
   assert.equal(value.runId, undefined);
   assert.equal(value.events, undefined);
+  assert.equal(value.recovery, undefined);
   evidence[name] = { durationMs, ...value.error };
   return value.error.restriction;
 }
