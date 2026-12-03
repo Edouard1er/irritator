@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url';
 const work = resolve(process.argv[2] ?? 'build-qss7-v4');
 const repeats = Number(process.argv[3] ?? 10);
 assert(Number.isInteger(repeats) && repeats > 0);
-process.env.IRRITATOR_RUNNER = resolve(work, 'p2-e3/runner/irritator-runner.exe');
+process.env.IRRITATOR_RUNNER = process.argv[4] ? resolve(process.argv[4]) :
+    resolve(work, 'p2-e3/runner/irritator-runner.exe');
 process.env.IRRITATOR_GUIERS_7A_BIS = '1';
 process.env.IRRITATOR_SPATIAL_NATIVE_OBSERVATION = '1';
 const api = resolve(work, '../build-qss7-v3/api/apps/api/src/app.js');

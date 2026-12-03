@@ -7,12 +7,18 @@ const work = resolve(process.argv[2] ?? 'build-qss7-v4');
 const repeats = Number(process.argv[3] ?? 10);
 assert(Number.isInteger(repeats) && repeats >= 0);
 const base = resolve(work, '..');
-const runners = {
+const defaults = {
     p0: resolve(work, 'p0/runner/irritator-runner.exe'),
     p1: resolve(base, 'build-qss7-v3/runner/irritator-runner.exe'),
     'p2-e0': resolve(work, 'p2-e0/runner/irritator-runner.exe'),
     'p2-e3': resolve(work, 'p2-e3/runner/irritator-runner.exe'),
 };
+const namedRunners = process.argv.slice(4);
+const runners = namedRunners.length ? Object.fromEntries(namedRunners.map(entry => {
+    const separator = entry.indexOf('=');
+    assert(separator > 0, `Expected name=runner, got ${entry}`);
+    return [entry.slice(0, separator), resolve(entry.slice(separator + 1))];
+})) : defaults;
 const inputs = Object.fromEntries(['pure', 'logistic'].flatMap(scenario => ['1', '0.1'].map(dt => [
     `native-${scenario}-${dt}`, readFileSync(resolve(base,
         `build-graphe-7a-bis/campaign/${scenario}-qrho-0.001/grid-${dt}/request.json`)),
@@ -34,7 +40,8 @@ for (let repeat = 0; repeat <= repeats; ++repeat) {
             });
             const processWallMs = performance.now() - start;
             if (repeat === 0) {
-                const dest = resolve(work, variant, 'native');
+                const dest = namedRunners.length ? resolve(work, 'benchmark-warmup', variant)
+                    : resolve(work, variant, 'native');
                 mkdirSync(dest, {recursive:true});
                 writeFileSync(resolve(dest, key + '.json'), child.stdout ?? '');
                 writeFileSync(resolve(dest, key + '.stderr.txt'), child.stderr ?? '');

@@ -1,0 +1,499 @@
+diff --git a/lib/include/irritator/core.hpp b/lib/include/irritator/core.hpp
+index e75ca514..be639b07 100644
+--- a/lib/include/irritator/core.hpp
++++ b/lib/include/irritator/core.hpp
+@@ -3472,26 +3472,353 @@ struct abstract_integrator<3> {
+         return success();
+     }
+ 
+-    status external(const time e, const message& msg) noexcept
++    // QSS-7 experiment: solve pu*s^3 + 3*a*s^2 + 3*b*s = 3*gap.
++    // All four quantities are finite, with pu and gap strictly positive.
++    // The sign is decisive only outside the rounding envelope.
++    struct monotone_crossing
+     {
+-        constexpr real pi_div_3 = 1.0471975511965976;
+-        const auto     e_2      = e * e;
+-        const auto     e_3      = e_2 * e;
++        enum class outcome { found, below_range, above_range, unresolved_boundary };
++        time duration;
++        outcome status;
++
++        static monotone_crossing solve(real pu, real a, real b, real gap,
++                                       time historical) noexcept
++        {
++            constexpr auto infinity = time_domain<time>::infinity;
++            constexpr real smallest = std::numeric_limits<real>::denorm_min();
++            constexpr real largest = std::numeric_limits<real>::max();
++            constexpr real tolerance = 8 * std::numeric_limits<real>::epsilon();
++
++            int ep, ea, eb, eg;
++            const real mp = std::frexp(pu, &ep);
++            const real ma = std::frexp(a, &ea);
++            const real mb = std::frexp(b, &eb);
++            const real mg = std::frexp(gap, &eg);
++            const auto residual = [&](real s) {
++                int es;
++                const real ms = std::frexp(s, &es);
++                const int p = ep + 3 * es;
++                const int q = ea + 2 * es;
++                const int l = eb + es;
++                int scale = std::max(p, eg);
++                if (ma != 0.) scale = std::max(scale, q);
++                if (mb != 0.) scale = std::max(scale, l);
++                const auto scaled = [scale](real mantissa, int exponent) {
++                    const int shift = exponent - scale;
++                    return mantissa == 0. || shift < -64 ? 0. :
++                                                           std::ldexp(mantissa, shift);
++                };
++                const real square = ms * ms;
++                const real cubic = scaled(mp * square * ms, p);
++                const real quadratic = scaled(3. * ma * square, q);
++                const real linear = scaled(3. * mb * ms, l);
++                const real target = scaled(3. * mg, eg);
++                const real sum = (cubic + quadratic) + linear;
++                return (sum - target) / std::max(sum, target);
++            };
++
++            // An interior, accurate historical result avoids changing valid dates.
++            // Relative error certification also keeps this shortcut away from the
++            // two range boundaries, where range classification takes precedence.
++            if (historical >= 2. * smallest && historical <= largest / 2. &&
++                std::abs(residual(historical)) <= tolerance)
++                return { historical, outcome::found };
++
++            const auto at_smallest = residual(smallest);
++            if (at_smallest > tolerance)
++                return { infinity, outcome::below_range };
++            if (at_smallest >= -tolerance)
++                return { infinity, outcome::unresolved_boundary };
++            const auto at_largest = residual(largest);
++            if (at_largest < -tolerance)
++                return { infinity, outcome::above_range };
++            if (at_largest <= tolerance)
++                return { infinity, outcome::unresolved_boundary };
++
++            // Unsigned binary64 encodings are ordered on the positive real axis.
++            // The first probes reduce the exponent range as well as the mantissa
++            // range. Each decisive sign strictly reduces the integer interval.
++            auto low = std::bit_cast<std::uint64_t>(smallest);
++            auto high = std::bit_cast<std::uint64_t>(largest);
++            while (high - low > 1) {
++                const auto middle = low + (high - low) / 2;
++                const auto s = std::bit_cast<real>(middle);
++                const auto value = residual(s);
++                if (std::abs(value) <= tolerance)
++                    return { s, outcome::found };
++                if (value < 0.)
++                    low = middle;
++                else
++                    high = middle;
++            }
++            return { std::bit_cast<real>(high), outcome::found };
++        }
++    };
++
++    // The fast path bounds every nonzero product, including powers formed
++    // before multiplying by the coefficient, within the normal range.
++    static bool ordinary_coefficient(real c) noexcept
++    {
++        const auto magnitude = std::abs(c);
++        return c == zero || (magnitude >= 0x1p-256 && magnitude <= 0x1p256);
++    }
++
++    static bool ordinary_polynomial(time s, real b, real a, real p) noexcept
++    {
++        const auto magnitude = std::abs(s);
++        return (s == zero || (magnitude >= 0x1p-128 && magnitude <= 0x1p128)) &&
++               ordinary_coefficient(b) && ordinary_coefficient(a) &&
++               ordinary_coefficient(p);
++    }
++
++    // These terms remain unrounded with respect to the binary64 exponent
++    // range until the final conversion. Mantissa arithmetic is binary64.
++    struct scaled_term {
++        real mantissa;
++        int exponent;
+ 
+-        X += u * e + (mu * e_2) / two + (pu * e_3) / three;
++        static scaled_term normalized(real m, int e) noexcept
++        {
++            int shift{};
++            const auto fraction = std::frexp(m, &shift);
++            return { fraction, e + shift };
++        }
++
++        static scaled_term product(real c, time s, int degree,
++                                   real factor = one) noexcept
++        {
++            if (c == zero || (degree != 0 && s == zero))
++                return { zero, 0 };
++            int ec{}, es{};
++            auto m = std::frexp(c, &ec);
++            const auto fraction = std::frexp(s, &es);
++            for (int i = 0; i < degree; ++i)
++                m *= fraction;
++            return normalized(factor == three ? m / three : m * factor,
++                              ec + degree * es);
++        }
++
++        static real total(std::initializer_list<scaled_term> terms) noexcept
++        {
++            std::array<scaled_term, 4> ordered{};
++            auto last = ordered.begin();
++            for (const auto term : terms)
++                if (term.mantissa != zero)
++                    *last++ = term;
++            std::sort(ordered.begin(), last, [](auto lhs, auto rhs) {
++                if (lhs.exponent != rhs.exponent)
++                    return lhs.exponent > rhs.exponent;
++                return std::abs(lhs.mantissa) > std::abs(rhs.mantissa);
++            });
++            scaled_term sum{ zero, 0 };
++            for (auto it = ordered.begin(); it != last; ++it) {
++                if (sum.mantissa == zero) {
++                    sum = *it;
++                } else {
++                    const int shared = std::max(sum.exponent, it->exponent);
++                    sum = normalized(std::ldexp(sum.mantissa, sum.exponent - shared) +
++                                     std::ldexp(it->mantissa, it->exponent - shared), shared);
++                }
++            }
++            return std::ldexp(sum.mantissa, sum.exponent);
++        }
++    };
++
++    static real scaled_value(real x, real b, real a, real p, time s) noexcept
++    {
++        using term = scaled_term;
++        return term::total({ term::product(x, s, 0), term::product(b, s, 1),
++                             term::product(a, s, 2, 0.5),
++                             term::product(p, s, 3, three) });
++    }
++
++    static real scaled_slope(real b, real a, real p, time s) noexcept
++    {
++        using term = scaled_term;
++        return term::total({ term::product(b, s, 0), term::product(a, s, 1),
++                             term::product(p, s, 2) });
++    }
++
++    static real scaled_curvature(real a, real p, time s, bool half) noexcept
++    {
++        using term = scaled_term;
++        return term::total({ term::product(a, s, 0, half ? 0.5 : one),
++                             term::product(p, s, 1, half ? one : two) });
++    }
++
++    static time scaled_cubic_duration(real quantum, real p) noexcept
++    {
++        int eq{}, ep{};
++        const auto mq = std::frexp(quantum, &eq);
++        const auto mp = std::frexp(std::abs(p), &ep);
++        const int power = eq - ep;
++        return std::ldexp(std::cbrt(std::ldexp(three * mq / mp, power % 3)), power / 3);
++    }
++
++    // These budgets qualify the corrected deadlines only. The root solver and
++    // the scheduler's historical treatment of other advances stay in place.
++    static constexpr real temporal_epsilon = std::numeric_limits<real>::epsilon();
++    static constexpr real temporal_quantum_budget = 0x1p-10;
++
++    static bool temporal_within(std::initializer_list<scaled_term> terms,
++                                scaled_term limit) noexcept
++    {
++        int scale = limit.exponent;
++        for (const auto term : terms)
++            if (term.mantissa != zero)
++                scale = std::max(scale, term.exponent);
++        const auto align = [scale](scaled_term term) {
++            return term.mantissa == zero ? zero :
++                   std::ldexp(term.mantissa, term.exponent - scale);
++        };
++        real sum = zero;
++        for (const auto term : terms)
++            sum += align(term);
++        return std::abs(sum) <= align(limit);
++    }
++
++    static bool temporal_close(real lhs, real rhs, real reference,
++                               bool derivative = false) noexcept
++    {
++        if (lhs == rhs)
++            return true;
++        using term = scaled_term;
++        const auto difference = { term::product(lhs, zero, 0),
++                                  term::product(-rhs, zero, 0) };
++        const auto limit = term::product(reference, zero, 0, temporal_quantum_budget);
++        return temporal_within(difference, limit) ||
++               (derivative && std::abs(lhs - rhs) <= std::numeric_limits<real>::denorm_min());
++    }
++
++    static status check_temporal_deadline(time origin, time duration,
++                                          real x0, real slope, real curvature, real cubic,
++                                          real q0, real q_slope, real q_half_curvature,
++                                          real gap, real quantum, real a, real b) noexcept
++    {
++        const auto deadline = origin + duration;
++        if (!std::isfinite(deadline) || !(deadline > origin) ||
++            !std::isfinite(duration) || !(duration > zero))
++            return make_error(simulation_errc::qss3_crossing_date_error);
++        const auto elapsed = deadline - origin;
++        if (!std::isfinite(elapsed) || !(elapsed > zero))
++            return make_error(simulation_errc::qss3_crossing_date_error);
++
++        using term = scaled_term;
++        const auto residual = [&](time s) {
++            return std::array{ term::product(std::abs(cubic), s, 3, three),
++                               term::product(a, s, 2), term::product(b, s, 1),
++                               term::product(-gap, zero, 0) };
++        };
++        const auto within_residual = [](const auto& terms, real reference, real budget) {
++            return temporal_within({ terms[0], terms[1], terms[2], terms[3] },
++                                   term::product(reference, zero, 0, budget));
++        };
++        const auto relative = residual(duration);
++        const auto dated = residual(elapsed);
++        constexpr auto margin = 8 * temporal_epsilon;
++        if (!within_residual(relative, gap, 32 * temporal_epsilon - margin) ||
++            !within_residual(dated, gap, 0x1p-4 - margin) ||
++            !within_residual(dated, quantum, temporal_quantum_budget - 2 * margin))
++            return make_error(simulation_errc::qss3_calendar_distortion_error);
++
++        const auto quantized = [&](time s) {
++            if (ordinary_polynomial(s, q_slope, q_half_curvature, zero))
++                return std::array{ q0 + (q_slope * s + q_half_curvature * (s * s)),
++                                   q_slope + two * q_half_curvature * s };
++            return std::array{ term::total({ term::product(q0, s, 0),
++                                            term::product(q_slope, s, 1),
++                                            term::product(q_half_curvature, s, 2) }),
++                               scaled_curvature(q_slope, q_half_curvature, s, false) };
++        };
++        const auto qs = quantized(duration);
++        const auto qh = quantized(elapsed);
++        const auto observed = ordinary_polynomial(elapsed, slope, curvature, cubic)
++                                ? qss_observation(x0, slope, curvature, cubic, deadline, elapsed)
++                                : raw_sample{ deadline,
++                                              scaled_value(x0, slope, curvature, cubic, elapsed),
++                                              scaled_slope(slope, curvature, cubic, elapsed),
++                                              scaled_curvature(curvature, cubic, elapsed, false) };
++
++        real emitted, consumed, emitted_slope, consumed_slope, emitted_half, consumed_curvature;
++        if (ordinary_polynomial(duration, slope, curvature, cubic)) {
++            const auto square = duration * duration;
++            const auto cube = square * duration;
++            const auto linear = slope * duration;
++            const auto quadratic = (curvature * square) / two;
++            const auto cubic_term = (cubic * cube) / three;
++            emitted = ((x0 + linear) + quadratic) + cubic_term;
++            consumed = x0 + ((linear + quadratic) + cubic_term);
++            emitted_slope = (slope + curvature * duration) + cubic * square;
++            consumed_slope = slope + (curvature * duration + cubic * square);
++            emitted_half = curvature / two + cubic * duration;
++            consumed_curvature = curvature + two * cubic * duration;
++        } else {
++            emitted = consumed = scaled_value(x0, slope, curvature, cubic, duration);
++            emitted_slope = consumed_slope = scaled_slope(slope, curvature, cubic, duration);
++            emitted_half = scaled_curvature(curvature, cubic, duration, true);
++            consumed_curvature = scaled_curvature(curvature, cubic, duration, false);
++        }
++        const auto consumed_half = consumed_curvature / two;
++        const auto observed_half = observed.curvature / two;
++        for (const auto value : { qs[0], qs[1], qh[0], qh[1], emitted, consumed,
++                                  emitted_slope, consumed_slope, emitted_half, consumed_curvature,
++                                  observed.value, observed.slope, observed.curvature })
++            if (!std::isfinite(value))
++                return make_error(simulation_errc::qss3_evaluation_range_error);
++        const auto derivatives_close = [](real lhs, real rhs) {
++            return temporal_close(lhs, rhs, std::max(std::abs(lhs), std::abs(rhs)), true);
++        };
++        if (!temporal_close(emitted, consumed, quantum) ||
++            !temporal_close(emitted, observed.value, quantum) ||
++            !temporal_close(consumed, observed.value, quantum) ||
++            !temporal_close(qs[0], qh[0], quantum) ||
++            !derivatives_close(qs[1], qh[1]) ||
++            !derivatives_close(emitted_slope, consumed_slope) ||
++            !derivatives_close(emitted_slope, observed.slope) ||
++            !derivatives_close(consumed_slope, observed.slope) ||
++            !derivatives_close(emitted_half, consumed_half) ||
++            !derivatives_close(emitted_half, observed_half) ||
++            !derivatives_close(consumed_curvature, observed.curvature))
++            return make_error(simulation_errc::qss3_calendar_distortion_error);
++        return success();
++    }
++
++    status external(const time e, const message& msg, time date = zero) noexcept
++    {
++        constexpr real pi_div_3 = 1.0471975511965976;
++        if (ordinary_polynomial(e, u, mu, pu) ||
++            !std::isfinite(e) || !std::isfinite(X) || !std::isfinite(u) ||
++            !std::isfinite(mu) || !std::isfinite(pu)) {
++            const auto e_2 = e * e;
++            const auto e_3 = e_2 * e;
++            X += u * e + (mu * e_2) / two + (pu * e_3) / three;
++        } else {
++            X = scaled_value(X, u, mu, pu, e);
++        }
+         u  = msg[0];
+         mu = msg[1];
+         pu = msg[2];
+ 
+         if (not is_zero(sigma)) {
+-            q += mq * e + pq * e_2;
+-            mq += two * pq * e;
++            if (ordinary_polynomial(e, mq, pq, zero) ||
++                !std::isfinite(e) || !std::isfinite(q) || !std::isfinite(mq) || !std::isfinite(pq)) {
++                const auto e_2 = e * e;
++                q += mq * e + pq * e_2;
++                mq += two * pq * e;
++            } else {
++                using term = scaled_term;
++                q = term::total({ term::product(q, e, 0), term::product(mq, e, 1),
++                                  term::product(pq, e, 2) });
++                mq = scaled_curvature(mq, pq, e, false);
++            }
+             auto a = mu / two - pq;
+             auto b = u - mq;
+             auto c = X - q - dQ;
+             sigma  = time_domain<time>::infinity;
+ 
+             if (not is_zero(pu)) {
++                const auto raw_a = a;
++                const auto raw_b = b;
+                 a       = three * a / pu;
+                 b       = three * b / pu;
+                 c       = three * c / pu;
+@@ -3591,6 +3918,25 @@ struct abstract_integrator<3> {
+                     if (s < sigma)
+                         sigma = s;
+                 }
++                if (!(sigma > zero && std::isfinite(sigma))) {
++                    static_assert(std::numeric_limits<real>::is_iec559 &&
++                                  std::numeric_limits<real>::digits == 53);
++                    const auto error = X - q;
++                    const auto direction = std::signbit(pu) ? -one : one;
++                    const auto gap = dQ - direction * error;
++                    if (std::isfinite(pu) && std::isfinite(raw_a) && std::isfinite(raw_b) &&
++                        direction * raw_a >= zero && direction * raw_b >= zero &&
++                        std::abs(error) < dQ && std::isfinite(gap) && two * (mu / two) == mu) {
++                        const auto crossing = monotone_crossing::solve(
++                          std::abs(pu), direction * raw_a, direction * raw_b, gap,
++                          time_domain<time>::infinity);
++                        if (crossing.status != monotone_crossing::outcome::found)
++                            return make_error(simulation_errc::qss3_crossing_range_error);
++                        irt_check(check_temporal_deadline(date, crossing.duration,
++                          X, u, mu, pu, q, mq, pq, gap, dQ, direction * raw_a, direction * raw_b));
++                        sigma = crossing.duration;
++                    }
++                }
+             } else {
+                 auto s = zero;
+ 
+@@ -3661,8 +4007,28 @@ struct abstract_integrator<3> {
+         return success();
+     }
+ 
+-    status internal() noexcept
++    status internal(time date = zero, bool publish_next = true) noexcept
+     {
++        if (!ordinary_polynomial(sigma, u, mu, pu) && std::isfinite(sigma) &&
++            std::isfinite(X) && std::isfinite(u) && std::isfinite(mu) && std::isfinite(pu)) {
++            const auto x_next = scaled_value(X, u, mu, pu, sigma);
++            const auto u_next = scaled_slope(u, mu, pu, sigma);
++            const auto mu_next = scaled_curvature(mu, pu, sigma, false);
++            if (!std::isfinite(x_next) || !std::isfinite(u_next) || !std::isfinite(mu_next))
++                return make_error(simulation_errc::qss3_evaluation_range_error);
++            const auto next = is_zero(pu) ? time_domain<time>::infinity
++                                         : scaled_cubic_duration(dQ, pu);
++            if (publish_next && !is_zero(pu))
++                irt_check(check_temporal_deadline(date, next, x_next, u_next,
++                          mu_next, pu, x_next, u_next, mu_next / two, dQ, dQ, zero, zero));
++            X = q = x_next;
++            u = mq = u_next;
++            mu = mu_next;
++            pq = mu / two;
++            sigma = next;
++            return success();
++        }
++
+         const auto sigma_2 = sigma * sigma;
+         const auto sigma_3 = sigma_2 * sigma;
+ 
+@@ -3705,7 +4071,7 @@ struct abstract_integrator<3> {
+         // Physical transitions keep the exact historical arithmetic.
+         e = t - physical_origin;
+         if (not have_msg) {
+-            irt_check(internal());
++            irt_check(internal(t));
+             physical_schedule(t);
+             return success();
+         }
+@@ -3713,18 +4079,19 @@ struct abstract_integrator<3> {
+         if (have_reset_msg) {
+             irt_check(reset(get_qss_message<3>(lst_reset)));
+             if (have_x_dot_msg)
+-                irt_check(external(zero, get_qss_message<3>(lst_x_dot)));
++                irt_check(external(zero, get_qss_message<3>(lst_x_dot), t));
+             physical_schedule(t);
+             return success();
+         }
+ 
+         if (t == physical_deadline) {
+-            irt_check(internal());
++            // The external bag selects the actual next deadline.
++            irt_check(internal(t, false));
+             e = zero;
+         }
+ 
+         if (have_x_dot_msg) {
+-            irt_check(external(e, get_qss_message<3>(lst_x_dot)));
++            irt_check(external(e, get_qss_message<3>(lst_x_dot), t));
+             physical_schedule(t);
+             return success();
+         }
+@@ -3743,6 +4110,16 @@ struct abstract_integrator<3> {
+ 
+     status physical_output(simulation& sim) const noexcept
+     {
++        if (!ordinary_polynomial(sigma, u, mu, pu) && std::isfinite(sigma) &&
++            std::isfinite(X) && std::isfinite(u) && std::isfinite(mu) && std::isfinite(pu)) {
++            const auto value = scaled_value(X, u, mu, pu, sigma);
++            const auto slope = scaled_slope(u, mu, pu, sigma);
++            const auto curvature = scaled_curvature(mu, pu, sigma, true);
++            if (!std::isfinite(value) || !std::isfinite(slope) || !std::isfinite(curvature))
++                return make_error(simulation_errc::qss3_evaluation_range_error);
++            return send_message(sim, y[0], value, slope, curvature);
++        }
++
+         const auto sigma_2 = sigma * sigma;
+         const auto sigma_3 = sigma_2 * sigma;
+ 
+@@ -3754,7 +4131,12 @@ struct abstract_integrator<3> {
+ 
+     raw_sample observation(time t, time /*e*/) const noexcept
+     {
+-        return qss_observation(X, u, mu, pu, t, t - physical_origin);
++        const auto s = t - physical_origin;
++        if (!ordinary_polynomial(s, u, mu, pu) && std::isfinite(s) &&
++            std::isfinite(X) && std::isfinite(u) && std::isfinite(mu) && std::isfinite(pu))
++            return { t, scaled_value(X, u, mu, pu, s), scaled_slope(u, mu, pu, s),
++                     scaled_curvature(mu, pu, s, false) };
++        return qss_observation(X, u, mu, pu, t, s);
+     }
+ };
+ 
+diff --git a/lib/include/irritator/error.hpp b/lib/include/irritator/error.hpp
+index 14ca2017..2be729a6 100644
+--- a/lib/include/irritator/error.hpp
++++ b/lib/include/irritator/error.hpp
+@@ -150,6 +150,10 @@ enum class simulation_errc : std::int16_t {
+     simulation_wrapper_child_budget_error,
+     state_observer_source_error,
+     simulation_wrapper_trajectory_limit_error,
++    qss3_crossing_range_error,
++    qss3_crossing_date_error,
++    qss3_evaluation_range_error,
++    qss3_calendar_distortion_error,
+ };
+ 
+ enum class project_errc : std::int16_t {
