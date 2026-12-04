@@ -366,8 +366,9 @@ def main():
     parser.add_argument('runner', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--historical-j', type=Path)
+    parser.add_argument('--protocol', type=Path, default=HERE / 'fixtures.json')
     args = parser.parse_args()
-    protocol_path = HERE / 'fixtures.json'
+    protocol_path = args.protocol
     protocol = json.loads(protocol_path.read_bytes())
     criteria = HERE.parent / 'CRITERES_7D_2.md'
     runner = args.runner.resolve()

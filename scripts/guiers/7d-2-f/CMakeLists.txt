@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.20)
+project(guiers_flux_precision LANGUAGES CXX)
+
+get_filename_component(base "${CMAKE_CURRENT_LIST_DIR}/../7d-2" ABSOLUTE)
+add_subdirectory("${base}" base)
+set(isolated "${CMAKE_CURRENT_BINARY_DIR}/base/isolated")
+if(NOT STAGE_PYTHON)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(STAGE_PYTHON "${Python3_EXECUTABLE}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/stage.py" "${base}/main.cpp")
+execute_process(COMMAND "${STAGE_PYTHON}" -B -X utf8 "${CMAKE_CURRENT_LIST_DIR}/stage.py"
+    "${isolated}" COMMAND_ERROR_IS_FATAL ANY)
+set_property(TARGET guiers-rdh PROPERTY SOURCES "${isolated}/main.cpp" "${isolated}/guiers-mobility.cpp")
+target_include_directories(guiers-rdh PRIVATE "${CMAKE_CURRENT_LIST_DIR}")

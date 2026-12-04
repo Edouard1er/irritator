@@ -51,7 +51,7 @@ class Reference:
         self.length = np.array([share['lengthKm'] for share in shares])
         self.beta = np.array([share['beta'] for share in shares])
 
-    def run(self, dates, events, net_count, rtol, atol):
+    def run(self, dates, events, net_count, rtol, atol, *, dense_segments=None, method='BDF'):
         n, s, e = len(self.area), len(self.net), len(self.a)
         state = np.r_[self.initial / self.area, np.zeros(n + s + e)]
         rows = np.zeros((len(dates), len(state)))
@@ -84,10 +84,12 @@ class Reference:
 
             mask = (start <= dates) & (dates < stop)
             grid = np.r_[dates[mask], stop]
-            result = solve_ivp(rhs, (start, stop), state, method='BDF', t_eval=grid, jac=jac,
-                               rtol=rtol, atol=atol)
+            result = solve_ivp(rhs, (start, stop), state, method=method, t_eval=grid, jac=jac,
+                               rtol=rtol, atol=atol, dense_output=dense_segments is not None)
             if not result.success:
                 raise RuntimeError(result.message)
+            if dense_segments is not None:
+                dense_segments.append(result.sol)
             rows[mask] = result.y.T[:-1]
             effort[mask] = length
             state = result.y[:, -1]
