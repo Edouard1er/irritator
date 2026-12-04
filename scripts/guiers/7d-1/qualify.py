@@ -145,15 +145,18 @@ def balance_ratios(delta, initial, current, amplitudes):
     return absolute_max(delta / (1e-9 + 1e-11 * scale))
 
 
-def native_run(exe, request, folder, filename="native.json"):
+def native_run(exe, request, folder, filename="native.json", options=None):
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "request.json").write_text(json.dumps(request, separators=(",", ":")), encoding="utf-8")
-    write(folder / "options.json", {})
+    options_path = folder / Path(filename).with_suffix(".options.json")
+    if filename == "native.json":
+        options_path = folder / "options.json"
+    write(options_path, options or {})
     env = dict(os.environ, IRRITATOR_GUIERS_7A_BIS="1")
     with (folder / "request.json").open("rb") as source, (folder / filename).open("wb") as target:
-        result = subprocess.run([exe, folder / "options.json"], env=env, stdin=source,
+        result = subprocess.run([exe, options_path], env=env, stdin=source,
                                 stdout=target, stderr=subprocess.PIPE, timeout=90)
-    (folder / "native.stderr").write_bytes(result.stderr)
+    (folder / Path(filename).with_suffix(".stderr")).write_bytes(result.stderr)
     if result.returncode != 0:
         raise RuntimeError(result.stderr.decode(errors="replace"))
     return read(folder / filename)
@@ -286,7 +289,8 @@ def evaluate(name, request, native, folder):
         "finalMassKg": float(mass[-1]), "finalProductionKg": float(net_production[-1]),
         "refFinalProductionKg": float(ref_production[-1].sum()), "bandViolations": violations,
         "oracleRefinement": ref_error,
-        "meta": {key: value for key, value in native.items() if key not in {"frames", "segments", "fluxBounds"}},
+        "meta": {key: value for key, value in native.items()
+                 if key not in {"frames", "segments", "fluxBounds", "biomassJets"}},
         "responseBytes": (folder / "native.json").stat().st_size,
     }
 

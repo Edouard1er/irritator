@@ -14,7 +14,8 @@ Le [plan expérimental](PLAN_EXPERIMENTAL.md) et la [matrice de capitalisation v
 | **Intégration durable SSPRK** | Ouverte et soumise à revue. Le prototype reste isolé. |
 | **Correction générale de QSS3** | Ouverte. Le diagnostic J et les limites de positivité du moteur historique restent applicables. |
 | **7D.1** | Banc natif de réaction-diffusion livré. Les deux profils passent les témoins de diffusion pure et de croissance seule sur H. La fixture L6 dépasse le seuil de production cumulée pour les deux profils. La qualification couplée sur H et le mode cartographique restent ouverts. [Rapport 7D.1](../GRAPHE_INCREMENT_7D_1_REACTION_DIFFUSION.md) |
-| **7D.2** | À qualifier après 7D.1. Coupler croissance, diffusion, pêche et réserves. Fermer le bilan entre stock libre, captures retenues, captures récupérées et production biologique nette. |
+| **7D.1-Q** | Décision B-Q. P1 expérimental qualifié à 0,0005 kg/km² sur les 16 fixtures et sur H jusqu’à 100 jours. P0 passe les fixtures, la diffusion seule et la croissance seule, puis échoue en réaction-diffusion à 7 jours sur les bandes QSS et le cumul de production. L’adoption de P1 et l’évolution du contrat public demandent une revue. [Rapport 7D.1-Q](../GRAPHE_INCREMENT_7D_1_Q_QUALIFICATION_QUANTUM.md) |
+| **7D.2** | En attente de décision après 7D.1-Q. Coupler croissance, diffusion, pêche et réserves. Fermer le bilan entre stock libre, captures retenues, captures récupérées et production biologique nette. |
 | **8D** | Accessibilité et habitats liés au Typha, après qualification des données et des hypothèses. |
 | **9A** | Coûts, revenus et rentabilité à partir des captures récupérées. |
 | **9B** | Comportements et décisions des pêcheurs. |
