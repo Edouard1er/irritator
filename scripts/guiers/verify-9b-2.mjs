@@ -4,16 +4,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const out = resolve(process.argv[2] ?? 'build-graphe-9b-2');
-const runner = resolve(out, 'runner', process.platform === 'win32' ? 'irritator-runner.exe' : 'irritator-runner');
-const save = (id, value) => writeFileSync(resolve(out, id + '.json'), JSON.stringify(value) + '\n');
-const sum = values => values.reduce((a, b) => a + b, 0);
-const sites = ['A', 'B'];
+export const sum = values => values.reduce((a, b) => a + b, 0);
+export const sites = ['A', 'B'];
 const policies = ['P0', 'P1', 'P2', 'P3'];
-function near(a, b, label) {
+export function near(a, b, label) {
   assert.ok(Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1e-7, `${label}: ${a} != ${b}`);
 }
-function launch(request) {
+function nativeRun(runner, request) {
   const process = spawnSync(runner, ['--guiers-coupled'], { input: JSON.stringify(request),
     encoding: 'utf8', timeout: 240_000, maxBuffer: 16 * 1024 * 1024 });
   if (process.error) throw process.error;
@@ -24,11 +21,19 @@ function launch(request) {
   }
 }
 
+export function spatialBench(out) {
+  const runner = resolve(out, 'runner', process.platform === 'win32' ? 'irritator-runner.exe' : 'irritator-runner');
+  const save = (id, value) => writeFileSync(resolve(out, id + '.json'), JSON.stringify(value) + '\n');
+  const launch = request => nativeRun(runner, request);
+  return { save, launch, verify: (id, request, manual, destination, knowledge) =>
+    verify({ save, launch }, id, request, manual, destination, knowledge) };
+}
+
 const tariff = { initial: 2000, price: 100, fraction: 1, fuelPrice: 100, rate: .5, hourly: false, tripCost: 10 };
-const terms = (day, policy = 'P2', options = {}) => ({ day, policy, habitual: 'B', expected: [3, 5],
+export const terms = (day, policy = 'P2', options = {}) => ({ day, policy, habitual: 'B', expected: [3, 5],
   permitted: [true, true], netAvailable: [true, true], boatAvailable: true, ...options });
 
-function fixture(boats, { equivalent = false, captureRate = .1, haul = false } = {}) {
+export function fixture(boats, { equivalent = false, captureRate = .1, haul = false } = {}) {
   const opportunities = [], trips = [], metadata = [];
   for (const [boat, { opportunities: series }] of boats.entries()) {
     for (const op of series) {
@@ -59,7 +64,7 @@ function fixture(boats, { equivalent = false, captureRate = .1, haul = false } =
     spatialChoice: { schemaVersion: 1, opportunities } };
 }
 
-function route(trip) {
+export function route(trip) {
   let day = trip.startDay;
   const stages = trip.stages.map(s => {
     const from = day;
@@ -98,7 +103,7 @@ function realizedTrip(trip, price, transfers) {
       .map(stage => (price.hourly ? stage.hours : stage.distance) * price.rate * price.fuelPrice)] };
 }
 
-function verify(id, request, manual, destination) {
+function verify({ save, launch }, id, request, manual, destination, knowledge) {
   save(destination + id + '-requete', request);
   const run = launch(request);
   save(destination + id + '-natif', { request, ...run });
@@ -121,18 +126,20 @@ function verify(id, request, manual, destination) {
     assert.equal(decision.policy, op.policy);
     assert.equal(decision.habitual, op.habitual);
     assert.equal(decision.minimumCash, op.minimumCash ?? 0);
-    assert.equal(decision.estimatesSource, op.estimatesSource);
+    if (!knowledge) assert.equal(decision.estimatesSource, op.estimatesSource);
     assert.equal(decision.day, op.day);
     assert.ok(decision.readMicrostep < decision.decisionMicrostep);
     near(decision.cashBefore, account.cash, 'Solde avant décision');
     const predictions = op.alternatives.map((a, index) => {
-      const c = estimate(a, request.trips, price);
+      const expectedKg = knowledge ? knowledge.read(op, a, decision, index) : a.expectedKg;
+      const c = estimate({ ...a, expectedKg }, request.trips, price);
       const affordable = account.cash >= c.cost + (op.minimumCash ?? 0);
       const row = decision.alternatives[index];
       assert.equal(row.label, sites[index]);
       assert.equal(row.zone, a.zone);
       assert.deepEqual(row.trips, a.trips);
-      assert.equal(row.expectedKg, a.expectedKg);
+      if (knowledge) near(row.expectedKg, expectedKg, 'Poissons espérés');
+      else assert.equal(row.expectedKg, expectedKg);
       assert.equal(row.boatAvailable, a.boatAvailable);
       assert.equal(row.netAvailable, a.netAvailable);
       assert.equal(row.institutionalAllowed, a.institutionalAllowed);
@@ -143,7 +150,7 @@ function verify(id, request, manual, destination) {
       near(row.estimatedCost, c.cost, 'Dépenses prévues');
       near(row.expectedGain, c.gain, 'Gain prévu');
       assert.equal(row.financiallyAllowed, affordable);
-      return { ...c, label: sites[index], kg: a.expectedKg,
+      return { ...c, label: sites[index], kg: expectedKg,
         admissible: affordable && a.institutionalAllowed && a.boatAvailable && a.netAvailable };
     });
     const expected = choose(op, predictions);
@@ -178,7 +185,9 @@ function verify(id, request, manual, destination) {
     });
     decision.realized = realized;
     decision.cashAfter = account.cash;
+    if (knowledge && expected !== 'stay') knowledge.complete(op, op.alternatives[sites.indexOf(expected)], realized);
   }
+  if (knowledge) knowledge.finish(space.knowledge);
   if (manual) assert.deepEqual(observedChoices, manual);
   assert.deepEqual(new Set(transfers.keys()), expectedTransfers);
   const checkedPostings = new Set();
@@ -251,11 +260,19 @@ function verify(id, request, manual, destination) {
       economicModels: ledger.models, economicLinks: ledger.connections, physicalModels: coupled.models,
       physicalLinks: coupled.connections, maxMicrosteps: run.data.maximumDateSteps,
       steps: coupled.physicalSteps, witnessMs: witness.data.nativeMs } };
+  if (knowledge) {
+    metrics.performance.memoryModels = space.knowledge.models;
+    metrics.performance.memoryLinks = space.knowledge.connections;
+    metrics.learning = space.knowledge;
+  }
   save(destination + id + '-bilan', { ...metrics, choices: space.decisions, witnessRequest });
   console.log(id, observedChoices.join(' '), `${metrics.performance.totalMs.toFixed(1)} ms`);
   return metrics;
 }
 
+async function main() {
+const out = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? 'build-graphe-9b-2');
+const { save, launch, verify } = spatialBench(out);
 for (const dir of ['fixtures-9b-2', 'lac-9b-2']) mkdirSync(resolve(out, dir), { recursive: true });
 const fixtures = {};
 function qualify(id, series, expected, options) {
@@ -350,3 +367,6 @@ if (!process.argv.includes('--fixtures-only')) {
     save('lac-9b-2/qualification', lake);
   }
 }
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) await main();

@@ -2,7 +2,7 @@ import { compileNativeDeparture } from '../../../../packages/contracts/guiers-de
 import { nativeEconomyPlan } from '../../../../packages/contracts/guiers-economy-native.js';
 import { fishingLimits, type FishingRequest } from '../../../../packages/contracts/guiers-fishing.js';
 import type {
-  NativeSpatialChoiceConfiguration, SpatialFishingEconomy, SpatialOpportunityTerms, SpatialPair,
+  NativeSpatialChoiceConfiguration, SpatialFishingEconomy, SpatialKnowledge, SpatialOpportunityTerms, SpatialPair,
 } from '../../../../packages/contracts/guiers-spatial-choice.js';
 import type { CoupledRequest } from '../../../../packages/contracts/guiers-coupled.js';
 import { planCoupled } from './guiers-coupled.js';
@@ -12,7 +12,7 @@ import { ReservePlanError } from './guiers-reserves.js';
 /** Prepare the two physical projections separately. The runner decides which one to activate. */
 export function planSpatialChoice(configuration: Extract<CoupledRequest, { program: FishingRequest }>,
   zones: SpatialPair<string>, terms: readonly SpatialOpportunityTerms[],
-  accounts: Readonly<Record<string, SpatialFishingEconomy>>) {
+  accounts: Readonly<Record<string, SpatialFishingEconomy>>, knowledge?: SpatialKnowledge) {
   const program = parseFishingRequest(configuration.program);
   const { reserves, ...unrestricted } = program;
   const fishingClosures = reserves?.reserves.every(reserve => reserve.policy === 'fishing') ? reserves : undefined;
@@ -65,7 +65,25 @@ export function planSpatialChoice(configuration: Extract<CoupledRequest, { progr
     }
     return true;
   }
-  const spatialChoice: NativeSpatialChoiceConfiguration = { schemaVersion: 1, opportunities: a.opportunities.map(first => {
+  const memoryKey = (accountId: string, zone: string) => JSON.stringify([accountId, zone]);
+  const initial = new Map(knowledge?.mode === 'adaptive'
+    ? knowledge.initial.map(entry => [memoryKey(entry.accountId, entry.zone), entry] as const) : []);
+  if (knowledge?.mode === 'adaptive' && (!Number.isFinite(knowledge.alpha) || knowledge.alpha < 0 ||
+      knowledge.alpha > 1 || initial.size !== knowledge.initial.length))
+    throw new Error('Le coefficient alpha doit appartenir à [0,1] et les estimations initiales doivent être uniques.');
+  const usedInitials = new Set<string>();
+  function expectedKg(accountId: string, zone: string, declaredKg: number) {
+    if (knowledge?.mode !== 'adaptive') return declaredKg;
+    const identity = memoryKey(accountId, zone);
+    const entry = initial.get(identity);
+    if (!entry || !Number.isFinite(entry.expectedKg) || entry.expectedKg < 0 || entry.expectedKg > 1e9 ||
+        !entry.provenance.trim())
+      throw new Error(`Estimation initiale requise pour ${accountId} et ${zone}.`);
+    usedInitials.add(identity);
+    return entry.expectedKg;
+  }
+  const spatialChoice: NativeSpatialChoiceConfiguration = { schemaVersion: 1,
+    ...(knowledge === undefined ? {} : { knowledge }), opportunities: a.opportunities.map(first => {
     const boatDay = key(a.economy.identities.boats[first.boat]!, first.day);
     const term = byBoatDay.get(boatDay), second = bySecond.get(boatDay);
     if (!term || !second) throw new Error(`Cycles spatiaux désappariés · ${boatDay}.`);
@@ -74,12 +92,15 @@ export function planSpatialChoice(configuration: Extract<CoupledRequest, { progr
       ...(term.minimumCash === undefined ? {} : { minimumCash: term.minimumCash }),
       alternatives: [
         { ...term.alternatives[0], boatAvailable: term.boatAvailable, zone: zones[0], trips: first.trips,
+          expectedKg: expectedKg(first.accountId, zones[0], term.alternatives[0].expectedKg),
           institutionalAllowed: permitted(a.plan, first, term.alternatives[0].institutionalAllowed) },
         { ...term.alternatives[1], boatAvailable: term.boatAvailable, zone: zones[1],
+          expectedKg: expectedKg(first.accountId, zones[1], term.alternatives[1].expectedKg),
           trips: second.trips.map(i => offset + i),
           institutionalAllowed: permitted(b.plan, second, term.alternatives[1].institutionalAllowed) },
       ] };
   }) };
+  if (usedInitials.size !== initial.size) throw new Error('Estimation initiale sans cycle candidat.');
   const trips = [...a.plan.nativeRequest.trips, ...b.plan.nativeRequest.trips];
   const economy = { ...a.economy.configuration, tariffs,
     trips: [...a.economy.configuration.trips, ...b.economy.configuration.trips.map(t => ({ ...t, order: offset + t.order }))] };

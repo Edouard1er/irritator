@@ -252,6 +252,7 @@ struct validated_cycle {
     std::vector<unsigned> trips;
     unsigned net = guiers_economy::unconditional;
     double finish, distance = 0., hours = 0.;
+    std::vector<double> arrivals;
 };
 
 validated_cycle validate_cycle(const Value& trips, double day, unsigned boat, unsigned branch,
@@ -281,6 +282,7 @@ validated_cycle validate_cycle(const Value& trips, double day, unsigned boat, un
         if (arrival <= last_arrival)
             throw std::invalid_argument("Conditional net operations must have strictly increasing dates");
         last_arrival = arrival;
+        cycle.arrivals.push_back(arrival);
         cycle.finish = route.start;
         for (const auto delay : route.delays) cycle.finish += delay;
         cycle.distance += route.distance;
@@ -355,7 +357,31 @@ departure_configuration configure_departures(const Value& input, const Value& me
 struct spatial_configuration {
     std::vector<guiers_spatial::opportunity> opportunities;
     std::vector<unsigned> trip_branches, accounts, predecessors;
+    std::optional<guiers_spatial::adaptive_knowledge> knowledge;
 };
+
+bool adaptive_mode(const Value& choice)
+{
+    if (!choice.IsObject() || !choice.HasMember("knowledge")) return false;
+    const auto& knowledge = choice["knowledge"];
+    const auto mode = departure_text(knowledge, "mode");
+    if (number(knowledge, "schemaVersion", 1., 1.) != 1. || (mode != "fixed" && mode != "adaptive"))
+        throw std::invalid_argument("Invalid spatial knowledge mode");
+    return mode == "adaptive";
+}
+
+bool comparable(const validated_cycle& first, const validated_cycle& current)
+{
+    if (first.net != current.net || first.arrivals.size() != current.arrivals.size()) return false;
+    for (unsigned i = 1; i < first.arrivals.size(); ++i) {
+        const auto a = first.arrivals[i] - first.arrivals.front();
+        const auto b = current.arrivals[i] - current.arrivals.front();
+        const auto roundoff = 8. * std::numeric_limits<double>::epsilon() *
+            std::max({1., first.arrivals[i], current.arrivals[i]});
+        if (std::abs(a - b) > roundoff) return false;
+    }
+    return true;
+}
 
 spatial_configuration configure_spatial_choice(const Value& input, const Value& metadata,
     const std::vector<itinerary>& fleet, const guiers_coupled::recovery_configuration& recovery,
@@ -370,6 +396,22 @@ spatial_configuration configure_spatial_choice(const Value& input, const Value& 
         !metadata.IsArray() || metadata.Size() != fleet.size())
         throw std::invalid_argument("Invalid spatial choice configuration");
     spatial_configuration config;
+    std::map<guiers_spatial::memory_key, validated_cycle> effort;
+    std::map<unsigned, std::string> net_zones;
+    if (adaptive_mode(input)) {
+        const auto& knowledge = field(input, "knowledge");
+        config.knowledge.emplace(guiers_spatial::adaptive_knowledge{number(knowledge, "alpha", 0., 1.), {}});
+        const auto& initial = field(knowledge, "initial");
+        if (!initial.IsArray() || initial.Empty() || initial.Size() > 2 * groups.Size())
+            throw std::invalid_argument("Invalid adaptive initial estimates");
+        for (const auto& entry : initial.GetArray()) {
+            const auto identity = guiers_spatial::memory_key{departure_text(entry, "accountId"), departure_text(entry, "zone")};
+            const auto estimate = guiers_spatial::initial_estimate{number(entry, "expectedKg", 0., 1e9),
+                departure_text(entry, "provenance")};
+            if (!config.knowledge->initial.emplace(identity, estimate).second)
+                throw std::invalid_argument("Duplicate adaptive initial estimate");
+        }
+    }
     config.trip_branches.assign(fleet.size(), unconditional);
     std::vector last(recovery.boat_count, unconditional);
     std::vector terminal(recovery.boat_count, -1.);
@@ -406,15 +448,38 @@ spatial_configuration configure_spatial_choice(const Value& input, const Value& 
                 metadata, fleet, recovery, config.trip_branches);
             nets[a] = cycle.net;
             terminal[boat] = std::max(terminal[boat], cycle.finish);
-            op.alternatives[a] = {departure_text(raw, "zone"),
+            auto zone = departure_text(raw, "zone");
+            double expected_kg;
+            auto source = provenance;
+            if (config.knowledge) {
+                const guiers_spatial::memory_key key{op.account, zone};
+                const auto initial = config.knowledge->initial.find(key);
+                if (initial == config.knowledge->initial.end())
+                    throw std::invalid_argument("Missing adaptive initial estimate for " + op.account + "/" + zone);
+                const auto [reference, inserted] = effort.try_emplace(key, cycle);
+                const auto [net_zone, _] = net_zones.try_emplace(cycle.net, zone);
+                if (net_zone->second != zone || (!inserted && !comparable(reference->second, cycle)))
+                    throw std::invalid_argument("Non-comparable fishing effort for " + op.account + "/" + zone);
+                expected_kg = initial->second.kg;
+                source = initial->second.provenance;
+            } else {
+                expected_kg = number(raw, "expectedKg", 0., 1e9);
+            }
+            op.alternatives[a] = {std::move(zone),
                 {tariff.hourly ? basis::duration : basis::distance, tariff.fuel_price, tariff.rate,
-                 cycle.distance, cycle.hours, tariff.trip_cost * cycle.trips.size(), provenance},
-                number(raw, "expectedKg", 0., 1e9), departure_flag(raw, "boatAvailable"),
+                 cycle.distance, cycle.hours, tariff.trip_cost * cycle.trips.size(), std::move(source)},
+                expected_kg, departure_flag(raw, "boatAvailable"),
                 departure_flag(raw, "netAvailable"), departure_flag(raw, "institutionalAllowed"),
-                std::move(cycle.trips)};
+                std::move(cycle.trips), cycle.finish};
         }
         if (nets[0] == nets[1] || op.alternatives[0].zone == op.alternatives[1].zone)
             throw std::invalid_argument("Spatial alternatives require distinct nets and zones");
+        if (config.knowledge && last[boat] != unconditional) {
+            const auto& previous = config.opportunities[last[boat]];
+            for (const auto& candidate : op.alternatives)
+                if (std::ranges::none_of(previous.alternatives, [&](const auto& a) { return a.zone == candidate.zone; }))
+                    throw std::invalid_argument("Adaptive opportunities require the same two stable zones per account");
+        }
         config.predecessors.push_back(last[boat]);
         last[boat] = static_cast<unsigned>(config.opportunities.size());
         config.accounts.push_back(boat);
@@ -422,6 +487,8 @@ spatial_configuration configure_spatial_choice(const Value& input, const Value& 
     }
     if (std::ranges::find(config.trip_branches, unconditional) != config.trip_branches.end())
         throw std::invalid_argument("Every spatial itinerary must have an opportunity");
+    if (config.knowledge && effort.size() != config.knowledge->initial.size())
+        throw std::invalid_argument("Unused adaptive initial estimate");
     return config;
 }
 }
@@ -430,6 +497,8 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
 {
     const auto started = clock_type::now();
     const double end = number(request, "endDay", 1e-6, 100.);
+    const bool adaptive = request.HasMember("spatialChoice") && adaptive_mode(request["spatialChoice"]);
+    const double schedule_end = adaptive ? 100. : end;
     const auto& boats = field(request, fishing ? "trips" : "boats");
     const unsigned nets = fishing ? index(request, "netCount", 101) : 0;
     const unsigned max_trips = fishing ? 300 : max_boats;
@@ -439,7 +508,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     unsigned count = boats.Size();
     std::vector<itinerary> fleet;
     for (const auto& boat : boats.GetArray()) {
-        const auto start = number(boat, "startDay", 0., end);
+        const auto start = number(boat, "startDay", 0., schedule_end);
         const auto speed = number(boat, "speedKmh", 0.01, 100.);
         const auto& stages = field(boat, "stages");
         if (!stages.IsArray() || stages.Size() > max_models - nets - count)
@@ -460,7 +529,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
             else
                 throw std::invalid_argument("Invalid mobility stage");
             const auto deadline = planned + delay;
-            if (deadline <= planned || deadline > end)
+            if (deadline <= planned || deadline > schedule_end)
                 throw std::invalid_argument("Mobility stage outside the horizon");
             planned = deadline;
             trip.delays.push_back(delay);
@@ -508,8 +577,9 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         1 + 9 * economic->boats.size() + 6 * count + 26 * fleet.size() +
             economic->boats.size() * economic->reads.size() + (spatial ? count : 0) : 0;
     const auto economic_links = economic_models * 3;
-    const auto decision_models = departure ? 1 + 12 * departure->candidates.size() + count + fleet.size() :
-        spatial ? 1 + 26 * spatial->opportunities.size() + fleet.size() : 0;
+    const auto memory_models = adaptive ? 22 * spatial->opportunities.size() + fleet.size() : 0;
+    const auto decision_models = memory_models + (departure ? 1 + 12 * departure->candidates.size() + count + fleet.size() :
+        spatial ? 1 + 26 * spatial->opportunities.size() + fleet.size() : 0);
     const auto decision_links = 3 * decision_models;
     irt::simulation_reserve_definition reserve;
     if (fishing) reserve.hsms = static_cast<int>(nets);
@@ -572,7 +642,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         }
     }
     if (spatial) {
-        choices.emplace(sim);
+        choices.emplace(sim, spatial->knowledge);
         for (unsigned i = 0; i < spatial->opportunities.size(); ++i) {
             const auto& op = spatial->opportunities[i];
             const auto index = choices->add(op, economic->boats[spatial->accounts[i]].initial,
@@ -597,12 +667,28 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
                 if (previous != guiers_economy::unconditional)
                     decisions->follow(i, previous, accounts->completion(previous));
             }
-        if (spatial)
+        if (spatial) {
+            std::vector<std::array<irt::model_id, 2>> learned;
+            if (adaptive)
+                for (unsigned i = 0; i < spatial->opportunities.size(); ++i) {
+                    std::array<irt::model_id, 2> ready;
+                    for (unsigned a = 0; a < ready.size(); ++a) {
+                        const auto branch = 2 * i + a;
+                        ready[a] = choices->learn(i, a, accounts->completion(branch), accounts->cycle_recoveries(branch));
+                    }
+                    learned.push_back(ready);
+                }
             for (unsigned i = 0; i < spatial->predecessors.size(); ++i) {
                 const auto previous = spatial->predecessors[i];
-                if (previous != guiers_economy::unconditional)
+                if (previous == guiers_economy::unconditional) continue;
+                if (adaptive) {
+                    choices->carry(i, previous);
+                    choices->follow(i, previous, learned[previous][0], learned[previous][1]);
+                } else {
                     choices->follow(i, previous, accounts->completion(2 * previous), accounts->completion(2 * previous + 1));
+                }
             }
+        }
         accounts->reserve_runtime(static_cast<unsigned>(recovery_models + decision_models));
     }
     const auto construction_ms = milliseconds(clock_type::now() - started);
@@ -708,11 +794,19 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         for (unsigned i = 0; i < fleet.size(); ++i) {
             if (!authorized[(*trip_branches)[i]]) continue;
             const auto& trip = fleet[i];
-            expected_emissions += static_cast<unsigned>(trip.stages.size());
-            ++expected_net_emissions;
+            if (trip.start > end) continue;
             auto arrival = trip.start;
-            for (unsigned j = 0; j < trip.arrival; ++j) arrival += trip.delays[j];
-            expected.emplace(arrival, trip.net, trip.operation);
+            auto date = trip.start;
+            ++expected_emissions;
+            for (unsigned j = 0; j < trip.delays.size(); ++j) {
+                date += trip.delays[j];
+                if (j + 1 == trip.arrival) arrival = date;
+                if (date <= end) ++expected_emissions;
+            }
+            if (arrival <= end) {
+                ++expected_net_emissions;
+                expected.emplace(arrival, trip.net, trip.operation);
+            }
         }
         for (const auto& item : net_emissions)
             if (expected.erase({item.day, item.boat, item.stage}) != 1)
@@ -725,7 +819,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     if (fishing && net_emissions.size() != expected_net_emissions)
         throw std::invalid_argument("A fishing net did not accept its operation");
     if (ecology) ecology->finish();
-    if (accounts) accounts->finish();
+    if (accounts) accounts->finish(adaptive ? end : std::numeric_limits<double>::infinity());
     if (decisions) decisions->finish();
     if (choices) choices->close(end);
     require_native(sim.finalize(), "EXECUTION_ERROR", "Finalize mobility fleet");

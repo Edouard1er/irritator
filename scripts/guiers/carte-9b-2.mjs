@@ -1,21 +1,26 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const out = resolve(process.argv[2] ?? 'build-graphe-9b-2');
+const learning = process.argv.includes('--learning');
+const increment = learning ? '9b-3' : '9b-2';
+const out = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? 'build-graphe-' + increment);
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const root = file => read(new URL('../../' + file, import.meta.url));
-const results = resolve(out, 'lac-9b-2');
-const trials = [...Object.keys(read(resolve(results, 'qualification.json'))), 'fermeture-temporaire'];
-const decisions = Object.fromEntries(trials.map(id => [id, read(resolve(results, id + '-bilan.json')).choices]));
+const results = resolve(out, 'lac-' + increment);
+const trials = [...new Set([...Object.keys(read(resolve(results, 'qualification.json'))), 'fermeture-temporaire'])];
+const reports = Object.fromEntries(trials.map(id => {
+  const { choices, learning, witnessRequest } = read(resolve(results, id + '-bilan.json'));
+  return [id, { choices, learning, endDay: witnessRequest.endDay }];
+}));
 const lake = root('web/apps/frontend/public/geography/lac-de-guiers.hydrolakes.geojson').features[0].geometry.coordinates;
 const { geometries } = root('web/packages/contracts/guiers-fishing-geometries.json');
 const { sites } = root('web/packages/contracts/guiers-navigation.json');
 const zones = geometries.filter(g => ['G1', 'G2'].includes(g.id)).map(g => ({
   id: g.zoneId, line: g.coordinates, site: sites.find(s => s.id === g.siteId).coordinates,
 }));
-const data = JSON.stringify({ decisions, lake, zones, base: sites.find(s => s.id === 'X1').coordinates }).replaceAll('<', '\\u003c');
+const data = JSON.stringify({ reports, lake, zones, base: sites.find(s => s.id === 'X1').coordinates }).replaceAll('<', '\\u003c');
 
-writeFileSync(resolve(out, 'carte-9b-2.html'), `<!doctype html>
+writeFileSync(resolve(out, 'carte-' + increment + '.html'), `<!doctype html>
 <html lang="fr">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -26,24 +31,31 @@ writeFileSync(resolve(out, 'carte-9b-2.html'), `<!doctype html>
   main { max-width: 70rem; padding: 1.5rem; margin: auto }
   h1 { font-size: clamp(1.6rem, 3vw, 2.3rem); line-height: 1.2 }
   .filters { display: flex; flex-wrap: wrap; gap: .8rem 1.5rem; margin-bottom: 1.5rem }
-  label { display: grid; gap: .3rem; font-weight: 600 }
-  select { font: inherit; padding: .45rem; border: 1px solid #809297; background: white; border-radius: .4rem }
+  label { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; gap: .3rem; font-weight: 600 }
+  select { font: inherit; min-width: 0; max-width: 100%; padding: .45rem; border: 1px solid #809297; background: white; border-radius: .4rem }
   .view { display: grid; grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.65fr); gap: 1.5rem }
   .panel, figure { padding: 1.15rem; margin: 0; border-radius: .8rem; background: white; border: 1px solid #d8e4e1 }
   canvas { width: 100%; height: auto; display: block }
   figcaption { color: #4a5e63; font-size: .9rem }
-  table { width: 100%; border-collapse: collapse; font-size: .9rem }
-  th, td { padding: .45rem .35rem; text-align: left; border-bottom: 1px solid #d8e4e1 }
+  section + figure { margin-top: 1rem }
+  #memoryChart { max-width: 52rem }
+  #experience p { margin: .35rem 0 }
+  #science { overflow-wrap: anywhere }
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .9rem }
+  th, td { padding: .45rem .35rem; text-align: left; border-bottom: 1px solid #d8e4e1; overflow-wrap: anywhere }
+  thead th:first-child { width: 38% }
   dl { display: grid; grid-template-columns: 1fr auto; gap: .35rem .7rem }
   dd { margin: 0; font-variant-numeric: tabular-nums }
   @media (max-width: 48rem) { .view { grid-template-columns: 1fr } }
 </style>
 <main>
   <h1>Choix des zones de pêche au lac de Guiers</h1>
-  <p>Campagnes du banc natif 9B.2. Les poissons espérés et les gains attendus sont des hypothèses expérimentales.</p>
+  <p>${learning ? 'Suivez les sorties et l’évolution des poissons espérés pour chaque pirogue.' :
+    'Campagnes du banc natif 9B.2. Les poissons espérés et les gains attendus sont des hypothèses expérimentales.'}</p>
   <div class="filters">
     <label>Campagne <select id="trial"></select></label>
     <label>Pirogue et date <select id="decision"></select></label>
+    ${learning ? '<label>Mode <select id="mode"><option value="fisher">Pêcheur</option><option value="scientist">Scientifique</option></select></label>' : ''}
   </div>
   <div class="view">
     <figure>
@@ -57,13 +69,15 @@ writeFileSync(resolve(out, 'carte-9b-2.html'), `<!doctype html>
         <tbody id="forecasts"></tbody></table>
       <h3>Résultats obtenus</h3>
       <dl id="realized"></dl>
+      ${learning ? '<section id="experience"><h3>Mon expérience</h3><div id="experienceLines"></div><p id="next"></p></section><section id="science" hidden><h3>Actualisation</h3><p id="formula"></p><p id="nativeUpdate"></p></section>' : ''}
     </section>
   </div>
+  ${learning ? '<figure id="history" hidden><canvas id="memoryChart" width="780" height="250" aria-label="Évolution des estimations par zone, en kilogrammes et par jour"></canvas><figcaption id="legend"></figcaption></figure>' : ''}
 </main>
 <script type="application/json" id="data">${data}</script>
 <script>
 const get = id => document.getElementById(id);
-const { decisions, lake, zones, base } = JSON.parse(get('data').textContent);
+const { reports, lake, zones, base } = JSON.parse(get('data').textContent);
 const trial = get('trial'), decision = get('decision'), map = get('map');
 const context = map.getContext('2d');
 const rules = { P0: 'Zone habituelle', P1: 'Moins de kilomètres', P2: 'Plus de poissons espérés', P3: 'Meilleur gain attendu' };
@@ -72,6 +86,9 @@ const reasons = { ...rules, 'habit-unavailable': 'La zone habituelle est indispo
   'no-admissible-zone': 'Aucune zone n’est accessible à cette date' };
 const formatter = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const measure = (n, unit) => formatter.format(n) + ' ' + unit;
+const scientific = () => get('mode')?.value === 'scientist';
+const weight = n => scientific() ? String(n) + ' kg' : measure(n, 'kg');
+const choiceName = row => row.selected === 'stay' ? 'Maintien à la base' : 'Zone ' + row.selected;
 const xScale = Math.cos(16 * Math.PI / 180);
 const points = lake.flat();
 const west = Math.min(...points.map(p => p[0])), north = Math.max(...points.map(p => p[1]));
@@ -121,7 +138,9 @@ function availability(a) {
   return 'Accessible';
 }
 function render() {
-  const row = decisions[trial.value][Number(decision.value)];
+  const report = reports[trial.value];
+  const index = Number(decision.value);
+  const row = report.choices[index];
   draw(row);
   const chosen = row.alternatives.find(a => a.label === row.selected);
   get('choice').textContent = chosen ? 'Zone choisie · ' + chosen.label + ' (' + chosen.zone + ')' : 'Maintien à la base';
@@ -130,10 +149,13 @@ function render() {
     ['Accès', availability],
     ['Distance prévue', a => measure(a.distanceKm, 'km')],
     ['Navigation prévue', a => measure(a.navigationHours, 'h')],
-    ['Poissons espérés', a => measure(a.expectedKg, 'kg')],
+    ['Poissons espérés', a => weight(a.expectedKg)],
     ['Dépenses prévues', a => measure(a.estimatedCost, 'FCFA')],
     ['Gain attendu', a => measure(a.expectedGain, 'FCFA')],
   ];
+  if (scientific()) entries.push(['Origine de l’estimation', a =>
+    (a.estimateOrigin === 'learned' ? 'Apprise' : 'Déclarée') +
+    (a.estimateProvenance ? ' · ' + a.estimateProvenance : '')]);
   get('forecasts').replaceChildren(...entries.map(([label, display]) => {
     const tr = document.createElement('tr');
     const th = document.createElement('th');
@@ -145,7 +167,7 @@ function render() {
   }));
   const actual = row.realized;
   get('realized').replaceChildren(...[
-    ['Poissons ramenés', measure(actual.recovered, 'kg')],
+    ['Poissons ramenés', weight(actual.recovered)],
     ['Poissons vendus', measure(actual.sold, 'kg')],
     ['Argent obtenu', measure(actual.received, 'FCFA')],
     ['Dépenses', measure(actual.expenses, 'FCFA')],
@@ -157,20 +179,102 @@ function render() {
     dd.textContent = value;
     return [dt, dd];
   }));
+  if (get('mode')) renderExperience(report, row, index);
+}
+function renderExperience(report, row, index) {
+  const update = report.learning?.updates.find(e => e.opportunityId === row.id);
+  const chosen = row.alternatives.find(a => a.label === row.selected);
+  const next = report.choices.slice(index + 1).find(d => d.accountId === row.accountId);
+  const lines = update ? [
+    'Je pensais ramener ' + weight(update.previousKg) + '.',
+    'J’ai ramené ' + weight(update.observedKg) + '.',
+    'La prochaine fois dans cette zone, je pense ramener ' + weight(update.updatedKg) + '.',
+  ] : chosen ? [
+    'Je pensais ramener ' + weight(chosen.expectedKg) + '.',
+    'J’ai ramené ' + weight(row.realized.recovered) + '.',
+    'Mon estimation pour cette zone reste de ' + weight(chosen.expectedKg) + '.',
+  ] : ['Je suis resté à la base. Mes estimations restent les mêmes.'];
+  get('experienceLines').replaceChildren(...lines.map(line => {
+    const p = document.createElement('p');
+    p.textContent = line;
+    return p;
+  }));
+  get('next').textContent = next ? 'Décision suivante à J' + formatter.format(next.day) + ' · ' + choiceName(next) +
+    ' · ' + reasons[next.reason] : 'Dernière occasion de cette campagne.';
+  get('science').hidden = !scientific();
+  get('formula').textContent = report.learning
+    ? 'Q nouvelle = (1 − α) × Q précédente + α × Q ramenée. α = ' + report.learning.alpha + '.'
+    : 'Mode fixe. Les estimations déclarées restent constantes dans cette campagne.';
+  get('nativeUpdate').textContent = update ?
+    'Erreur (ramené − espéré) ' + weight(update.errorKg) + ' · Jour natif ' + update.day +
+    ' · Micro-pas observation ' + update.observationMicrostep + ', écriture ' + update.updateMicrostep +
+    ' · Cycles observés dans la zone ' + update.observationCount : '';
+  get('history').hidden = !scientific();
+  if (scientific()) drawHistory(report, row.accountId);
+}
+function drawHistory(report, account) {
+  const canvas = get('memoryChart'), ctx = canvas.getContext('2d');
+  const rows = report.choices.filter(d => d.accountId === account);
+  const updates = (report.learning?.updates ?? []).filter(e => e.accountId === account);
+  const end = report.endDay;
+  const top = Math.max(1, ...rows.flatMap(d => d.alternatives.map(a => a.expectedKg)), ...updates.map(e => e.updatedKg));
+  const x = day => 50 + day / end * 690, y = kg => 207 - kg / top * 177;
+  const colors = ['#087963', '#8b542e'];
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#1a2d30';
+  ctx.font = '16px system-ui';
+  ctx.fillText('kg', 10, 22);
+  for (const day of [...Array.from({ length: Math.ceil(end / 2) }, (_, i) => 2 * i), end]) {
+    ctx.fillText('J' + formatter.format(day), x(day) - 9, 236);
+  }
+  ctx.strokeStyle = '#b6c9cb';
+  ctx.lineWidth = 1;
+  for (const value of [0, top / 2, top]) {
+    ctx.fillText(formatter.format(value), 7, y(value) + 5);
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(value));
+    ctx.lineTo(x(end), y(value));
+    ctx.stroke();
+  }
+  rows[0].alternatives.forEach((a, i) => {
+    let kg = a.expectedKg;
+    ctx.beginPath();
+    ctx.moveTo(x(0), y(kg));
+    for (const update of updates.filter(e => e.zone === a.zone)) {
+      ctx.lineTo(x(update.day), y(kg));
+      kg = update.updatedKg;
+      ctx.lineTo(x(update.day), y(kg));
+    }
+    ctx.lineTo(x(end), y(kg));
+    ctx.strokeStyle = colors[i];
+    ctx.setLineDash(i ? [9, 5] : []);
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  });
+  get('legend').textContent = 'Estimation de ' + account + ' · Zone A en vert · Zone B en brun pointillé.';
 }
 function pickTrial() {
-  decision.replaceChildren(...decisions[trial.value].map((row, index) =>
+  decision.replaceChildren(...reports[trial.value].choices.map((row, index) =>
     new Option(row.accountId.replace(/^compte\\//, '') + ' · J' + formatter.format(row.day), index)));
   render();
 }
-for (const id of Object.keys(decisions)) {
+for (const id of Object.keys(reports)) {
   const [boats, rule] = id.split('-');
-  const label = id === 'fermeture-temporaire' ? '1 pirogue · Fermeture temporaire de Z2' :
-    boats + (boats === '1' ? ' pirogue' : ' pirogues') + ' · ' + rules[rule];
+  const [, budget, policy, mode, rate] = id.split('-');
+  const modes = { '0': 'Estimation inchangée', '0,5': 'Adaptatif', '1': 'Dernier retour' };
+  const rulesShort = { P2: 'Poissons', P3: 'Gain' };
+  const label = id === 'fermeture-temporaire' ? '1 pirogue · Fermeture temporaire de ${learning ? 'Z1' : 'Z2'}' :
+    boats + (boats === '1' ? ' pirogue' : ' pirogues') + ' · ' + (${learning}
+      ? [rulesShort[policy], mode === 'fixe' ? 'Fixe' : modes[rate],
+        ...(budget === 'contraint' ? ['Budget limité'] : [])].join(' · ')
+      : rules[rule]);
   trial.add(new Option(label, id));
 }
 trial.addEventListener('change', pickTrial);
 decision.addEventListener('change', render);
+get('mode')?.addEventListener('change', render);
+if (${learning}) trial.value = '1-suffisant-P2-alpha-0,5';
 pickTrial();
 </script>
 `, 'utf8');

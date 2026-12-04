@@ -32,8 +32,20 @@ export interface SpatialAlternative {
   institutionalAllowed: boolean;
 }
 
+export interface SpatialInitialEstimate {
+  accountId: string;
+  zone: string;
+  expectedKg: number;
+  provenance: string;
+}
+
+export type SpatialKnowledge =
+  | { schemaVersion: 1; mode: 'fixed' }
+  | { schemaVersion: 1; mode: 'adaptive'; alpha: number; initial: readonly SpatialInitialEstimate[] };
+
 export interface NativeSpatialChoiceConfiguration {
   schemaVersion: 1;
+  knowledge?: SpatialKnowledge;
   opportunities: (Pick<SpatialOpportunityTerms, 'day' | 'policy' | 'habitual' | 'minimumCash' | 'estimatesSource'> & {
     id: string;
     accountId: string;
@@ -42,11 +54,41 @@ export interface NativeSpatialChoiceConfiguration {
   })[];
 }
 
+export interface SpatialLearningResult {
+  schemaVersion: 1;
+  mode: 'adaptive';
+  alpha: number;
+  models: number;
+  connections: number;
+  memories: (Pick<SpatialInitialEstimate, 'accountId' | 'zone' | 'provenance'> & {
+    initialKg: number;
+    currentKg: number;
+    observationCount: number;
+    lastObservedKg: number | null;
+    lastObservationDay: number | null;
+  })[];
+  updates: {
+    accountId: string;
+    zone: string;
+    opportunityId: string;
+    cycleId: string;
+    day: number;
+    observationMicrostep: number;
+    updateMicrostep: number;
+    previousKg: number;
+    observedKg: number;
+    errorKg: number;
+    updatedKg: number;
+    observationCount: number;
+  }[];
+}
+
 export interface NativeSpatialChoiceResult {
   schemaVersion: 1;
   provenance: typeof nativeSpatialChoiceProvenance;
   models: number;
   connections: number;
+  knowledge?: SpatialLearningResult;
   decisions: {
     id: string;
     accountId: string;
@@ -70,6 +112,12 @@ export interface NativeSpatialChoiceResult {
       expectedGain: number;
       financiallyAllowed: boolean;
       activity: 'activated' | 'cancelled';
+      estimateOrigin?: 'learned' | 'declared';
+      estimateProvenance?: string;
+      estimateReadMicrostep?: number;
+      observationCount?: number;
+      plannedReturnDay?: number;
+      cycleStatus?: 'cancelled' | 'completed' | 'in-progress';
     }>;
   }[];
 }

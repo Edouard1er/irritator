@@ -197,6 +197,16 @@ public:
         return result;
     }
 
+    std::vector<model_id> cycle_recoveries(unsigned opportunity) const
+    {
+        std::vector<model_id> quantities;
+        for (const auto index : m_opportunity_posts.at(opportunity)) {
+            const auto& post = m_posts[index];
+            if (post.op.type == kind::recovery) quantities.push_back(post.quantity);
+        }
+        return quantities;
+    }
+
     void verdict(unsigned opportunity, bool allowed)
     {
         if (!m_verdicts.emplace(opportunity, allowed).second)
@@ -274,10 +284,13 @@ public:
             throw run_error("ECONOMIC_PROTOCOL", "Date closed with missing economic operations at day " + std::to_string(day));
     }
 
-    void finish() const
+    void finish(double horizon = std::numeric_limits<double>::infinity()) const
     {
-        if (!m_pending.empty() || !m_expected_reads.empty() ||
-            std::ranges::any_of(m_models, [&](auto id) { return !std::isinf(m_sim.models.get(id).tn); }))
+        close(horizon);
+        if (std::ranges::any_of(m_models, [&](auto id) {
+                const auto next = m_sim.models.get(id).tn;
+                return std::isfinite(next) && next <= horizon;
+            }))
             throw run_error("ECONOMIC_PROTOCOL", "Economic composition did not passivate");
     }
 
