@@ -1,0 +1,20 @@
+.panel { display: grid; gap: .85rem; }
+.panel h2, .panel h3, .panel p { margin-block: 0 .4rem; }
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: .65rem; margin-block: .8rem; }
+.form label { display: grid; align-content: start; gap: .3rem; font-size: .9rem; }
+.form input, .form select { min-width: 0; padding: .32rem; }
+.form button { align-self: end; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; margin-block: .7rem; }
+.scroll { overflow: auto; margin-block: .7rem; }
+.scroll table { border-collapse: collapse; width: 100%; font-size: .86rem; }
+.scroll th, .scroll td { padding: .45rem .6rem; text-align: start; border-bottom: 1px solid var(--border, #ccd6d2); }
+.scroll td { white-space: nowrap; }
+.scroll th[scope='row'] { min-width: 9rem; }
+.raw { overflow: auto; max-height: 24rem; }
+.hash { overflow-wrap: anywhere; }
+.costs { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .6rem; }
+.costs li { display: grid; gap: .2rem; }
+.costs meter { width: 100%; }
+.marginTrack { position: relative; height: .65rem; background: #edf0ee; border-radius: 3px; overflow: hidden; }
+.marginTrack::after { content: ''; position: absolute; left: 50%; width: 1px; height: 100%; background: #555; }
+.marginTrack span { position: absolute; height: 100%; }

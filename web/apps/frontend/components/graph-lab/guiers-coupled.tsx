@@ -25,6 +25,8 @@ import { GuiersReserveComparison } from './guiers-reserve-comparison';
 import { GuiersCatchCharts } from './guiers-recovery';
 import { GuiersLegend } from './guiers-native-readings';
 import { GuiersValue } from './guiers-value';
+import { economicTraceFromCoupled } from '../../../../packages/contracts/guiers-economy-trace';
+import { GuiersEconomy, workshopEconomy, type EconomyScenario } from './guiers-economy';
 import graph from './graph-lab.module.css';
 import styles from './guiers-native.module.css';
 
@@ -42,6 +44,36 @@ const layers = {
 };
 const layerKeys = Object.keys(layers) as (keyof typeof layers)[];
 const features: GeoAtlasFeature[] = [];
+
+function CoupledEconomy({ result, title, day, seek, scientific }: {
+  result: CoupledResult; title: string; day: number; seek: (day: number) => void; scientific: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [parameters, setParameters] = useState(workshopEconomy);
+  const [loaded, setLoaded] = useState<{ result: CoupledResult; scenarios: EconomyScenario[] }>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    if (!open || !result.recovery) return;
+    let cancelled = false;
+    async function prepare() {
+      const bytes = new TextEncoder().encode(JSON.stringify(result));
+      const digest = await crypto.subtle.digest('SHA-256', bytes);
+      if (cancelled) return;
+      const sha = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+      setLoaded({ result, scenarios: [{ title, trace: economicTraceFromCoupled(result, sha, 'Exécution native 8C.2'),
+        initialKg: result.series.mass[0]!, series: { ...result.series, recovery: result.recovery!.series } }] });
+    }
+    void prepare().catch(cause => { if (!cancelled) setError((cause as Error).message); });
+    return () => { cancelled = true; };
+  }, [open, result, title]);
+  return <details className={styles.coupledScience} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Économie de cette simulation</summary>
+    {open && (error ? <p role="alert">{error}</p> : loaded?.result === result ?
+      <GuiersEconomy scenarios={loaded.scenarios} selected={result.runId} day={Math.min(day, result.activity.endDay)}
+        scientific={scientific} parameters={parameters} setParameters={setParameters} seek={seek} /> :
+      <p role="status">Préparation de la trace économique…</p>)}
+  </details>;
+}
 
 function indexResult(reference: GuiersReference, input: unknown): CoupledResult {
   const result = input as CoupledResult;
@@ -414,6 +446,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
       </div>
     </SpatialFullscreen>
     {result?.recovery && <GuiersCatchCharts result={result} day={clock.day} />}
+    {result?.recovery && <CoupledEconomy result={result} title={scenarioNames[active]} day={clock.day} seek={clock.seek} scientific={!presentation} />}
     {result && <details className={styles.coupledScience}><summary>Détails scientifiques et provenance</summary>
       <p>Irritator {result.provenance.engineVersion} · observation QSS3 après traitement de tous les événements de la date.</p>
       <p>Quantum de densité <GuiersValue value={result.parameters.quantumDensityKgKm2} unit="kg/km²" /> (pas de quantification) ·

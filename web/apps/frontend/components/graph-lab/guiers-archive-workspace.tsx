@@ -17,10 +17,13 @@ import type { NavigationGraph } from '../../../../packages/contracts/guiers-mobi
 import type { GeoAtlasFeature } from '../../../../packages/contracts/geo-atlas';
 import { coupledFrameAt, coupledNetCapture } from '../../../../packages/contracts/guiers-coupled';
 import { reserveState } from '../../../../packages/contracts/guiers-reserves';
+import { economicTraceFromArchive } from '../../../../packages/contracts/guiers-economy-trace';
+import type { EconomicParameters } from '../../../../packages/contracts/guiers-economy-parameters';
 import { ArchiveCharts, ArchivePopulation, ArchiveReadings, ArchiveReserves, ArchiveScience } from './guiers-archive-science';
 import { GuiersFishingOverlay, GuiersFishingReading } from './guiers-fishing';
 import { GuiersLegend } from './guiers-native-readings';
 import { GuiersValue } from './guiers-value';
+import { GuiersEconomy, workshopEconomy } from './guiers-economy';
 import { PlaybackPanel } from './simulation-view';
 import graph from './graph-lab.module.css';
 import styles from './guiers-native.module.css';
@@ -37,7 +40,9 @@ const fleet = ['H-S0', 'H-S1', 'H-S2'];
 const labels = { strict: 'Qualification stricte', ecological: 'Qualification écologique',
   rejected: 'Résultat rejeté', unqualified: 'Configuration non qualifiée' };
 
-export function GuiersArchiveWorkspace({ reference, links }: { reference: GuiersReference; links: GuiersLink[] | undefined }) {
+export function GuiersArchiveWorkspace({ reference, links, economyOpen }: {
+  reference: GuiersReference; links: GuiersLink[] | undefined; economyOpen: boolean;
+}) {
   const [selected, setSelected] = useState('H-S0');
   const [comparison, setComparison] = useState<string[]>();
   const [cache, setCache] = useState<Record<string, LoadedArchive>>({});
@@ -45,6 +50,7 @@ export function GuiersArchiveWorkspace({ reference, links }: { reference: Guiers
   const [fileError, setFileError] = useState<string>();
   const [retry, setRetry] = useState(0);
   const [scientific, setScientific] = useState(false);
+  const [economicParameters, setEconomicParameters] = useState(workshopEconomy);
   const entry = byId.get(selected)!;
   const ids = useMemo(() => comparison ?? [selected], [comparison, selected]);
   const archives = useMemo(() => ids.flatMap(id => cache[id] ? [cache[id]] : []), [ids, cache]);
@@ -133,7 +139,8 @@ export function GuiersArchiveWorkspace({ reference, links }: { reference: Guiers
       setRetry(value => value + 1);
     }}>Réessayer</button></p> : <p role="status">Ouverture des archives locales…</p>)}
     {loaded && <ArchiveView key={ids.join('/')} archives={archives} selected={selected}
-      select={setSelected} scientific={scientific} reference={reference} links={links} />}
+      select={setSelected} scientific={scientific} reference={reference} links={links}
+      economyOpen={economyOpen} economicParameters={economicParameters} setEconomicParameters={setEconomicParameters} />}
     {scientific && <details className={styles.coupledScience}>
       <summary>Diagnostic scientifique · configurations écartées</summary>
       <ul>{archiveCatalog.filter(row => row.status === 'rejected' || row.status === 'unqualified').map(row => <li key={row.id}>
@@ -150,9 +157,10 @@ const layerLabels: Record<Layer, string> = {
   production: 'Production biologique nette cumulée',
 };
 
-function ArchiveView({ archives, selected, select, scientific, reference, links }: {
+function ArchiveView({ archives, selected, select, scientific, reference, links, economyOpen, economicParameters, setEconomicParameters }: {
   archives: LoadedArchive[]; selected: string; select: (id: string) => void; scientific: boolean;
   reference: GuiersReference; links: GuiersLink[] | undefined;
+  economyOpen: boolean; economicParameters: EconomicParameters; setEconomicParameters: (value: EconomicParameters) => void;
 }) {
   const runs = useMemo(() => archives.map(indexArchive), [archives]);
   const run = runs.find(row => row.entry.id === selected)!;
@@ -162,6 +170,9 @@ function ArchiveView({ archives, selected, select, scientific, reference, links 
   const dates = useMemo(() => [...new Set(runs.flatMap(row => row.dates))].sort((a, b) => a - b), [runs]);
   const index = coupledFrameAt(dates, clock.day);
   const day = dates[index]!;
+  const economyScenarios = useMemo(() => economyOpen ? archives.map(({ bundle, entry }) => ({ title: entry.title,
+    trace: economicTraceFromArchive(bundle, entry), initialKg: bundle.native.coupled.mass[0]!, series: bundle.native.coupled,
+  })) : [], [archives, economyOpen]);
   const totals = archiveReadings(run, day);
   const { frame } = totals;
   const [layer, setLayer] = useState<Layer>('density');
@@ -218,6 +229,8 @@ function ArchiveView({ archives, selected, select, scientific, reference, links 
   const row = edge === undefined ? undefined : run.edges[edge];
   const eventLabels = [...(run.events.get(day) ?? [])];
   return <>
+    {economyOpen && <GuiersEconomy scenarios={economyScenarios} selected={selected} day={Math.min(clock.day, run.entry.horizon)}
+      scientific={scientific} parameters={economicParameters} setParameters={setEconomicParameters} seek={clock.seek} />}
     {isComparing && <ArchiveComparison runs={runs} day={day} active={selected} select={select} scientific={scientific} />}
     <SpatialFullscreen exclusive active label="Carte" className={`${styles.fullMap} ${styles.coupledMap} ${archive.fullMap}`}
       toolbarClassName={styles.fullscreenToolbar}>

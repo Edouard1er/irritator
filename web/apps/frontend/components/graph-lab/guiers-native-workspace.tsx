@@ -56,6 +56,7 @@ export function GuiersNativeWorkspace() {
     mobility.visible && mobility.result ? mobility.clock.day : undefined;
   const [coupled, setCoupled] = useState(false);
   const [showArchives, setShowArchives] = useState(false);
+  const [showEconomy, setShowEconomy] = useState(false);
   const [links, setLinks] = useState<GuiersLink[]>();
   const [linksError, setLinksError] = useState<string>();
   const [referenceError, setReferenceError] = useState<string>();
@@ -172,9 +173,17 @@ export function GuiersNativeWorkspace() {
           mobility.clock.pause();
           fishing.clock.pause();
           setShowArchives(value => !value);
+          setShowEconomy(false);
         }}>{showArchives ? 'Revenir au parcours historique' : 'Expériences avec renouvellement des poissons'}</button>
+        <button type="button" aria-pressed={showEconomy} disabled={!reference} onClick={() => {
+          clock.pause();
+          mobility.clock.pause();
+          fishing.clock.pause();
+          setShowArchives(true);
+          setShowEconomy(value => !value);
+        }}>Économie de la pêche</button>
       </div>
-      {showArchives && reference && <GuiersArchiveWorkspace reference={reference} links={links} />}
+      {showArchives && reference && <GuiersArchiveWorkspace reference={reference} links={links} economyOpen={showEconomy} />}
       <div hidden={showArchives}>
       <header className={styles.header}>
         <div>

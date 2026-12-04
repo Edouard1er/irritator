@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "atelier-synthetique-9a",
+  "fishPrice": { "value": 1500, "unit": "FCFA/kg", "source": "Fixture synthétique ECO1", "referenceDate": "2026-12-04", "status": "experimental", "availability": "enabled", "range": [500, 3000] },
+  "fuelPrice": { "value": 1000, "unit": "FCFA/L", "source": "Fixture synthétique ECO4", "referenceDate": "2026-12-04", "status": "experimental", "availability": "enabled", "range": [500, 1500] },
+  "fuelPerKm": { "value": 0.35, "unit": "L/km", "source": "Fixture synthétique ECO4", "referenceDate": "2026-12-04", "status": "experimental", "availability": "enabled", "range": [0.1, 0.6] },
+  "fuelPerHour": { "value": 2.1, "unit": "L/h", "source": "Variante synthétique ECO4 à 6 km/h", "referenceDate": "2026-12-04", "status": "experimental", "availability": "enabled", "range": [0.6, 3.6] },
+  "tripCost": { "value": 1000, "unit": "FCFA/sortie", "source": "Fixture synthétique ECO5", "referenceDate": "2026-12-04", "status": "experimental", "availability": "enabled", "range": [0, 2000] },
+  "initialCash": { "value": 20000, "unit": "FCFA", "source": "Fixture synthétique ECO5", "referenceDate": "2026-12-04", "status": "experimental", "availability": "enabled" },
+  "soldFraction": { "value": 1, "unit": "fraction", "source": "Convention expérimentale de vente de tout le lot débarqué", "referenceDate": "2026-12-04", "status": "experimental", "availability": "enabled", "range": [0, 1] },
+  "landing": { "value": "base-return", "unit": "convention", "source": "Substitut 9A à partir de la fin native d’un aller-retour au site initial", "referenceDate": "2026-12-04", "status": "experimental", "availability": "enabled" },
+  "sales": { "value": "immediate", "unit": "convention", "source": "Convention expérimentale. Vente et encaissement le jour du débarquement", "referenceDate": "2026-12-04", "status": "experimental", "availability": "enabled" },
+  "propulsion": { "value": "distance", "unit": "convention", "source": "Convention expérimentale de consommation kilométrique", "referenceDate": "2026-12-04", "status": "experimental", "availability": "enabled" },
+  "periodicCoverage": { "value": null, "unit": "couverture", "source": "Frais fixes, entretien et droits de pêche à renseigner en atelier", "referenceDate": "2026-12-04", "status": "experimental", "availability": "unknown" },
+  "equipmentCoverage": { "value": null, "unit": "couverture", "source": "Achats et amortissements à renseigner en atelier", "referenceDate": "2026-12-04", "status": "experimental", "availability": "unknown" },
+  "periodic": [],
+  "equipment": [],
+  "groups": [],
+  "boats": []
+}

@@ -21,8 +21,8 @@ Le [plan expérimental](PLAN_EXPERIMENTAL.md) et la [matrice de capitalisation v
 | **7D.2-F** | Décision B-F. L’erreur de trajectoire domine à E0572. Le profil isolé à 0,00025 kg/km² étend la qualification stricte aux programmes éprouvés sur H jusqu’à 7 jours. La précision écologique est qualifiée à 30 jours pour les familles testées et jusqu’à 60 jours pour ER3 et son témoin apparié. Le plafond de pas arrête ER3 à 90 jours. J conserve sa limite de positivité. [Rapport 7D.2-F](../GRAPHE_INCREMENT_7D_2_F_PRECISION_FLUX.md) |
 | **7D.2-UI** | Restitution locale des 24 expériences qualifiées dans `/guiers-natif`. Comparaisons de flotte et de réserves synchronisées, courbes et inventaires natifs exportables. Le registre contient les qualifications strictes et écologiques. [Rapport 7D.2-UI](../GRAPHE_INCREMENT_7D_2_UI.md) |
 | **8D** | Accessibilité et habitats liés au Typha, après qualification des données et des hypothèses. |
-| **9A** | Prochaine priorité scientifique. Coûts, revenus et rentabilité à partir des captures récupérées, des distances parcourues et des durées de navigation. Les exports 8C.2 et 7D.2-UI portent les dates et quantités par filet et pirogue, ainsi que les sorties et leurs durées. |
-| **9B** | Comportements et décisions des pêcheurs. |
+| **9A** | Comptabilité 9A.1 qualifiée sur les fixtures et les traces étudiées. Réévaluation locale des ventes, coûts et trésoreries dans `/guiers-natif`, avec comparaison des programmes et hypothèses paramétrables. La composition native des comptes demande un protocole de fermeture des opérations à date commune. [Rapport 9A](../GRAPHE_INCREMENT_9A_ECONOMIE_PECHE.md) |
+| **9B** | Comportements et décisions des pêcheurs. Distinguer les observations locales et anticipations des acteurs des écritures économiques réalisées. Étudier la contrainte de trésorerie au départ et qualifier ses effets propres. |
 | **9C** | Surveillance et conformité. |
 | **10** | Modélisation réflexive T*. |
 
