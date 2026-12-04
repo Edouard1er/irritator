@@ -2,7 +2,7 @@ import { compileNativeDeparture } from '../../../../packages/contracts/guiers-de
 import { nativeEconomyPlan } from '../../../../packages/contracts/guiers-economy-native.js';
 import { fishingLimits, type FishingRequest } from '../../../../packages/contracts/guiers-fishing.js';
 import type {
-  NativeSpatialChoiceConfiguration, SpatialFishingEconomy, SpatialKnowledge, SpatialOpportunityTerms, SpatialPair,
+  NativeSpatialChoiceConfiguration, SpatialAnticipation, SpatialFishingEconomy, SpatialKnowledge, SpatialOpportunityTerms, SpatialPair,
 } from '../../../../packages/contracts/guiers-spatial-choice.js';
 import type { CoupledRequest } from '../../../../packages/contracts/guiers-coupled.js';
 import { planCoupled } from './guiers-coupled.js';
@@ -12,7 +12,8 @@ import { ReservePlanError } from './guiers-reserves.js';
 /** Prepare the two physical projections separately. The runner decides which one to activate. */
 export function planSpatialChoice(configuration: Extract<CoupledRequest, { program: FishingRequest }>,
   zones: SpatialPair<string>, terms: readonly SpatialOpportunityTerms[],
-  accounts: Readonly<Record<string, SpatialFishingEconomy>>, knowledge?: SpatialKnowledge) {
+  accounts: Readonly<Record<string, SpatialFishingEconomy>>, knowledge?: SpatialKnowledge,
+  anticipation?: SpatialAnticipation) {
   const program = parseFishingRequest(configuration.program);
   const { reserves, ...unrestricted } = program;
   const fishingClosures = reserves?.reserves.every(reserve => reserve.policy === 'fishing') ? reserves : undefined;
@@ -83,7 +84,9 @@ export function planSpatialChoice(configuration: Extract<CoupledRequest, { progr
     return entry.expectedKg;
   }
   const spatialChoice: NativeSpatialChoiceConfiguration = { schemaVersion: 1,
-    ...(knowledge === undefined ? {} : { knowledge }), opportunities: a.opportunities.map(first => {
+    ...(knowledge === undefined ? {} : { knowledge }),
+    ...(anticipation === undefined ? {} : { anticipation }),
+    opportunities: a.opportunities.map(first => {
     const boatDay = key(a.economy.identities.boats[first.boat]!, first.day);
     const term = byBoatDay.get(boatDay), second = bySecond.get(boatDay);
     if (!term || !second) throw new Error(`Cycles spatiaux désappariés · ${boatDay}.`);

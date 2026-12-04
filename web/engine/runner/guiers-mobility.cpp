@@ -358,7 +358,86 @@ struct spatial_configuration {
     std::vector<guiers_spatial::opportunity> opportunities;
     std::vector<unsigned> trip_branches, accounts, predecessors;
     std::optional<guiers_spatial::adaptive_knowledge> knowledge;
+    std::vector<guiers_anticipation::plan> experiments;
 };
+
+void configure_anticipation(spatial_configuration& spatial, const Value& raw)
+{
+    using namespace guiers_anticipation;
+    number(raw, "schemaVersion", 1., 1.);
+    const auto horizon = number(raw, "horizon", 1., 2.);
+    const auto budget = raw.HasMember("maxChildRunCalls") ? number(raw, "maxChildRunCalls", 1., 64.) : 64.;
+    if (std::floor(horizon) != horizon || std::floor(budget) != budget)
+        throw std::invalid_argument("Anticipation horizon and budget must be integers");
+    std::array<unsigned, programs> order{1, 2, 0};
+    if (raw.HasMember("programOrder")) {
+        const auto& declared = field(raw, "programOrder");
+        if (!declared.IsArray() || declared.Size() != programs)
+            throw std::invalid_argument("Anticipation program order must contain A, B and stay");
+        unsigned seen = 0;
+        for (unsigned i = 0; i < programs; ++i) {
+            const auto& label = declared[i];
+            if (!label.IsString()) throw std::invalid_argument("Invalid anticipation program");
+            const auto found = std::ranges::find(actions, std::string_view(label.GetString(), label.GetStringLength()));
+            if (found == std::end(actions) || (seen & (1u << (found - std::begin(actions)))))
+                throw std::invalid_argument("Anticipation program order must contain A, B and stay once");
+            order[i] = static_cast<unsigned>(found - std::begin(actions));
+            seen |= 1u << order[i];
+        }
+    }
+    std::map<guiers_spatial::memory_key, fraction> fractions;
+    const auto& entries = field(raw, "fractions");
+    if (!entries.IsArray() || entries.Empty() || entries.Size() > 2 * spatial.opportunities.size())
+        throw std::invalid_argument("Anticipation requires a capture fraction per account and zone");
+    for (const auto& entry : entries.GetArray()) {
+        const guiers_spatial::memory_key key{departure_text(entry, "accountId"), departure_text(entry, "zone")};
+        const auto eta = number(entry, "eta", 0., 1.);
+        if (eta == 0. || !fractions.emplace(key, fraction{eta, departure_text(entry, "provenance")}).second)
+            throw std::invalid_argument("Anticipation requires a unique, strictly positive eta per account and zone");
+    }
+    constexpr auto none = guiers_economy::unconditional;
+    std::vector successor(spatial.opportunities.size(), none);
+    for (unsigned i = 0; i < spatial.predecessors.size(); ++i)
+        if (const auto previous = spatial.predecessors[i]; previous != none) successor[previous] = i;
+
+    std::set<guiers_spatial::memory_key> used;
+    for (unsigned i = 0; i < spatial.opportunities.size(); ++i) {
+        const auto& op = spatial.opportunities[i];
+        if (op.rule != guiers_spatial::policy::catch_weight && op.rule != guiers_spatial::policy::gain)
+            throw std::invalid_argument("Anticipation requires spatial policy P2 or P3");
+        plan experiment;
+        experiment.requested_horizon = static_cast<unsigned>(horizon);
+        experiment.budget = static_cast<unsigned>(budget);
+        experiment.order = order;
+        const auto next = successor[i];
+        experiment.horizon = next == none ? 1U : experiment.requested_horizon;
+        for (unsigned a = 0; a < op.alternatives.size(); ++a) {
+            const guiers_spatial::memory_key key{op.account, op.alternatives[a].zone};
+            const auto fraction = fractions.find(key);
+            if (fraction == fractions.end())
+                throw std::invalid_argument("Missing anticipation fraction for " + op.account + "/" + key.second);
+            used.insert(key);
+            experiment.fractions[a] = fraction->second;
+        }
+        for (unsigned j = 0; j < experiment.horizon; ++j) {
+            const auto& future = j == 0 ? op : spatial.opportunities[next];
+            experiment.schedules[0][j].day = experiment.schedules[0][j].return_day = future.day;
+            for (unsigned a = 0; a < op.alternatives.size(); ++a) {
+                const auto candidate = std::ranges::find(future.alternatives, op.alternatives[a].zone,
+                    &guiers_spatial::alternative::zone);
+                if (candidate == future.alternatives.end())
+                    throw std::invalid_argument("Anticipation requires the same two stable zones per account");
+                const auto& e = candidate->expected;
+                const auto fuel = (e.price * e.rate) * (e.mode == guiers_departure::basis::duration ? e.hours : e.distance);
+                experiment.schedules[a + 1][j] = {future.day, candidate->finish, future.minimum, fuel, e.fees,
+                    future.fish_price, future.sold_fraction, candidate->permitted,
+                    candidate->boat_available && candidate->net_available};
+            }
+        }
+        spatial.experiments.push_back(std::move(experiment));
+    }
+    if (used.size() != fractions.size()) throw std::invalid_argument("Unused anticipation fraction");
+}
 
 bool adaptive_mode(const Value& choice)
 {
@@ -456,14 +535,16 @@ spatial_configuration configure_spatial_choice(const Value& input, const Value& 
                 const auto initial = config.knowledge->initial.find(key);
                 if (initial == config.knowledge->initial.end())
                     throw std::invalid_argument("Missing adaptive initial estimate for " + op.account + "/" + zone);
-                const auto [reference, inserted] = effort.try_emplace(key, cycle);
-                const auto [net_zone, _] = net_zones.try_emplace(cycle.net, zone);
-                if (net_zone->second != zone || (!inserted && !comparable(reference->second, cycle)))
-                    throw std::invalid_argument("Non-comparable fishing effort for " + op.account + "/" + zone);
                 expected_kg = initial->second.kg;
                 source = initial->second.provenance;
             } else {
                 expected_kg = number(raw, "expectedKg", 0., 1e9);
+            }
+            if (config.knowledge || input.HasMember("anticipation")) {
+                const auto [reference, inserted] = effort.try_emplace(guiers_spatial::memory_key{op.account, zone}, cycle);
+                const auto [net_zone, _] = net_zones.try_emplace(cycle.net, zone);
+                if (net_zone->second != zone || (!inserted && !comparable(reference->second, cycle)))
+                    throw std::invalid_argument("Non-comparable fishing effort for " + op.account + "/" + zone);
             }
             op.alternatives[a] = {std::move(zone),
                 {tariff.hourly ? basis::duration : basis::distance, tariff.fuel_price, tariff.rate,
@@ -474,7 +555,7 @@ spatial_configuration configure_spatial_choice(const Value& input, const Value& 
         }
         if (nets[0] == nets[1] || op.alternatives[0].zone == op.alternatives[1].zone)
             throw std::invalid_argument("Spatial alternatives require distinct nets and zones");
-        if (config.knowledge && last[boat] != unconditional) {
+        if ((config.knowledge || input.HasMember("anticipation")) && last[boat] != unconditional) {
             const auto& previous = config.opportunities[last[boat]];
             for (const auto& candidate : op.alternatives)
                 if (std::ranges::none_of(previous.alternatives, [&](const auto& a) { return a.zone == candidate.zone; }))
@@ -489,6 +570,7 @@ spatial_configuration configure_spatial_choice(const Value& input, const Value& 
         throw std::invalid_argument("Every spatial itinerary must have an opportunity");
     if (config.knowledge && effort.size() != config.knowledge->initial.size())
         throw std::invalid_argument("Unused adaptive initial estimate");
+    if (input.HasMember("anticipation")) configure_anticipation(config, field(input, "anticipation"));
     return config;
 }
 }
@@ -578,7 +660,9 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
             economic->boats.size() * economic->reads.size() + (spatial ? count : 0) : 0;
     const auto economic_links = economic_models * 3;
     const auto memory_models = adaptive ? 22 * spatial->opportunities.size() + fleet.size() : 0;
-    const auto decision_models = memory_models + (departure ? 1 + 12 * departure->candidates.size() + count + fleet.size() :
+    const bool anticipative = spatial && !spatial->experiments.empty();
+    const auto anticipation_models = anticipative ? 10 * spatial->opportunities.size() + fleet.size() : 0;
+    const auto decision_models = memory_models + anticipation_models + (departure ? 1 + 12 * departure->candidates.size() + count + fleet.size() :
         spatial ? 1 + 26 * spatial->opportunities.size() + fleet.size() : 0);
     const auto decision_links = 3 * decision_models;
     irt::simulation_reserve_definition reserve;
@@ -646,7 +730,8 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         for (unsigned i = 0; i < spatial->opportunities.size(); ++i) {
             const auto& op = spatial->opportunities[i];
             const auto index = choices->add(op, economic->boats[spatial->accounts[i]].initial,
-                spatial->predecessors[i] != guiers_economy::unconditional);
+                spatial->predecessors[i] != guiers_economy::unconditional,
+                anticipative ? &spatial->experiments[i] : nullptr);
             for (unsigned a = 0; a < op.alternatives.size(); ++a) {
                 openings.push_back(choices->authorized(index, a));
                 for (const auto trip : op.alternatives[a].trips)
@@ -678,6 +763,12 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
                     }
                     learned.push_back(ready);
                 }
+            else if (anticipative)
+                for (unsigned i = 0; i < spatial->opportunities.size(); ++i)
+                    for (unsigned a = 0; a < 2; ++a) {
+                        const auto branch = 2 * i + a;
+                        choices->observe_return(i, a, accounts->completion(branch), accounts->cycle_recoveries(branch));
+                    }
             for (unsigned i = 0; i < spatial->predecessors.size(); ++i) {
                 const auto previous = spatial->predecessors[i];
                 if (previous == guiers_economy::unconditional) continue;
@@ -768,7 +859,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
                     choices->step(same_date_steps, [&](unsigned index, unsigned selected) {
                         resolve(2 * index, selected == 1);
                         resolve(2 * index + 1, selected == 2);
-                    });
+                    }, before_collection - before_run);
                 accounts->step();
                 if (sim.next_time() > previous_date) {
                     accounts->close(previous_date);

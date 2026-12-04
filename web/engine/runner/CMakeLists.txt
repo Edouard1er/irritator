@@ -39,7 +39,7 @@ set_property(SOURCE graph6d.cpp graph6d-config.cpp graph-generic.cpp APPEND PROP
 set_property(SOURCE graph6d.cpp graph-generic.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/graph-observations.hpp")
 set_property(SOURCE graph-generic.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-probe.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-flux-witness.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/dated-qss-observation.hpp")
 set_property(SOURCE guiers-mobility.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-coupled.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-recovery.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-economy-native.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-departure.hpp")
-set_property(SOURCE guiers-mobility.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-spatial-choice.hpp")
+set_property(SOURCE guiers-mobility.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-spatial-choice.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-anticipation.hpp")
 set_property(SOURCE guiers-economy-fixtures.cpp guiers-departure-fixtures.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-economy-native.hpp")
 set_property(SOURCE guiers-departure-fixtures.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-departure.hpp")
 add_executable(guiers-economy-fixtures EXCLUDE_FROM_ALL guiers-economy-fixtures.cpp)

@@ -26,10 +26,10 @@ Le [plan expérimental](PLAN_EXPERIMENTAL.md) et la [matrice de capitalisation v
 | **9B.1** | Décision A-D. Une lecture causale de la trésorerie autorise ou annule un cycle autonome de pose, relève éventuelle et retrait. Couplage natif 8C.2 et 9A-N qualifié sur H sans croissance, pour une, deux, cinq et dix pirogues. Les résultats expérimentaux distinguent coûts anticipés, dépenses réalisées et opérations annulées. [Rapport 9B.1](../GRAPHE_INCREMENT_9B_1_DECISION_DEPART.md) |
 | **9B.2** | Deux cycles spatiaux précompilés et un maintien à la base. Les règles d’habitude, de proximité, de poissons espérés et de gain attendu sont qualifiées sur le banc et comparées sur H sans croissance pour une, deux et cinq pirogues. Mode Pêcheur simplifié et carte de restitution hors ligne. [Rapport 9B.2](../GRAPHE_INCREMENT_9B_2_CHOIX_SPATIAL.md) |
 | **9B.3** | Mémoire individuelle par compte et zone, avec révision native après le retour du cycle complet. P2 change de destination après une première expérience et P3 peut rester à la base après révision du gain attendu. Fixtures MEM0–MEM14, campagnes appariées sur H sans croissance et carte hors ligne. [Rapport 9B.3](../GRAPHE_INCREMENT_9B_3_MEMOIRE_APPRENTISSAGE.md) |
-| **9B.4** | Formaliser la représentation interne du pêcheur et préparer les premières anticipations selon T*. |
+| **9B.4** | Décision A-S. Deux stocks internes initialisés à partir des estimations du pêcheur. B* compare trois programmes exécutés dans des simulations DEVS distinctes, active le premier cycle retenu et réexamine son choix à l’opportunité suivante. Preuves à un et deux cycles, comparaison sur H sans croissance et carte hors ligne. [Rapport 9B.4](../GRAPHE_INCREMENT_9B_4_SIMULATION_ANTICIPATIVE.md) |
 | **Calibration Guiers** | Chantier distinct. Préparer les observations conjointes de biomasse, effort, captures, ventes et dépenses. [Note de préparation](NOTE_CALIBRATION_GUIERS.md) |
 | **9C** | Surveillance et conformité. |
-| **10** | Modélisation réflexive T* et anticipation par simulation dans les modèles internes qualifiés. |
+| **10** | Étendre la modélisation réflexive T* à d’autres représentations prospectives et comparer leurs effets sur les décisions. [Plan expérimental](PLAN_EXPERIMENTAL.md) |
 
 Le témoin J conserve le rejet `NUMERICAL_DOMAIN` du runner de référence et la trace instrumentée date séparément le premier franchissement et sa détection. [Témoin 8C.1](../build-graphe-8c/fixtures/J-depletion.json) · [Diagnostic 8C-N](../build-graphe-8c-n/qualification/N0-diagnostic.json)
 

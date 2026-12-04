@@ -25,8 +25,8 @@ export function spatialBench(out) {
   const runner = resolve(out, 'runner', process.platform === 'win32' ? 'irritator-runner.exe' : 'irritator-runner');
   const save = (id, value) => writeFileSync(resolve(out, id + '.json'), JSON.stringify(value) + '\n');
   const launch = request => nativeRun(runner, request);
-  return { save, launch, verify: (id, request, manual, destination, knowledge) =>
-    verify({ save, launch }, id, request, manual, destination, knowledge) };
+  return { save, launch, verify: (id, request, manual, destination, knowledge, select = choose) =>
+    verify({ save, launch }, id, request, manual, destination, knowledge, select) };
 }
 
 const tariff = { initial: 2000, price: 100, fraction: 1, fuelPrice: 100, rate: .5, hourly: false, tripCost: 10 };
@@ -103,7 +103,7 @@ function realizedTrip(trip, price, transfers) {
       .map(stage => (price.hourly ? stage.hours : stage.distance) * price.rate * price.fuelPrice)] };
 }
 
-function verify({ save, launch }, id, request, manual, destination, knowledge) {
+function verify({ save, launch }, id, request, manual, destination, knowledge, select) {
   save(destination + id + '-requete', request);
   const run = launch(request);
   save(destination + id + '-natif', { request, ...run });
@@ -153,7 +153,7 @@ function verify({ save, launch }, id, request, manual, destination, knowledge) {
       return { ...c, label: sites[index], kg: expectedKg,
         admissible: affordable && a.institutionalAllowed && a.boatAvailable && a.netAvailable };
     });
-    const expected = choose(op, predictions);
+    const expected = select(op, predictions, decision, request);
     observedChoices.push(expected);
     assert.equal(decision.selected, expected, id + ' · décision');
     const realized = { recovered: 0, sold: 0, received: 0, expenses: 0 };

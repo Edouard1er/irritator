@@ -1,16 +1,18 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const learning = process.argv.includes('--learning');
-const increment = learning ? '9b-3' : '9b-2';
+const anticipation = process.argv.includes('--anticipation');
+const learning = anticipation || process.argv.includes('--learning');
+const increment = anticipation ? '9b-4' : learning ? '9b-3' : '9b-2';
 const out = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? 'build-graphe-' + increment);
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const root = file => read(new URL('../../' + file, import.meta.url));
 const results = resolve(out, 'lac-' + increment);
-const trials = [...new Set([...Object.keys(read(resolve(results, 'qualification.json'))), 'fermeture-temporaire'])];
+const trials = [...new Set([...Object.keys(read(resolve(results, 'qualification.json'))),
+  ...(anticipation ? [] : ['fermeture-temporaire'])])];
 const reports = Object.fromEntries(trials.map(id => {
-  const { choices, learning, witnessRequest } = read(resolve(results, id + '-bilan.json'));
-  return [id, { choices, learning, endDay: witnessRequest.endDay }];
+  const { choices, learning, free, witnessRequest } = read(resolve(results, id + '-bilan.json'));
+  return [id, { choices, learning, ...(anticipation ? { free } : {}), endDay: witnessRequest.endDay }];
 }));
 const lake = root('web/apps/frontend/public/geography/lac-de-guiers.hydrolakes.geojson').features[0].geometry.coordinates;
 const { geometries } = root('web/packages/contracts/guiers-fishing-geometries.json');
@@ -39,6 +41,8 @@ writeFileSync(resolve(out, 'carte-' + increment + '.html'), `<!doctype html>
   figcaption { color: #4a5e63; font-size: .9rem }
   section + figure { margin-top: 1rem }
   #memoryChart { max-width: 52rem }
+  #programs { margin-top: 1.2rem }
+  #anticipationChart { margin: .8rem 0 }
   #experience p { margin: .35rem 0 }
   #science { overflow-wrap: anywhere }
   table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .9rem }
@@ -67,12 +71,14 @@ writeFileSync(resolve(out, 'carte-' + increment + '.html'), `<!doctype html>
       <p id="why"></p>
       <table><thead><tr><th scope="col">Estimation du cycle</th><th scope="col">A · Z1</th><th scope="col">B · Z2</th></tr></thead>
         <tbody id="forecasts"></tbody></table>
+      ${anticipation ? '<section id="programs" hidden><h3>Si je pêche ici</h3><p id="horizon"></p><table><thead><tr><th>Programme</th><th>Capture par cycle</th><th>Gain attendu</th></tr></thead><tbody id="candidates"></tbody></table><canvas id="anticipationChart" width="520" height="240" aria-label="Captures anticipées par cycle et capture effectivement ramenée au premier cycle"></canvas><p id="forecastError"></p></section>' : ''}
       <h3>Résultats obtenus</h3>
       <dl id="realized"></dl>
       ${learning ? '<section id="experience"><h3>Mon expérience</h3><div id="experienceLines"></div><p id="next"></p></section><section id="science" hidden><h3>Actualisation</h3><p id="formula"></p><p id="nativeUpdate"></p></section>' : ''}
     </section>
   </div>
   ${learning ? '<figure id="history" hidden><canvas id="memoryChart" width="780" height="250" aria-label="Évolution des estimations par zone, en kilogrammes et par jour"></canvas><figcaption id="legend"></figcaption></figure>' : ''}
+  ${anticipation ? '<figure id="biomass" hidden><canvas id="freeChart" width="780" height="240" aria-label="Biomasse libre du lac en kilogrammes par jour"></canvas><figcaption>Biomasse libre observée dans le lac (kg).</figcaption></figure>' : ''}
 </main>
 <script type="application/json" id="data">${data}</script>
 <script>
@@ -83,7 +89,9 @@ const context = map.getContext('2d');
 const rules = { P0: 'Zone habituelle', P1: 'Moins de kilomètres', P2: 'Plus de poissons espérés', P3: 'Meilleur gain attendu' };
 const reasons = { ...rules, 'habit-unavailable': 'La zone habituelle est indisponible ou trop coûteuse',
   'gain-not-positive': 'Le gain attendu des sorties accessibles ne dépasse pas zéro',
-  'no-admissible-zone': 'Aucune zone n’est accessible à cette date' };
+  'no-admissible-zone': 'Aucune zone n’est accessible à cette date',
+  'anticipation-base': 'La comparaison des programmes conduit à rester à la base',
+  'anticipation-fallback': 'Une simulation a échoué, la pirogue reste à la base' };
 const formatter = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const measure = (n, unit) => formatter.format(n) + ' ' + unit;
 const scientific = () => get('mode')?.value === 'scientist';
@@ -144,7 +152,10 @@ function render() {
   draw(row);
   const chosen = row.alternatives.find(a => a.label === row.selected);
   get('choice').textContent = chosen ? 'Zone choisie · ' + chosen.label + ' (' + chosen.zone + ')' : 'Maintien à la base';
-  get('why').textContent = reasons[row.reason] + ' · Argent disponible ' + measure(row.cashBefore, 'FCFA');
+  const rule = row.anticipation && chosen
+    ? (row.anticipation.rule === 'capture' ? 'Plus de poissons anticipés' : 'Meilleur gain anticipé')
+    : reasons[row.reason];
+  get('why').textContent = rule + ' · Argent disponible ' + measure(row.cashBefore, 'FCFA');
   const entries = [
     ['Accès', availability],
     ['Distance prévue', a => measure(a.distanceKm, 'km')],
@@ -180,6 +191,77 @@ function render() {
     return [dt, dd];
   }));
   if (get('mode')) renderExperience(report, row, index);
+  if (get('programs')) renderAnticipation(report, row);
+}
+function renderAnticipation(report, row) {
+  const forecast = row.anticipation;
+  get('programs').hidden = !forecast;
+  get('biomass').hidden = !scientific();
+  if (scientific()) {
+    const points = report.free;
+    drawSeries(get('freeChart'), [{ points, color: '#087963', label: 'Biomasse libre' }],
+      'Jour', 'kg', Math.max(...points.map(p => p[0])), false);
+  }
+  if (!forecast) return;
+  const name = candidate => candidate.program === 'stay' ? 'Base' :
+    Array(forecast.horizon).fill(candidate.program).join('–');
+  get('horizon').textContent = forecast.horizon === 2
+    ? 'Si je continue dans la même zone, voici comment mes captures pourraient évoluer sur deux cycles.'
+    : 'Voici ce que je pense pouvoir ramener en un cycle.';
+  get('candidates').replaceChildren(...forecast.candidates.map(candidate => {
+    const tr = document.createElement('tr');
+    const label = document.createElement('th');
+    label.scope = 'row';
+    label.textContent = name(candidate);
+    tr.append(label);
+    tr.insertCell().textContent = candidate.status === 'success'
+      ? candidate.cycles.map(c => weight(c.captureKg)).join(' → ') + (candidate.admissible ? '' : ' · indisponible')
+      : 'Simulation indisponible';
+    tr.insertCell().textContent = candidate.status === 'success' ? measure(candidate.gain, 'FCFA') : '—';
+    return tr;
+  }));
+  const colors = { A: '#087963', B: '#8b542e', stay: '#697577' };
+  const series = forecast.candidates.filter(c => c.status === 'success').map(candidate => ({
+    points: candidate.cycles.map(c => [c.internalTime, c.captureKg]), color: colors[candidate.program],
+    label: name(candidate),
+  }));
+  if (forecast.realizedKg !== null)
+    series.push({ points: [[1, forecast.realizedKg]], color: '#203d63', label: 'Ramené', actual: true });
+  drawSeries(get('anticipationChart'), series, 'Cycle', 'kg', forecast.horizon, true);
+  get('forecastError').textContent = forecast.firstCycleErrorKg === null ? '' :
+    'Premier cycle · ramené moins anticipé ' + weight(forecast.firstCycleErrorKg);
+}
+function drawSeries(canvas, series, xLabel, yLabel, end, fromZero) {
+  const ctx = canvas.getContext('2d');
+  const all = series.flatMap(s => s.points.map(p => p[1]));
+  const low = fromZero ? 0 : Math.min(...all);
+  const high = Math.max(...all, low + 1);
+  const x = t => 65 + t / Math.max(1, end) * (canvas.width - 142);
+  const y = v => 164 - (v - low) / (high - low) * 130;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = '15px system-ui';
+  ctx.fillStyle = '#1a2d30';
+  ctx.fillText(yLabel, 10, 21);
+  ctx.fillText(xLabel, canvas.width - 65, 185);
+  for (const value of [low, (low + high) / 2, high]) {
+    ctx.fillText(formatter.format(value), 3, y(value) + 5);
+    ctx.strokeStyle = '#c4d0d0';
+    ctx.beginPath(); ctx.moveTo(x(0), y(value)); ctx.lineTo(x(end), y(value)); ctx.stroke();
+  }
+  for (const value of (fromZero ? Array.from({ length: end }, (_, i) => i + 1) : [0, end / 2, end]))
+    ctx.fillText(formatter.format(value), x(value) - 5, 185);
+  series.forEach(({ points, color, label, actual }, i) => {
+    ctx.strokeStyle = ctx.fillStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    points.forEach(([t, value], p) => p ? ctx.lineTo(x(t), y(value)) : ctx.moveTo(x(t), y(value)));
+    ctx.stroke();
+    for (const [t, value] of points) {
+      if (actual) ctx.fillRect(x(t) - 5, y(value) - 5, 10, 10);
+      else { ctx.beginPath(); ctx.arc(x(t), y(value), 4, 0, 2 * Math.PI); ctx.fill(); }
+    }
+    ctx.fillText(label, 30 + i * 110, 220);
+  });
 }
 function renderExperience(report, row, index) {
   const update = report.learning?.updates.find(e => e.opportunityId === row.id);
@@ -264,7 +346,10 @@ for (const id of Object.keys(reports)) {
   const [, budget, policy, mode, rate] = id.split('-');
   const modes = { '0': 'Estimation inchangée', '0,5': 'Adaptatif', '1': 'Dernier retour' };
   const rulesShort = { P2: 'Poissons', P3: 'Gain' };
-  const label = id === 'fermeture-temporaire' ? '1 pirogue · Fermeture temporaire de ${learning ? 'Z1' : 'Z2'}' :
+  const campaignNames = { fixe: 'Estimations fixes', adaptatif: 'Avec apprentissage',
+    'fixe-h1': 'Anticipation à 1 cycle', 'fixe-h2': 'Anticipation à 2 cycles',
+    'adaptatif-h1': 'Anticipation à 1 cycle et apprentissage', 'adaptatif-h2': 'Anticipation à 2 cycles et apprentissage' };
+  const label = ${anticipation} ? campaignNames[id] : id === 'fermeture-temporaire' ? '1 pirogue · Fermeture temporaire de ${learning ? 'Z1' : 'Z2'}' :
     boats + (boats === '1' ? ' pirogue' : ' pirogues') + ' · ' + (${learning}
       ? [rulesShort[policy], mode === 'fixe' ? 'Fixe' : modes[rate],
         ...(budget === 'contraint' ? ['Budget limité'] : [])].join(' · ')
@@ -274,7 +359,8 @@ for (const id of Object.keys(reports)) {
 trial.addEventListener('change', pickTrial);
 decision.addEventListener('change', render);
 get('mode')?.addEventListener('change', render);
-if (${learning}) trial.value = '1-suffisant-P2-alpha-0,5';
+if (${anticipation}) trial.value = 'adaptatif-h2';
+else if (${learning}) trial.value = '1-suffisant-P2-alpha-0,5';
 pickTrial();
 </script>
 `, 'utf8');

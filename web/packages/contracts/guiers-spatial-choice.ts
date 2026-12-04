@@ -43,9 +43,71 @@ export type SpatialKnowledge =
   | { schemaVersion: 1; mode: 'fixed' }
   | { schemaVersion: 1; mode: 'adaptive'; alpha: number; initial: readonly SpatialInitialEstimate[] };
 
+export type SpatialProgram = SpatialChoiceLabel | 'stay';
+
+export interface SpatialAnticipation {
+  schemaVersion: 1;
+  horizon: 1 | 2;
+  maxChildRunCalls?: number;
+  programOrder?: readonly [SpatialProgram, SpatialProgram, SpatialProgram];
+  fractions: readonly (Pick<SpatialInitialEstimate, 'accountId' | 'zone' | 'provenance'> & { eta: number })[];
+}
+
+export interface SpatialAnticipationResult {
+  requestedHorizon: 1 | 2;
+  horizon: 1 | 2;
+  maxChildRunCalls: number;
+  rule: 'capture' | 'gain';
+  fallback: 'invalid-initial-stock' | 'candidate-failed' | null;
+  requestMicrostep: number;
+  initializationMicrostep: number;
+  executionMicrostep: number;
+  responseMicrostep: number;
+  initial: SpatialPair<{
+    zone: string;
+    expectedKg: number;
+    estimateProvenance: string;
+    observationCount: number;
+    stockKg: number | null;
+    eta: number;
+    etaProvenance: string;
+  }>;
+  candidates: {
+    program: SpatialProgram;
+    scenario: number | null;
+    status: 'success' | 'budget-exceeded' | 'canceled' | 'numerical-invalid' | 'unavailable' | 'not-run';
+    runCalls: number;
+    admissible: boolean;
+    captureKg?: number;
+    expenses?: number;
+    gain?: number;
+    cashAfter?: number;
+    cycles: {
+      internalTime: number;
+      departureDay: number;
+      returnDay: number;
+      permitted: boolean;
+      available: boolean;
+      minimumCash: number;
+      fuel: number;
+      other: number;
+      fishPrice: number;
+      soldFraction: number;
+      captureKg?: number;
+      stockKg?: SpatialPair<number>;
+      affordable?: boolean;
+      revenue?: number;
+      cashAfter?: number;
+    }[];
+  }[];
+  realizedKg: number | null;
+  firstCycleErrorKg: number | null;
+}
+
 export interface NativeSpatialChoiceConfiguration {
   schemaVersion: 1;
   knowledge?: SpatialKnowledge;
+  anticipation?: SpatialAnticipation;
   opportunities: (Pick<SpatialOpportunityTerms, 'day' | 'policy' | 'habitual' | 'minimumCash' | 'estimatesSource'> & {
     id: string;
     accountId: string;
@@ -89,6 +151,15 @@ export interface NativeSpatialChoiceResult {
   models: number;
   connections: number;
   knowledge?: SpatialLearningResult;
+  anticipation?: {
+    provenance: 'native-simulation-wrapper-guiers-9b.4-v1';
+    constructionMs: number;
+    initializationBagsMs: number;
+    executionBagsMs: number;
+    aggregationMs: number;
+    selectionMs: number;
+    experiments: number;
+  };
   decisions: {
     id: string;
     accountId: string;
@@ -96,7 +167,9 @@ export interface NativeSpatialChoiceResult {
     policy: SpatialChoicePolicy;
     cashBefore: number;
     selected: SpatialChoiceLabel | 'stay';
-    reason: SpatialChoicePolicy | 'habit-unavailable' | 'gain-not-positive' | 'no-admissible-zone';
+    reason: SpatialChoicePolicy | 'habit-unavailable' | 'gain-not-positive' | 'no-admissible-zone' |
+      'anticipation-base' | 'anticipation-fallback';
+    anticipation?: SpatialAnticipationResult;
     habitual: SpatialChoiceLabel;
     minimumCash: number;
     estimatesSource: string;
