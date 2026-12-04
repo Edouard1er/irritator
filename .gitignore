@@ -14,6 +14,7 @@ compile_commands.json
 !/docs/MATRICE_CAPITALISATION_VIABFISHSNG.md
 !/docs/PLAN_EXPERIMENTAL.md
 !/docs/FEUILLE_DE_ROUTE_GUIERS.md
+!/docs/NOTE_CALIBRATION_GUIERS.md
 /local-sig-guiers/
 /scripts/guiers/__pycache__/
 /out

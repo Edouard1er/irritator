@@ -1,5 +1,7 @@
 #pragma once
 
+#include <unordered_set>
+
 namespace guiers_coupled {
 using irt::model_id;
 using graph_native::require_native;
@@ -79,6 +81,8 @@ public:
         }
     }
 
+    model_id transfer_source(unsigned net) const { return m_nets.at(net).difference; }
+
     void operation(unsigned net, unsigned port, double day)
     {
         auto& state = m_nets[net];
@@ -95,8 +99,8 @@ public:
         for (const auto type : {irt::dynamics_type::event_tag, irt::dynamics_type::state_observer,
                                 irt::dynamics_type::campaign_aggregate, irt::dynamics_type::event_operator,
                                 irt::dynamics_type::value_memory, irt::dynamics_type::counter}) {
-            const auto count = m_sim.transitions.models(type).size();
-            transfer_step |= count != 0;
+            const auto models = m_sim.transitions.models(type);
+            transfer_step |= std::ranges::any_of(models, [&](auto id) { return m_models.contains(id); });
         }
         transfer_steps += transfer_step;
         for (std::size_t i = 0; i < m_sim.active_output_ports.size(); ++i) {
@@ -192,7 +196,9 @@ private:
     model_id alloc()
     {
         ++models;
-        return m_sim.get_id(m_sim.alloc<Dynamics>());
+        const auto id = m_sim.get_id(m_sim.alloc<Dynamics>());
+        m_models.emplace(id);
+        return id;
     }
 
     void connect(model_id from, int output, model_id to, int input)
@@ -216,6 +222,7 @@ private:
     irt::simulation& m_sim;
     std::vector<net_account> m_nets;
     std::vector<model_id> m_boats;
+    std::unordered_set<model_id> m_models;
     std::unordered_map<irt::output_port_id, unsigned> m_ports;
     std::vector<transfer> m_transfers;
     std::vector<double> m_net_stock, m_boat_stock, m_mass;

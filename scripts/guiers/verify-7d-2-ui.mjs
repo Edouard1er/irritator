@@ -74,5 +74,5 @@ for (const entry of manifest.experiments) {
   };
 }
 assert.ok(extremes.zero > 0 && extremes.negative > 0 && extremes.smallNonzero > 0);
-await writeFile(join(out, 'concordance-native.json'), JSON.stringify({ experiments: proofs, extremes }, null, 2));
+await writeFile(process.argv[2] ?? join(out, 'concordance-native.json'), JSON.stringify({ experiments: proofs, extremes }, null, 2));
 console.log(Object.keys(proofs).length + ' expériences concordantes avec les JSON et CSV natifs.');

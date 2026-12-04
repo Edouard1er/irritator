@@ -193,6 +193,8 @@ public:
         if (m_recovery) m_recovery->operation(net, port, day);
     }
 
+    model_id transfer_source(unsigned net) const { return m_recovery.value().transfer_source(net); }
+
     void finish() const
     {
         for (const auto& [id, check] : m_checked)

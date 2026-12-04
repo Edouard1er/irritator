@@ -10,6 +10,7 @@
 #include <set>
 #include <vector>
 #include "guiers-coupled.hpp"
+#include "guiers-economy-native.hpp"
 
 namespace {
 constexpr unsigned max_boats = 100;
@@ -41,6 +42,7 @@ struct itinerary {
     unsigned arrival = 0;
     unsigned net = 0;
     unsigned operation = 0;
+    std::vector<irt::model_id> stages;
 };
 
 struct emission {
@@ -155,6 +157,71 @@ guiers_coupled::configuration ecology_configuration(const Value& request, unsign
     }
     return config;
 }
+
+guiers_economy::settings economy_configuration(const Value& input, unsigned boats, double end)
+{
+    guiers_economy::settings config;
+    const auto& tariffs = field(input, "tariffs");
+    const auto& reads = field(input, "observationDays");
+    const auto& detailed = field(input, "detailed");
+    if (number(input, "schemaVersion", 1., 1.) != 1. || !tariffs.IsArray() || tariffs.Size() != boats ||
+        !reads.IsArray() || reads.Size() > 32 || !detailed.IsBool())
+        throw std::invalid_argument("Invalid native economy configuration");
+    for (const auto& tariff : tariffs.GetArray()) {
+        const auto& hourly = field(tariff, "hourly");
+        if (!hourly.IsBool()) throw std::invalid_argument("Invalid native navigation tariff");
+        config.boats.push_back({number(tariff, "initial", 0., 1e12), number(tariff, "price", 0., 1e12),
+            number(tariff, "fraction", 0., 1.), number(tariff, "fuelPrice", 0., 1e12),
+            number(tariff, "rate", 0., 1e6), number(tariff, "tripCost", 0., 1e12), hourly.GetBool()});
+    }
+    double previous = -1.;
+    for (const auto& date : reads.GetArray()) {
+        if (!date.IsNumber() || !std::isfinite(date.GetDouble()) || date.GetDouble() <= previous ||
+            date.GetDouble() < 0. || date.GetDouble() > end)
+            throw std::invalid_argument("Invalid economic observation date");
+        previous = date.GetDouble();
+        config.reads.push_back(previous);
+    }
+    config.detailed = detailed.GetBool();
+    return config;
+}
+
+std::vector<guiers_economy::operation> economic_operations(
+    const Value& metadata, const Value& trips, const std::vector<itinerary>& fleet,
+    const guiers_coupled::graph& ecology, const guiers_coupled::recovery_configuration& recovery)
+{
+    using guiers_economy::kind;
+    std::vector<guiers_economy::operation> operations;
+    if (!metadata.IsArray() || metadata.Size() != fleet.size())
+        throw std::invalid_argument("Invalid native economy trip identities");
+    for (unsigned i = 0; i < fleet.size(); ++i) {
+        const auto& trip = fleet[i];
+        const auto boat = index(metadata[i], "boat", recovery.boat_count);
+        const auto order = index(metadata[i], "order", metadata.Size());
+        const auto& returning = field(metadata[i], "baseReturn");
+        if (boat != recovery.net_boats[trip.net] || !returning.IsBool())
+            throw std::invalid_argument("Invalid economic beneficiary or return");
+        double day = trip.start;
+        operations.push_back({kind::departure, day, boat, i, 0, trip.net, trip.stages.front()});
+        for (unsigned s = 0; s < trip.stages.size(); ++s) {
+            if (s > 0) {
+                const double previous = day;
+                day += trip.delays[s - 1];
+                const auto& stage = trips[i]["stages"][s - 1];
+                if (stage.HasMember("lengthM"))
+                    operations.push_back({kind::navigation, day, boat, i, s, trip.net, trip.stages[s],
+                        stage["lengthM"].GetDouble() / 1000., (day - previous) * 24.});
+            }
+            if (s == trip.arrival && trip.operation != 0)
+                operations.push_back({kind::recovery, day, boat, i, s, trip.net, ecology.transfer_source(trip.net),
+                    0., 0., order});
+        }
+        if (returning.GetBool())
+            operations.push_back({kind::landing, day, boat, i, static_cast<unsigned>(trip.stages.size() - 1),
+                trip.net, trip.stages.back()});
+    }
+    return operations;
+}
 }
 
 int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
@@ -204,14 +271,24 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
 
     const auto config = coupled ? ecology_configuration(request, nets, end)
                                 : guiers_coupled::configuration{};
+    std::optional<guiers_economy::settings> economic;
+    if (request.HasMember("economy")) {
+        if (!config.recovery)
+            throw std::invalid_argument("Native economy requires native catch transfers");
+        economic.emplace(economy_configuration(request["economy"], config.recovery->boat_count, end));
+    }
     const auto added_models = config.model_budget();
     const auto recovery_models = config.recovery ? config.recovery->model_budget(config.shares.size()) : 0;
     const auto recovery_links = config.recovery ? 9 * nets + 7 * config.shares.size() : 0;
+    const auto economic_models = economic ?
+        1 + 9 * economic->boats.size() + 6 * count + 26 * fleet.size() +
+            economic->boats.size() * economic->reads.size() : 0;
+    const auto economic_links = economic_models * 3;
     irt::simulation_reserve_definition reserve;
     if (fishing) reserve.hsms = static_cast<int>(nets);
     irt::simulation sim{reserve};
-    if (!sim.grow_models_to(count + nets + added_models + recovery_models) ||
-        !sim.grow_connections_to(count + nets + 3 * added_models + recovery_links))
+    if (!sim.grow_models_to(count + nets + added_models + recovery_models + economic_models) ||
+        !sim.grow_connections_to(count + nets + 3 * added_models + recovery_links + economic_links))
         throw run_error("MEMORY_LIMIT", "Reserve mobility models and links");
     sim.limits.set_bound(0., std::nextafter(end, std::numeric_limits<double>::infinity()));
     std::map<irt::model_id, std::pair<unsigned, unsigned>> watches;
@@ -227,9 +304,10 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         net_watches.emplace(id, i);
     }
     for (unsigned boat_index = 0; boat_index < fleet.size(); ++boat_index) {
-        const auto& trip = fleet[boat_index];
+        auto& trip = fleet[boat_index];
         auto& start = sim.alloc<irt::constant>();
         auto previous = sim.get_id(start);
+        if (economic) trip.stages.push_back(previous);
         sim.parameters[previous].set_constant(boat_index + 1., trip.start);
         watches.emplace(previous, std::pair{boat_index, 0U});
         auto arrival = previous;
@@ -237,6 +315,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         for (unsigned i = 0; i < trip.delays.size(); ++i) {
             auto& stage = sim.alloc<irt::queue>();
             const auto id = sim.get_id(stage);
+            if (economic) trip.stages.push_back(id);
             sim.parameters[id].set_queue(trip.delays[i]);
             require_native(sim.connect(sim.models.get(previous), 0, irt::get_model(stage), 0),
                            "INITIALIZATION_ERROR", "Connect mobility stage");
@@ -252,8 +331,16 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     }
     std::optional<guiers_coupled::graph> ecology;
     if (coupled) ecology.emplace(sim, config, end, net_ids);
+    std::optional<guiers_economy::accounts> accounts;
+    if (economic) {
+        accounts.emplace(sim, *economic, economic_operations(field(request["economy"], "trips"), boats,
+            fleet, ecology.value(), config.recovery.value()));
+        accounts->reserve_runtime(recovery_models);
+    }
+    const auto construction_ms = milliseconds(clock_type::now() - started);
     require_native(sim.initialize(), "INITIALIZATION_ERROR", "Initialize mobility fleet");
     if (ecology) ecology->start();
+    if (accounts) accounts->start();
     for (const auto& [id, _] : watches)
         require_native(sim.watch(id), "OBSERVATION_ERROR", "Watch mobility output");
     for (const auto& [id, _] : net_watches)
@@ -264,6 +351,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     std::vector<emission> net_emissions;
     unsigned steps = 0;
     unsigned same_date_steps = 0;
+    unsigned maximum_date_steps = 0;
     double previous_date = -1.;
     bool operation_at_date = false;
     clock_type::duration collection{};
@@ -277,6 +365,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         if (ecology) {
             const auto date = sim.next_time();
             same_date_steps = date == previous_date ? same_date_steps + 1 : 1;
+            maximum_date_steps = std::max(maximum_date_steps, same_date_steps);
             previous_date = date;
             if (ecology->steps >= 500'000 || same_date_steps > 2'000)
                 throw run_error("COMPUTATION_LIMIT", "Coupled scheduler budget exceeded at day " + std::to_string(date));
@@ -304,6 +393,10 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         collection += clock_type::now() - before_collection;
         if (ecology) {
             ecology->step();
+            if (accounts) {
+                accounts->step();
+                if (sim.next_time() > previous_date) accounts->close(previous_date);
+            }
             if (sim.next_time() > previous_date &&
                 (operation_at_date || ecology->next_sample() == previous_date)) {
                 ecology->sample(previous_date);
@@ -316,6 +409,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     if (fishing && net_emissions.size() != fleet.size())
         throw std::invalid_argument("A fishing net did not accept its operation");
     if (ecology) ecology->finish();
+    if (accounts) accounts->finish();
     require_native(sim.finalize(), "EXECUTION_ERROR", "Finalize mobility fleet");
     const auto native_ms = milliseconds(clock_type::now() - started);
     std::ranges::sort(emissions, [](const emission& a, const emission& b) {
@@ -356,6 +450,11 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         ecology->model_count += count + nets;
         ecology->connection_count += count;
         ecology->write(writer);
+    }
+    if (accounts) {
+        writer.Key("economicConstructionMs"); writer.Double(construction_ms);
+        writer.Key("maximumDateSteps"); writer.Uint(maximum_date_steps);
+        accounts->write(writer);
     }
     writer.EndObject();
     std::cout << output.GetString() << '\n';
