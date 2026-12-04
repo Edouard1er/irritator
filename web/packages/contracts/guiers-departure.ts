@@ -73,7 +73,7 @@ const bounded = (number: number, maximum: number) => Number.isFinite(number) && 
 
 /** Compile candidate cycles from a plan already admitted by the historical 8C.2 planner. */
 export function compileNativeDeparture(
-  compiled: ReturnType<typeof compileNativeEconomy>,
+  compiled: Pick<ReturnType<typeof compileNativeEconomy>, 'configuration' | 'identities'>,
   operations: readonly { trip: FishingTrip; net: number }[],
   routes: readonly PlannedTrip[],
   policy: DeparturePolicy,

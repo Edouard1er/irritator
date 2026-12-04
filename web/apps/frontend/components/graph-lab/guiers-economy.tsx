@@ -24,8 +24,8 @@ function download(name: string, value: unknown) {
 
 const fields = {
   fishPrice: 'Prix du poisson', fuelPrice: 'Prix du carburant', fuelPerKm: 'Consommation par km',
-  fuelPerHour: 'Consommation par heure', tripCost: 'Autres frais par sortie', initialCash: 'Argent au départ par pirogue',
-  soldFraction: 'Part du lot débarqué vendue (0 à 1)',
+  fuelPerHour: 'Consommation par heure', tripCost: 'Autres dépenses par sortie', initialCash: 'Argent disponible au départ par pirogue',
+  soldFraction: 'Part des poissons vendue (0 à 1)',
 } as const;
 const fieldKeys = Object.keys(fields) as (keyof typeof fields)[];
 const kinds = { departure: 'Départ', navigation: 'Carburant', recovery: 'Récupération', landing: 'Débarquement',
@@ -48,17 +48,21 @@ function EconomicAssumptions({ parameters, setParameters, scientific }: {
         availability: value === null ? 'unknown' : 'enabled' };
     }
     const propulsion = entries.get('propulsion') as EconomicParameters['propulsion']['value'];
-    const landing = entries.get('landing') as EconomicParameters['landing']['value'];
-    const sales = entries.get('sales') as EconomicParameters['sales']['value'];
     const convention = { ...provenance, unit: 'convention', availability: 'enabled' as const };
     if (propulsion !== parameters.propulsion.value) next.propulsion = { ...convention, value: propulsion };
-    if (landing !== parameters.landing.value) next.landing = { ...convention, value: landing };
-    if (sales !== parameters.sales.value) next.sales = { ...convention, value: sales };
+    if (entries.has('landing')) {
+      const landing = entries.get('landing') as EconomicParameters['landing']['value'];
+      if (landing !== parameters.landing.value) next.landing = { ...convention, value: landing };
+    }
+    if (entries.has('sales')) {
+      const sales = entries.get('sales') as EconomicParameters['sales']['value'];
+      if (sales !== parameters.sales.value) next.sales = { ...convention, value: sales };
+    }
     try { setParameters(validateEconomicParameters(next)); setError(undefined); }
     catch (cause) { setError((cause as Error).message); }
   }
   return <details className={styles.coupledScience}>
-    <summary>Modifier les hypothèses économiques</summary>
+    <summary>Modifier les prix, l’argent disponible et les dépenses</summary>
     <form className={economy.form} onSubmit={apply} key={JSON.stringify(parameters)}>
       {fieldKeys.map(key => <label key={key}>{fields[key]} · {parameters[key].unit}
         <input name={key} type="number" min={0} max={key === 'soldFraction' ? 1 : undefined} step="any"
@@ -68,13 +72,13 @@ function EconomicAssumptions({ parameters, setParameters, scientific }: {
         <option value="distance">Selon les kilomètres</option><option value="duration">Selon les heures de navigation</option>
         <option value="unpowered">Pirogue non motorisée</option>
       </select></label>
-      <label>Débarquement <select name="landing" defaultValue={parameters.landing.value}>
+      {scientific && <><label>Débarquement <select name="landing" defaultValue={parameters.landing.value}>
         <option value="base-return">Au retour à la base</option><option value="none">Poisson gardé à bord</option>
       </select></label>
       <label>Vente <select name="sales" defaultValue={parameters.sales.value}>
         <option value="immediate">Au débarquement</option><option value="none">Poisson gardé en stock</option>
         {parameters.sales.value === 'explicit' && <option value="explicit">Sur ordre explicite</option>}
-      </select></label>
+      </select></label></>}
       <button type="submit">Appliquer les hypothèses</button>
     </form>
     <div className={economy.actions}>
@@ -107,7 +111,11 @@ const value = (number: number | null, unit = 'FCFA') => <GuiersValue value={numb
 function EconomicComparison({ results }: { results: { title: string; result: EconomicEvaluation }[] }) {
   const [basis, setBasis] = useState<'fleet' | 'perConfigured' | 'perActive'>('fleet');
   if (results.length < 2) return null;
-  const margins = results.map(({ result }) => basis === 'fleet' ? result.fleet.margin : result.fleet[basis].values?.margin ?? null);
+  const margins = results.map(({ result }) => {
+    const fleet = result.fleet;
+    if (!fleet.revenueKnown || !fleet.variableKnown) return null;
+    return basis === 'fleet' ? fleet.margin : fleet[basis].values?.margin ?? null;
+  });
   const maxMargin = Math.max(1, ...margins.map(margin => Math.abs(margin ?? 0)));
   return <section aria-label="Comparaison économique">
     <h3>Comparer les stratégies à la fin des programmes</h3>
@@ -116,7 +124,7 @@ function EconomicComparison({ results }: { results: { title: string; result: Eco
       <option value="perActive">Par pirogue active</option>
     </select></label>
     <div className={economy.scroll}><table><thead><tr><th>Programme</th><th>Pirogues actives / configurées</th><th>Sorties</th>
-      <th>Poissons ramenés</th><th>Poissons vendus</th><th>Distance</th><th>Recettes</th><th>Coûts variables</th><th>Marge</th>
+      <th>Poissons ramenés</th><th>Poissons vendus</th><th>Distance</th><th>Argent obtenu</th><th>Dépenses de sortie</th><th>Gain de la pêche</th>
     </tr></thead><tbody>{results.map(({ title, result }) => {
       const fleet = result.fleet;
       const row = basis === 'fleet' ? fleet : fleet[basis].values;
@@ -124,10 +132,12 @@ function EconomicComparison({ results }: { results: { title: string; result: Eco
       return <tr key={result.physical.id}><th scope="row">{title}{denominator !== undefined && ` · n = ${denominator}`}</th>
         <td>{fleet.active} / {fleet.configured}</td><td>{fleet.trips}</td><td>{value(row?.recoveredKg ?? null, 'kg')}</td>
         <td>{value(row?.soldKg ?? null, 'kg')}</td><td>{value(row?.distanceKm ?? null, 'km')}</td>
-        <td>{value(fleet.revenueKnown ? row?.revenue ?? null : null)}</td><td>{value(row?.variable ?? null)}</td><td>{value(row?.margin ?? null)}</td></tr>;
+        <td>{value(fleet.revenueKnown ? row?.revenue ?? null : null)}</td>
+        <td>{value(fleet.variableKnown ? row?.variable ?? null : null)}</td>
+        <td>{value(fleet.variableKnown && fleet.revenueKnown ? row?.margin ?? null : null)}</td></tr>;
     })}</tbody></table></div>
     {basis !== 'fleet' && <p>Total de la flotte divisé par l’effectif indiqué, frais des pirogues inactives compris.</p>}
-    <ul className={economy.costs} aria-label="Comparaison graphique des marges">{results.map(({ title, result }, i) => {
+    <ul className={economy.costs} aria-label="Comparaison graphique des gains">{results.map(({ title, result }, i) => {
       const margin = margins[i];
       const width = Math.abs(margin ?? 0) / maxMargin * 50;
       return <li key={result.physical.id}><span>{title} · {value(margin ?? null)}</span>
@@ -189,8 +199,10 @@ function EconomicScience({ scenario, result, current, seek }: {
     <p>Les dates de départ, d’arrivée et de récupération viennent des émissions natives. Le débarquement utilise le retour
       à la base. Les coûts sont payés en fin de segment et la vente est encaissée à sa date. Les écritures sont reconstruites.
       Les fixtures ECO0 à ECO15 vérifient l’exactitude des comptes, la conservation et l’ordre à date commune.</p>
+    {!current.fleet.resultKnown && <p>Renseignez tous les postes pour calculer le résultat économique complet.</p>}
     <ArchiveReadings entries={[
       ['Encaissements', value(current.fleet.revenueKnown ? current.fleet.receipts : null)], ['Décaissements renseignés', value(current.fleet.payments)],
+      ['Trésorerie sur tous les flux renseignés', value(current.fleet.cash)],
       ['Résultat économique', value(current.fleet.result)], ['Amortissements renseignés', value(current.fleet.depreciation)],
       ['Capital productif comptabilisé', value(current.fleet.productiveCapital)], ['Coût d’exploitation par kg vendu', value(current.fleet.costPerKg, 'FCFA/kg')],
       ['Recette par sortie', value(current.fleet.revenuePerTrip, 'FCFA/sortie')], ['Marge par sortie', value(current.fleet.marginPerTrip, 'FCFA/sortie')],
@@ -233,26 +245,33 @@ export function GuiersEconomy({ scenarios, selected, day, scientific, parameters
   const scenario = evaluations.results?.find(row => row.trace.physical.id === selected);
   const current = useMemo(() => scenario && (day === scenario.result.horizon ? scenario.result :
     evaluateEconomy(scenario.trace, parameters, day)), [scenario, parameters, day]);
+  const fleet = current?.fleet;
+  const obtained = fleet?.revenueKnown ? fleet.receipts : null;
+  const gain = obtained !== null && fleet?.variableKnown ? obtained - fleet.variable : null;
+  const remaining = fleet?.initialCash != null && gain !== null ? fleet.initialCash + gain : null;
   return <section className={`${styles.coupledScience} ${economy.panel}`} aria-label="Économie de la pêche">
     <h2>Économie de la pêche</h2>
     <p>Évaluation économique a posteriori du scénario physique. Les paramètres illustratifs servent aux comparaisons d’atelier.</p>
     <EconomicAssumptions parameters={parameters} setParameters={setParameters} scientific={scientific} />
     {evaluations.error && <p role="alert">{evaluations.error}</p>}
-    {scenario && current && <>
+    {scenario && current && fleet && <>
       <h3>{scenario.title} · J{value(day, '')}</h3>
       <ArchiveReadings entries={[
-        ['Poissons ramenés', value(current.fleet.recoveredKg, 'kg')], ['Poissons vendus', value(current.fleet.soldKg, 'kg')],
-        ['Argent obtenu', value(current.fleet.revenueKnown ? current.fleet.receipts : null)],
-        ['Carburant payé', value(current.fleet.fuelKnown ? current.fleet.fuelCost : null)],
-        ['Autres dépenses renseignées', value(current.fleet.otherVariable + current.fleet.fixed + current.fleet.investment)],
-        ['Marge sur les coûts de sortie renseignés', value(current.fleet.margin)], ['Argent restant selon les dépenses renseignées', value(current.fleet.cash)],
-        ['Distance parcourue', value(current.fleet.distanceKm, 'km')], ['Nombre de sorties', current.fleet.trips],
+        ['Argent disponible au départ', value(fleet.initialCash)],
+        ['Poissons ramenés', value(fleet.recoveredKg, 'kg')], ['Poissons vendus', value(fleet.soldKg, 'kg')],
+        ['Argent obtenu', value(obtained)],
+        ['Dépenses de carburant', value(fleet.fuelKnown ? fleet.fuelCost : null)],
+        ['Autres dépenses', value(parameters.tripCost.availability !== 'unknown' ? fleet.otherVariable : null)],
+        ['Gain de la pêche', value(gain)], ['Argent restant', value(remaining)],
+        ['Distance parcourue', value(fleet.distanceKm, 'km')], ['Nombre de sorties', fleet.trips],
       ]} />
-      {!current.fleet.resultKnown && <p>Certains prix ou postes de dépenses sont à renseigner. Le résultat économique complet est indisponible.</p>}
-      {current.cashAlerts.length > 0 && <p>Trésorerie négative pour au moins une pirogue à une date de ce programme.</p>}
+      {(gain === null || remaining === null) && <p>Renseignez les prix, les dépenses et l’argent disponible pour calculer le bilan de la pêche.</p>}
       <EconomicComparison results={evaluations.results ?? []} />
-      <EconomicCharts result={scenario.result} day={day} />
-      {scientific && <EconomicScience scenario={scenario} result={scenario.result} current={current} seek={seek} />}
+      {scientific && <>
+        {current.cashAlerts.length > 0 && <p>Trésorerie négative pour au moins une pirogue à une date de ce programme.</p>}
+        <EconomicCharts result={scenario.result} day={day} />
+        <EconomicScience scenario={scenario} result={scenario.result} current={current} seek={seek} />
+      </>}
     </>}
   </section>;
 }

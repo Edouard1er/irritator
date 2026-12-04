@@ -39,12 +39,13 @@ struct settings {
 
 class accounts {
     using state = std::array<double, 8>; // P, U, L, V, Rec, Enc, Dep, S
+    struct chain {
+        model_id window = absent, previous_cash = absent;
+    };
     struct boat {
         model_id recovered, aboard, ashore, sold, revenue, received, spent, cash;
-        model_id window = absent, previous_cash = absent;
         double initial = 0.;
         state previous{};
-        unsigned opportunity = unconditional;
     };
     enum class resolution { pending, realized, zero, cancelled };
     struct posting {
@@ -86,23 +87,17 @@ public:
             // 9A.1 orders equivalent navigation sources by their exported ID.
             return std::to_string(irt::ordinal(a.source)) < std::to_string(irt::ordinal(b.source));
         });
-        using date_key = std::pair<double, unsigned>;
-        struct dated_operation { model_id last = absent; unsigned opportunity = unconditional; };
-        std::map<date_key, dated_operation> dates;
+        std::vector<chain> unconditional_chains(m_boats.size());
+        std::vector<chain> conditional_chains;
+        for (const auto opening : openings) conditional_chains.push_back({absent, opening});
+        std::map<std::tuple<double, unsigned, unsigned>, model_id> dates;
         for (unsigned id = 0; id < operations.size(); ++id) {
             const auto& op = operations[id];
             auto& account = m_boats.at(op.boat);
             const auto& price = configuration.boats[op.boat];
-            auto& date = dates.try_emplace({op.day, op.boat}, absent, op.opportunity).first->second;
-            if (date.opportunity != op.opportunity)
-                throw std::invalid_argument("Conditional operations overlap on an account date");
-            auto& previous = date.last;
-            if (op.opportunity != account.opportunity) {
-                if (account.window != absent || op.opportunity == unconditional)
-                    throw std::invalid_argument("Conditional opportunity has an open inventory dependency");
-                account.previous_cash = openings.at(op.opportunity);
-                account.opportunity = op.opportunity;
-            }
+            auto& path = op.opportunity == unconditional ? unconditional_chains[op.boat] :
+                conditional_chains.at(op.opportunity);
+            auto& previous = dates.try_emplace({op.day, op.boat, op.opportunity}, absent).first->second;
 
             if (op.type == kind::recovery) {
                 if (!net_dates.emplace(op.net, op.day).second)
@@ -124,13 +119,13 @@ public:
                 m_sim.parameters[quantity].reals[3] = 1.; // result key 0
                 link(tag->second, quantity, 0);
                 link(permission, quantity, 1);
-                const auto total = numeric(1, account.window == absent ? 1 : 3);
+                const auto total = numeric(1, path.window == absent ? 1 : 3);
                 link(quantity, total, 0);
-                if (account.window != absent) link(account.window, total, 1);
+                if (path.window != absent) link(path.window, total, 1);
                 link(forward(quantity), account.recovered, 0);
                 link(total, account.aboard, 0);
-                account.window = total;
-                previous = record(op, total, quantity);
+                path.window = total;
+                previous = record(op, total, quantity, path.previous_cash);
                 continue;
             }
 
@@ -138,14 +133,14 @@ public:
             link(op.source, executed, 0);
             if (previous != absent) link(previous, executed, 1);
             if (op.type == kind::landing) {
-                const auto lot = numeric(0, account.window == absent ? 2 : 3);
+                const auto lot = numeric(0, path.window == absent ? 2 : 3);
                 link(executed, lot, 1);
-                if (account.window != absent) link(account.window, lot, 0);
-                account.window = absent;
+                if (path.window != absent) link(path.window, lot, 0);
+                path.window = absent;
                 link(forward(lot), account.ashore, 0);
                 const auto clear = constant_on(lot, 0.);
                 link(clear, account.aboard, 0);
-                previous = record(op, clear, lot);
+                previous = record(op, clear, lot, path.previous_cash);
                 if (price.fraction == 0.) continue;
 
                 const auto sold = numeric(3, 3);
@@ -158,32 +153,36 @@ public:
                 link(revenue, account.revenue, 0);
                 auto sale = op;
                 sale.type = kind::sale;
-                record(sale, revenue, sold, revenue);
+                record(sale, revenue, sold, path.previous_cash, revenue);
 
                 auto receipt = op;
                 receipt.type = kind::receipt;
-                previous = settle(receipt, account, forward(revenue), sold, true);
+                previous = settle(receipt, account, path, forward(revenue), sold, true);
             } else if (op.type == kind::departure) {
-                previous = settle(op, account, constant_on(executed, price.trip_cost), absent, false);
+                previous = settle(op, account, path, constant_on(executed, price.trip_cost), absent, false);
             } else {
                 const auto travelled = constant_on(executed, price.hourly ? op.hours : op.distance);
                 const auto litres = multiply(travelled, price.rate);
-                previous = settle(op, account, multiply(litres, price.fuel_price), litres, false);
+                previous = settle(op, account, path, multiply(litres, price.fuel_price), litres, false);
             }
         }
+        for (const auto& path : conditional_chains)
+            if (path.window != absent)
+                throw std::invalid_argument("Conditional opportunity has an open inventory dependency");
 
         // A native observer reads after the last operation of each account.
         m_requested_days.insert(configuration.reads.begin(), configuration.reads.end());
         for (const auto day : configuration.reads)
             for (unsigned b = 0; b < m_boats.size(); ++b)
-                dates.try_emplace({day, b});
-        for (const auto& [date, entry] : dates) {
-            link(entry.last == absent ? pulse(1., date.first) : entry.last, m_boats[date.second].cash, 1);
-            m_expected_reads.insert(date);
-            if (entry.opportunity != unconditional) {
-                m_opportunity_reads[entry.opportunity].push_back(date);
+                dates.try_emplace({day, b, unconditional}, absent);
+        for (const auto& [key, last] : dates) {
+            const auto [day, boat, opportunity] = key;
+            link(last == absent ? pulse(1., day) : last, m_boats[boat].cash, 1);
+            if (opportunity == unconditional) m_expected_reads.emplace(day, boat);
+            else {
+                m_opportunity_reads[opportunity].emplace_back(day, boat);
                 // A missing source cannot make its deadline disappear from DEVS time.
-                link(pulse(0., date.first), m_sink, 0);
+                link(pulse(0., day), m_sink, 0);
             }
         }
     }
@@ -202,7 +201,12 @@ public:
     {
         if (!m_verdicts.emplace(opportunity, allowed).second)
             throw run_error("ECONOMIC_PROTOCOL", "Duplicate opportunity verdict");
-        if (allowed) return;
+        if (allowed) {
+            for (const auto& date : m_opportunity_reads.at(opportunity))
+                if (!m_expected_reads.insert(date).second)
+                    throw run_error("ECONOMIC_PROTOCOL", "Two selected operations overlap on an account date");
+            return;
+        }
         for (const auto index : m_opportunity_posts.at(opportunity)) {
             auto& post = m_posts[index];
             if (post.status != resolution::pending)
@@ -210,9 +214,6 @@ public:
             post.status = resolution::cancelled;
             resolve_pending(post.op.day);
         }
-        for (const auto& date : m_opportunity_reads.at(opportunity))
-            if (m_expected_reads.erase(date) != 1)
-                throw run_error("ECONOMIC_PROTOCOL", "Cancellation after account closure");
     }
 
     void start()
@@ -350,26 +351,26 @@ private:
         return id;
     }
 
-    model_id record(operation op, model_id done, model_id quantity, model_id amount = absent)
+    model_id record(operation op, model_id done, model_id quantity, model_id cash, model_id amount = absent)
     {
         link(done, m_sink, 0);
         if (op.opportunity != unconditional) {
             m_opportunity_posts[op.opportunity].push_back(static_cast<unsigned>(m_posts.size()));
-            m_completion[op.opportunity] = {done, m_boats[op.boat].previous_cash};
+            m_completion[op.opportunity] = {done, cash};
         }
         m_posts.push_back({op, done, quantity, amount});
         return done;
     }
 
-    model_id settle(operation op, boat& account, model_id amount, model_id quantity, bool incoming)
+    model_id settle(operation op, boat& account, chain& path, model_id amount, model_id quantity, bool incoming)
     {
         link(forward(amount), incoming ? account.received : account.spent, 0);
-        const auto cash = numeric(incoming ? 1 : 2, account.previous_cash == absent ? 2 : 3, account.initial);
+        const auto cash = numeric(incoming ? 1 : 2, path.previous_cash == absent ? 2 : 3, account.initial);
         link(amount, cash, 1);
-        if (account.previous_cash != absent) link(account.previous_cash, cash, 0);
+        if (path.previous_cash != absent) link(path.previous_cash, cash, 0);
         link(cash, account.cash, 0);
-        account.previous_cash = cash;
-        return record(op, cash, quantity, amount);
+        path.previous_cash = cash;
+        return record(op, cash, quantity, cash, amount);
     }
 
     double counted(model_id id) const { return irt::get_dyn<irt::counter>(m_sim.models.get(id)).sum_values; }

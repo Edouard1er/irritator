@@ -12,6 +12,7 @@
 #include "guiers-coupled.hpp"
 #include "guiers-departure.hpp"
 #include "guiers-economy-native.hpp"
+#include "guiers-spatial-choice.hpp"
 
 namespace {
 constexpr unsigned max_boats = 100;
@@ -40,6 +41,7 @@ double number(const Value& object, const char* key, double low, double high)
 struct itinerary {
     double start;
     std::vector<double> delays;
+    double distance = 0., hours = 0.;
     unsigned arrival = 0;
     unsigned net = 0;
     unsigned operation = 0;
@@ -230,25 +232,72 @@ struct departure_configuration {
     std::vector<unsigned> trip_opportunities, accounts, predecessors;
 };
 
+std::string departure_text(const Value& row, const char* key)
+{
+    const auto& value = field(row, key);
+    if (!value.IsString() || !value.GetStringLength() || value.GetStringLength() > 160 ||
+        std::string_view(value.GetString(), value.GetStringLength()).find('\0') != std::string_view::npos)
+        throw std::invalid_argument("Invalid departure identity or provenance");
+    return std::string(value.GetString(), value.GetStringLength());
+}
+
+bool departure_flag(const Value& row, const char* key)
+{
+    const auto& value = field(row, key);
+    if (!value.IsBool()) throw std::invalid_argument("Invalid departure admissibility flag");
+    return value.GetBool();
+}
+
+struct validated_cycle {
+    std::vector<unsigned> trips;
+    unsigned net = guiers_economy::unconditional;
+    double finish, distance = 0., hours = 0.;
+};
+
+validated_cycle validate_cycle(const Value& trips, double day, unsigned boat, unsigned branch,
+    const Value& metadata, const std::vector<itinerary>& fleet,
+    const guiers_coupled::recovery_configuration& recovery, std::vector<unsigned>& trip_branches)
+{
+    using guiers_economy::unconditional;
+    if (!trips.IsArray() || trips.Size() < 2)
+        throw std::invalid_argument("Conditional itinerary must belong to a complete, autonomous cycle");
+    validated_cycle cycle{{}, unconditional, day};
+    double last_arrival = -1.;
+    for (unsigned i = 0; i < trips.Size(); ++i) {
+        const auto& raw = trips[i];
+        if (!raw.IsUint() || raw.GetUint() >= fleet.size())
+            throw std::invalid_argument("Unknown conditional itinerary");
+        const auto trip = raw.GetUint();
+        const auto& route = fleet[trip];
+        const auto expected_operation = i == 0 ? 0U : i + 1 == trips.Size() ? 2U : 1U;
+        if (trip_branches[trip] != unconditional || route.operation != expected_operation ||
+            index(metadata[trip], "boat", recovery.boat_count) != boat || recovery.net_boats[route.net] != boat ||
+            !departure_flag(metadata[trip], "baseReturn") ||
+            (i == 0 ? route.start != day : route.net != cycle.net || route.start <= cycle.finish))
+            throw std::invalid_argument("Conditional itinerary must belong to a complete, autonomous cycle");
+        cycle.net = route.net;
+        double arrival = route.start;
+        for (unsigned stage = 0; stage < route.arrival; ++stage) arrival += route.delays[stage];
+        if (arrival <= last_arrival)
+            throw std::invalid_argument("Conditional net operations must have strictly increasing dates");
+        last_arrival = arrival;
+        cycle.finish = route.start;
+        for (const auto delay : route.delays) cycle.finish += delay;
+        cycle.distance += route.distance;
+        cycle.hours += route.hours;
+        trip_branches[trip] = branch;
+        cycle.trips.push_back(trip);
+    }
+    return cycle;
+}
+
 departure_configuration configure_departures(const Value& input, const Value& metadata,
     const std::vector<itinerary>& fleet, const guiers_coupled::recovery_configuration& recovery, double end)
 {
     using guiers_departure::basis;
     using guiers_departure::policy;
     using guiers_economy::unconditional;
-    auto string = [](const Value& row, const char* key) {
-        const auto& value = field(row, key);
-        if (!value.IsString() || !value.GetStringLength() || value.GetStringLength() > 160 ||
-            std::string_view(value.GetString(), value.GetStringLength()).find('\0') != std::string_view::npos)
-            throw std::invalid_argument("Invalid departure identity or provenance");
-        return std::string(value.GetString(), value.GetStringLength());
-    };
-    auto boolean = [](const Value& row, const char* key) {
-        const auto& value = field(row, key);
-        if (!value.IsBool()) throw std::invalid_argument("Invalid departure admissibility flag");
-        return value.GetBool();
-    };
-    const auto rule = string(input, "policy");
+    const auto rule = departure_text(input, "policy");
     const auto& groups = field(input, "opportunities");
     if (number(input, "schemaVersion", 1., 1.) != 1. ||
         (rule != "historical" && rule != "cash-constraint") ||
@@ -262,9 +311,9 @@ departure_configuration configure_departures(const Value& input, const Value& me
     std::vector<std::string> account_ids(recovery.boat_count);
     std::set<std::string> ids, programs, used_accounts;
     for (const auto& group : groups.GetArray()) {
-        auto id = string(group, "id");
-        auto account = string(group, "accountId");
-        auto program = string(group, "programId");
+        auto id = departure_text(group, "id");
+        auto account = departure_text(group, "accountId");
+        auto program = departure_text(group, "programId");
         const auto boat = index(group, "boat", recovery.boat_count);
         const auto day = number(group, "day", 0., end);
         const auto& trips = field(group, "trips");
@@ -276,46 +325,23 @@ departure_configuration configure_departures(const Value& input, const Value& me
             throw std::invalid_argument("Departure opportunities cannot share an account between boats");
         account_ids[boat] = account;
         const auto& forecast = field(group, "estimate");
-        const auto mode = string(forecast, "mode");
+        const auto mode = departure_text(forecast, "mode");
         if (mode != "distance" && mode != "duration" && mode != "unpowered")
             throw std::invalid_argument("Invalid departure fuel mode");
         guiers_departure::estimate estimate{
             mode == "distance" ? basis::distance : mode == "duration" ? basis::duration : basis::unpowered,
             number(forecast, "fuelPrice", 0., 1e9), number(forecast, "rate", 0., 1e6),
             number(forecast, "plannedDistanceKm", 0., 1e7), number(forecast, "plannedHours", 0., 2400.),
-            number(forecast, "fees", 0., 1e12), string(forecast, "provenance")};
+            number(forecast, "fees", 0., 1e12), departure_text(forecast, "provenance")};
         if (mode == "unpowered" && estimate.rate != 0.)
             throw std::invalid_argument("Unpowered departure must have zero fuel consumption");
         guiers_departure::candidate candidate{std::move(id), std::move(account), std::move(program), day,
-            number(group, "minimumCash", 0., 1e12), std::move(estimate), boolean(group, "boatAvailable"),
-            boolean(group, "netAvailable"), boolean(group, "institutionalAllowed")};
-        unsigned net = unconditional;
-        double last_finish = day;
-        double last_arrival = -1.;
-        for (unsigned i = 0; i < trips.Size(); ++i) {
-            const auto& raw = trips[i];
-            if (!raw.IsUint() || raw.GetUint() >= fleet.size())
-                throw std::invalid_argument("Unknown conditional itinerary");
-            const auto trip = raw.GetUint();
-            const auto& route = fleet[trip];
-            const auto expected_operation = i == 0 ? 0U : i + 1 == trips.Size() ? 2U : 1U;
-            if (config.trip_opportunities[trip] != unconditional || route.operation != expected_operation ||
-                index(metadata[trip], "boat", recovery.boat_count) != boat || recovery.net_boats[route.net] != boat ||
-                !boolean(metadata[trip], "baseReturn") ||
-                (i == 0 ? route.start != day : route.net != net || route.start <= last_finish))
-                throw std::invalid_argument("Conditional itinerary must belong to a complete, autonomous cycle");
-            net = route.net;
-            double arrival = route.start;
-            for (unsigned stage = 0; stage < route.arrival; ++stage) arrival += route.delays[stage];
-            if (arrival <= last_arrival)
-                throw std::invalid_argument("Conditional net operations must have strictly increasing dates");
-            last_arrival = arrival;
-            last_finish = route.start;
-            for (const auto delay : route.delays) last_finish += delay;
-            config.trip_opportunities[trip] = static_cast<unsigned>(config.candidates.size());
-            candidate.trips.push_back(trip);
-        }
-        terminal[boat] = last_finish;
+            number(group, "minimumCash", 0., 1e12), std::move(estimate), departure_flag(group, "boatAvailable"),
+            departure_flag(group, "netAvailable"), departure_flag(group, "institutionalAllowed")};
+        auto cycle = validate_cycle(trips, day, boat, static_cast<unsigned>(config.candidates.size()),
+            metadata, fleet, recovery, config.trip_opportunities);
+        candidate.trips = std::move(cycle.trips);
+        terminal[boat] = cycle.finish;
         config.predecessors.push_back(last[boat]);
         last[boat] = static_cast<unsigned>(config.candidates.size());
         config.accounts.push_back(boat);
@@ -323,6 +349,79 @@ departure_configuration configure_departures(const Value& input, const Value& me
     }
     if (std::ranges::find(config.trip_opportunities, unconditional) != config.trip_opportunities.end())
         throw std::invalid_argument("Every conditional itinerary must have an opportunity");
+    return config;
+}
+
+struct spatial_configuration {
+    std::vector<guiers_spatial::opportunity> opportunities;
+    std::vector<unsigned> trip_branches, accounts, predecessors;
+};
+
+spatial_configuration configure_spatial_choice(const Value& input, const Value& metadata,
+    const std::vector<itinerary>& fleet, const guiers_coupled::recovery_configuration& recovery,
+    const guiers_economy::settings& economy, double end)
+{
+    using guiers_departure::basis;
+    using guiers_economy::unconditional;
+    using guiers_spatial::policies;
+    const auto& groups = field(input, "opportunities");
+    if (number(input, "schemaVersion", 1., 1.) != 1. ||
+        !groups.IsArray() || groups.Empty() || groups.Size() > fleet.size() / 4 ||
+        !metadata.IsArray() || metadata.Size() != fleet.size())
+        throw std::invalid_argument("Invalid spatial choice configuration");
+    spatial_configuration config;
+    config.trip_branches.assign(fleet.size(), unconditional);
+    std::vector last(recovery.boat_count, unconditional);
+    std::vector terminal(recovery.boat_count, -1.);
+    std::vector<std::string> account_ids(recovery.boat_count);
+    std::set<std::string> identities, accounts;
+    for (const auto& group : groups.GetArray()) {
+        const auto boat = index(group, "boat", recovery.boat_count);
+        const auto& tariff = economy.boats[boat];
+        auto id = departure_text(group, "id");
+        auto account = departure_text(group, "accountId");
+        const auto day = number(group, "day", 0., end);
+        const auto name = departure_text(group, "policy");
+        const auto rule = std::ranges::find(policies, name);
+        const auto habitual = departure_text(group, "habitual");
+        const auto& alternatives = field(group, "alternatives");
+        if (!identities.emplace(id).second || day <= terminal[boat] ||
+            (!account_ids[boat].empty() && account_ids[boat] != account) ||
+            rule == std::end(policies) || (habitual != "A" && habitual != "B") ||
+            !alternatives.IsArray() || alternatives.Size() != 2)
+            throw std::invalid_argument("Spatial choices require two complete alternatives and separated opportunities");
+        if (account_ids[boat].empty() && !accounts.emplace(account).second)
+            throw std::invalid_argument("Spatial choices cannot share an account between boats");
+        account_ids[boat] = account;
+        const auto provenance = departure_text(group, "estimatesSource");
+        guiers_spatial::opportunity op{std::move(id), std::move(account), day,
+            group.HasMember("minimumCash") ? number(group, "minimumCash", 0., 1e12) : 0.,
+            tariff.price, tariff.fraction, static_cast<guiers_spatial::policy>(rule - std::begin(policies)),
+            habitual == "A" ? 0U : 1U};
+        std::array<unsigned, 2> nets;
+        for (unsigned a = 0; a < op.alternatives.size(); ++a) {
+            const auto& raw = alternatives[a];
+            auto cycle = validate_cycle(field(raw, "trips"), day, boat,
+                2 * static_cast<unsigned>(config.opportunities.size()) + a,
+                metadata, fleet, recovery, config.trip_branches);
+            nets[a] = cycle.net;
+            terminal[boat] = std::max(terminal[boat], cycle.finish);
+            op.alternatives[a] = {departure_text(raw, "zone"),
+                {tariff.hourly ? basis::duration : basis::distance, tariff.fuel_price, tariff.rate,
+                 cycle.distance, cycle.hours, tariff.trip_cost * cycle.trips.size(), provenance},
+                number(raw, "expectedKg", 0., 1e9), departure_flag(raw, "boatAvailable"),
+                departure_flag(raw, "netAvailable"), departure_flag(raw, "institutionalAllowed"),
+                std::move(cycle.trips)};
+        }
+        if (nets[0] == nets[1] || op.alternatives[0].zone == op.alternatives[1].zone)
+            throw std::invalid_argument("Spatial alternatives require distinct nets and zones");
+        config.predecessors.push_back(last[boat]);
+        last[boat] = static_cast<unsigned>(config.opportunities.size());
+        config.accounts.push_back(boat);
+        config.opportunities.push_back(std::move(op));
+    }
+    if (std::ranges::find(config.trip_branches, unconditional) != config.trip_branches.end())
+        throw std::invalid_argument("Every spatial itinerary must have an opportunity");
     return config;
 }
 }
@@ -352,8 +451,12 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
             double delay;
             if (stage.IsObject() && stage.MemberCount() == 1 && stage.HasMember("waitDay"))
                 delay = number(stage, "waitDay", 1e-12, 100.);
-            else if (stage.IsObject() && stage.MemberCount() == 1)
-                delay = number(stage, "lengthM", 1e-6, 1e6) / (24000. * speed);
+            else if (stage.IsObject() && stage.MemberCount() == 1) {
+                const auto length = number(stage, "lengthM", 1e-6, 1e6);
+                delay = length / (24000. * speed);
+                trip.distance += length / 1000.;
+                trip.hours += length / (1000. * speed);
+            }
             else
                 throw std::invalid_argument("Invalid mobility stage");
             const auto deadline = planned + delay;
@@ -381,20 +484,32 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         economic.emplace(economy_configuration(request["economy"], config.recovery->boat_count, end));
     }
     std::optional<departure_configuration> departure;
+    std::optional<spatial_configuration> spatial;
     if (request.HasMember("departurePolicy")) {
-        if (!economic || !economic->reads.empty())
+        if (!economic || !economic->reads.empty() || request.HasMember("spatialChoice"))
             throw std::invalid_argument("Departure decision requires native economy with endogenous account readings");
         departure.emplace(configure_departures(request["departurePolicy"], field(request["economy"], "trips"),
             fleet, *config.recovery, end));
     }
+    if (request.HasMember("spatialChoice")) {
+        if (!economic || !economic->reads.empty())
+            throw std::invalid_argument("Spatial choices require native economy with endogenous account readings");
+        spatial.emplace(configure_spatial_choice(request["spatialChoice"], field(request["economy"], "trips"),
+            fleet, *config.recovery, *economic, end));
+    }
+    const std::vector<unsigned>* trip_branches = nullptr;
+    if (departure) trip_branches = &departure->trip_opportunities;
+    if (spatial) trip_branches = &spatial->trip_branches;
+    const bool conditional = trip_branches != nullptr;
     const auto added_models = config.model_budget();
     const auto recovery_models = config.recovery ? config.recovery->model_budget(config.shares.size()) : 0;
     const auto recovery_links = config.recovery ? 9 * nets + 7 * config.shares.size() : 0;
     const auto economic_models = economic ?
         1 + 9 * economic->boats.size() + 6 * count + 26 * fleet.size() +
-            economic->boats.size() * economic->reads.size() : 0;
+            economic->boats.size() * economic->reads.size() + (spatial ? count : 0) : 0;
     const auto economic_links = economic_models * 3;
-    const auto decision_models = departure ? 1 + 12 * departure->candidates.size() + count + fleet.size() : 0;
+    const auto decision_models = departure ? 1 + 12 * departure->candidates.size() + count + fleet.size() :
+        spatial ? 1 + 26 * spatial->opportunities.size() + fleet.size() : 0;
     const auto decision_links = 3 * decision_models;
     irt::simulation_reserve_definition reserve;
     if (fishing) reserve.hsms = static_cast<int>(nets);
@@ -417,10 +532,10 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     }
     for (unsigned boat_index = 0; boat_index < fleet.size(); ++boat_index) {
         auto& trip = fleet[boat_index];
-        auto previous = departure ? sim.get_id(sim.alloc<irt::event_operator>()) :
+        auto previous = conditional ? sim.get_id(sim.alloc<irt::event_operator>()) :
             sim.get_id(sim.alloc<irt::constant>());
         if (economic) trip.stages.push_back(previous);
-        if (!departure) sim.parameters[previous].set_constant(boat_index + 1., trip.start);
+        if (!conditional) sim.parameters[previous].set_constant(boat_index + 1., trip.start);
         watches.emplace(previous, std::pair{boat_index, 0U});
         auto arrival = previous;
 
@@ -444,6 +559,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     std::optional<guiers_coupled::graph> ecology;
     if (coupled) ecology.emplace(sim, config, end, net_ids);
     std::optional<guiers_departure::decisions> decisions;
+    std::optional<guiers_spatial::choices> choices;
     std::vector<irt::model_id> openings;
     if (departure) {
         decisions.emplace(sim, departure->rule);
@@ -455,18 +571,37 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
                 decisions->gate(index, fleet[trip].stages.front(), trip + 1., fleet[trip].start);
         }
     }
+    if (spatial) {
+        choices.emplace(sim);
+        for (unsigned i = 0; i < spatial->opportunities.size(); ++i) {
+            const auto& op = spatial->opportunities[i];
+            const auto index = choices->add(op, economic->boats[spatial->accounts[i]].initial,
+                spatial->predecessors[i] != guiers_economy::unconditional);
+            for (unsigned a = 0; a < op.alternatives.size(); ++a) {
+                openings.push_back(choices->authorized(index, a));
+                for (const auto trip : op.alternatives[a].trips)
+                    choices->gate(index, a, fleet[trip].stages.front(), trip + 1., fleet[trip].start);
+            }
+        }
+    }
     std::optional<guiers_economy::accounts> accounts;
     if (economic) {
         auto operations = economic_operations(field(request["economy"], "trips"), boats,
             fleet, ecology.value(), config.recovery.value());
-        if (departure)
-            for (auto& op : operations) op.opportunity = departure->trip_opportunities[op.trip];
+        if (conditional)
+            for (auto& op : operations) op.opportunity = (*trip_branches)[op.trip];
         accounts.emplace(sim, *economic, std::move(operations), openings);
         if (departure)
             for (unsigned i = 0; i < departure->predecessors.size(); ++i) {
                 const auto previous = departure->predecessors[i];
                 if (previous != guiers_economy::unconditional)
                     decisions->follow(i, previous, accounts->completion(previous));
+            }
+        if (spatial)
+            for (unsigned i = 0; i < spatial->predecessors.size(); ++i) {
+                const auto previous = spatial->predecessors[i];
+                if (previous != guiers_economy::unconditional)
+                    choices->follow(i, previous, accounts->completion(2 * previous), accounts->completion(2 * previous + 1));
             }
         accounts->reserve_runtime(static_cast<unsigned>(recovery_models + decision_models));
     }
@@ -475,6 +610,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     if (ecology) ecology->start();
     if (accounts) accounts->start();
     if (decisions) decisions->start();
+    if (choices) choices->start();
     for (const auto& [id, _] : watches)
         require_native(sim.watch(id), "OBSERVATION_ERROR", "Watch mobility output");
     for (const auto& [id, _] : net_watches)
@@ -492,7 +628,11 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     clock_type::duration execution{}, protocol_collection{};
     const auto loop_start = clock_type::now();
     std::vector<unsigned> emitted_stages(fleet.size(), 0);
-    std::vector<bool> authorized(departure ? departure->candidates.size() : 0, false);
+    std::vector<bool> authorized(openings.size(), false);
+    auto resolve = [&](unsigned branch, bool allowed) {
+        authorized[branch] = allowed;
+        accounts->verdict(branch, allowed);
+    };
     while (sim.next_time() <= end || (ecology && ecology->next_sample() <= end)) {
         if (ecology && ecology->next_sample() < sim.next_time()) {
             ecology->sample(ecology->next_sample());
@@ -508,10 +648,10 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
             if (ecology->steps >= 500'000 || same_date_steps > 2'000)
                 throw run_error("COMPUTATION_LIMIT", "Coupled scheduler budget exceeded at day " + std::to_string(date));
         }
-        const auto before_run = decisions ? clock_type::now() : clock_type::time_point{};
+        const auto before_run = conditional ? clock_type::now() : clock_type::time_point{};
         require_native(sim.run(), "EXECUTION_ERROR", "Advance mobility fleet");
         const auto before_collection = clock_type::now();
-        if (decisions) execution += before_collection - before_run;
+        if (conditional) execution += before_collection - before_run;
         if (ecology && !sim.watched_events().empty()) ++steps;
         for (const auto& event : sim.watched_events()) {
             if (const auto net = net_watches.find(event.mdl); net != net_watches.end()) {
@@ -527,28 +667,30 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
             const auto [boat, stage] = watches.at(event.mdl);
             if (event.port != 0 || event.value != boat + 1. || emissions.size() >= count)
                 throw run_error("OBSERVATION_ERROR", "Invalid mobility output");
-            if (departure && (!authorized[departure->trip_opportunities[boat]] || emitted_stages[boat]++ != stage))
+            if (conditional && (!authorized[(*trip_branches)[boat]] || emitted_stages[boat]++ != stage))
                 throw run_error("DEPARTURE_PROTOCOL", "Mobility emission without a prior unique activation");
             emissions.push_back({event.t, boat, stage, event.mdl});
         }
         sim.clear_watched_events();
         collection += clock_type::now() - before_collection;
         if (ecology) {
-            const auto before_protocol = decisions ? clock_type::now() : clock_type::time_point{};
+            const auto before_protocol = conditional ? clock_type::now() : clock_type::time_point{};
             ecology->step();
             if (accounts) {
-                if (decisions)
-                    decisions->step(same_date_steps, [&](unsigned index, bool allowed) {
-                        authorized[index] = allowed;
-                        accounts->verdict(index, allowed);
+                if (decisions) decisions->step(same_date_steps, resolve);
+                if (choices)
+                    choices->step(same_date_steps, [&](unsigned index, unsigned selected) {
+                        resolve(2 * index, selected == 1);
+                        resolve(2 * index + 1, selected == 2);
                     });
                 accounts->step();
                 if (sim.next_time() > previous_date) {
                     accounts->close(previous_date);
                     if (decisions) decisions->close(previous_date);
+                    if (choices) choices->close(previous_date);
                 }
             }
-            if (decisions) protocol_collection += clock_type::now() - before_protocol;
+            if (conditional) protocol_collection += clock_type::now() - before_protocol;
             if (sim.next_time() > previous_date &&
                 (operation_at_date || ecology->next_sample() == previous_date)) {
                 ecology->sample(previous_date);
@@ -559,12 +701,12 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     const auto loop_ms = milliseconds(clock_type::now() - loop_start);
     auto expected_emissions = count;
     auto expected_net_emissions = fleet.size();
-    if (departure) {
+    if (conditional) {
         expected_emissions = 0;
         expected_net_emissions = 0;
         std::set<std::tuple<double, unsigned, unsigned>> expected;
         for (unsigned i = 0; i < fleet.size(); ++i) {
-            if (!authorized[departure->trip_opportunities[i]]) continue;
+            if (!authorized[(*trip_branches)[i]]) continue;
             const auto& trip = fleet[i];
             expected_emissions += static_cast<unsigned>(trip.stages.size());
             ++expected_net_emissions;
@@ -585,6 +727,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     if (ecology) ecology->finish();
     if (accounts) accounts->finish();
     if (decisions) decisions->finish();
+    if (choices) choices->close(end);
     require_native(sim.finalize(), "EXECUTION_ERROR", "Finalize mobility fleet");
     const auto native_ms = milliseconds(clock_type::now() - started);
     std::ranges::sort(emissions, [](const emission& a, const emission& b) {
@@ -631,13 +774,14 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         writer.Key("maximumDateSteps"); writer.Uint(maximum_date_steps);
         accounts->write(writer);
     }
-    if (decisions) {
+    if (conditional) {
         writer.Key("initializationMs"); writer.Double(milliseconds(loop_start - started) - construction_ms);
         writer.Key("executionMs"); writer.Double(milliseconds(execution));
         writer.Key("protocolCollectionMs"); writer.Double(milliseconds(protocol_collection));
         writer.Key("simulationLoopMs"); writer.Double(loop_ms);
-        decisions->write(writer);
     }
+    if (decisions) decisions->write(writer);
+    if (choices) choices->write(writer);
     writer.EndObject();
     std::cout << output.GetString() << '\n';
     return 0;
