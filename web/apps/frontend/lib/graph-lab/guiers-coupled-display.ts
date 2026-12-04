@@ -11,18 +11,20 @@ export const guiersMeasures = {
 
 const cellMetrics = ['biomass', 'density', 'effort', 'harvest'] as const;
 
-export function coupledCellValue(result: CoupledResult, frame: number, cell: number, column: number) {
+export function coupledCellValue(result: Pick<CoupledResult, 'series' | 'cells'>, frame: number, cell: number, column: number) {
   return result.series.cells[(frame * result.cells.length + cell) * coupledCellColumns.length + column]!;
 }
 
-export function coupledCapturesByCell(result: CoupledResult, frame: number) {
+type MapSeries = Pick<CoupledResult, 'series' | 'cells' | 'shares'>;
+
+export function coupledCapturesByCell(result: MapSeries, frame: number) {
   const catches = new Float64Array(result.cells.length);
   const offset = frame * result.shares.length * coupledShareColumns.length;
   result.shares.forEach(({ cell }, i) => { catches[cell]! += result.series.shares[offset + i * coupledShareColumns.length + 2]!; });
   return catches;
 }
 
-export function coupledMapScales(results: readonly CoupledResult[]) {
+export function coupledMapScales(results: readonly MapSeries[]) {
   const scales: Record<GuiersMetric, GuiersScale> = {
     biomass: { minPositive: undefined, max: 0 },
     density: { minPositive: undefined, max: 0 },

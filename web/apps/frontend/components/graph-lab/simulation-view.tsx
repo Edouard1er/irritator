@@ -6,12 +6,13 @@ import { Network } from './network';
 import { ExchangeInspector, format, formatParameter, GlobalTrajectories, Indicators, PopulationInspector, Trajectory } from './readings';
 import styles from './graph-lab.module.css';
 
-export function PlaybackPanel({ clock, result, speed, onSpeed, grid }: {
+export function PlaybackPanel({ clock, result, speed, onSpeed, grid, formatDay }: {
   clock: ReturnType<typeof usePlayback>;
   result: Pick<GraphResult, 'beginDay' | 'endDay' | 'observationStepDay' | 'equilibriumKg' | 'equilibriumDensityKgKm2'>;
   speed: PlaybackSpeed;
   onSpeed: (speed: PlaybackSpeed) => void;
   grid?: { days: readonly number[]; index: number };
+  formatDay?: (day: number) => string;
 }) {
   const titleId = useId();
   const { beginDay, endDay, observationStepDay } = result;
@@ -26,10 +27,10 @@ export function PlaybackPanel({ clock, result, speed, onSpeed, grid }: {
     <div className={styles.spread}>
       <h2 id={titleId}>Lecture temporelle</h2>
       <span className={styles.muted}>{grid
-        ? `Jour ${format(displayedDay, 1)} / ${format(endDay, 0)} · ${format(grid.days.length, 0)} dates collectées`
+        ? `Jour ${formatDay?.(displayedDay) ?? format(displayedDay, 1)} / ${format(endDay, 0)} · ${format(grid.days.length, 0)} dates${formatDay ? '' : ' collectées'}`
         : `${format(displayedDay, 1)} / ${format(endDay, 0)} j`}</span>
     </div>
-    <input className={styles.range} type="range" aria-label="Temps simulé" aria-valuetext={format(displayedDay, 1) + ' jours'}
+    <input className={styles.range} type="range" aria-label="Temps simulé" aria-valuetext={(formatDay?.(displayedDay) ?? format(displayedDay, 1)) + ' jours'}
       min={grid ? 0 : beginDay} max={grid ? lastIndex : endDay} step={grid ? 1 : observationStepDay}
       value={grid ? grid.index : scrubberDay}
       onChange={event => grid ? seekIndex(event.currentTarget.valueAsNumber) : clock.seek(event.currentTarget.valueAsNumber)} />

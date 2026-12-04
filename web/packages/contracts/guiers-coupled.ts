@@ -113,7 +113,7 @@ export function coupledFrameAt(dates: readonly number[], day: number): number {
   return low;
 }
 
-export function coupledNetCapture(result: CoupledResult, frame: number, net: number): number {
+export function coupledNetCapture(result: Pick<CoupledResult, 'series' | 'shares'>, frame: number, net: number): number {
   return result.shares.reduce((total, share, i) => share.net === net
     ? total + result.series.shares[3 * (frame * result.shares.length + i) + 2]! : total, 0);
 }

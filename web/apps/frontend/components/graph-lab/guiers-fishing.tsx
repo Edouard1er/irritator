@@ -10,7 +10,7 @@ import type { GuiersCell } from '@/lib/graph-lab/guiers-native';
 import { usePlayback } from '@/lib/graph-lab/use-playback';
 import type { Position } from '../../../../packages/contracts/geo-atlas';
 import type { NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
-import type { CoupledRecovery } from '../../../../packages/contracts/guiers-coupled';
+import type { CatchTransfer, CoupledRecovery } from '../../../../packages/contracts/guiers-coupled';
 import {
   effortAt, fishingPresets, makeFishingPreset, netAt,
   type FishingCatalog, type FishingPreset, type FishingRequest, type FishingResult, type NetPhase, type NetResult,
@@ -150,6 +150,8 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
 }
 
 type Fishing = ReturnType<typeof useGuiersFishing>;
+type FishingObservation = Pick<Fishing, 'clock' | 'selectedNetId' | 'selectedBoatId' | 'selectNet' |
+  'selectBoat' | 'geometries' | 'sites' | 'nodes' | 'edges'> & { result: Omit<FishingResult, 'diagnostics'> | undefined };
 
 export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: {
   fishing: Fishing; ecologicalDay?: number | undefined; alignEcology?: (() => void) | undefined;
@@ -313,7 +315,7 @@ export function FishingLegend({ fishing }: { fishing: Fishing }) {
   </p>;
 }
 
-function boatPosition(fishing: Fishing, boat: Boat) {
+function boatPosition(fishing: FishingObservation, boat: Boat) {
   const trip = boat.trips.findLast(trip => trip.startDay <= fishing.clock.day);
   const state = trip && boatAt(trip, fishing.clock.day, fishing.edges);
   const position = state?.position ?? (state?.nodeId ? fishing.nodes.get(state.nodeId) : undefined)
@@ -328,8 +330,8 @@ function keyboard(event: KeyboardEvent, select: () => void) {
   select();
 }
 
-export function GuiersFishingOverlay({ fishing, project, zoom, layers }: {
-  fishing: Fishing; project: (coordinates: Position) => Position; zoom: number;
+export function GuiersFishingOverlay({ fishing, project, zoom, layers, technical = true }: {
+  fishing: FishingObservation; project: (coordinates: Position) => Position; zoom: number; technical?: boolean;
   layers?: { network: boolean; routes: boolean; nets: boolean; boats: boolean };
 }) {
   const { result, geometries, clock } = fishing;
@@ -377,16 +379,21 @@ export function GuiersFishingOverlay({ fishing, project, zoom, layers }: {
           aria-label={'Pirogue de pêche ' + boat.id} aria-pressed={selected}
           onPointerDown={event => event.stopPropagation()} onClick={select} onKeyDown={event => keyboard(event, select)}>
           <circle r={7} /><path d="M-5 0Q0-5 5 0Q0 5-5 0Z" />
-          {selected && <text x={9} y={-7}>{boat.id}</text>}
+          {selected && <text x={9} y={-7}>{technical ? boat.id : 'Pirogue ' + (result.boats.indexOf(boat) + 1)}</text>}
         </g>;
       })}
   </g>;
 }
 
-type RecoveryReading = { data: CoupledRecovery; dates: number[]; frame: number };
+type RecoveryReading = {
+  data: Pick<CoupledRecovery, 'beneficiaries' | 'nets' | 'series'> & {
+    transfers: Pick<CatchTransfer, 'id' | 'netId' | 'boatId' | 'beneficiaryId' | 'day' | 'kind' | 'quantityKg' | 'netBeforeKg'>[];
+  };
+  dates: number[]; frame: number; sampled?: boolean;
+};
 
-export function GuiersFishingReading({ fishing, locate, netCapture, recovery }: {
-  fishing: Fishing; locate: (id: string) => void;
+export function GuiersFishingReading({ fishing, locate, netCapture, recovery, technical = true }: {
+  fishing: FishingObservation; locate: (id: string) => void; technical?: boolean;
   netCapture?: (netId: string, day: number) => number;
   recovery?: RecoveryReading;
 }) {
@@ -398,9 +405,9 @@ export function GuiersFishingReading({ fishing, locate, netCapture, recovery }: 
   const beneficiary = recovery?.data.beneficiaries.findIndex(row => row.boatId === boat?.id) ?? -1;
   return <>
     <section className={styles.reading} aria-label="Fiche de pirogue de pêche">
-      <h2>Pirogue {boat?.id}</h2>
+      <h2>{technical && boat ? 'Pirogue ' + boat.id : 'Pirogue'}</h2>
       <label>Pirogue de pêche<select value={boat?.id ?? ''} onChange={event => fishing.selectBoat(event.target.value)}>
-        {result.boats.map(item => <option key={item.id}>{item.id}</option>)}
+        {result.boats.map((item, i) => <option key={item.id} value={item.id}>{technical ? item.id : 'Pirogue ' + (i + 1)}</option>)}
       </select></label>
       {boat && <><p>{motion?.state ? mobilityPhaseNames[motion.state.phase] : 'À l’arrêt'}
         {motion?.trip && clock.day < motion.trip.finishDay && <> · {actionNames[motion.trip.operation]}</>}</p>
@@ -412,11 +419,12 @@ export function GuiersFishingReading({ fishing, locate, netCapture, recovery }: 
           <p>Poissons récupérés à bord · <strong><GuiersValue unit="kg"
             value={recovery.data.series.boatStock[recovery.frame * recovery.data.beneficiaries.length + beneficiary]} /></strong></p>
           <details><summary>Récupérations de la pirogue</summary>
-            <GuiersRecoveryHistory seek={clock.seek} transfers={recovery.data.transfers.filter(row => row.boatId === boat.id)} />
+            <GuiersRecoveryHistory technical={technical} seek={clock.seek}
+              transfers={recovery.data.transfers.filter(row => row.boatId === boat.id)} />
           </details>
         </>}
         <GuiersNavigationDetours result={result.reserves} boatId={boat.id} />
-        <details><summary>Sorties et filets associés</summary>
+        {technical && <details><summary>Sorties et filets associés</summary>
           <ul>{boat.trips.map(trip => <li key={trip.tripId}>
             <button type="button" onClick={() => clock.seek(trip.startDay)}>{actionNames[trip.operation]} · {dayLabel(trip.startDay)}</button>
             {' '}{trip.origin} → {trip.destination}{trip.roundTrip ? ' → ' + trip.origin : ''}
@@ -424,21 +432,24 @@ export function GuiersFishingReading({ fishing, locate, netCapture, recovery }: 
           </li>)}</ul>
           {result.nets.filter(net => net.boatId === boat.id).map(net =>
             <button type="button" key={net.id} onClick={() => fishing.selectNet(net.id)}>{net.id}</button>)}
-        </details>
+        </details>}
       </>}
     </section>
-    {net && <NetReading fishing={fishing} net={net} locate={locate} netCapture={netCapture} recovery={recovery} />}
+    {net && <NetReading fishing={fishing} net={net} locate={locate} netCapture={netCapture} recovery={recovery}
+      technical={technical} />}
   </>;
 }
 
-function NetReading({ fishing, net, locate, netCapture, recovery }: {
-  fishing: Fishing; net: NetResult; locate: (id: string) => void;
+function NetReading({ fishing, net, locate, netCapture, recovery, technical }: {
+  fishing: FishingObservation; net: NetResult; locate: (id: string) => void; technical: boolean;
   netCapture: ((netId: string, day: number) => number) | undefined;
   recovery?: RecoveryReading;
 }) {
   const geometry = fishing.geometries.get(net.geometryId)!;
   const day = fishing.clock.day;
   const state = netAt(net, day, geometry.lengthKm);
+  const date = (value: number | undefined) => recovery?.sampled && value !== undefined
+    ? <time title={value + ' j'}>J{String(value).replace('.', ',')}</time> : displayDate(value);
   const last = (kind: (typeof net.events)[number]['kind']) =>
     net.events.findLast(event => event.kind === kind && event.day <= day)?.day;
   const nextRemoval = net.events.find(event => event.kind === 'remove' && event.day > day)?.day;
@@ -456,22 +467,21 @@ function NetReading({ fishing, net, locate, netCapture, recovery }: {
   const related = fishing.result?.reserves?.configuration.reserves.filter(reserve =>
     reserve.cellIds.some(id => (lengths.get(id) ?? 0) > 0));
   return <section className={styles.reading} aria-label="Fiche de filet">
-    <h2>Filet {net.id}</h2>
+    <h2>{technical ? 'Filet ' + net.id : 'Filet'}</h2>
     <label>Filet à inspecter<select value={net.id} onChange={event => fishing.selectNet(event.target.value)}>
-      {fishing.result!.nets.map(item => <option key={item.id}>{item.id}</option>)}
+      {fishing.result!.nets.map((item, i) => <option key={item.id} value={item.id}>{technical ? item.id : 'Filet ' + (i + 1)}</option>)}
     </select></label>
     <p data-current-net-phase={state.phase}><strong>{phaseNames[state.phase]}</strong> · {geometry.zoneName}</p>
     {related && <p>{net.events.length ? 'Opérations du programme validées.' : 'Aucune opération réalisée.'}
       {related.filter(row => reserveState(row, day) === 'active').map(row => ' · Interdit — Réserve active · ' + row.name)}
       {!related.length && ' Le filet se situe hors des réserves configurées.'}</p>}
     <dl>
-      <dt>Propriétaire</dt><dd>{net.ownerId}</dd>
-      <dt>Pirogue</dt><dd>{net.boatId}</dd>
+      {technical && <><dt>Propriétaire</dt><dd>{net.ownerId}</dd><dt>Pirogue</dt><dd>{net.boatId}</dd></>}
       <dt>Longueur</dt><dd>{formatGuiersNumber(geometry.lengthKm)} km</dd>
-      <dt>Pose</dt><dd>{displayDate(last('deploy'))}</dd>
-      <dt>Dernière relève</dt><dd>{displayDate(last('haul'))}</dd>
+      <dt>Pose</dt><dd>{date(last('deploy'))}</dd>
+      <dt>Dernière relève</dt><dd>{date(last('haul'))}</dd>
       <dt>{nextRemoval !== undefined ? 'Retrait à venir dans la trace' : 'Retrait'}</dt>
-      <dd>{displayDate(nextRemoval ?? last('remove'))}</dd>
+      <dd>{date(nextRemoval ?? last('remove'))}</dd>
       <dt>Immersion écoulée</dt><dd>{formatGuiersNumber(state.immersionHours)} h</dd>
       <dt>Effort cumulé</dt><dd>{formatGuiersNumber(state.cumulativeKmHours)} km·h</dd>
       {captured !== undefined && <><dt>Captures cumulées</dt><dd>{formatGuiersNumber(captured)} kg</dd></>}
@@ -484,10 +494,11 @@ function NetReading({ fishing, net, locate, netCapture, recovery }: {
       </>}
     </dl>
     {samples && <details><summary>Inventaire et récupérations du filet</summary>
-      <GuiersMassChart label={'Inventaire du filet ' + net.id} samples={samples} day={day} color="#a45c0d" />
-      <GuiersRecoveryHistory transfers={transfers} seek={fishing.clock.seek} />
+      <GuiersMassChart label={technical ? 'Inventaire du filet ' + net.id : 'Poissons dans le filet'}
+        samples={samples} day={day} color="#a45c0d" pointsOnly={Boolean(recovery?.sampled)} />
+      <GuiersRecoveryHistory technical={technical} transfers={transfers} seek={fishing.clock.seek} />
     </details>}
-    <details><summary>Détails scientifiques du filet</summary>
+    {technical && <details><summary>Détails scientifiques du filet</summary>
       <p>Filet dormant · immersion souhaitée {formatGuiersNumber(net.desiredImmersionHours)} h
         {net.meshMm === undefined ? '' : ' · maille descriptive ' + formatGuiersNumber(net.meshMm) + ' mm'}.</p>
       <p>{geometry.provenance} · calcul {fishing.result!.runId}.</p>
@@ -506,7 +517,7 @@ function NetReading({ fishing, net, locate, netCapture, recovery }: {
           return ' · ' + formatGuiersNumber(delta) + ' kg attribués';
         })()}
       </li>)}</ol>
-    </details>
+    </details>}
   </section>;
 }
 

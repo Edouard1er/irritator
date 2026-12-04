@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import dynamic from 'next/dynamic';
 import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
 import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
 import { errorText, requestApiJson } from '@/lib/api/client';
@@ -26,9 +27,11 @@ import { GuiersReserveControls, GuiersReserveReadings, reserveMapLayer, useGuier
 import graph from './graph-lab.module.css';
 import mobilityStyles from './guiers-mobility.module.css';
 import styles from './guiers-native.module.css';
+import archiveStyles from './guiers-archive.module.css';
 
 const mapFeatures: GeoAtlasFeature[] = [];
 const assetRoot = '/geography/guiers-native-';
+const GuiersArchiveWorkspace = dynamic(() => import('./guiers-archive-workspace').then(module => module.GuiersArchiveWorkspace));
 
 async function loadAsset(name: string, integrity: string, signal: AbortSignal): Promise<unknown> {
   const response = await fetch(assetRoot + name, { signal, integrity });
@@ -52,6 +55,7 @@ export function GuiersNativeWorkspace() {
   const reserveDay = fishing.visible && fishing.result ? fishing.clock.day :
     mobility.visible && mobility.result ? mobility.clock.day : undefined;
   const [coupled, setCoupled] = useState(false);
+  const [showArchives, setShowArchives] = useState(false);
   const [links, setLinks] = useState<GuiersLink[]>();
   const [linksError, setLinksError] = useState<string>();
   const [referenceError, setReferenceError] = useState<string>();
@@ -162,6 +166,16 @@ export function GuiersNativeWorkspace() {
 
   return <main className={graph.surface}>
     <div className={`${graph.workspace} ${styles.workspace}`}>
+      <div className={archiveStyles.access}>
+        <button type="button" aria-pressed={showArchives} disabled={!reference} onClick={() => {
+          clock.pause();
+          mobility.clock.pause();
+          fishing.clock.pause();
+          setShowArchives(value => !value);
+        }}>{showArchives ? 'Revenir au parcours historique' : 'Expériences avec renouvellement des poissons'}</button>
+      </div>
+      {showArchives && reference && <GuiersArchiveWorkspace reference={reference} links={links} />}
+      <div hidden={showArchives}>
       <header className={styles.header}>
         <div>
           <h1>{coupled ? 'Diffusion et pêche dans le lac de Guiers' : 'Diffusion dans le lac de Guiers'}</h1>
@@ -329,6 +343,7 @@ export function GuiersNativeWorkspace() {
         <GuiersProvenance run={run} frame={frame} />
       </SpatialFullscreen>}
       </>}
+      </div>
     </div>
   </main>;
 }
