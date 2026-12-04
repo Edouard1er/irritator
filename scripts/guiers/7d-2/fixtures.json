@@ -1,0 +1,23 @@
+{
+  "profile": "P1-7D.2",
+  "quantumDensity": 0.0005,
+  "defaults": { "areaKm2": 1, "initialBiomassKg": 20, "growthPerDay": 0.1, "capacityDensityKgKm2": 100, "beta": 0.05, "sampleStepDay": 0.1, "endDay": 7 },
+  "analyticEffortsKm": [0, 1, 2, 4],
+  "cases": {
+    "RDH0": { "cells": [{ "initialBiomassKg": 5, "growthPerDay": 0 }, { "growthPerDay": 0 }], "edges": [[0, 1, 0.05]] },
+    "RDH1": { "cells": [{ "initialBiomassKg": 5 }, {}], "edges": [[0, 1, 0.05]] },
+    "RDH2": { "cells": [{ "growthPerDay": 0 }], "shares": [[0, 0, 1]], "ops": [[0, 0, 0], [0.5, 0, 1], [1, 0, 2]], "endDay": 1 },
+    "RDH3": { "cells": [{}], "shares": [[0, 0, 1]], "ops": [[0, 0, 0]], "endDay": 90, "sampleStepDay": 1 },
+    "RDH4": { "cells": [{}], "shares": [[0, 0, 2]], "ops": [[0, 0, 0]] },
+    "RDH5": { "cells": [{}], "shares": [[0, 0, 4]], "ops": [[0, 0, 0]], "endDay": 90, "sampleStepDay": 1 },
+    "RDH6": { "cells": [{ "initialBiomassKg": 5 }, {}], "edges": [[0, 1, 0.05]], "shares": [[0, 1, 1]], "ops": [[0, 0, 0]] },
+    "RDH7": { "cells": [{ "initialBiomassKg": 0 }, {}], "edges": [[0, 1, 0.05]], "shares": [[0, 0, 1]], "ops": [[0, 0, 0]] },
+    "RDH8": { "cells": [{ "initialBiomassKg": 120 }], "shares": [[0, 0, 1]], "ops": [[0, 0, 0]] },
+    "RDH9": { "cells": [{}], "shares": [[0, 0, 1], [1, 0, 0.5]], "ops": [[0, 0, 0], [0, 1, 0], [0.5, 0, 1], [0.5, 1, 2], [1, 0, 2]], "endDay": 1 },
+    "RDH10": { "cells": [{}], "shares": [[0, 0, 1]], "ops": [[0, 0, 0], [0.5, 0, 1], [1, 0, 2]], "endDay": 1 },
+    "RDH11": { "cells": [{ "initialBiomassKg": 5 }, {}], "edges": [[0, 1, 0.05]], "shares": [[0, 0, 1]], "ops": [[0, 0, 0], [0.5, 0, 2], [1, 0, 0]], "protectedCell": 0, "closureDay": 0.5, "reopeningDay": 1, "endDay": 2 },
+    "RDH12": { "cells": [{ "areaKm2": 0.000004256699646, "initialBiomassKg": 0.00008513399292 }, {}], "edges": [[0, 1, 0.000001]], "shares": [[0, 0, 0.000001]], "ops": [[0, 0, 0]] },
+    "RDH13": { "cells": [{ "initialBiomassKg": 20 }, { "initialBiomassKg": 20 }], "edges": [[0, 1, 0.05]], "shares": [[0, 0, 1], [1, 1, 1]], "ops": [[0, 0, 0], [0, 1, 0], [0.5, 0, 1], [0.5, 1, 2]], "endDay": 1 },
+    "RDH14": { "cells": [{ "areaKm2": 0.5, "initialBiomassKg": 2.5, "growthPerDay": 0.07, "capacityDensityKgKm2": 70 }, { "areaKm2": 2, "initialBiomassKg": 40, "growthPerDay": 0.12, "capacityDensityKgKm2": 110 }], "edges": [[0, 1, 0.05]], "shares": [[0, 1, 1]], "ops": [[0, 0, 0]] }
+  }
+}
