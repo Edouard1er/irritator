@@ -11,6 +11,7 @@ using irt::model_id;
 using graph_native::require_native;
 using graph_native::run_error;
 inline constexpr auto absent = irt::undefined<model_id>();
+inline constexpr unsigned unconditional = std::numeric_limits<unsigned>::max();
 
 enum class kind { departure, navigation, recovery, landing, sale, receipt };
 inline constexpr const char* kinds[] = { "departure", "navigation", "recovery", "landing", "sale", "receipt" };
@@ -27,6 +28,7 @@ struct operation {
     model_id source;
     double distance = 0., hours = 0.;
     unsigned order = 0;
+    unsigned opportunity = unconditional;
 };
 
 struct settings {
@@ -42,11 +44,13 @@ class accounts {
         model_id window = absent, previous_cash = absent;
         double initial = 0.;
         state previous{};
+        unsigned opportunity = unconditional;
     };
+    enum class resolution { pending, realized, zero, cancelled };
     struct posting {
         operation op;
         model_id done, quantity, amount;
-        bool emitted = false;
+        resolution status = resolution::pending;
     };
     struct transaction {
         unsigned posting;
@@ -56,7 +60,8 @@ class accounts {
     struct reading { double day; unsigned boat; state value; };
 
 public:
-    accounts(irt::simulation& sim, const settings& configuration, std::vector<operation> operations)
+    accounts(irt::simulation& sim, const settings& configuration, std::vector<operation> operations,
+             const std::vector<model_id>& openings = {})
         : m_sim(sim), m_detailed(configuration.detailed)
     {
         m_sink = make<irt::counter>();
@@ -81,12 +86,23 @@ public:
             // 9A.1 orders equivalent navigation sources by their exported ID.
             return std::to_string(irt::ordinal(a.source)) < std::to_string(irt::ordinal(b.source));
         });
-        std::map<std::pair<double, unsigned>, model_id> dates;
+        using date_key = std::pair<double, unsigned>;
+        struct dated_operation { model_id last = absent; unsigned opportunity = unconditional; };
+        std::map<date_key, dated_operation> dates;
         for (unsigned id = 0; id < operations.size(); ++id) {
             const auto& op = operations[id];
             auto& account = m_boats.at(op.boat);
             const auto& price = configuration.boats[op.boat];
-            auto& previous = dates.try_emplace({op.day, op.boat}, absent).first->second;
+            auto& date = dates.try_emplace({op.day, op.boat}, absent, op.opportunity).first->second;
+            if (date.opportunity != op.opportunity)
+                throw std::invalid_argument("Conditional operations overlap on an account date");
+            auto& previous = date.last;
+            if (op.opportunity != account.opportunity) {
+                if (account.window != absent || op.opportunity == unconditional)
+                    throw std::invalid_argument("Conditional opportunity has an open inventory dependency");
+                account.previous_cash = openings.at(op.opportunity);
+                account.opportunity = op.opportunity;
+            }
 
             if (op.type == kind::recovery) {
                 if (!net_dates.emplace(op.net, op.day).second)
@@ -160,11 +176,43 @@ public:
         m_requested_days.insert(configuration.reads.begin(), configuration.reads.end());
         for (const auto day : configuration.reads)
             for (unsigned b = 0; b < m_boats.size(); ++b)
-                dates.try_emplace({day, b}, absent);
-        for (const auto& [date, last] : dates) {
-            link(last == absent ? pulse(1., date.first) : last, m_boats[date.second].cash, 1);
+                dates.try_emplace({day, b});
+        for (const auto& [date, entry] : dates) {
+            link(entry.last == absent ? pulse(1., date.first) : entry.last, m_boats[date.second].cash, 1);
             m_expected_reads.insert(date);
+            if (entry.opportunity != unconditional) {
+                m_opportunity_reads[entry.opportunity].push_back(date);
+                // A missing source cannot make its deadline disappear from DEVS time.
+                link(pulse(0., date.first), m_sink, 0);
+            }
         }
+    }
+
+    model_id completion(unsigned opportunity)
+    {
+        const auto [last, cash] = m_completion.at(opportunity);
+        if (last == cash) return cash;
+        const auto result = numeric(0, 3);
+        link(cash, result, 0);
+        link(last, result, 1);
+        return result;
+    }
+
+    void verdict(unsigned opportunity, bool allowed)
+    {
+        if (!m_verdicts.emplace(opportunity, allowed).second)
+            throw run_error("ECONOMIC_PROTOCOL", "Duplicate opportunity verdict");
+        if (allowed) return;
+        for (const auto index : m_opportunity_posts.at(opportunity)) {
+            auto& post = m_posts[index];
+            if (post.status != resolution::pending)
+                throw run_error("ECONOMIC_PROTOCOL", "Cancellation after economic publication");
+            post.status = resolution::cancelled;
+            resolve_pending(post.op.day);
+        }
+        for (const auto& date : m_opportunity_reads.at(opportunity))
+            if (m_expected_reads.erase(date) != 1)
+                throw run_error("ECONOMIC_PROTOCOL", "Cancellation after account closure");
     }
 
     void start()
@@ -305,6 +353,10 @@ private:
     model_id record(operation op, model_id done, model_id quantity, model_id amount = absent)
     {
         link(done, m_sink, 0);
+        if (op.opportunity != unconditional) {
+            m_opportunity_posts[op.opportunity].push_back(static_cast<unsigned>(m_posts.size()));
+            m_completion[op.opportunity] = {done, m_boats[op.boat].previous_cash};
+        }
         m_posts.push_back({op, done, quantity, amount});
         return done;
     }
@@ -349,15 +401,16 @@ private:
     void observe_post(unsigned i, double day)
     {
         auto& post = m_posts[i];
-        if (post.emitted || post.op.day != day)
+        if (post.status != resolution::pending || post.op.day != day ||
+            (post.op.opportunity != unconditional &&
+             (!m_verdicts.contains(post.op.opportunity) || !m_verdicts.at(post.op.opportunity))))
             throw run_error("ECONOMIC_PROTOCOL", "Duplicate or mistimed native posting");
-        post.emitted = true;
-        const auto remaining = m_pending.find(day);
-        if (--remaining->second == 0) m_pending.erase(remaining);
+        resolve_pending(day);
         auto& account = m_boats[post.op.boat];
         const auto value = read(account);
         const auto quantity = post.quantity == absent ? 1. : result(post.quantity);
         const auto amount = post.amount == absent ? 0. : result(post.amount);
+        post.status = quantity == 0. ? resolution::zero : resolution::realized;
         check(value, account.initial);
         // Empty lots acknowledge the protocol without booking a transaction.
         if (quantity != 0. || post.op.type < kind::landing) {
@@ -365,6 +418,20 @@ private:
             if (m_detailed) m_transactions.push_back({i, quantity, amount, account.previous, value});
         }
         account.previous = value;
+    }
+
+    void resolve_pending(double day)
+    {
+        const auto remaining = m_pending.find(day);
+        if (remaining == m_pending.end())
+            throw run_error("ECONOMIC_PROTOCOL", "Unexpected posting resolution");
+        if (--remaining->second == 0) m_pending.erase(remaining);
+    }
+
+    static std::string posting_id(const operation& op)
+    {
+        return std::string(kinds[static_cast<unsigned>(op.type)]) + ":" +
+            std::to_string(op.boat) + ":" + std::to_string(op.trip) + ":" + std::to_string(op.stage);
     }
 
     template<class Writer>
@@ -385,6 +452,10 @@ private:
     std::map<irt::output_port_id, unsigned> m_outputs, m_read_ports;
     std::set<std::pair<double, unsigned>> m_expected_reads;
     std::map<double, unsigned> m_pending;
+    std::map<unsigned, std::vector<unsigned>> m_opportunity_posts;
+    std::map<unsigned, std::vector<std::pair<double, unsigned>>> m_opportunity_reads;
+    std::map<unsigned, std::pair<model_id, model_id>> m_completion;
+    std::map<unsigned, bool> m_verdicts;
     std::vector<transaction> m_transactions;
     std::vector<reading> m_reads;
     std::set<double> m_requested_days;
@@ -399,7 +470,8 @@ void accounts::write(Writer& writer) const
 {
     writer.Key("nativeEconomy"); writer.StartObject();
     writer.Key("schemaVersion"); writer.Uint(1);
-    writer.Key("provenance"); writer.String("native-devs-static-9a-n-v1");
+    writer.Key("provenance"); writer.String(m_opportunity_posts.empty() ?
+        "native-devs-static-9a-n-v1" : "native-devs-conditional-9b.1-v1");
     writer.Key("detailed"); writer.Bool(m_detailed);
     writer.Key("models"); writer.Uint(static_cast<unsigned>(m_models.size()));
     writer.Key("connections"); writer.Uint(connections);
@@ -411,6 +483,20 @@ void accounts::write(Writer& writer) const
     for (const auto* key : {"recoveredKg", "aboardKg", "ashoreKg", "soldKg",
                             "revenue", "receipts", "expenses", "cash"}) writer.String(key);
     writer.EndArray();
+    if (!m_opportunity_posts.empty()) {
+        writer.Key("conditionalOperations"); writer.StartArray();
+        const char* statuses[] = {"pending", "realized", "realized-zero", "cancelled"};
+        for (const auto& post : m_posts) {
+            if (post.op.opportunity == unconditional) continue;
+            writer.StartObject();
+            writer.Key("id"); writer.String(posting_id(post.op).c_str());
+            writer.Key("opportunity"); writer.Uint(post.op.opportunity);
+            writer.Key("day"); writer.Double(post.op.day);
+            writer.Key("status"); writer.String(statuses[static_cast<unsigned>(post.status)]);
+            writer.EndObject();
+        }
+        writer.EndArray();
+    }
     writer.Key("accounts"); writer.StartArray();
     for (const auto& account : m_boats) write_state(writer, read(account));
     writer.EndArray();
@@ -436,9 +522,7 @@ void accounts::write(Writer& writer) const
             const auto& op = m_posts[tx.posting].op;
             writer.StartObject();
             writer.Key("kind"); writer.String(kinds[static_cast<unsigned>(op.type)]);
-            const auto id = std::string(kinds[static_cast<unsigned>(op.type)]) + ":" +
-                std::to_string(op.boat) + ":" + std::to_string(op.trip) + ":" + std::to_string(op.stage);
-            writer.Key("id"); writer.String(id.c_str());
+            writer.Key("id"); writer.String(posting_id(op).c_str());
             writer.Key("day"); writer.Double(op.day);
             writer.Key("boat"); writer.Uint(op.boat);
             writer.Key("trip"); writer.Uint(op.trip);

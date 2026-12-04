@@ -23,7 +23,8 @@ Le [plan expérimental](PLAN_EXPERIMENTAL.md) et la [matrice de capitalisation v
 | **8D** | Accessibilité et habitats liés au Typha, après qualification des données et des hypothèses. |
 | **9A** | Comptabilité 9A.1 qualifiée sur les fixtures et les traces étudiées. Réévaluation locale des ventes, coûts et trésoreries dans `/guiers-natif`, avec comparaison des programmes et hypothèses paramétrables. [Rapport 9A](../GRAPHE_INCREMENT_9A_ECONOMIE_PECHE.md) |
 | **9A-N** | Composition expérimentale de primitives Parallel DEVS sur le couplage historique 8C.2. Inventaires, vente immédiate, dépenses aux événements exécutés et trésorerie accessible à la fermeture du compte. Les programmes adaptatifs demanderont des confirmations dynamiques. [Rapport 9A-N](../GRAPHE_INCREMENT_9A_N_ECONOMIE_NATIVE.md) |
-| **9B** | Comportements et décisions des pêcheurs. Distinguer les observations locales et anticipations des acteurs des écritures économiques réalisées. Étudier la contrainte de trésorerie au départ et qualifier ses effets propres. |
+| **9B.1** | Décision A-D. Une lecture causale de la trésorerie autorise ou annule un cycle autonome de pose, relève éventuelle et retrait. Couplage natif 8C.2 et 9A-N qualifié sur H sans croissance, pour une, deux, cinq et dix pirogues. Les résultats expérimentaux distinguent coûts anticipés, dépenses réalisées et opérations annulées. [Rapport 9B.1](../GRAPHE_INCREMENT_9B_1_DECISION_DEPART.md) |
+| **9B.2** | Comparer des destinations admissibles à partir d’observations et d’estimations accessibles à la pirogue. Distinguer génération des alternatives, admissibilité, évaluation prospective, sélection et exécution. |
 | **Calibration Guiers** | Chantier distinct. Préparer les observations conjointes de biomasse, effort, captures, ventes et dépenses. [Note de préparation](NOTE_CALIBRATION_GUIERS.md) |
 | **9C** | Surveillance et conformité. |
 | **10** | Modélisation réflexive T*. |
