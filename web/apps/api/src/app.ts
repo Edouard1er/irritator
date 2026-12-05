@@ -9,6 +9,7 @@ import { genericGraphRoutes } from './routes/graph-generic.js';
 import { localGuiersRoutes } from './routes/local-guiers.js';
 import { guiersMobilityRoutes } from './routes/guiers-mobility.js';
 import { guiersFishingRoutes } from './routes/guiers-fishing.js';
+import { guiersWorkshopRoutes } from './routes/guiers-workshop.js';
 
 export function buildApp(config: Config = readConfig(), engine: Engine = new ProcessEngine(config),
   logger: FastifyServerOptions['logger'] = false) {
@@ -30,6 +31,7 @@ export function buildApp(config: Config = readConfig(), engine: Engine = new Pro
   genericGraphRoutes(app, engine);
   guiersMobilityRoutes(app, engine);
   guiersFishingRoutes(app, engine);
+  guiersWorkshopRoutes(app, engine);
   if (config.localGuiers || config.guiersPerimeter) localGuiersRoutes(app, engine, config);
   app.addHook('onClose',async()=>engine.close());
   return app;

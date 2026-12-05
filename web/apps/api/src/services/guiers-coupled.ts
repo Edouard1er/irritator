@@ -94,8 +94,9 @@ const close = (a: number, b: number, tolerance = 1e-9) => Math.abs(a - b) <= tol
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const inconsistency = () => new Error('Résultat couplé natif incomplet ou incohérent.');
 
-export function readCoupledResult(value: unknown, plan: ReturnType<typeof planCoupled>): Omit<CoupledResult, 'runId'> {
-  const activity = readFishingResult(value, plan.fishing);
+export function readCoupledResult(value: unknown, plan: ReturnType<typeof planCoupled>,
+  executed?: ReadonlySet<number>): Omit<CoupledResult, 'runId'> {
+  const activity = readFishingResult(value, plan.fishing, executed);
   const raw = value as { coupled?: Record<string, unknown>; nativeMs: number };
   const data = raw.coupled;
   if (!data || typeof data.engineVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(data.engineVersion) ||

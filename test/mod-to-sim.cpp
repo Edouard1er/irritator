@@ -3490,6 +3490,39 @@ int main()
         expect(same_buffers(first, json_save_component(mod, *read)));
     };
 
+    "json: event model real and integer parameters survive a round trip"_test = [] {
+        irt::modeling mod;
+        const std::array<double, 4> reals{ 1.25, -2.5, 3.75, -4.125 };
+        const std::array<irt::i64, 4> integers{ 17, -31, 45, -63 };
+        const auto id = mod.ids.write([&](auto& ids) {
+            const auto id = ids.alloc_generic_component();
+            auto& gen = ids.generic_components.get(ids.components[id].id.generic_id);
+            auto& memory = gen.alloc(irt::dynamics_type::value_memory);
+            auto& params = gen.children_parameters[gen.children.get_id(memory)];
+            for (int i = 0; i < 4; ++i) {
+                params.reals[i] = reals[i];
+                params.integers[i] = integers[i];
+            }
+            return id;
+        });
+
+        const auto first = json_save_component(mod, id);
+        const auto read = json_load_component(
+          mod, std::string_view(first.data(), first.size()));
+        expect(fatal(read.has_value()));
+        mod.ids.read([&](const auto& ids, auto) {
+            const auto& gen = ids.generic_components.get(ids.components[*read].id.generic_id);
+            expect(fatal(eq(gen.children.ssize(), 1)));
+            const auto& child = *gen.children.begin();
+            const auto& params = gen.children_parameters[gen.children.get_id(child)];
+            for (int i = 0; i < 4; ++i) {
+                expect(eq(params.reals[i], reals[i]));
+                expect(eq(params.integers[i], integers[i]));
+            }
+        });
+        expect(same_buffers(first, json_save_component(mod, *read)));
+    };
+
     "json: the priority selections survive a round trip"_test = [] {
         irt::modeling mod;
 

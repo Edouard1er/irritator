@@ -185,7 +185,7 @@ export function evaluateEconomy(trace: EconomicTrace, input: EconomicParameters,
     checkQuantity(day, sourceId);
     const account = accounts.get(boatId);
     if (!account) throw new Error(`Pirogue inconnue · ${boatId}.`);
-    const common = { boatId, tripId, netId, day, sourceId, dateSource: 'native' as const };
+    const common = { boatId, tripId, ...(netId === undefined ? {} : { netId }), day, sourceId, dateSource: 'native' as const };
     switch (event.kind) {
       case 'departure':
         book({ ...common, type: 'departure', quantity: 1, unit: 'sortie', unitPrice: tripCost,
@@ -214,7 +214,7 @@ export function evaluateEconomy(trace: EconomicTrace, input: EconomicParameters,
           cashDirection: 'none', provenance: 'Transfert natif 8C.2' });
         break;
       case 'base-return':
-        if (parameters.landing.value === 'base-return') book({ ...common, netId: undefined, type: 'landing', quantity: 0,
+        if (parameters.landing.value === 'base-return') book({ boatId, tripId, day, sourceId, dateSource: 'native', type: 'landing', quantity: 0,
           unit: 'kg', unitPrice: null, cashDirection: 'none', provenance: 'Fin native d’un aller-retour au site initial de la pirogue' });
         break;
     }

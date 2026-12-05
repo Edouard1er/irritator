@@ -4,7 +4,11 @@ import path from 'node:path';
 const config: NextConfig = {
   reactStrictMode: true,
   // Shared contracts use NodeNext .js specifiers and ship TypeScript sources.
-  experimental: { extensionAlias: { '.js': ['.ts', '.tsx', '.js'] } },
+  experimental: {
+    extensionAlias: { '.js': ['.ts', '.tsx', '.js'] },
+    // Let Fastify return its bounded workshop timeout and typed native diagnostics.
+    ...(process.env.GUIERS_10F_ARCHIVES_ONLY === '0' ? { proxyTimeout: 45_000 } : {}),
+  },
   outputFileTracingRoot: path.resolve(import.meta.dirname, '../..'),
   turbopack: { root: path.resolve(import.meta.dirname, '../..') },
   async rewrites() {
@@ -16,6 +20,7 @@ const config: NextConfig = {
       { source: '/api/v2/guiers-mobility/:path*', destination: `${api}/api/v2/guiers-mobility/:path*` },
       { source: '/api/v2/guiers-fishing/:path*', destination: `${api}/api/v2/guiers-fishing/:path*` },
       { source: '/api/v2/guiers-coupled/run', destination: `${api}/api/v2/guiers-coupled/run` },
+      { source: '/api/v2/guiers-atelier/:path*', destination: `${api}/api/v2/guiers-atelier/:path*` },
     ];
   },
 };

@@ -1,0 +1,62 @@
+.workshop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+  color: var(--ink, #1d2a2d);
+}
+.heading, .actions, .decision header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem 1rem;
+}
+.heading, .decision header { justify-content: space-between; }
+.heading h1, .heading h2, .heading p, .decision h4 { margin: 0; }
+.heading p { margin-top: .25rem; }
+.workshop button, .workshop select, .workshop input { max-width: 100%; }
+.workshop button[aria-pressed="true"] { outline: 2px solid #18706a; outline-offset: 2px; }
+.settings, .fisher, .map {
+  min-width: 0;
+  background: var(--surface, #fff);
+  border: 1px solid var(--line, #c9d5d4);
+  border-radius: .65rem;
+  padding: 1rem;
+}
+.workshop fieldset { min-width: 0; padding: .7rem; border: 1px solid #bfcecd; border-radius: .45rem; }
+.fields, .metrics, .outcomes {
+  display: grid;
+  gap: .75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+.fields { margin: .45rem 0; }
+.fields label, .timeline { display: grid; min-width: 0; gap: .25rem; }
+.fields select, .fields input { width: 100%; min-width: 0; }
+.actions > label { min-width: 0; max-width: 100%; }
+.timeline input { width: 100%; }
+.settings > .actions { margin-top: .75rem; }
+.map .settings { margin-block: .65rem; }
+.mapBody, .projection { padding-top: .5rem; }
+.projection { font-size: 1.15rem; }
+.projection svg { min-height: min(58vh, 42rem); }
+.legend { margin: .5rem 0 0; }
+.metrics > div, .outcomes section {
+  background: var(--surface-soft, #edf5f2);
+  border-radius: .4rem;
+  padding: .7rem;
+  min-width: 0;
+}
+.metrics dt { font-size: .9rem; }
+.metrics dd { margin: .15rem 0 0; font-size: 1.25rem; font-weight: 650; }
+.decision { border-top: 1px solid #c9d5d4; margin-top: .8rem; padding-top: .8rem; }
+.outcomes h5 { font-size: 1rem; margin: 0; }
+.outcomes p { margin: .45rem 0 0; }
+.workshop table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.workshop td, .workshop th { padding: .35rem; text-align: left; border-bottom: 1px solid #c9d5d4; }
+.workshop caption { text-align: left; font-weight: 600; padding: .5rem 0; }
+.trace { margin: .65rem 0; }
+.trace pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 35rem; overflow: auto; font-size: .85rem; }
+@media (max-width: 640px) {
+  .settings, .fisher, .map { padding: .65rem; }
+  .workshop td, .workshop th { padding: .2rem; overflow-wrap: anywhere; }
+}

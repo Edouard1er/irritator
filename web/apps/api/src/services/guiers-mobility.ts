@@ -186,7 +186,7 @@ function boatResult(trip: Trip, emissions: Emission[]): BoatResult {
 }
 
 export function readMobilityResult(value: unknown, plan: ReturnType<typeof planMobility>,
-  fishing?: { nets: number; operations: number }): Omit<MobilityResult, 'runId'> {
+  fishing?: { nets: number; operations: number; executed?: ReadonlySet<number> }): Omit<MobilityResult, 'runId'> {
   const native = value as Record<string, unknown> | null;
   function measurement(value: unknown): value is number {
     return typeof value === 'number' && Number.isFinite(value) && value >= 0;
@@ -194,9 +194,9 @@ export function readMobilityResult(value: unknown, plan: ReturnType<typeof planM
   if (!native || native.schemaVersion !== 1 || native.source !== 'irritator-native' ||
       native.observation !== (fishing ? 'constant-queue-hsm-output-watch' : 'constant-queue-output-watch') ||
       native.nativeModels !== plan.count + (fishing?.nets ?? 0) ||
-      !Array.isArray(native.emissions) || native.emissions.length !== plan.count ||
+      !Array.isArray(native.emissions) || (fishing?.executed === undefined && native.emissions.length !== plan.count) ||
       !measurement(native.nativeSteps) || !Number.isInteger(native.nativeSteps) ||
-      native.nativeSteps < (plan.count > 0 ? 1 : 0) || native.nativeSteps > plan.count + (fishing?.operations ?? 0) ||
+      native.nativeSteps < (native.emissions.length > 0 ? 1 : 0) || native.nativeSteps > plan.count + (fishing?.operations ?? 0) ||
       !measurement(native.nativeMs) || !measurement(native.collectionMs) ||
       native.collectionMs > native.nativeMs) throw new Error('Résultat natif de mobilité invalide.');
   const traces: Emission[][] = plan.trips.map(() => []);
@@ -213,7 +213,8 @@ export function readMobilityResult(value: unknown, plan: ReturnType<typeof planM
       throw new Error('Identifiants ou dates des émissions invalides.');
     const trip = plan.trips[boatIndex];
     const trace = traces[boatIndex];
-    if (!trip || !trace || stage !== trace.length || stage > trip.stages.length)
+    if (!trip || !trace || (fishing?.executed && !fishing.executed.has(boatIndex)) ||
+        stage !== trace.length || stage > trip.stages.length)
       throw new Error('Étape native de mobilité inattendue.');
     const previous = trace.at(-1);
     const delay = trip.stages[stage - 1];
@@ -228,13 +229,14 @@ export function readMobilityResult(value: unknown, plan: ReturnType<typeof planM
     previousDay = day;
     previousBoat = boatIndex;
   }
-  if (traces.some((trace, i) => trace.length !== plan.trips[i]!.stages.length + 1))
+  if (traces.some((trace, i) => trace.length !==
+    (fishing?.executed && !fishing.executed.has(i) ? 0 : plan.trips[i]!.stages.length + 1)))
     throw new Error('Chronologie native de mobilité incomplète.');
   return {
     schemaVersion: 1, graphId: plan.request.graphId, endDay: plan.request.endDay,
     ...(plan.reserves ? { reserves: plan.reserves, configuration: plan.request } : {}),
     source: 'irritator-native', observation: 'constant-queue-output-watch',
-    boats: plan.trips.map((trip, i) => boatResult(trip, traces[i]!)),
+    boats: plan.trips.flatMap((trip, i) => traces[i]!.length ? [boatResult(trip, traces[i]!)] : []),
     diagnostics: { nativeModels: Number(native.nativeModels), nativeEmissions: native.emissions.length,
       nativeSteps: native.nativeSteps, nativeMs: native.nativeMs, collectionMs: native.collectionMs, routingMs: plan.routingMs },
   };

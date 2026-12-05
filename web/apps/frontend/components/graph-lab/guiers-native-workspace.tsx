@@ -43,7 +43,11 @@ function sha256Integrity(hex: string) {
   return 'sha256-' + btoa(hex.replace(/../g, byte => String.fromCharCode(parseInt(byte, 16))));
 }
 
-export function GuiersNativeWorkspace() {
+const GuiersWorkshop = dynamic(() => import('./guiers-workshop').then(module => module.GuiersWorkshop));
+
+export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = false }: {
+  workshopOpen?: boolean; archivesOnly?: boolean;
+}) {
   const reserves = useGuiersReserves();
   const mobility = useGuiersMobility(reserves.configuration);
   const [reference, setReference] = useState<GuiersReference>();
@@ -57,6 +61,8 @@ export function GuiersNativeWorkspace() {
   const [coupled, setCoupled] = useState(false);
   const [showArchives, setShowArchives] = useState(false);
   const [showEconomy, setShowEconomy] = useState(false);
+  const [showWorkshop, setShowWorkshop] = useState(workshopOpen);
+  const [workshopVisited, setWorkshopVisited] = useState(workshopOpen);
   const [links, setLinks] = useState<GuiersLink[]>();
   const [linksError, setLinksError] = useState<string>();
   const [referenceError, setReferenceError] = useState<string>();
@@ -168,11 +174,21 @@ export function GuiersNativeWorkspace() {
   return <main className={graph.surface}>
     <div className={`${graph.workspace} ${styles.workspace}`}>
       <div className={archiveStyles.access}>
+        <button type="button" aria-pressed={showWorkshop} disabled={!reference} onClick={() => {
+          clock.pause();
+          mobility.clock.pause();
+          fishing.clock.pause();
+          setShowArchives(false);
+          setShowEconomy(false);
+          setShowWorkshop(value => !value);
+          setWorkshopVisited(true);
+        }}>{showWorkshop ? 'Revenir au parcours historique' : 'Atelier pêche et décisions'}</button>
         <button type="button" aria-pressed={showArchives} disabled={!reference} onClick={() => {
           clock.pause();
           mobility.clock.pause();
           fishing.clock.pause();
           setShowArchives(value => !value);
+          setShowWorkshop(false);
           setShowEconomy(false);
         }}>{showArchives ? 'Revenir au parcours historique' : 'Expériences avec renouvellement des poissons'}</button>
         <button type="button" aria-pressed={showEconomy} disabled={!reference} onClick={() => {
@@ -180,18 +196,25 @@ export function GuiersNativeWorkspace() {
           mobility.clock.pause();
           fishing.clock.pause();
           setShowArchives(true);
+          setShowWorkshop(false);
           setShowEconomy(value => !value);
         }}>Économie de la pêche</button>
       </div>
       {showArchives && reference && <GuiersArchiveWorkspace reference={reference} links={links} economyOpen={showEconomy} />}
-      <div hidden={showArchives}>
+      {workshopVisited && reference && <div hidden={!showWorkshop}>
+        <GuiersWorkshop reference={reference} links={links} sig={sig} archivesOnly={archivesOnly} />
+      </div>}
+      {showWorkshop && !reference && <p role={referenceError ? 'alert' : 'status'}>
+        {referenceError ?? 'Chargement de la géographie de référence…'}
+      </p>}
+      <div hidden={showArchives || showWorkshop}>
       <header className={styles.header}>
         <div>
           <h1>{coupled ? 'Diffusion et pêche dans le lac de Guiers' : 'Diffusion dans le lac de Guiers'}</h1>
           <p>{coupled ? 'Biomasse, activités de pêche et captures dans une même simulation.' :
             'Biomasse et densité simulées sur 100 jours.'}</p>
         </div>
-        {!coupled && <div className={styles.runControls} aria-label="Exécution native">
+        {!coupled && !archivesOnly && <div className={styles.runControls} aria-label="Exécution native">
           <label>Dates à collecter
             <select disabled={collectFlux || pendingStep !== undefined} value={requestedStep}
               onChange={event => setStep(event.target.value === '1' ? 1 : 0.1)}>
@@ -215,7 +238,7 @@ export function GuiersNativeWorkspace() {
       {!referenceError && !reference && <p role="status">Chargement de la géographie de référence…</p>}
       {linksError && <p className={graph.notice} role="alert">Interfaces géographiques indisponibles. {linksError}</p>}
       <label className={styles.boundaries}>
-        <input type="checkbox" checked={coupled} disabled={!reference} onChange={event => {
+        <input type="checkbox" checked={coupled} disabled={!reference || archivesOnly} onChange={event => {
           clock.pause();
           mobility.clock.pause();
           fishing.clock.pause();
@@ -233,12 +256,12 @@ export function GuiersNativeWorkspace() {
         <SpatialFullscreen exclusive active label="Carte" className={styles.fullMap} toolbarClassName={styles.fullscreenToolbar}>
         {run && <PlaybackPanel clock={clock} result={run.result} speed={speed} onSpeed={setSpeed} grid={{ days: run.days, index }} />}
         <label className={styles.boundaries}>
-          <input type="checkbox" checked={mobility.visible} onChange={event => mobility.show(event.target.checked)} />
+          <input type="checkbox" checked={mobility.visible} disabled={archivesOnly} onChange={event => mobility.show(event.target.checked)} />
           Pirogues et déplacements
         </label>
         {mobility.visible && <GuiersMobilityControls mobility={mobility} ecologicalDay={run?.days[index]} />}
         <label className={styles.boundaries}>
-          <input type="checkbox" checked={fishing.visible} onChange={event => fishing.show(event.target.checked)} />
+          <input type="checkbox" checked={fishing.visible} disabled={archivesOnly} onChange={event => fishing.show(event.target.checked)} />
           Activités de pêche et filets
         </label>
         {fishing.visible && <GuiersFishingControls fishing={fishing} ecologicalDay={run?.days[index]}

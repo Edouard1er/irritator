@@ -330,13 +330,15 @@ function keyboard(event: KeyboardEvent, select: () => void) {
   select();
 }
 
-export function GuiersFishingOverlay({ fishing, project, zoom, layers, technical = true }: {
-  fishing: FishingObservation; project: (coordinates: Position) => Position; zoom: number; technical?: boolean;
+export function GuiersFishingOverlay({ fishing, project, zoom, layers, technical = true, elapsedOnly = false }: {
+  fishing: FishingObservation; project: (coordinates: Position) => Position; zoom: number; technical?: boolean; elapsedOnly?: boolean;
   layers?: { network: boolean; routes: boolean; nets: boolean; boats: boolean };
 }) {
   const { result, geometries, clock } = fishing;
+  const routeDay = elapsedOnly ? clock.day : Infinity;
   const planned = useMemo(() => new Set(result?.boats.flatMap(boat =>
-    boat.trips.flatMap(trip => trip.segments.map(segment => segment.edgeId)))), [result]);
+    boat.trips.flatMap(trip => trip.segments.filter(segment => segment.toDay <= routeDay)
+      .map(segment => segment.edgeId)))), [result, routeDay]);
   if (!result) return null;
   const line = (coordinates: Position[]) => coordinates.map(point => project(point).join(',')).join(' ');
   return <g aria-label="Filets et sorties de pêche" className={styles.overlay}>

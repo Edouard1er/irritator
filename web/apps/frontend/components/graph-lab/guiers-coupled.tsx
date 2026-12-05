@@ -75,7 +75,7 @@ function CoupledEconomy({ result, title, day, seek, scientific }: {
   </details>;
 }
 
-function indexResult(reference: GuiersReference, input: unknown): CoupledResult {
+export function indexGuiersCoupledResult(reference: GuiersReference, input: unknown): CoupledResult {
   const result = input as CoupledResult;
   const { cells, edges, shares, series, activity } = result ?? {};
   const count = series?.dates?.length;
@@ -207,7 +207,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65000)]),
         });
         if (controller.signal.aborted) return;
-        const next = indexResult(reference, payload);
+        const next = indexGuiersCoupledResult(reference, payload);
         if (next.activity.graphId !== fishing.assets?.network.id || next.activity.boats.some(boat =>
           !fishing.sites.has(boat.initialSite) || boat.trips.some(trip =>
             trip.segments.some(segment => !fishing.edges.has(segment.edgeId)))))

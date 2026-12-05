@@ -120,5 +120,6 @@ export function planSpatialChoice(configuration: Extract<CoupledRequest, { progr
   if (Buffer.byteLength(JSON.stringify(nativeRequest)) > fishingLimits.configurationBytes || dates * width > 1_000_000 ||
       trips.reduce((n, trip) => n + trip.stages.length, 0) > stageLimit)
     throw new Error('Budget du programme spatial couplé dépassé.');
-  return { nativeRequest, program, tripIds: [...a.economy.identities.trips, ...b.economy.identities.trips] };
+  return { nativeRequest, program, projections: [a, b] as const,
+    tripIds: [...a.economy.identities.trips, ...b.economy.identities.trips] };
 }

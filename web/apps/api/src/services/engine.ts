@@ -1,4 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { nativeRequest, attachResultUnits } from '../../../../packages/contracts/units.js';
 import { isDeepStrictEqual } from 'node:util';
 import { ApiError, catalog, runnerCapabilities, parseResult, parseWrapperResult, validateRequest, type RunRequest, type RunResult, type RunResultV2 } from '../../../../packages/contracts/index.js';
@@ -13,6 +15,9 @@ import { fishingLimits, type FishingRequest, type FishingResult } from '../../..
 import { planFishing, readFishingResult } from './guiers-fishing.js';
 import type { CoupledRequest, CoupledResult } from '../../../../packages/contracts/guiers-coupled.js';
 import { planCoupled, readCoupledResult } from './guiers-coupled.js';
+import { planWorkshop, readWorkshopNative } from './guiers-workshop.js';
+import workshopProbe from './guiers-workshop-probe.json' with { type: 'json' };
+import { workshopArchiveBytes, workshopNativeBudgetMs, type WorkshopRequest, type WorkshopResult } from '../../../../packages/contracts/guiers-workshop.js';
 
 // 82 aligned series of up to 10,001 doubles. This budget applies only to 6D.
 const graph6dStdoutLimit = 24 * 1024 * 1024;
@@ -91,6 +96,10 @@ export interface Engine {
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<FishingResult, 'runId'>>;
   runGuiersCoupled?(configuration: CoupledRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<CoupledResult, 'runId'>>;
+  guiersWorkshopRunner?(): Promise<{ sha256: string }>;
+  runGuiersWorkshop?(configuration: WorkshopRequest, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<WorkshopResult, 'source' | 'physical'> &
+      { physical: Omit<CoupledResult, 'runId'> }>;
   close(): Promise<void>;
 }
 export type LaunchProcess = (executable: string, args: string[]) => ChildProcessWithoutNullStreams;
@@ -98,10 +107,11 @@ const launchRunner: LaunchProcess = (executable,args) => spawn(executable,args,{
 export class ProcessEngine implements Engine {
   private readonly children = new Set<ChildProcessWithoutNullStreams>();
   private readonly pending = new Set<Promise<unknown>>();
+  private workshopHandshake?: Promise<{ sha256: string }>;
   private closed = false;
   constructor(private readonly config: Config, private readonly launch: LaunchProcess = launchRunner) {}
   private async invoke(args: string[], input: string, signal?: AbortSignal,
-    maxStdoutBytes = this.config.maxStdoutBytes): Promise<RunnerResult> {
+    maxStdoutBytes = this.config.maxStdoutBytes, timeoutMs = this.config.timeoutMs): Promise<RunnerResult> {
     if (this.closed) throw new ApiError('ENGINE_UNAVAILABLE','Engine service is closing',503);
     if (this.children.size >= this.config.maxConcurrent) throw new ApiError('ENGINE_BUSY','Maximum simultaneous simulations reached',503);
     if (signal?.aborted) throw new ApiError('CANCELLED','Execution cancelled',499);
@@ -121,7 +131,7 @@ export class ProcessEngine implements Engine {
         child.kill('SIGKILL');
       };
       const abort = () => stop(new ApiError('CANCELLED','Execution cancelled',499));
-      const timer=setTimeout(()=>stop(new ApiError('ENGINE_TIMEOUT','Runner deadline exceeded',504)),this.config.timeoutMs);
+      const timer=setTimeout(()=>stop(new ApiError('ENGINE_TIMEOUT','Runner deadline exceeded',504)),timeoutMs);
       signal?.addEventListener('abort',abort,{once:true});
       child.on('error',()=>{error ??= new ApiError('ENGINE_UNAVAILABLE','Cannot start configured runner',503);});
       child.stdin.on('error',()=>{inputFailed = true;});
@@ -265,12 +275,43 @@ export class ProcessEngine implements Engine {
     return this.runNativeProject('--guiers-coupled', plan.nativeRequest, fishingLimits.responseBytes, 'Guiers coupled',
       value => readCoupledResult(value, plan), signal, reportFailure);
   }
+  guiersWorkshopRunner() {
+    return this.workshopHandshake ??= this.checkWorkshopRunner().catch(error => {
+      delete this.workshopHandshake;
+      throw error;
+    });
+  }
+  private async checkWorkshopRunner() {
+    const executable = await readFile(this.config.runnerPath).catch(() => {
+      throw new ApiError('ENGINE_UNAVAILABLE', 'Binaire du moteur local introuvable.', 503);
+    });
+    await this.runNativeProject('--guiers-coupled', workshopProbe, 2 * 1024 * 1024, 'Guiers 10D', value => {
+      const trace = (value as { nativeSpatialChoice?: { anticipation?: { provenance?: string }; modelSelection?: { alpha?: number } } })
+        ?.nativeSpatialChoice;
+      if (trace?.anticipation?.provenance !== 'native-simulation-wrapper-guiers-10d-v1' || trace.modelSelection?.alpha !== 0)
+        throw new ApiError('RUNNER_INCOMPATIBLE', 'Le moteur local doit prendre en charge le superviseur 10D.', 503);
+    });
+    return { sha256: createHash('sha256').update(executable).digest('hex') };
+  }
+  async runGuiersWorkshop(request: WorkshopRequest, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void) {
+    const started = performance.now();
+    const runner = await this.guiersWorkshopRunner();
+    const workshop = planWorkshop(request);
+    const result = await this.runNativeProject('--guiers-coupled', workshop.nativeRequest, workshopArchiveBytes, 'Guiers 10F',
+      value => readWorkshopNative(value, workshop), signal, reportFailure,
+      Math.min(this.config.timeoutMs, workshopNativeBudgetMs + 5_000));
+    return { schemaVersion: 1 as const, request, runner, ...result,
+      inputs: { accounts: workshop.accounts, trips: workshop.trips, plan: workshop.nativeRequest,
+        ...(workshop.choice ? { choice: workshop.choice } : {}), ...(workshop.reserves ? { reserves: workshop.reserves } : {}) },
+      timing: { nativeMs: result.physical.diagnostics.nativeMs, serviceMs: performance.now() - started } };
+  }
   private async runNativeProject<Result>(command: string, effective: unknown, stdoutLimit: number, label: string,
     parse: (value: unknown) => Result, signal?: AbortSignal,
-    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Result> {
+    reportFailure?: (diagnostic: Graph6dFailure) => void, timeoutMs?: number): Promise<Result> {
     let result: RunnerResult | undefined;
     try {
-      result = await this.invoke([command], JSON.stringify(effective), signal, stdoutLimit);
+      result = await this.invoke([command], JSON.stringify(effective), signal, stdoutLimit, timeoutMs);
       if (result.exitCode !== 0) {
         const failure = graph6dNativeError(result);
         if (command === '--guiers-coupled' && failure?.nativeCode === 'NUMERICAL_DOMAIN')
@@ -281,7 +322,10 @@ export class ProcessEngine implements Engine {
       }
       try {
         return parse(result.value);
-      } catch {
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        if (label === 'Guiers 10F' && error instanceof Error)
+          throw new ApiError('RUNNER_PROTOCOL_ERROR', error.message, 502);
         throw nativeProjectError(undefined, label);
       }
     } catch (error) {

@@ -8,3 +8,4 @@ test-results/
 .npm-cache/
 public/vendor/
 /public/geography/lac-de-guiers.hydrolakes.geojson
+/public/guiers-atelier-archives/

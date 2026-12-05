@@ -271,12 +271,15 @@ function createEffort(events: NetEvent[], nets: ReadonlyMap<string, { geometry: 
     zones: Object.fromEntries([...zones].map(([key, group]) => [key, group.history])) };
 }
 
-export function readFishingResult(value: unknown, plan: ReturnType<typeof planFishing>): Omit<FishingResult, 'runId'> {
+export function readFishingResult(value: unknown, plan: ReturnType<typeof planFishing>,
+  executed?: ReadonlySet<number>): Omit<FishingResult, 'runId'> {
   const { request, mobility, operations } = plan;
-  const navigation = readMobilityResult(value, mobility, { nets: request.nets.length, operations: operations.length });
+  const navigation = readMobilityResult(value, mobility, { nets: request.nets.length, operations: operations.length,
+    ...(executed ? { executed } : {}) });
+  const active = executed ? operations.filter((_, i) => executed.has(i)) : operations;
   const rows = (value as Record<string, unknown>).netEmissions;
-  if (!Array.isArray(rows) || rows.length !== operations.length) throw new Error('Chronologie native des filets incomplète.');
-  const arrivals = operations.map(({ trip, net, operation }, i) => ({
+  if (!Array.isArray(rows) || rows.length !== active.length) throw new Error('Chronologie native des filets incomplète.');
+  const arrivals = active.map(({ trip, net, operation }, i) => ({
     trip, net, operation, i, arrival: navigation.boats[i]!.events.find(event => event.kind === 'arrival')!,
   })).sort((a, b) => a.arrival.day - b.arrival.day || a.net - b.net);
   const pirogues = new Map(request.boats.map(boat => [boat.id, boat]));
@@ -317,7 +320,7 @@ export function readFishingResult(value: unknown, plan: ReturnType<typeof planFi
       24 * length * ((interval.toDay ?? request.endDay) - interval.fromDay));
   }
   const boatTrips = new Map(request.boats.map(boat => [boat.id, [] as FishingResult['boats'][number]['trips']]));
-  operations.forEach(({ trip }, i) => {
+  active.forEach(({ trip }, i) => {
     const motion = navigation.boats[i]!;
     boatTrips.get(motion.id)!.push({ ...motion, tripId: trip.id, netId: trip.netId, operation: trip.operation,
       navigationHours: 24 * motion.segments.reduce((sum, segment) => sum + (segment.toDay - segment.fromDay), 0),

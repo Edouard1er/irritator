@@ -1,0 +1,321 @@
+{
+  "schemaVersion": 1,
+  "endDay": 7,
+  "netCount": 2,
+  "trips": [
+    {
+      "startDay": 0.25,
+      "speedKmh": 8,
+      "net": 0,
+      "operation": 0,
+      "arrivalStage": 1,
+      "stages": [
+        {
+          "lengthM": 1000
+        },
+        {
+          "lengthM": 1000
+        }
+      ]
+    },
+    {
+      "startDay": 1.25,
+      "speedKmh": 8,
+      "net": 0,
+      "operation": 2,
+      "arrivalStage": 1,
+      "stages": [
+        {
+          "lengthM": 1000
+        },
+        {
+          "lengthM": 1000
+        }
+      ]
+    },
+    {
+      "startDay": 0.25,
+      "speedKmh": 8,
+      "net": 1,
+      "operation": 0,
+      "arrivalStage": 1,
+      "stages": [
+        {
+          "lengthM": 1000
+        },
+        {
+          "lengthM": 1000
+        }
+      ]
+    },
+    {
+      "startDay": 1.25,
+      "speedKmh": 8,
+      "net": 1,
+      "operation": 2,
+      "arrivalStage": 1,
+      "stages": [
+        {
+          "lengthM": 1000
+        },
+        {
+          "lengthM": 1000
+        }
+      ]
+    },
+    {
+      "startDay": 2.25,
+      "speedKmh": 8,
+      "net": 0,
+      "operation": 0,
+      "arrivalStage": 1,
+      "stages": [
+        {
+          "lengthM": 1000
+        },
+        {
+          "lengthM": 1000
+        }
+      ]
+    },
+    {
+      "startDay": 3.25,
+      "speedKmh": 8,
+      "net": 0,
+      "operation": 2,
+      "arrivalStage": 1,
+      "stages": [
+        {
+          "lengthM": 1000
+        },
+        {
+          "lengthM": 1000
+        }
+      ]
+    },
+    {
+      "startDay": 2.25,
+      "speedKmh": 8,
+      "net": 1,
+      "operation": 0,
+      "arrivalStage": 1,
+      "stages": [
+        {
+          "lengthM": 1000
+        },
+        {
+          "lengthM": 1000
+        }
+      ]
+    },
+    {
+      "startDay": 3.25,
+      "speedKmh": 8,
+      "net": 1,
+      "operation": 2,
+      "arrivalStage": 1,
+      "stages": [
+        {
+          "lengthM": 1000
+        },
+        {
+          "lengthM": 1000
+        }
+      ]
+    }
+  ],
+  "ecology": {
+    "quantumDensity": 0.01,
+    "sampleStepDay": 0.25,
+    "cells": [
+      {
+        "areaKm2": 1,
+        "initialBiomassKg": 16
+      },
+      {
+        "areaKm2": 1,
+        "initialBiomassKg": 24
+      }
+    ],
+    "edges": [],
+    "shares": [
+      {
+        "net": 0,
+        "cell": 0,
+        "lengthKm": 1,
+        "beta": 0.1
+      },
+      {
+        "net": 1,
+        "cell": 1,
+        "lengthKm": 1,
+        "beta": 0.1
+      }
+    ],
+    "recovery": {
+      "boatCount": 1,
+      "netBoats": [
+        0,
+        0
+      ]
+    }
+  },
+  "economy": {
+    "schemaVersion": 1,
+    "detailed": true,
+    "observationDays": [],
+    "tariffs": [
+      {
+        "initial": 2000,
+        "price": 100,
+        "fraction": 1,
+        "fuelPrice": 100,
+        "rate": 0.5,
+        "hourly": false,
+        "tripCost": 10
+      }
+    ],
+    "trips": [
+      {
+        "boat": 0,
+        "order": 0,
+        "baseReturn": true
+      },
+      {
+        "boat": 0,
+        "order": 1,
+        "baseReturn": true
+      },
+      {
+        "boat": 0,
+        "order": 2,
+        "baseReturn": true
+      },
+      {
+        "boat": 0,
+        "order": 3,
+        "baseReturn": true
+      },
+      {
+        "boat": 0,
+        "order": 4,
+        "baseReturn": true
+      },
+      {
+        "boat": 0,
+        "order": 5,
+        "baseReturn": true
+      },
+      {
+        "boat": 0,
+        "order": 6,
+        "baseReturn": true
+      },
+      {
+        "boat": 0,
+        "order": 7,
+        "baseReturn": true
+      }
+    ]
+  },
+  "spatialChoice": {
+    "schemaVersion": 1,
+    "opportunities": [
+      {
+        "id": "0/0.25",
+        "accountId": "P1",
+        "boat": 0,
+        "day": 0.25,
+        "policy": "P2",
+        "habitual": "B",
+        "estimatesSource": "Estimation synthétique déclarée",
+        "alternatives": [
+          {
+            "zone": "A",
+            "trips": [
+              0,
+              1
+            ],
+            "expectedKg": 8,
+            "boatAvailable": true,
+            "netAvailable": true,
+            "institutionalAllowed": true
+          },
+          {
+            "zone": "B",
+            "trips": [
+              2,
+              3
+            ],
+            "expectedKg": 6,
+            "boatAvailable": true,
+            "netAvailable": true,
+            "institutionalAllowed": true
+          }
+        ]
+      },
+      {
+        "id": "0/2.25",
+        "accountId": "P1",
+        "boat": 0,
+        "day": 2.25,
+        "policy": "P2",
+        "habitual": "B",
+        "estimatesSource": "Estimation synthétique déclarée",
+        "alternatives": [
+          {
+            "zone": "A",
+            "trips": [
+              4,
+              5
+            ],
+            "expectedKg": 8,
+            "boatAvailable": true,
+            "netAvailable": true,
+            "institutionalAllowed": true
+          },
+          {
+            "zone": "B",
+            "trips": [
+              6,
+              7
+            ],
+            "expectedKg": 6,
+            "boatAvailable": true,
+            "netAvailable": true,
+            "institutionalAllowed": true
+          }
+        ]
+      }
+    ],
+    "anticipation": {
+      "schemaVersion": 1,
+      "horizon": 2,
+      "programSet": "mixed",
+      "fractions": [
+        {
+          "accountId": "P1",
+          "zone": "A",
+          "eta": 0.8,
+          "provenance": "Fraction capturable synthétique par cycle"
+        },
+        {
+          "accountId": "P1",
+          "zone": "B",
+          "eta": 0.2,
+          "provenance": "Fraction capturable synthétique par cycle"
+        }
+      ],
+      "modelSelection": {
+        "schemaVersion": 1,
+        "mode": "adaptive",
+        "initialModel": "M0",
+        "redistribution": {
+          "gamma": 0.25,
+          "capacityAssumption": "comparable-effective-capacity",
+          "provenance": "Hypothèse synthétique préétablie pour 10B"
+        }
+      }
+    }
+  }
+}
