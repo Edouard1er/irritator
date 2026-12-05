@@ -6,11 +6,12 @@ import { pathToFileURL } from 'node:url';
 const require = createRequire(new URL('../../web/apps/frontend/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const out = resolve(process.argv[2] ?? 'build-graphe-9b-4');
+const modelSelection = process.argv.includes('--10d');
 const interactions = process.argv.includes('--10c');
 const persistence = process.argv.includes('--10b-p');
 const redistribution = persistence || process.argv.includes('--10b');
 const comparison = redistribution || process.argv.includes('--10a');
-const increment = interactions ? '10c' : persistence ? '10b-p' : redistribution ? '10b' : comparison ? '10a' : '9b-4';
+const increment = modelSelection ? '10d' : interactions ? '10c' : persistence ? '10b-p' : redistribution ? '10b' : comparison ? '10a' : '9b-4';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
   const context = await browser.newContext({ offline: true });
@@ -18,7 +19,38 @@ try {
   const errors = [], external = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('request', request => { if (/^https?:/.test(request.url())) external.push(request.url()); });
-  if (interactions) {
+  if (modelSelection) {
+    for (const width of [390, 1040]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(pathToFileURL(resolve(out, 'carte-10d.html')).href);
+      assert.equal(await page.locator('#trial').inputValue(), 'adaptatif');
+      assert.equal(await page.locator('#trial option').count(), 4);
+      assert.equal(await page.locator('#modelPredictions tr').count(), 3);
+      assert.match(await page.locator('#modelPredictions').innerText(), /autant de poissons.*moins de poissons.*autre zone/s);
+      assert.match(await page.locator('#realized').innerText(), /Poissons ramenés/);
+      assert.equal(await page.locator('#modelScores').isVisible(), false);
+      assert.equal(await page.locator('#programs').isVisible(), false);
+      await page.selectOption('#decision', '2');
+      assert.match(await page.locator('#selectionReason').innerText(), /J’ai changé d’idée/);
+      assert.match(await page.locator('#activeModel').innerText(), /autre zone/);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      await page.screenshot({ path: resolve(out, width === 390 ? 'carte-mobile.png' : 'carte-ordinateur.png'),
+        fullPage: true });
+      await page.selectOption('#mode', 'scientist');
+      await page.locator('#modelScores summary').click();
+      assert.match(await page.locator('#selectionParameters').innerText(), /α = 0.*γ = 0.25.*2 \/ 3/);
+      assert.equal(await page.locator('#modelErrors tr').count(), 3);
+      assert.equal(await page.locator('#candidates tr').count(), 3);
+      await page.screenshot({ path: resolve(out, 'carte-scientifique.png'), fullPage: true });
+      await page.selectOption('#trial', 'M0-fixe');
+      assert.equal(await page.locator('#modelScores').isVisible(), false);
+      assert.match(await page.locator('#selectionReason').innerText(), /toute la campagne/);
+      assert.equal(await page.locator('#candidates tr').count(), 9);
+    }
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+    console.log('Carte 10D hors ligne à 390 et 1040 px, prévisions appariées, changement et scores vérifiés.');
+  } else if (interactions) {
     for (const width of [390, 1040]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(pathToFileURL(resolve(out, 'carte-10c.html')).href);

@@ -1,19 +1,20 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+const modelSelection = process.argv.includes('--10d');
 const interactions = process.argv.includes('--10c');
-const persistence = interactions || process.argv.includes('--10b-p');
+const persistence = modelSelection || interactions || process.argv.includes('--10b-p');
 const redistribution = persistence || process.argv.includes('--10b');
 const comparison = redistribution || process.argv.includes('--10a');
 const anticipation = comparison || process.argv.includes('--anticipation');
 const learning = anticipation || process.argv.includes('--learning');
-const increment = interactions ? '10c' : persistence ? '10b-p' : redistribution ? '10b' : comparison ? '10a' :
+const increment = modelSelection ? '10d' : interactions ? '10c' : persistence ? '10b-p' : redistribution ? '10b' : comparison ? '10a' :
   anticipation ? '9b-4' : learning ? '9b-3' : '9b-2';
 const out = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? 'build-graphe-' + increment);
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const root = file => read(new URL('../../' + file, import.meta.url));
-const results = resolve(out, interactions ? 'lac' : 'lac-' + increment);
-const trials = interactions
+const results = resolve(out, interactions || modelSelection ? 'lac' : 'lac-' + increment);
+const trials = modelSelection ? Object.keys(read(resolve(results, 'qualification-P2.json')).trials) : interactions
   ? ['simultane', 'decale', 'P3'].flatMap(kind => {
     const path = resolve(results, 'qualification-' + kind + '.json');
     return kind === 'P3' && !existsSync(path) ? [] : read(path).ids;
@@ -30,8 +31,9 @@ const reports = Object.fromEntries(trials.map(id => {
     return [id, { actors, effort, paired, free, endDay, choices }];
   }
   const { choices, learning, free, witnessRequest } = read(resolve(results, id + '-bilan.json'));
-  const memory = persistence ? read(resolve(results, id + '-indicateurs.json')).memory : undefined;
-  return [id, { choices, learning, memory, ...(anticipation ? { free } : {}), endDay: witnessRequest.endDay }];
+  const indicators = persistence ? read(resolve(results, id + '-indicateurs.json')) : {};
+  return [id, { choices, learning, memory: indicators.memory, modelSelection: indicators.modelSelection,
+    ...(anticipation ? { free } : {}), endDay: witnessRequest.endDay }];
 }));
 const lake = root('web/apps/frontend/public/geography/lac-de-guiers.hydrolakes.geojson').features[0].geometry.coordinates;
 const { geometries } = root('web/packages/contracts/guiers-fishing-geometries.json');
@@ -73,7 +75,8 @@ writeFileSync(resolve(out, 'carte-' + increment + '.html'), `<!doctype html>
 </style>
 <main>
   <h1>Choix des zones de pêche au lac de Guiers</h1>
-  <p>${interactions ? 'Les deux pêcheurs peuvent penser trouver beaucoup de poissons au même endroit. S’ils y pêchent tous les deux, il peut rester moins de poissons pour chacun.' :
+  <p>${modelSelection ? 'Suivez les sorties d’un pêcheur et comparez ce qu’il espérait ramener à sa pêche.' :
+    interactions ? 'Les deux pêcheurs peuvent penser trouver beaucoup de poissons au même endroit. S’ils y pêchent tous les deux, il peut rester moins de poissons pour chacun.' :
     learning ? 'Suivez les sorties et l’évolution des poissons espérés pour chaque pirogue.' :
     'Campagnes du banc natif 9B.2. Les poissons espérés et les gains attendus sont des hypothèses expérimentales.'}</p>
   <div class="filters">
@@ -99,6 +102,7 @@ writeFileSync(resolve(out, 'carte-' + increment + '.html'), `<!doctype html>
         (redistribution ? '<details id="exchangeScience" hidden><summary>Hypothèses et bilans des stocks internes</summary><p id="exchangeParameters"></p><ul id="exchangeBalances"></ul></details>' : '') + '</section>' : ''}
       <h3>Résultats obtenus</h3>
       <dl id="realized"></dl>
+      ${modelSelection ? '<section id="representations" hidden><h3>Comment j’imagine la pêche</h3><p id="activeModel"></p><p id="selectionReason"></p><table><thead><tr><th scope="col">Ce que je pense</th><th scope="col">Poissons espérés</th></tr></thead><tbody id="modelPredictions"></tbody></table><details id="modelScores" hidden><summary>Erreurs et scores</summary><p id="selectionParameters"></p><table><thead><tr><th>Modèle</th><th>Erreur absolue</th><th>Moyenne avant</th><th>Moyenne après</th></tr></thead><tbody id="modelErrors"></tbody></table><p id="selectionDates"></p></details></section>' : ''}
       ${learning ? '<section id="experience"><h3>Mon expérience</h3><div id="experienceLines"></div><p id="next"></p></section><section id="science" hidden><h3>Actualisation</h3><p id="formula"></p><p id="nativeUpdate"></p></section>' : ''}
     </section>
   </div>
@@ -123,6 +127,7 @@ const formatter = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const measure = (n, unit) => formatter.format(n) + ' ' + unit;
 const scientific = () => get('mode')?.value === 'scientist';
 const interactions = ${interactions};
+const modelSelection = ${modelSelection};
 const weight = n => scientific() ? String(n) + ' kg' : measure(n, 'kg');
 const choiceName = row => row.selected === 'stay' ? 'Maintien à la base' : 'Zone ' + row.selected;
 const xScale = Math.cos(16 * Math.PI / 180);
@@ -311,8 +316,51 @@ function render() {
     return [dt, dd];
   }));
   if (get('mode')) renderExperience(report, row, index);
+  if (modelSelection) renderModelSelection(report, row);
   if (get('programs')) renderAnticipation(report, row);
-  if (interactions && !scientific()) get('programs').hidden = true;
+  if ((interactions || modelSelection) && !scientific()) get('programs').hidden = true;
+}
+function renderModelSelection(report, row) {
+  const descriptions = {
+    M0: 'Je pense qu’il restera autant de poissons.',
+    M1: 'Je pense qu’il y aura moins de poissons après mes sorties.',
+    M2: 'Je pense que les poissons peuvent revenir d’une autre zone.',
+  };
+  const reasons = {
+    initial: 'C’est l’idée que j’utilise au départ.',
+    'insufficient-observations': 'J’attends d’avoir deux retours de pêche pour comparer mes idées.',
+    'current-within-tolerance': 'Je garde mon idée. Aucune autre ne correspond mieux à mes retours précédents.',
+    'lower-mae': 'J’ai changé d’idée. Celle-ci correspond mieux à ce que j’ai ramené les fois précédentes.',
+  };
+  const trace = row.modelSelection;
+  const model = trace?.activeModel ?? row.anticipation.model;
+  get('representations').hidden = false;
+  get('activeModel').textContent = 'Mon idée à ce rendez-vous · ' + descriptions[model];
+  get('selectionReason').textContent = trace ? reasons[trace.reason] : 'Je garde cette idée pendant toute la campagne.';
+  const shown = trace?.representations ?? [{ model, predictionKg: row.alternatives.find(a => a.label === row.selected)?.expectedKg ?? null }];
+  const formatWeight = value => value === null ? '—' : weight(value);
+  const makeRow = (label, values, active = false) => {
+    const tr = document.createElement('tr'), th = document.createElement('th');
+    th.scope = 'row';
+    th.textContent = label;
+    if (active) tr.setAttribute('aria-current', 'true');
+    tr.append(th);
+    for (const value of values) tr.insertCell().textContent = formatWeight(value);
+    return tr;
+  };
+  get('modelPredictions').replaceChildren(...shown.map(m => makeRow(descriptions[m.model], [m.predictionKg], m.model === model)));
+  get('modelScores').hidden = !trace || !scientific();
+  if (!trace) return;
+  const metrics = report.modelSelection;
+  const eta = trace.representations[1].zones.map(z => z.zone + ' ' + z.eta).join(' / ');
+  get('selectionParameters').textContent = 'α = ' + metrics.alpha + ' · γ = ' + metrics.redistribution.gamma + ' · η ' + eta +
+    ' · Retours communs avant / après ' + trace.observationCountBefore + ' / ' + trace.observationCountAfter +
+    ' · Tolérance des scores ' + metrics.scoreToleranceKg + ' kg';
+  get('modelErrors').replaceChildren(...shown.map(m => makeRow(m.model,
+    [m.absoluteErrorKg, m.maeBeforeKg, m.maeAfterKg], m.model === model)));
+  const cycle = trace.cycle;
+  get('selectionDates').textContent = cycle ? 'Prévisions à J' + cycle.predictionDay + ' au micro-pas ' + cycle.predictionMicrostep +
+    ' · Départ au micro-pas ' + cycle.departureMicrostep + ' · Retour prévu à J' + cycle.plannedReturnDay : '';
 }
 function renderAnticipation(report, row) {
   const forecast = row.anticipation;
@@ -438,7 +486,7 @@ function renderExperience(report, row, index) {
   const chosen = row.alternatives.find(a => a.label === row.selected);
   const next = report.choices.slice(index + 1).find(d => d.accountId === row.accountId);
   const state = row.persistentState;
-  const lines = state ? describeExperience(row, next, chosen, state) : update ? [
+  const lines = row.modelSelection ? [] : state ? describeExperience(row, next, chosen, state) : update ? [
     'Je pensais ramener ' + weight(update.previousKg) + '.',
     'J’ai ramené ' + weight(update.observedKg) + '.',
     'La prochaine fois dans cette zone, je pense ramener ' + weight(update.updatedKg) + '.',
@@ -454,7 +502,7 @@ function renderExperience(report, row, index) {
   }));
   get('next').textContent = next ? 'Décision suivante à J' + formatter.format(next.day) + ' · ' + choiceName(next) +
     ' · ' + reasons[next.reason] : 'Dernière occasion de cette campagne.';
-  get('science').hidden = !scientific();
+  get('science').hidden = !scientific() || !!row.modelSelection;
   const alpha = interactions ? row.anticipation.prospectiveState.alpha : report.memory?.alpha;
   get('formula').textContent = state ? 'S initial = Q / η. Capture espérée = η × S. Après une pêche achevée, ' +
     (alpha ? 'S corrigé = (1 − α) × S + α × Q ramenée / η, avec α = ' +
@@ -537,7 +585,7 @@ function drawHistory(report, account) {
     let kg = a.expectedKg;
     ctx.beginPath();
     ctx.moveTo(x(0), y(kg));
-    const changes = rows[0].persistentState ? rows.map(row =>
+    const changes = rows[0].persistentState || rows[0].modelSelection ? rows.map(row =>
       ({ day: row.day, updatedKg: row.alternatives.find(z => z.zone === a.zone).expectedKg })) :
       updates.filter(e => e.zone === a.zone);
     for (const update of changes) {
@@ -552,7 +600,7 @@ function drawHistory(report, account) {
     ctx.stroke();
     ctx.setLineDash([]);
   });
-  get('legend').textContent = (rows[0].persistentState ? 'Connaissances du pêcheur · ' : 'Estimation de ') +
+  get('legend').textContent = (rows[0].persistentState || rows[0].modelSelection ? 'Connaissances du pêcheur · ' : 'Estimation de ') +
     account + ' · Zone A en vert · Zone B en brun pointillé.';
 }
 function pickTrial() {
@@ -594,7 +642,9 @@ for (const id of Object.keys(reports)) {
     D: 'Estimations différentes', E: 'Retours de pêche' };
   const timing = { simultane: 'Simultané', decale: 'Décalé',
     P3: 'Choix selon le gain' };
-  trial.add(new Option(interactions ? [names[boats], timing[rule], id.split('-').slice(2).join(' ')]
+  const modelLabel = { adaptatif: 'Choix du modèle au fil des retours', 'M0-fixe': 'M0 · Capture constante',
+    'M1-fixe': 'M1 · Épuisement local', 'M2-fixe': 'M2 · Redistribution' };
+  trial.add(new Option(modelSelection ? modelLabel[id] : interactions ? [names[boats], timing[rule], id.split('-').slice(2).join(' ')]
     .filter(Boolean).join(' · ') : label, id));
 }
 trial.addEventListener('change', pickTrial);
@@ -604,7 +654,8 @@ get('mapDay')?.addEventListener('input', () => {
   draw(report.choices[Number(decision.value)], report);
 });
 get('mode')?.addEventListener('change', render);
-if (interactions) trial.value = 'B-simultane-M1';
+if (modelSelection) trial.value = 'adaptatif';
+else if (interactions) trial.value = 'B-simultane-M1';
 else if (${persistence}) trial.value = 'P3-M2-persistance';
 else if (${comparison}) trial.value = ${JSON.stringify(redistribution ? 'P2-adaptatif-M2-h2-mixed' : 'P2-adaptatif-M1-h2-mixed')};
 else if (${anticipation}) trial.value = 'adaptatif-h2';

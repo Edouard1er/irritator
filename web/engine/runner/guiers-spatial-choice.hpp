@@ -1,6 +1,6 @@
 #pragma once
 
-#include "guiers-anticipation.hpp"
+#include "guiers-model-selection.hpp"
 
 namespace guiers_spatial {
 using guiers_departure::estimate;
@@ -41,7 +41,7 @@ struct opportunity {
 };
 
 class choices {
-    enum class signal { cash, financial, decision, estimate, gain, observation, update, init, run, response };
+    enum class signal { cash, financial, decision, estimate, gain, observation, update, init, run, response, model };
     struct publication { unsigned row, alternative; signal kind; };
     struct memory_state {
         double kg;
@@ -78,6 +78,21 @@ class choices {
         std::optional<correction> assimilation;
         double internal_catch = 0.;
     };
+    struct model_selection {
+        model_id selector, seal;
+        std::array<model_id, guiers_selection::model_count> inputs;
+        std::optional<unsigned> previous_opportunity;
+        unsigned previous = 0, active = 0, count_at_read = 0;
+        unsigned selection_read = 0, selected_step = 0, prediction_step = 0;
+        guiers_anticipation::clock::time_point selection_started;
+        const char* reason = "initial";
+        guiers_selection::forecasts scores_at_read, scores_after, predictions;
+        unsigned count_after = 0;
+        std::optional<guiers_selection::quantities> errors;
+        guiers_selection::snapshot at_read{}, after_candidates{};
+        std::optional<guiers_selection::snapshot> after_action;
+        std::optional<double> transfer;
+    };
     struct row {
         opportunity op;
         model_id opening, snapshot, selector;
@@ -88,17 +103,21 @@ class choices {
         std::optional<unsigned> selected;
         unsigned read_step = 0, decision_step = 0;
         std::array<learning, 2> learning_by_zone{};
-        const guiers_anticipation::plan* plan = nullptr;
+        guiers_anticipation::plan* plan = nullptr;
         std::optional<guiers_anticipation::experiment> experiment;
         std::optional<persistence> belief;
+        std::optional<model_selection> selection;
         std::optional<unsigned> prepared;
         unsigned preparation_step = 0, publication_step = 0, departure_step = 0;
     };
 
 public:
+    static constexpr unsigned selection_models = 2 + 2 * guiers_selection::model_count;
+
     explicit choices(irt::simulation& sim, const std::optional<adaptive_knowledge>& knowledge,
-                     bool interactions)
-        : m_sim(sim), m_sink(make<irt::counter>()), m_knowledge(knowledge), m_interactions(interactions)
+                     bool interactions, const std::optional<guiers_selection::configuration>& selection)
+        : m_sim(sim), m_sink(make<irt::counter>()), m_knowledge(knowledge), m_interactions(interactions),
+          m_selection(selection)
     {
         if (m_knowledge)
             for (const auto& [key, initial] : m_knowledge->initial)
@@ -106,7 +125,7 @@ public:
     }
 
     unsigned add(opportunity op, double initial, bool has_previous,
-                 const guiers_anticipation::plan* plan = nullptr)
+                 guiers_anticipation::plan* plan = nullptr)
     {
         const auto clock = make<irt::constant>();
         m_sim.parameters[clock].set_constant(1., op.day);
@@ -124,8 +143,8 @@ public:
         row entry{std::move(op), opening, snapshot};
         entry.plan = plan;
         if (plan) {
-            entry.experiment.emplace(m_sim, *plan);
-            m_models += 5;
+            if (m_selection) setup_selection(entry, has_previous);
+            else entry.experiment.emplace(m_sim, *plan);
             if (plan->persistent) {
                 const auto started = guiers_anticipation::clock::now();
                 entry.belief.emplace();
@@ -143,13 +162,8 @@ public:
         const auto selector = plan ? make<irt::constant>() : make<irt::candidate_select>();
         entry.selector = selector;
         if (plan) {
-            auto& experiment = *entry.experiment;
             m_sim.parameters[selector].set_constant(0., m_sim.limits.end());
-            link(experiment.init, 0, experiment.wrapper, 0);
-            link(experiment.run, 0, experiment.wrapper, 1);
-            for (unsigned i = 0; i < experiment.inputs.size(); ++i)
-                link(experiment.inputs[i], 0, experiment.wrapper, i + 3);
-            link(experiment.wrapper, experiment.completion_port, m_sink, 0);
+            if (entry.experiment) connect_experiment(*entry.experiment);
             link(selector, 0, m_sink, 0);
         } else {
             auto& filter_parameters = m_sim.parameters[filter];
@@ -238,6 +252,7 @@ public:
     void follow(unsigned next, unsigned previous, model_id settled_a, model_id settled_b)
     {
         if (auto& belief = m_rows.at(next).belief) belief->previous = previous;
+        if (auto& selection = m_rows.at(next).selection) selection->previous_opportunity = previous;
         const auto opening = m_rows.at(next).opening;
         link(settled_a, 0, opening, 0);
         link(settled_b, 0, opening, 0);
@@ -296,20 +311,20 @@ public:
         for (unsigned i = 0; i < m_rows.size(); ++i) {
             const auto& row = m_rows[i];
             watch<irt::value_memory>(row.snapshot, i, signal::cash);
-            if (row.experiment) {
-                const auto& experiment = *row.experiment;
+            if (row.plan) {
                 watch<irt::constant>(row.selector, i, signal::decision);
-                watch<irt::constant>(experiment.init, i, signal::init);
-                watch<irt::constant>(experiment.run, i, signal::run);
-                const auto& wrapper = irt::get_dyn<irt::simulation_wrapper>(m_sim.models.get(experiment.wrapper));
-                m_ports.emplace(wrapper.y[experiment.completion_port], publication{i, 0, signal::response});
+                if (row.experiment) watch_experiment(*row.experiment, i);
+                if (row.selection) {
+                    const auto& selector = irt::get_dyn<irt::candidate_select>(m_sim.models.get(row.selection->selector));
+                    m_ports.emplace(selector.y[1], publication{i, 0, signal::model});
+                }
             } else {
                 watch<irt::candidate_select>(row.selector, i, signal::decision);
             }
             for (unsigned a = 0; a < row.op.alternatives.size(); ++a) {
                 watch<irt::event_operator>(row.financial[a], i, signal::financial, a);
                 const auto& trace = row.learning_by_zone[a];
-                if (m_knowledge || row.experiment)
+                if (m_knowledge || row.plan)
                     watch<irt::event_operator>(trace.observation, i, signal::observation, a);
                 if (!m_knowledge) continue;
                 watch<irt::value_memory>(trace.snapshot, i, signal::estimate, a);
@@ -339,7 +354,7 @@ public:
                 if (row.cash) throw run_error("SPATIAL_CHOICE_PROTOCOL", "Duplicate cash reading");
                 row.cash = value;
                 row.read_step = microstep;
-                if (row.experiment) ready.insert(index);
+                if (row.plan) ready.insert(index);
                 break;
             case signal::decision:
                 if (!row.affordable[0] || !row.affordable[1] || microstep <= row.read_step ||
@@ -364,15 +379,29 @@ public:
                     else if (!row.experiment->fallback())
                         row.belief->after_action = current_stock(row);
                 }
+                if (row.selection) {
+                    if (*row.selected)
+                        m_learning_due.emplace(row.op.alternatives[*row.selected - 1].finish, index);
+                    else if (!row.experiment->fallback())
+                        row.selection->after_action = selection_snapshot(row);
+                }
                 break;
             case signal::financial: {
                 auto& affordable = row.affordable[a];
                 if (!row.cash || affordable || microstep <= row.read_step || (value != 0. && value != 1.))
                     throw run_error("SPATIAL_CHOICE_PROTOCOL", "Invalid financial verdict");
                 affordable = value == 1.;
-                if (row.experiment) ready.insert(index);
+                if (row.plan) ready.insert(index);
                 break;
             }
+            case signal::model:
+                if (!row.selection->selection_read || row.selection->selected_step ||
+                    microstep <= row.selection->selection_read || value < 0. ||
+                    value >= guiers_selection::model_count || std::floor(value) != value)
+                    throw run_error("SPATIAL_CHOICE_PROTOCOL", "Invalid prospective model verdict");
+                select_model(row, static_cast<unsigned>(value), microstep);
+                ready.insert(index);
+                break;
             case signal::init:
                 row.experiment->init_step = microstep;
                 initialized = true;
@@ -390,12 +419,18 @@ public:
                     if (row.belief->after_candidates != row.belief->read)
                         throw run_error("SPATIAL_CHOICE_PROTOCOL", "Candidate modified current persistent stock");
                 }
+                if (row.selection) {
+                    row.selection->after_candidates = selection_snapshot(row);
+                    if (row.selection->at_read != row.selection->after_candidates)
+                        throw run_error("SPATIAL_CHOICE_PROTOCOL", "Candidate modified the model library");
+                }
                 prepare_choice(row, action, microstep);
                 break;
             }
             case signal::observation:
                 observe_return(row, a, value, microstep);
                 if (row.belief) complete_persistent_cycle(index, a, day);
+                if (row.selection) complete_selection_cycle(index, a, day);
                 break;
             default:
                 observe_knowledge(index, a, kind, value, microstep);
@@ -407,12 +442,20 @@ public:
         if (ran) m_anticipation_execution += elapsed;
         for (const auto index : ready) {
             auto& row = m_rows[index];
-            if (row.experiment->request_step || !row.affordable[0] || !row.affordable[1]) continue;
+            if ((row.experiment && row.experiment->request_step) || !row.affordable[0] || !row.affordable[1]) continue;
             const auto& states = row.learning_by_zone;
             if (m_knowledge && (!states[0].gain_value || !states[1].gain_value)) continue;
             if (row.belief) read_persistent_stock(index, microstep);
+            if (row.selection) {
+                if (!row.selection->selection_read) request_model(row, microstep);
+                if (!row.selection->selected_step) continue;
+                read_model(index, microstep);
+            }
             const std::array<double, 2> expected{expected_kg(row, 0), expected_kg(row, 1)};
-            if (!row.experiment->request(m_sim, expected, microstep, row.belief ? row.belief->read : std::nullopt))
+            auto stock = row.belief ? row.belief->read : std::nullopt;
+            if (row.selection && row.plan->depletion())
+                stock = stocks{row.selection->at_read[0][row.selection->active], row.selection->at_read[1][row.selection->active]};
+            if (!row.experiment->request(m_sim, expected, microstep, stock))
                 prepare_choice(row, 0, microstep);
         }
         if (m_interactions) publish_cohort(m_sim.current_time(), microstep);
@@ -431,8 +474,9 @@ public:
         auto& row = m_rows[branch / 2];
         if (row.op.alternatives[branch % 2].trips.front() != trip) return;
         if (row.op.day != day || row.selected != branch % 2 + 1 ||
-            !row.decision_step || row.decision_step >= microstep || row.departure_step)
-            throw run_error("SPATIAL_CHOICE_PROTOCOL", "Departure precedes collective authorization");
+            !row.decision_step || row.decision_step >= microstep || row.departure_step ||
+            (row.selection && (!row.selection->prediction_step || row.selection->prediction_step >= microstep)))
+            throw run_error("SPATIAL_CHOICE_PROTOCOL", "Departure precedes authorization or prediction");
         row.departure_step = microstep;
     }
 
@@ -446,6 +490,7 @@ public:
         writer.Key("connections"); writer.Uint(m_connections);
         if (m_knowledge) write_knowledge(writer);
         if (!m_stocks.empty()) write_persistent_metrics(writer);
+        if (m_selection) write_selection_metrics(writer);
         write_anticipation_timings(writer);
         writer.Key("decisions"); writer.StartArray();
         for (const auto& row : m_rows) {
@@ -488,11 +533,11 @@ public:
                 writer.Key("soldFraction"); writer.Double(op.sold_fraction);
                 writer.Key("estimatedCost"); writer.Double(a.expected.cost());
                 writer.Key("expectedGain"); writer.Double(trace.gain_value.value_or(op.gain(i)));
-                if (m_knowledge || row.belief) {
+                if (m_knowledge || row.belief || row.selection) {
                     writer.Key("estimateProvenance"); writer.String(estimate_provenance(row, i).c_str());
                     writer.Key("estimateOrigin"); writer.String(
-                        row.belief ? "persistent" :
-                        trace.count_at_read && m_knowledge->alpha != 0. ? "learned" : "declared");
+                        row.belief || (row.selection && row.plan->depletion()) ? "persistent" :
+                        trace.count_at_read && m_knowledge && m_knowledge->alpha != 0. ? "learned" : "declared");
                     writer.Key("observationCount"); writer.Uint(trace.count_at_read);
                     writer.Key("estimateReadMicrostep"); writer.Uint(trace.read_step);
                     writer.Key("plannedReturnDay"); writer.Double(a.finish);
@@ -509,15 +554,277 @@ public:
             writer.EndArray();
             if (row.experiment) write_anticipation(writer, row);
             if (row.belief) write_persistence(writer, row);
+            if (row.selection) write_model_selection(writer, row);
             writer.EndObject();
         }
         writer.EndArray(); writer.EndObject();
     }
 
 private:
+    void connect_experiment(const guiers_anticipation::experiment& experiment)
+    {
+        m_models += 5;
+        link(experiment.init, 0, experiment.wrapper, 0);
+        link(experiment.run, 0, experiment.wrapper, 1);
+        for (unsigned i = 0; i < experiment.inputs.size(); ++i)
+            link(experiment.inputs[i], 0, experiment.wrapper, i + 3);
+        link(experiment.wrapper, experiment.completion_port, m_sink, 0);
+    }
+
+    void watch_experiment(const guiers_anticipation::experiment& experiment, unsigned index)
+    {
+        watch<irt::constant>(experiment.init, index, signal::init);
+        watch<irt::constant>(experiment.run, index, signal::run);
+        const auto& wrapper = irt::get_dyn<irt::simulation_wrapper>(m_sim.models.get(experiment.wrapper));
+        m_ports.emplace(wrapper.y[experiment.completion_port], publication{index, 0, signal::response});
+    }
+
+    void setup_selection(row& row, bool has_previous)
+    {
+        const auto started = guiers_anticipation::clock::now();
+        auto& trace = row.selection.emplace();
+        if (!has_previous) {
+            auto& library = m_libraries.try_emplace(row.op.account,
+                guiers_selection::library{static_cast<unsigned>(m_selection->initial)}).first->second;
+            for (unsigned i = 0; i < row.op.alternatives.size(); ++i) {
+                const auto& alt = row.op.alternatives[i];
+                library.zones.try_emplace(alt.zone, alt.expected_kg, row.plan->fractions[i], alt.expected.provenance);
+            }
+        }
+        const auto carrier = [&] {
+            const auto id = make<irt::constant>();
+            m_sim.parameters[id].set_constant(0., m_sim.limits.end());
+            return id;
+        };
+        trace.selector = make<irt::candidate_select>();
+        auto& parameters = m_sim.parameters[trace.selector];
+        parameters.integers[0] = 1; // minimize
+        parameters.integers[1] = 0; // observe the winning model key directly
+        parameters.integers[3] = guiers_selection::model_count;
+        trace.seal = carrier();
+        link(trace.seal, 0, trace.selector, 2);
+        link(trace.selector, 1, m_sink, 0);
+        for (unsigned i = 0; i < trace.inputs.size(); ++i) {
+            trace.inputs[i] = carrier();
+            const auto score = numeric(0, 1, 0., 0., i);
+            link(trace.inputs[i], 0, score, 0);
+            link(score, 0, trace.selector, 0);
+        }
+        m_selection_setup += guiers_anticipation::clock::now() - started;
+    }
+
+    const guiers_selection::zone& selection_zone(const row& row, unsigned i) const
+    {
+        return m_libraries.at(row.op.account).zones.at(row.op.alternatives[i].zone);
+    }
+
+    guiers_selection::snapshot selection_snapshot(const row& row) const
+    {
+        return {selection_zone(row, 0).beliefs, selection_zone(row, 1).beliefs};
+    }
+
+    void select_model(row& row, unsigned model, unsigned microstep)
+    {
+        auto& trace = *row.selection;
+        trace.active = model;
+        trace.selected_step = microstep;
+        m_libraries.at(row.op.account).active = model;
+        m_model_selection_time += guiers_anticipation::clock::now() - trace.selection_started;
+    }
+
+    void request_model(row& row, unsigned microstep)
+    {
+        using namespace guiers_selection;
+        auto& trace = *row.selection;
+        trace.selection_started = clock::now();
+        const auto& library = m_libraries.at(row.op.account);
+        const auto& performance = library.performance;
+        trace.selection_read = microstep;
+        trace.count_at_read = trace.count_after = performance.count;
+        trace.scores_at_read = trace.scores_after = performance.means();
+        trace.previous = library.active;
+        if (const auto scores = performance.challengers(library.active)) {
+            trace.reason = "lower-mae";
+            for (unsigned i = 0; i < scores->size(); ++i)
+                require_native(m_sim.send_value(trace.inputs[i], (*scores)[i]), "EXECUTION_ERROR", "Send model score");
+            require_native(m_sim.send_value(trace.seal, model_count), "EXECUTION_ERROR", "Seal model comparison");
+        } else {
+            if (trace.previous_opportunity)
+                trace.reason = performance.count < minimum_observations ? "insufficient-observations" : "current-within-tolerance";
+            select_model(row, library.active, microstep);
+        }
+    }
+
+    void read_model(unsigned index, unsigned microstep)
+    {
+        using namespace guiers_anticipation;
+        const auto started = clock::now();
+        auto& row = m_rows[index];
+        auto& trace = *row.selection;
+        auto& library = m_libraries.at(row.op.account);
+        if (trace.previous_opportunity) {
+            const auto& previous = m_rows[*trace.previous_opportunity];
+            if (!previous.selection->after_action && !previous.experiment->fallback())
+                throw run_error("SPATIAL_CHOICE_PROTOCOL", "Model library read precedes completed action");
+            if (previous.selection->after_action) {
+                auto& first = library.zones.at(row.op.alternatives[0].zone).beliefs[2];
+                auto& second = library.zones.at(row.op.alternatives[1].zone).beliefs[2];
+                trace.transfer = exchange_stocks(first, second, m_selection->exchange.gamma);
+            }
+        }
+        trace.at_read = trace.after_candidates = selection_snapshot(row);
+        for (unsigned i = 0; i < row.op.alternatives.size(); ++i) {
+            auto& learning = row.learning_by_zone[i];
+            const auto& zone = selection_zone(row, i);
+            learning.estimate_kg = zone.predict(trace.active);
+            learning.gain_value = (*learning.estimate_kg * row.op.sold_fraction) * row.op.fish_price
+                                 - row.op.alternatives[i].expected.cost();
+            learning.count_at_read = zone.completed;
+            learning.read_step = microstep;
+        }
+        auto& plan = *row.plan;
+        plan.model = static_cast<representation>(trace.active);
+        plan.persistent = plan.depletion();
+        if (plan.model == representation::redistribution) plan.exchange = m_selection->exchange;
+        m_selection_propagation += clock::now() - started;
+
+        // Install the selected historical prototype through the same runtime
+        // initialization API used for a model added to an already running project.
+        auto& experiment = row.experiment.emplace(m_sim, plan);
+        connect_experiment(experiment);
+        watch_experiment(experiment, index);
+        const auto initializing = clock::now();
+        for (const auto model : {experiment.wrapper, experiment.init, experiment.run,
+                                 experiment.inputs[0], experiment.inputs[1]})
+            require_native(m_sim.make_initialize(m_sim.models.get(model), m_sim.current_time()),
+                           "INITIALIZATION_ERROR", "Initialize selected prospective model");
+        m_deferred_initialization += clock::now() - initializing;
+    }
+
+    void complete_selection_cycle(unsigned index, unsigned a, double day)
+    {
+        const auto started = guiers_anticipation::clock::now();
+        auto& row = m_rows[index];
+        auto& trace = *row.selection;
+        if (m_learning_due.erase({day, index}) != 1 || trace.after_action ||
+            !row.departure_step || trace.at_read != selection_snapshot(row))
+            throw run_error("SPATIAL_CHOICE_PROTOCOL", "Invalid model library cycle completion");
+        auto& library = m_libraries.at(row.op.account);
+        trace.errors = library.performance.observe(trace.predictions, *row.learning_by_zone[a].observed_kg);
+        trace.count_after = library.performance.count;
+        trace.scores_after = library.performance.means();
+        library.zones.at(row.op.alternatives[a].zone).complete();
+        trace.after_action = selection_snapshot(row);
+        m_selection_propagation += guiers_anticipation::clock::now() - started;
+    }
+
+    template<class Writer>
+    void write_selection_metrics(Writer& writer) const
+    {
+        using namespace guiers_selection;
+        const auto ms = [](auto elapsed) { return std::chrono::duration<double, std::milli>(elapsed).count(); };
+        unsigned zones = 0, changes = 0, selection_bags = 0;
+        for (const auto& [_, library] : m_libraries) zones += static_cast<unsigned>(library.zones.size());
+        for (const auto& row : m_rows) {
+            const auto& trace = *row.selection;
+            changes += trace.active != trace.previous;
+            selection_bags += trace.selected_step - trace.selection_read;
+        }
+        writer.Key("modelSelection"); writer.StartObject();
+        writer.Key("schemaVersion"); writer.Uint(1);
+        writer.Key("mode"); writer.String("adaptive");
+        writer.Key("alpha"); writer.Double(0.);
+        writer.Key("minimumObservations"); writer.Uint(minimum_observations);
+        writer.Key("scoreToleranceKg"); writer.Double(score_tolerance_kg);
+        writer.Key("modelChanges"); writer.Uint(changes);
+        writer.Key("zoneMemories"); writer.Uint(zones * model_count);
+        writer.Key("additionalModels"); writer.Uint(static_cast<unsigned>(m_rows.size()) * selection_models);
+        writer.Key("selectionBags"); writer.Uint(selection_bags);
+        writer.Key("setupMs"); writer.Double(ms(m_selection_setup));
+        writer.Key("propagationAndReadMs"); writer.Double(ms(m_selection_propagation));
+        writer.Key("selectionMs"); writer.Double(ms(m_model_selection_time));
+        writer.Key("deferredInitializationMs"); writer.Double(ms(m_deferred_initialization));
+        writer.Key("redistribution"); writer.StartObject();
+        writer.Key("gamma"); writer.Double(m_selection->exchange.gamma);
+        writer.Key("provenance"); writer.String(m_selection->exchange.provenance.c_str());
+        writer.Key("capacityAssumption"); writer.String(capacity_assumption);
+        writer.EndObject(); writer.EndObject();
+    }
+
+    template<class Writer>
+    void write_model_selection(Writer& writer, const row& row) const
+    {
+        using namespace guiers_selection;
+        const auto& trace = *row.selection;
+        const auto action = *row.selected;
+        const auto& observation = row.learning_by_zone[action ? action - 1 : 0];
+        const auto optional_number = [&](const char* key, const auto& value) {
+            writer.Key(key);
+            if (value) writer.Double(*value); else writer.Null();
+        };
+        writer.Key("modelSelection"); writer.StartObject();
+        writer.Key("previousModel"); writer.String(representation_names[trace.previous]);
+        writer.Key("activeModel"); writer.String(representation_names[trace.active]);
+        writer.Key("reason"); writer.String(trace.reason);
+        writer.Key("scoresReadMicrostep"); writer.Uint(trace.selection_read);
+        writer.Key("modelSelectedMicrostep"); writer.Uint(trace.selected_step);
+        writer.Key("observationCountBefore"); writer.Uint(trace.count_at_read);
+        writer.Key("observationCountAfter"); writer.Uint(trace.count_after);
+        optional_number("exchangeToFirstZoneKg", trace.transfer);
+        writer.Key("status"); writer.String(row.experiment->fallback() ? "technical-fallback" :
+            !action ? "base" : !observation.observed_kg ? "in-progress" :
+            trace.errors ? "scored" : "invalid-predictions");
+        writer.Key("cycle");
+        if (action) {
+            const auto& alt = row.op.alternatives[action - 1];
+            writer.StartObject();
+            writer.Key("zone"); writer.String(alt.zone.c_str());
+            writer.Key("trips"); writer.StartArray();
+            for (const auto trip : alt.trips) writer.Uint(trip);
+            writer.EndArray();
+            writer.Key("predictionDay"); writer.Double(row.op.day);
+            writer.Key("predictionMicrostep"); writer.Uint(trace.prediction_step);
+            writer.Key("departureMicrostep"); writer.Uint(row.departure_step);
+            writer.Key("plannedReturnDay"); writer.Double(alt.finish);
+            optional_number("observedKg", observation.observed_kg);
+            writer.Key("observationMicrostep");
+            if (observation.observed_kg) writer.Uint(observation.observation_step); else writer.Null();
+            writer.EndObject();
+        } else writer.Null();
+        writer.Key("representations"); writer.StartArray();
+        for (unsigned i = 0; i < model_count; ++i) {
+            writer.StartObject();
+            writer.Key("model"); writer.String(representation_names[i]);
+            optional_number("predictionKg", trace.predictions[i]);
+            optional_number("absoluteErrorKg", trace.errors ? std::optional{(*trace.errors)[i]} : std::nullopt);
+            optional_number("maeBeforeKg", trace.scores_at_read[i]);
+            optional_number("maeAfterKg", trace.scores_after[i]);
+            writer.Key("zones"); writer.StartArray();
+            for (unsigned j = 0; j < row.op.alternatives.size(); ++j) {
+                const auto& zone = selection_zone(row, j);
+                writer.StartObject();
+                writer.Key("zone"); writer.String(row.op.alternatives[j].zone.c_str());
+                writer.Key("provenance"); writer.String(zone.provenance.c_str());
+                if (i) {
+                    writer.Key("eta"); writer.Double(zone.catch_fraction.eta);
+                    writer.Key("etaProvenance"); writer.String(zone.catch_fraction.provenance.c_str());
+                }
+                writer.Key("quantityAtReadKg"); writer.Double(trace.at_read[j][i]);
+                optional_number("quantityAfterCandidatesKg", row.experiment->response_step ?
+                    std::optional{trace.after_candidates[j][i]} : std::nullopt);
+                optional_number("quantityAfterActionKg", trace.after_action ?
+                    std::optional{(*trace.after_action)[j][i]} : std::nullopt);
+                writer.EndObject();
+            }
+            writer.EndArray(); writer.EndObject();
+        }
+        writer.EndArray(); writer.EndObject();
+    }
+
     const std::string& estimate_provenance(const row& row, unsigned i) const
     {
         if (row.belief) return m_stocks.at(key(row.op, i)).provenance;
+        if (row.selection) return selection_zone(row, i).provenance;
         if (m_knowledge) return m_knowledge->initial.at(key(row.op, i)).provenance;
         return row.op.alternatives[i].expected.provenance;
     }
@@ -541,9 +848,7 @@ private:
             if (prior.after_action && previous.plan->exchange) {
                 auto& first = m_stocks.at(key(previous.op, 0)).stock;
                 auto& second = m_stocks.at(key(previous.op, 1)).stock;
-                const auto transfer = previous.plan->exchange->gamma * (second - first);
-                first += transfer;
-                second -= transfer;
+                const auto transfer = guiers_anticipation::exchange_stocks(first, second, previous.plan->exchange->gamma);
                 prior.exchange = interval{index, microstep, transfer, {first, second}};
             }
         }
@@ -576,8 +881,7 @@ private:
             belief.assimilation = correction{zone.stock, corrected};
             zone.stock = corrected;
         }
-        belief.internal_catch = eta * zone.stock;
-        zone.stock -= belief.internal_catch;
+        belief.internal_catch = guiers_anticipation::deplete_stock(zone.stock, eta);
         ++zone.observations;
         belief.after_action = current_stock(row);
         m_persistent_execution += guiers_anticipation::clock::now() - started;
@@ -682,7 +986,8 @@ private:
             }
         }
         writer.Key("anticipation"); writer.StartObject();
-        writer.Key("provenance"); writer.String(m_interactions ? "native-simulation-wrapper-guiers-10c-v1" :
+        writer.Key("provenance"); writer.String(m_selection ? "native-simulation-wrapper-guiers-10d-v1" :
+                                               m_interactions ? "native-simulation-wrapper-guiers-10c-v1" :
                                                m_rows.front().plan->exchange ? "native-simulation-wrapper-guiers-10b-v1" :
                                                experimental ? "native-simulation-wrapper-guiers-10a-v1" :
                                                                "native-simulation-wrapper-guiers-9b.4-v1");
@@ -692,7 +997,7 @@ private:
         writer.Key("aggregationMs"); writer.Double(ms(aggregation));
         writer.Key("selectionMs"); writer.Double(ms(selection));
         writer.Key("experiments"); writer.Uint(count);
-        if (m_interactions) { writer.Key("campaigns"); writer.Uint(campaigns); }
+        if (m_interactions || m_selection) { writer.Key("campaigns"); writer.Uint(campaigns); }
         if (experimental) {
             writer.Key("prototypeModels"); writer.Uint(prototypes);
             writer.Key("candidateModels"); writer.Uint(candidate_models);
@@ -734,7 +1039,7 @@ private:
         writer.Key("initializationMicrostep"); writer.Uint(experiment.init_step);
         writer.Key("executionMicrostep"); writer.Uint(experiment.run_step);
         writer.Key("responseMicrostep"); writer.Uint(experiment.response_step);
-        if (m_interactions) {
+        if (m_interactions || row.selection) {
             writer.Key("prospectiveState"); writer.StartObject();
             writer.Key("schemaVersion"); writer.Uint(1);
             writer.Key("mode"); writer.String(plan.persistent ? "persistent" : "reconstruction");
@@ -850,6 +1155,18 @@ private:
 
     void prepare_choice(row& row, unsigned action, unsigned microstep)
     {
+        if (row.selection) {
+            row.preparation_step = row.publication_step = microstep;
+            if (action) {
+                auto& trace = *row.selection;
+                trace.prediction_step = microstep;
+                const auto& zone = selection_zone(row, action - 1);
+                for (unsigned i = 0; i < trace.predictions.size(); ++i) {
+                    const auto value = zone.predict(i);
+                    if (std::isfinite(value) && value >= 0.) trace.predictions[i] = value;
+                }
+            }
+        }
         if (!m_interactions) {
             publish(row, action);
             return;
@@ -1051,15 +1368,19 @@ private:
     model_id m_sink;
     const std::optional<adaptive_knowledge>& m_knowledge;
     bool m_interactions;
+    const std::optional<guiers_selection::configuration>& m_selection;
     std::vector<row> m_rows;
     std::map<double, std::vector<unsigned>> m_cohorts;
     std::set<std::pair<double, unsigned>> m_due;
     std::set<std::pair<double, unsigned>> m_learning_due;
     std::map<memory_key, memory_state> m_memory;
     std::map<memory_key, persistent_zone> m_stocks;
+    std::map<std::string, guiers_selection::library> m_libraries;
     std::vector<experience> m_experiences;
     std::map<irt::output_port_id, publication> m_ports;
     guiers_anticipation::clock::duration m_anticipation_initialization{}, m_anticipation_execution{};
     guiers_anticipation::clock::duration m_persistent_initialization{}, m_persistent_execution{};
+    guiers_anticipation::clock::duration m_selection_setup{}, m_selection_propagation{}, m_model_selection_time{};
+    guiers_anticipation::clock::duration m_deferred_initialization{};
 };
 }

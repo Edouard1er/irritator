@@ -17,9 +17,25 @@ inline constexpr std::array repeated_order{1U, 2U, 0U};
 inline constexpr std::array mixed_order{4U, 5U, 3U, 7U, 8U, 6U, 1U, 2U, 0U};
 
 enum class representation { constant_capture, depletion, redistribution };
+inline constexpr const char* representation_names[] = {"M0", "M1", "M2"};
 inline constexpr auto capacity_assumption = "comparable-effective-capacity";
 struct redistribution { double gamma; std::string provenance; };
 struct fraction { double eta = 0.; std::string provenance; };
+
+inline double exchange_stocks(double& first, double& second, double gamma)
+{
+    const auto transfer = gamma * (second - first);
+    first += transfer;
+    second -= transfer;
+    return transfer;
+}
+
+inline double deplete_stock(double& stock, double eta)
+{
+    const auto capture = eta * stock;
+    stock -= capture;
+    return capture;
+}
 struct terms {
     double day = 0., return_day = 0., minimum = 0., fuel = 0., other = 0.;
     double price = 0., sold_fraction = 0.;
@@ -42,7 +58,7 @@ struct plan {
     unsigned observations() const { return (depletion() ? 3 : 1) * horizon + (redistributes() ? 3 : 0); }
     const char* model_name() const
     {
-        return model == representation::redistribution ? "M2" : depletion() ? "M1" : "M0";
+        return representation_names[static_cast<unsigned>(model)];
     }
     unsigned campaign_budget() const { return static_cast<unsigned>(order.size()) * budget; }
     unsigned action(unsigned program, unsigned i) const

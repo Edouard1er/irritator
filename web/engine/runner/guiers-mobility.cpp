@@ -358,6 +358,7 @@ struct spatial_configuration {
     std::vector<guiers_spatial::opportunity> opportunities;
     std::vector<unsigned> trip_branches, accounts, predecessors;
     std::optional<guiers_spatial::adaptive_knowledge> knowledge;
+    std::optional<guiers_selection::configuration> selection;
     std::vector<guiers_anticipation::plan> experiments;
     bool interactions = false;
 };
@@ -404,6 +405,20 @@ void configure_anticipation(spatial_configuration& spatial, const Value& raw, co
     if ((model != "M0" && model != "M1" && model != "M2") ||
         (program_set != "repeated" && program_set != "mixed"))
         throw std::invalid_argument("Invalid anticipation model or program set");
+    if (raw.HasMember("modelSelection")) {
+        const auto& selection = field(raw, "modelSelection");
+        const auto initial = departure_text(selection, "initialModel");
+        const auto found = std::ranges::find(representation_names, initial);
+        if (number(selection, "schemaVersion", 1., 1.) != 1. ||
+            departure_text(selection, "mode") != "adaptive" || found == std::end(representation_names) ||
+            interaction || spatial.knowledge || raw.HasMember("model") || raw.HasMember("redistribution") ||
+            raw.HasMember("prospectiveState") || selection.HasMember("alpha") ||
+            spatial.opportunities.size() > 4 || std::ranges::any_of(spatial.accounts,
+                [&](unsigned account) { return account != spatial.accounts.front(); }))
+            throw std::invalid_argument("Adaptive model selection requires one actor, declared knowledge and at most four occasions");
+        spatial.selection.emplace(guiers_selection::configuration{
+            static_cast<representation>(found - std::begin(representation_names)), read_redistribution(selection)});
+    }
     const bool depletion = model != "M0";
     plan defaults;
     defaults.requested_horizon = static_cast<unsigned>(horizon);
@@ -413,7 +428,7 @@ void configure_anticipation(spatial_configuration& spatial, const Value& raw, co
         throw std::invalid_argument("Persistent stock requires M1 or M2 and fixed declared knowledge");
     defaults.model = model == "M2" ? representation::redistribution :
                      depletion ? representation::depletion : representation::constant_capture;
-    defaults.experimental = defaults.persistent || raw.HasMember("model") || raw.HasMember("programSet");
+    defaults.experimental = spatial.selection || defaults.persistent || raw.HasMember("model") || raw.HasMember("programSet");
     if (model == "M2") {
         defaults.exchange = read_redistribution(raw);
     } else if (raw.HasMember("redistribution")) {
@@ -530,7 +545,7 @@ void configure_anticipation(spatial_configuration& spatial, const Value& raw, co
             used.insert(key);
             experiment.fractions[a] = fraction->second;
         }
-        if (experiment.persistent && spatial.predecessors[i] == none) {
+        if ((experiment.persistent || spatial.selection) && spatial.predecessors[i] == none) {
             const auto first = op.alternatives[0].expected_kg / experiment.fractions[0].eta;
             const auto second = op.alternatives[1].expected_kg / experiment.fractions[1].eta;
             if (!std::isfinite(first + second))
@@ -690,12 +705,15 @@ spatial_configuration configure_spatial_choice(const Value& input, const Value& 
     if (input.HasMember("anticipation") || input.HasMember("interactions"))
         configure_anticipation(config, field(input, "anticipation"),
             input.HasMember("interactions") ? &field(input, "interactions") : nullptr);
+    if (config.selection && recovery.boat_count != 1)
+        throw std::invalid_argument("Adaptive model selection requires a single fishing boat");
     return config;
 }
 
 bool has_persistent_actor(const Value& choice)
 {
     if (!choice.IsObject() || !choice.HasMember("anticipation")) return false;
+    if (choice["anticipation"].IsObject() && choice["anticipation"].HasMember("modelSelection")) return true;
     const bool persistent = persistent_mode(choice["anticipation"]);
     if (!choice.HasMember("interactions")) return persistent;
     const auto& settings = field(choice, "interactions");
@@ -804,7 +822,8 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     const auto economic_links = economic_models * 3;
     const auto memory_models = adaptive ? 22 * spatial->opportunities.size() + fleet.size() : 0;
     const bool anticipative = spatial && !spatial->experiments.empty();
-    const auto anticipation_models = anticipative ? 10 * spatial->opportunities.size() + fleet.size() : 0;
+    const auto anticipation_models = anticipative ?
+        (10 + (spatial->selection ? guiers_spatial::choices::selection_models : 0)) * spatial->opportunities.size() + fleet.size() : 0;
     const auto decision_models = memory_models + anticipation_models + (departure ? 1 + 12 * departure->candidates.size() + count + fleet.size() :
         spatial ? 1 + 26 * spatial->opportunities.size() + fleet.size() : 0);
     const auto decision_links = 3 * decision_models;
@@ -855,9 +874,11 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     }
     std::optional<guiers_coupled::graph> ecology;
     const bool interactions = spatial && spatial->interactions;
-    const auto before_graph = interactions ? clock_type::now() : clock_type::time_point{};
+    const bool model_selection = spatial && spatial->selection.has_value();
+    const bool trace_phases = interactions || model_selection;
+    const auto before_graph = trace_phases ? clock_type::now() : clock_type::time_point{};
     if (coupled) ecology.emplace(sim, config, end, net_ids);
-    const auto graph_construction_ms = interactions ? milliseconds(clock_type::now() - before_graph) : 0.;
+    const auto graph_construction_ms = trace_phases ? milliseconds(clock_type::now() - before_graph) : 0.;
     std::optional<guiers_departure::decisions> decisions;
     std::optional<guiers_spatial::choices> choices;
     std::vector<irt::model_id> openings;
@@ -872,7 +893,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         }
     }
     if (spatial) {
-        choices.emplace(sim, spatial->knowledge, spatial->interactions);
+        choices.emplace(sim, spatial->knowledge, spatial->interactions, spatial->selection);
         for (unsigned i = 0; i < spatial->opportunities.size(); ++i) {
             const auto& op = spatial->opportunities[i];
             const auto index = choices->add(op, economic->boats[spatial->accounts[i]].initial,
@@ -929,7 +950,9 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         accounts->reserve_runtime(static_cast<unsigned>(recovery_models + decision_models));
     }
     const auto construction_ms = milliseconds(clock_type::now() - started);
+    const auto before_initialization = model_selection ? clock_type::now() : clock_type::time_point{};
     require_native(sim.initialize(), "INITIALIZATION_ERROR", "Initialize mobility fleet");
+    const auto initialization_ms = model_selection ? milliseconds(clock_type::now() - before_initialization) : 0.;
     if (ecology) ecology->start();
     if (accounts) accounts->start();
     if (decisions) decisions->start();
@@ -992,7 +1015,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
                 throw run_error("OBSERVATION_ERROR", "Invalid mobility output");
             if (conditional && (!authorized[(*trip_branches)[boat]] || emitted_stages[boat]++ != stage))
                 throw run_error("DEPARTURE_PROTOCOL", "Mobility emission without a prior unique activation");
-            if (interactions && stage == 0)
+            if (trace_phases && stage == 0)
                 choices->departed((*trip_branches)[boat], boat, event.t, same_date_steps);
             emissions.push_back({event.t, boat, stage, event.mdl});
         }
@@ -1104,7 +1127,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     }
     if (accounts) {
         writer.Key("economicConstructionMs"); writer.Double(construction_ms);
-        if (interactions) {
+        if (trace_phases) {
             writer.Key("physicalGraphConstructionMs"); writer.Double(graph_construction_ms);
         }
         writer.Key("maximumDateSteps"); writer.Uint(maximum_date_steps);
@@ -1112,6 +1135,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     }
     if (conditional) {
         writer.Key("initializationMs"); writer.Double(milliseconds(loop_start - started) - construction_ms);
+        if (model_selection) { writer.Key("globalInitializationMs"); writer.Double(initialization_ms); }
         writer.Key("executionMs"); writer.Double(milliseconds(execution));
         writer.Key("protocolCollectionMs"); writer.Double(milliseconds(protocol_collection));
         writer.Key("simulationLoopMs"); writer.Double(loop_ms);

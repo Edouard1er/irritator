@@ -13,8 +13,9 @@ const historical = {
   '10a': ['fixtures-10a', 'lac-10a'],
   '10b': ['fixtures-10b', 'lac-10b'],
   '10b-p': ['fixtures-10b-p', 'lac-10b-p', 'contrefactuels-10b-p'],
+  '10c': ['fixtures', 'lac'],
 };
-const expectedCounts = { '9b-2': 33, '9b-3': 36, '9b-4': 20, '10a': 55, '10b': 44, '10b-p': 60 };
+const expectedCounts = { '9b-2': 33, '9b-3': 36, '9b-4': 20, '10a': 55, '10b': 44, '10b-p': 60, '10c': 39 };
 const versions = process.argv[3] ? [process.argv[3]] : ['9b-2', '9b-3'];
 function choiceWithoutTimings(choice) {
   if (!choice?.anticipation) return choice;

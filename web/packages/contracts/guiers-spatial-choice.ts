@@ -59,6 +59,14 @@ export type SpatialProspectiveState =
   | { schemaVersion: 1; mode: 'reconstruction' }
   | { schemaVersion: 1; mode: 'persistent'; alpha?: number };
 
+/** One account, up to four occasions, a shared history of completed catches. */
+export interface SpatialAdaptiveModelSelection {
+  schemaVersion: 1;
+  mode: 'adaptive';
+  initialModel: SpatialProspectiveModel;
+  redistribution: SpatialRedistribution;
+}
+
 export interface SpatialInteractions {
   schemaVersion: 1;
   accounts?: readonly ({
@@ -76,11 +84,13 @@ export type SpatialAnticipation = {
   horizon: 1 | 2;
   maxChildRunCalls?: number;
 } & (
-  | { model: 'M0'; fractions?: never; redistribution?: never;
+  | { modelSelection: SpatialAdaptiveModelSelection; model?: never; redistribution?: never;
+    fractions: readonly SpatialCaptureFraction[]; prospectiveState?: never }
+  | { modelSelection?: never; model: 'M0'; fractions?: never; redistribution?: never;
     prospectiveState?: Extract<SpatialProspectiveState, { mode: 'reconstruction' }> }
-  | { model?: 'M1'; fractions: readonly SpatialCaptureFraction[]; redistribution?: never;
+  | { modelSelection?: never; model?: 'M1'; fractions: readonly SpatialCaptureFraction[]; redistribution?: never;
     prospectiveState?: SpatialProspectiveState }
-  | { model: 'M2'; fractions: readonly SpatialCaptureFraction[]; redistribution: SpatialRedistribution;
+  | { modelSelection?: never; model: 'M2'; fractions: readonly SpatialCaptureFraction[]; redistribution: SpatialRedistribution;
     prospectiveState?: SpatialProspectiveState }
 ) & (
   | { programSet?: 'repeated'; programOrder?: readonly [SpatialProgram, SpatialProgram, SpatialProgram] }
@@ -229,6 +239,45 @@ export interface SpatialPersistentTransition {
   } | null;
 }
 
+export interface SpatialModelSelectionDecision {
+  previousModel: SpatialProspectiveModel;
+  activeModel: SpatialProspectiveModel;
+  reason: 'initial' | 'insufficient-observations' | 'current-within-tolerance' | 'lower-mae';
+  scoresReadMicrostep: number;
+  modelSelectedMicrostep: number;
+  observationCountBefore: number;
+  observationCountAfter: number;
+  exchangeToFirstZoneKg: number | null;
+  status: 'base' | 'in-progress' | 'technical-fallback' | 'scored' | 'invalid-predictions';
+  cycle: {
+    zone: string;
+    trips: number[];
+    predictionDay: number;
+    predictionMicrostep: number;
+    departureMicrostep: number;
+    plannedReturnDay: number;
+    observedKg: number | null;
+    observationMicrostep: number | null;
+  } | null;
+  representations: {
+    model: SpatialProspectiveModel;
+    predictionKg: number | null;
+    absoluteErrorKg: number | null;
+    maeBeforeKg: number | null;
+    maeAfterKg: number | null;
+    zones: SpatialPair<{
+      zone: string;
+      provenance: string;
+      eta?: number;
+      etaProvenance?: string;
+      /** M0 stores a catch estimate. M1 and M2 store synthetic biomass. */
+      quantityAtReadKg: number;
+      quantityAfterCandidatesKg: number | null;
+      quantityAfterActionKg: number | null;
+    }>;
+  }[];
+}
+
 export interface NativeSpatialChoiceResult {
   schemaVersion: 1;
   provenance: typeof nativeSpatialChoiceProvenance;
@@ -237,9 +286,16 @@ export interface NativeSpatialChoiceResult {
   knowledge?: SpatialLearningResult;
   prospectiveState?: { schemaVersion: 1; mode: 'persistent'; alpha?: number; zoneMemories: number;
     additionalModels: number; additionalMessages: number; initializationMs: number; propagationAndReadMs: number };
+  modelSelection?: {
+    schemaVersion: 1; mode: 'adaptive'; alpha: 0; minimumObservations: number; scoreToleranceKg: number;
+    modelChanges: number; zoneMemories: number; additionalModels: number; selectionBags: number;
+    setupMs: number; propagationAndReadMs: number; selectionMs: number; deferredInitializationMs: number;
+    redistribution: SpatialRedistribution;
+  };
   anticipation?: {
     provenance: 'native-simulation-wrapper-guiers-9b.4-v1' | 'native-simulation-wrapper-guiers-10a-v1' |
-      'native-simulation-wrapper-guiers-10b-v1' | 'native-simulation-wrapper-guiers-10c-v1';
+      'native-simulation-wrapper-guiers-10b-v1' | 'native-simulation-wrapper-guiers-10c-v1' |
+      'native-simulation-wrapper-guiers-10d-v1';
     constructionMs: number;
     initializationBagsMs: number;
     executionBagsMs: number;
@@ -262,6 +318,7 @@ export interface NativeSpatialChoiceResult {
       'anticipation-base' | 'anticipation-fallback';
     anticipation?: SpatialAnticipationResult;
     persistentState?: SpatialPersistentTransition;
+    modelSelection?: SpatialModelSelectionDecision;
     habitual: SpatialChoiceLabel;
     minimumCash: number;
     estimatesSource: string;
