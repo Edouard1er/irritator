@@ -21,17 +21,17 @@ struct endpoint {
 struct evidence_definition {
     irt::component_id id;
     std::array<endpoint, representations> forecast, paired_status, error, mean, count, snapshot;
-    endpoint observation, deadline, confirmation, read, score, seal, selected;
+    endpoint observation, deadline, confirmation, read, reset, score, seal, selected;
 };
 
-inline auto make_evidence(irt::component_access& ids)
+inline auto make_evidence(irt::component_access& ids, bool autonomous = false)
 {
     using port = irt::connection::port;
     using guiers_bstar::endpoint;
     evidence_definition result{};
     result.id = ids.alloc_generic_component();
     auto& component = ids.components[result.id];
-    component.name = "GuiersEvidence";
+    component.name = autonomous ? "GuiersAutonomy" : "GuiersEvidence";
     auto& graph = ids.generic_components.get(component.id.generic_id);
 
     const auto atom = [&](std::string_view name, dynamics_type type) {
@@ -73,6 +73,7 @@ inline auto make_evidence(irt::component_access& ids)
     check(input("actual", result.confirmation));
     check(input("read", result.read));
     const auto reset = atom("reset", dynamics_type::event_tag);
+    result.reset = {reset, 0};
     check(input("reset", {reset, 0}));
     for (auto ep : {result.deadline, result.observation, result.confirmation})
         check(link({reset, 0}, {ep.atom, 4}));
@@ -99,8 +100,22 @@ inline auto make_evidence(irt::component_access& ids)
         result.mean[m] = {mae, 0};
         result.count[m] = {mae, 2};
         result.snapshot[m] = {memory, 0};
+        if (autonomous) {
+            const auto raw = numeric("rawPrediction" + suffix, 0, 1);
+            const auto nonnegative = numeric("nonnegative" + suffix, 10, 1);
+            const auto accepted = numeric("acceptedPrediction" + suffix, 4, 3);
+            graph.children_parameters[nonnegative].reals[1] = 0.;
+            check(link({raw, 0}, {nonnegative, 0}));
+            check(link({raw, 0}, {accepted, 0}));
+            check(link({nonnegative, 0}, {accepted, 1}));
+            check(link({accepted, 0}, result.forecast[m]));
+            for (const auto node : {raw, nonnegative, accepted})
+                check(link({reset, 0}, {node, 4}));
+            result.forecast[m] = {raw, 0};
+        }
         check(input("pred" + suffix, result.forecast[m]));
         check(link(result.observation, {pair, 1}));
+        if (autonomous) check(link(result.observation, {pair, 7}));
         check(link(result.deadline, {pair, 2}));
         check(link(result.confirmation, {pair, 5}));
         check(link({pair, 0}, {difference, 0}));
@@ -118,19 +133,37 @@ inline auto make_evidence(irt::component_access& ids)
         check(output("count" + suffix, result.count[m]));
         check(output("snap" + suffix, result.snapshot[m]));
     }
-    // Each mean accepts its own error only after both peers have an error
-    // under the same key. Both joins pass the left operand on port zero.
-    for (unsigned m = 0; m < representations; ++m) {
-        const auto suffix = std::to_string(m);
-        const auto peers = numeric("peerErrors" + suffix, 0, 3);
-        const auto joined = numeric("commonError" + suffix, 0, 3);
-        check(link(result.error[(m + 1) % representations], {peers, 0}));
-        check(link(result.error[(m + 2) % representations], {peers, 1}));
-        check(link(result.error[m], {joined, 0}));
-        check(link({peers, 0}, {joined, 1}));
-        check(link({joined, 0}, {reductions[m], 0}));
-        check(link({reset, 0}, {peers, 4}));
-        check(link({reset, 0}, {joined, 4}));
+    if (autonomous) {
+        // One keyed pulse gives every reducer the same sequence of admitted rows.
+        const auto first_two = numeric("firstTwoErrors", 0, 3);
+        const auto all = numeric("commonRow", 0, 3);
+        check(link(result.error[0], {first_two, 0}));
+        check(link(result.error[1], {first_two, 1}));
+        check(link({first_two, 0}, {all, 0}));
+        check(link(result.error[2], {all, 1}));
+        check(link({reset, 0}, {first_two, 4}));
+        check(link({reset, 0}, {all, 4}));
+        for (unsigned m = 0; m < representations; ++m) {
+            const auto saved = atom("stagedError" + std::to_string(m), dynamics_type::value_memory);
+            check(link(result.error[m], {saved, 0}));
+            check(link({all, 0}, {saved, 1}));
+            check(link({saved, 0}, {reductions[m], 0}));
+            check(link({reset, 0}, {saved, 2}));
+        }
+    } else {
+        // Historical 10E component, with one admission join per reducer.
+        for (unsigned m = 0; m < representations; ++m) {
+            const auto suffix = std::to_string(m);
+            const auto peers = numeric("peerErrors" + suffix, 0, 3);
+            const auto joined = numeric("commonError" + suffix, 0, 3);
+            check(link(result.error[(m + 1) % representations], {peers, 0}));
+            check(link(result.error[(m + 2) % representations], {peers, 1}));
+            check(link(result.error[m], {joined, 0}));
+            check(link({peers, 0}, {joined, 1}));
+            check(link({joined, 0}, {reductions[m], 0}));
+            check(link({reset, 0}, {peers, 4}));
+            check(link({reset, 0}, {joined, 4}));
+        }
     }
     const auto selector = atom("chooseModel", dynamics_type::candidate_select);
     auto& p = graph.children_parameters[selector];
@@ -140,8 +173,10 @@ inline auto make_evidence(irt::component_access& ids)
     result.score = {selector, 0};
     result.seal = {selector, 2};
     result.selected = {selector, 1};
-    check(input("score", result.score));
-    check(input("seal", result.seal));
+    if (!autonomous) {
+        check(input("score", result.score));
+        check(input("seal", result.seal));
+    }
     check(output("model", result.selected));
     check(link({reset, 0}, {selector, 3}));
     return result;

@@ -742,9 +742,11 @@ struct json_reader {
     template<event_kind K>
     bool read_dynamics(const rapidjson::Value& val, event_model_tag<K>, parameter& p) noexcept
     {
-        static constexpr std::string_view names[] = { "r0", "r1", "r2", "r3", "i0", "i1", "i2", "i3" };
+        // for_members uses a binary lookup on the parameter names.
+        static constexpr std::string_view names[] = { "i0", "i1", "i2", "i3", "r0", "r1", "r2", "r3" };
         return for_members(val, names, [&](auto idx, const auto& v) noexcept {
-            return idx < 4 ? read_real(v, p.reals[idx]) : (read_temp_i64(v) && copy_i64_to(p.integers[idx - 4]));
+            return idx < 4 ? (read_temp_i64(v) && copy_i64_to(p.integers[idx]))
+                           : read_real(v, p.reals[idx - 4]);
         });
     }
 

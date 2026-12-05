@@ -233,13 +233,15 @@ class experiment {
     }
 
 public:
+    enum class transport { historical, sealed };
+
     model_id init, run, wrapper;
     std::array<model_id, 2> inputs;
     unsigned completion_port = 0, request_step = 0, init_step = 0, run_step = 0, response_step = 0;
     unsigned child_models = 0;
     clock::duration construction{}, aggregation{}, selection{};
 
-    experiment(irt::simulation& sim, const plan& plan) : m_plan(plan)
+    experiment(irt::simulation& sim, const plan& plan, transport binding = transport::historical) : m_plan(plan)
     {
         const auto start = clock::now();
         protocol(sim.sims.can_alloc(1) || sim.sims.grow<2, 1>(1), "Allocate prospective resource");
@@ -251,13 +253,20 @@ public:
         child_models = static_cast<unsigned>(resource.sim.models.size());
         const unsigned base = factors + plan.observations();
         completion_port = 2 * base + 1;
-        protocol(dyn.x.resize(factors + 2) && dyn.y.resize(2 * base + 7), "Allocate wrapper ports");
+        const bool sealed = binding == transport::sealed;
+        protocol(dyn.x.resize(factors + 2 + sealed) && dyn.y.resize(2 * base + 7 + sealed), "Allocate wrapper ports");
         dyn.sim_id = m_resource;
         auto& params = sim.parameters[wrapper];
         params.integers[irt::simulation_wrapper_tag::id] = irt::ordinal(m_resource);
         params.integers[irt::simulation_wrapper_tag::run] = irt::ordinal(irt::simulation_wrapper::run_type::complete);
         params.reals[0] = 1.; // scenario results
         params.reals[3] = 1.; // execution status
+        if (sealed) {
+            params.reals[1] = (1u << 1) | (1u << 2); // both initial quantities are required
+            params.reals[2] = 1.; // dynamic sealed plan
+            construction = clock::now() - start;
+            return;
+        }
         const auto carrier = [&] {
             const auto id = sim.get_id(sim.alloc<irt::constant>());
             sim.parameters[id].set_constant(0., sim.limits.end());
@@ -294,11 +303,12 @@ public:
     }
 
     unsigned complete(const irt::simulation& sim, const irt::message& completion,
-                      double opening, bool gain_rule, unsigned microstep)
+                      double opening, bool gain_rule, unsigned microstep, unsigned campaign = 1,
+                      const std::optional<std::array<double, 2>>& sealed_estimates = {})
     {
         const auto count = m_plan.order.size();
         protocol(init_step > request_step && run_step > init_step && microstep > run_step &&
-                 !response_step && completion[1] == double(count) && completion[2] == 1.,
+                 !response_step && completion[1] == double(count) && completion[2] == campaign,
                  "Invalid prospective completion event");
         response_step = microstep;
         const auto started = clock::now();
@@ -354,7 +364,7 @@ public:
             result.score = gain_rule ? result.gain : result.kg;
             if (m_plan.experimental && m_plan.horizon == 1 && program) {
                 // Use the shared first-cycle identity for exact ties, while retaining native observations.
-                const auto kg = m_estimates[program - 1];
+                const auto kg = (sealed_estimates ? *sealed_estimates : m_estimates)[program - 1];
                 const auto& terms = m_plan.schedules[program][0];
                 result.score = gain_rule ? (kg * terms.sold_fraction) * terms.price - result.spent : kg;
             }
@@ -383,5 +393,6 @@ public:
     const auto& initial_stock() const { return m_stock; }
     const auto& results() const { return m_results; }
     const auto& selected_program() const { return m_selected; }
+    const auto& resource(const irt::simulation& sim) const { return sim.sims.get(m_resource); }
 };
 }
