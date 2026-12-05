@@ -1,22 +1,34 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const persistence = process.argv.includes('--10b-p');
+const interactions = process.argv.includes('--10c');
+const persistence = interactions || process.argv.includes('--10b-p');
 const redistribution = persistence || process.argv.includes('--10b');
 const comparison = redistribution || process.argv.includes('--10a');
 const anticipation = comparison || process.argv.includes('--anticipation');
 const learning = anticipation || process.argv.includes('--learning');
-const increment = persistence ? '10b-p' : redistribution ? '10b' : comparison ? '10a' :
+const increment = interactions ? '10c' : persistence ? '10b-p' : redistribution ? '10b' : comparison ? '10a' :
   anticipation ? '9b-4' : learning ? '9b-3' : '9b-2';
 const out = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? 'build-graphe-' + increment);
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const root = file => read(new URL('../../' + file, import.meta.url));
-const results = resolve(out, 'lac-' + increment);
-const trials = comparison
+const results = resolve(out, interactions ? 'lac' : 'lac-' + increment);
+const trials = interactions
+  ? ['simultane', 'decale', 'P3'].flatMap(kind => {
+    const path = resolve(results, 'qualification-' + kind + '.json');
+    return kind === 'P3' && !existsSync(path) ? [] : read(path).ids;
+  })
+  : comparison
   ? ['P2', 'P3'].flatMap(policy => Object.keys(read(resolve(results, 'qualification-' + policy + '.json')).trials))
   : [...new Set([...Object.keys(read(resolve(results, 'qualification.json'))),
     ...(anticipation ? [] : ['fermeture-temporaire'])])];
 const reports = Object.fromEntries(trials.map(id => {
+  if (interactions) {
+    const { actors, effort, paired, free, endDay } = read(resolve(results, id + '-indicateurs.json'));
+    const choices = Object.values(actors).flatMap(actor => actor.choices)
+      .sort((a, b) => a.day - b.day || a.accountId.localeCompare(b.accountId));
+    return [id, { actors, effort, paired, free, endDay, choices }];
+  }
   const { choices, learning, free, witnessRequest } = read(resolve(results, id + '-bilan.json'));
   const memory = persistence ? read(resolve(results, id + '-indicateurs.json')).memory : undefined;
   return [id, { choices, learning, memory, ...(anticipation ? { free } : {}), endDay: witnessRequest.endDay }];
@@ -61,7 +73,8 @@ writeFileSync(resolve(out, 'carte-' + increment + '.html'), `<!doctype html>
 </style>
 <main>
   <h1>Choix des zones de pêche au lac de Guiers</h1>
-  <p>${learning ? 'Suivez les sorties et l’évolution des poissons espérés pour chaque pirogue.' :
+  <p>${interactions ? 'Les deux pêcheurs peuvent penser trouver beaucoup de poissons au même endroit. S’ils y pêchent tous les deux, il peut rester moins de poissons pour chacun.' :
+    learning ? 'Suivez les sorties et l’évolution des poissons espérés pour chaque pirogue.' :
     'Campagnes du banc natif 9B.2. Les poissons espérés et les gains attendus sont des hypothèses expérimentales.'}</p>
   <div class="filters">
     <label>Campagne <select id="trial"></select></label>
@@ -71,7 +84,8 @@ writeFileSync(resolve(out, 'carte-' + increment + '.html'), `<!doctype html>
   <div class="view">
     <figure>
       <canvas id="map" width="420" height="510" aria-label="Carte du lac avec la base et les deux zones candidates"></canvas>
-      <figcaption>Le bleu-vert indique la zone choisie. Le brun indique une zone candidate.</figcaption>
+      ${interactions ? '<label>Jour sur la carte <input id="mapDay" type="range" min="0" step="any"></label><p id="mapStatus" aria-live="polite"></p><figcaption>Les traits épais montrent les filets à l’eau et les pointillés indiquent les zones accessibles. Les symboles associent les pirogues à leur filet ou à leur base.</figcaption>' :
+        '<figcaption>Le bleu-vert indique la zone choisie. Le brun indique une zone candidate.</figcaption>'}
     </figure>
     <section class="panel" aria-live="polite">
       <h2 id="choice"></h2>
@@ -88,6 +102,7 @@ writeFileSync(resolve(out, 'carte-' + increment + '.html'), `<!doctype html>
       ${learning ? '<section id="experience"><h3>Mon expérience</h3><div id="experienceLines"></div><p id="next"></p></section><section id="science" hidden><h3>Actualisation</h3><p id="formula"></p><p id="nativeUpdate"></p></section>' : ''}
     </section>
   </div>
+  ${interactions ? '<section class="panel" id="fleetView"><h2>Comparer les pirogues</h2><p>Pour chaque pirogue, estimations à sa dernière occasion et résultat à son retour.</p><table><thead><tr id="fleetAccounts"></tr></thead><tbody id="fleet"></tbody></table><p id="paired" hidden></p></section>' : ''}
   ${learning ? '<figure id="history" hidden><canvas id="memoryChart" width="780" height="250" aria-label="Évolution des estimations par zone, en kilogrammes et par jour"></canvas><figcaption id="legend"></figcaption></figure>' : ''}
   ${anticipation ? '<figure id="biomass" hidden><canvas id="freeChart" width="780" height="240" aria-label="Biomasse libre du lac en kilogrammes par jour"></canvas><figcaption>' +
     (persistence ? 'Lac simulé · Biomasse libre (kg).' : 'Biomasse libre observée dans le lac (kg).') + '</figcaption></figure>' : ''}
@@ -107,6 +122,7 @@ const reasons = { ...rules, 'habit-unavailable': 'La zone habituelle est indispo
 const formatter = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const measure = (n, unit) => formatter.format(n) + ' ' + unit;
 const scientific = () => get('mode')?.value === 'scientist';
+const interactions = ${interactions};
 const weight = n => scientific() ? String(n) + ' kg' : measure(n, 'kg');
 const choiceName = row => row.selected === 'stay' ? 'Maintien à la base' : 'Zone ' + row.selected;
 const xScale = Math.cos(16 * Math.PI / 180);
@@ -129,7 +145,7 @@ function marker(position, label, color) {
   context.font = 'bold 14px system-ui';
   context.fillText(label, x + 9, y - 7);
 }
-function draw(row) {
+function draw(row, report) {
   context.clearRect(0, 0, map.width, map.height);
   context.beginPath();
   for (const ring of lake) { path(ring); context.closePath(); }
@@ -138,6 +154,10 @@ function draw(row) {
   context.strokeStyle = '#7da2ae';
   context.lineWidth = 1;
   context.stroke();
+  if (interactions) {
+    drawActors(report, row);
+    return;
+  }
   marker(base, 'Base X1', '#263d48');
   row.alternatives.forEach(a => {
     const zone = zones.find(z => z.id === a.zone);
@@ -150,6 +170,93 @@ function draw(row) {
     marker(zone.site, a.label + ' · ' + zone.id, color);
   });
 }
+function drawActors(report, row) {
+  const day = Number(get('mapDay').value);
+  const colors = ['#087963', '#894021'];
+  const active = report.effort.intervals.filter(i => i.start <= day && i.end > day);
+  const [baseX, baseY] = project(base);
+  context.fillStyle = '#263d48';
+  context.beginPath();
+  context.arc(baseX, baseY, 5, 0, 2 * Math.PI);
+  context.fill();
+  context.textAlign = 'right';
+  context.font = 'bold 15px system-ui';
+  context.fillText('Base X1', baseX - 12, baseY + 5);
+  context.textAlign = 'left';
+  for (const zone of zones) {
+    const [x, y] = project(zone.site);
+    context.fillText(zone.id, x - 30, y - 9);
+  }
+  Object.entries(report.actors).forEach(([id, actor], i) => {
+    const immersed = active.find(a => a.accountId === id);
+    const previous = report.choices.findLast(d => d.accountId === id && d.day <= row.day);
+    for (const [zone, line] of Object.entries(actor.geometries)) {
+      const a = previous?.alternatives.find(alt => alt.zone === zone);
+      const available = !a || availability(a) === 'Accessible';
+      const fishing = immersed?.zone === zone;
+      const selected = a && previous.selected === a.label;
+      context.beginPath();
+      path(line);
+      context.strokeStyle = available ? colors[i] : '#839093';
+      context.globalAlpha = fishing || selected ? 1 : .55;
+      context.lineWidth = fishing ? (i === 0 ? 8 : 4) : selected ? 4 : 2;
+      context.setLineDash(fishing ? [] : [3, 3]);
+      context.stroke();
+      context.setLineDash([]);
+      context.globalAlpha = 1;
+    }
+    const [x, y] = project(immersed ? actor.geometries[immersed.zone].at(-1) : base);
+    context.beginPath();
+    const dx = 38;
+    const dy = i * 20 + 12;
+    context.moveTo(x + dx - 9, y + dy + 2);
+    context.lineTo(x + dx + 10, y + dy + 2);
+    context.lineTo(x + dx + 5, y + dy + 8);
+    context.lineTo(x + dx - 5, y + dy + 8);
+    context.closePath();
+    context.fillStyle = colors[i];
+    context.fill();
+    context.font = 'bold 15px system-ui';
+    context.fillText(id.replace('compte/', ''), x + dx + 15, y + dy + 8);
+  });
+  const zonesText = zones.map(zone => {
+    const ids = active.filter(a => a.zone === zone.id).map(a => a.accountId.replace('compte/', ''));
+    return zone.id + ' · ' + (ids.length ? ids.join(', ') : 'aucun filet à l’eau');
+  });
+  get('mapStatus').textContent = 'J' + formatter.format(day) + ' · ' + zonesText.join(' | ');
+}
+function renderFleet(report, row) {
+  const ids = Object.keys(report.actors);
+  const latest = ids.map(id => report.choices.findLast(d => d.accountId === id && d.day <= row.day));
+  const header = (label, scope) => {
+    const th = document.createElement('th');
+    th.scope = scope;
+    th.textContent = label;
+    return th;
+  };
+  get('fleetAccounts').replaceChildren(header('À la dernière occasion', 'col'),
+    ...ids.map(id => header(id.replace('compte/', ''), 'col')));
+  const metrics = [
+    ['Zone choisie', d => d.alternatives.find(a => a.label === d.selected)?.zone ?? 'Base'],
+    ['Espéré en Z1', d => measure(d.alternatives.find(a => a.zone === 'Z1').expectedKg, 'kg')],
+    ['Espéré en Z2', d => measure(d.alternatives.find(a => a.zone === 'Z2').expectedKg, 'kg')],
+    ['Poissons ramenés', d => measure(d.realized.recovered, 'kg')],
+    ['Argent dépensé', d => measure(d.realized.expenses, 'FCFA')],
+    ['Argent obtenu', d => measure(d.realized.received, 'FCFA')],
+  ];
+  get('fleet').replaceChildren(...metrics.map(([label, value]) => {
+    const tr = document.createElement('tr');
+    tr.append(header(label, 'row'));
+    for (const last of latest) tr.insertCell().textContent = last ? value(last) : '—';
+    return tr;
+  }));
+  const paired = get('paired');
+  paired.hidden = !scientific();
+  paired.textContent = 'Effet sur les captures à programme fixé, ensemble moins seul · ' +
+    Object.entries(report.paired).map(([id, effect]) => id.replace('compte/', '') + ' ' +
+      measure(effect.effectKg, 'kg')).join(' · ') + '. Temps de pêche en même temps ' +
+    measure(report.effort.concurrentDays * 24, 'h') + '.';
+}
 function availability(a) {
   if (!a.institutionalAllowed) return 'Zone fermée';
   if (!a.boatAvailable) return 'Pirogue indisponible';
@@ -161,7 +268,8 @@ function render() {
   const report = reports[trial.value];
   const index = Number(decision.value);
   const row = report.choices[index];
-  draw(row);
+  draw(row, report);
+  if (interactions) renderFleet(report, row);
   const chosen = row.alternatives.find(a => a.label === row.selected);
   get('choice').textContent = chosen ? 'Zone choisie · ' + chosen.label + ' (' + chosen.zone + ')' : 'Maintien à la base';
   const rule = row.anticipation && chosen
@@ -204,6 +312,7 @@ function render() {
   }));
   if (get('mode')) renderExperience(report, row, index);
   if (get('programs')) renderAnticipation(report, row);
+  if (interactions && !scientific()) get('programs').hidden = true;
 }
 function renderAnticipation(report, row) {
   const forecast = row.anticipation;
@@ -346,9 +455,10 @@ function renderExperience(report, row, index) {
   get('next').textContent = next ? 'Décision suivante à J' + formatter.format(next.day) + ' · ' + choiceName(next) +
     ' · ' + reasons[next.reason] : 'Dernière occasion de cette campagne.';
   get('science').hidden = !scientific();
+  const alpha = interactions ? row.anticipation.prospectiveState.alpha : report.memory?.alpha;
   get('formula').textContent = state ? 'S initial = Q / η. Capture espérée = η × S. Après une pêche achevée, ' +
-    (report.memory.alpha ? 'S corrigé = (1 − α) × S + α × Q ramenée / η, avec α = ' +
-      report.memory.alpha + '. Cette correction modifie la connaissance du pêcheur. ' :
+    (alpha ? 'S corrigé = (1 − α) × S + α × Q ramenée / η, avec α = ' +
+      alpha + '. Cette correction modifie la connaissance du pêcheur. ' :
       'α = 0. Le stock interne évolue sans correction par les retours. ') +
     'La prise modélisée est soustraite du stock interne. ' + (row.anticipation.redistribution
       ? 'Entre deux occasions, F = γ × (S B − S A), avec γ = ' + row.anticipation.redistribution.gamma + '.'
@@ -448,6 +558,16 @@ function drawHistory(report, account) {
 function pickTrial() {
   decision.replaceChildren(...reports[trial.value].choices.map((row, index) =>
     new Option(row.accountId.replace(/^compte\\//, '') + ' · J' + formatter.format(row.day), index)));
+  pickDecision();
+}
+function pickDecision() {
+  if (interactions) {
+    const report = reports[trial.value], row = report.choices[Number(decision.value)];
+    const first = report.effort.intervals.find(i => i.accountId === row.accountId && i.start >= row.day);
+    const day = get('mapDay');
+    day.max = report.endDay;
+    day.value = row.selected === 'stay' ? row.day : (first ? (first.start + first.end) / 2 : row.day);
+  }
   render();
 }
 for (const id of Object.keys(reports)) {
@@ -470,12 +590,22 @@ for (const id of Object.keys(reports)) {
       ? [rulesShort[policy], mode === 'fixe' ? 'Fixe' : modes[rate],
         ...(budget === 'contraint' ? ['Budget limité'] : [])].join(' · ')
       : rules[rule]);
-  trial.add(new Option(label, id));
+  const names = { A: 'Une pirogue', B: 'Même modèle', C: 'Deux modèles',
+    D: 'Estimations différentes', E: 'Retours de pêche' };
+  const timing = { simultane: 'Simultané', decale: 'Décalé',
+    P3: 'Choix selon le gain' };
+  trial.add(new Option(interactions ? [names[boats], timing[rule], id.split('-').slice(2).join(' ')]
+    .filter(Boolean).join(' · ') : label, id));
 }
 trial.addEventListener('change', pickTrial);
-decision.addEventListener('change', render);
+decision.addEventListener('change', pickDecision);
+get('mapDay')?.addEventListener('input', () => {
+  const report = reports[trial.value];
+  draw(report.choices[Number(decision.value)], report);
+});
 get('mode')?.addEventListener('change', render);
-if (${persistence}) trial.value = 'P3-M2-persistance';
+if (interactions) trial.value = 'B-simultane-M1';
+else if (${persistence}) trial.value = 'P3-M2-persistance';
 else if (${comparison}) trial.value = ${JSON.stringify(redistribution ? 'P2-adaptatif-M2-h2-mixed' : 'P2-adaptatif-M1-h2-mixed')};
 else if (${anticipation}) trial.value = 'adaptatif-h2';
 else if (${learning}) trial.value = '1-suffisant-P2-alpha-0,5';

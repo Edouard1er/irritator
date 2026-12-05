@@ -10,9 +10,9 @@ const policies = ['P0', 'P1', 'P2', 'P3'];
 export function near(a, b, label) {
   assert.ok(Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= 1e-7, `${label}: ${a} != ${b}`);
 }
-function nativeRun(runner, request) {
+function nativeRun(runner, request, timeout) {
   const process = spawnSync(runner, ['--guiers-coupled'], { input: JSON.stringify(request),
-    encoding: 'utf8', timeout: 240_000, maxBuffer: 16 * 1024 * 1024 });
+    encoding: 'utf8', timeout, maxBuffer: 16 * 1024 * 1024 });
   if (process.error) throw process.error;
   try {
     return { status: process.status, data: JSON.parse(process.stdout), stderr: process.stderr };
@@ -21,10 +21,19 @@ function nativeRun(runner, request) {
   }
 }
 
-export function spatialBench(out, { reuseWitnesses = false } = {}) {
+export function spatialBench(out, { reuseWitnesses = false, timeout = 240_000, retries = 0 } = {}) {
   const runner = resolve(out, 'runner', process.platform === 'win32' ? 'irritator-runner.exe' : 'irritator-runner');
   const save = (id, value) => writeFileSync(resolve(out, id + '.json'), JSON.stringify(value) + '\n');
-  const launch = request => nativeRun(runner, request);
+  const launch = request => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return nativeRun(runner, request, timeout);
+      } catch (error) {
+        if (error.code !== 'ETIMEDOUT' || attempt >= retries) throw error;
+        console.warn('Relance après dépassement du délai du processus natif.');
+      }
+    }
+  };
   const witnesses = new Map();
   const witness = request => {
     if (!reuseWitnesses) return launch(request);
@@ -32,7 +41,7 @@ export function spatialBench(out, { reuseWitnesses = false } = {}) {
     if (!witnesses.has(id)) witnesses.set(id, launch(request));
     return witnesses.get(id);
   };
-  return { save, launch, verify: (id, request, manual, destination, knowledge, select = choose) =>
+  return { save, launch, witness, verify: (id, request, manual, destination, knowledge, select = choose) =>
     verify({ save, launch, witness }, id, request, manual, destination, knowledge, select) };
 }
 

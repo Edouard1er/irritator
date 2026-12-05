@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { oracle, prepare, season } from './verify-10a.mjs';
 import { fixture, near, route, sites, spatialBench, staticProgram, sum, terms } from './verify-9b-2.mjs';
 
@@ -10,7 +11,6 @@ const phase = process.argv[3] ?? 'P1';
 const { launch, save, verify } = spatialBench(out, { reuseWitnesses: true });
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const fixtures = 'fixtures-10b-p/', lake = 'lac-10b-p/', ant = 'contrefactuels-10b-p/';
-for (const path of [fixtures, lake, ant]) mkdirSync(resolve(out, path), { recursive: true });
 const evidence = (path, id, kind = 'bilan') => read(resolve(out, path, id + '-' + kind + '.json'));
 const canonical = ['A', 'B', 'stay'];
 const programs = canonical.flatMap(a => canonical.map(b => a + '-' + b));
@@ -35,7 +35,7 @@ function pair(actual, expected, label) {
 
 // Independent state per account, indexed by stable zone. Native candidates
 // are only assertions here. Physical recovery enters through the paired bench.
-function stateOracle(request) {
+export function stateOracle(request) {
   const plan = request.spatialChoice.anticipation;
   const accounts = new Map();
   const gamma = plan.redistribution?.gamma ?? 0;
@@ -432,25 +432,30 @@ function compareAnt3(variants) {
 }
 
 const variants = [['reconstruction', reconstruct], ['persistance', persistent]];
-if (phase === 'P1') {
-  runFixtures();
-  if (!process.argv.includes('--fixtures-only')) {
-    compareLake('P3', variants);
-    compareLake('P2', variants);
-    compareAnt3(variants);
-    save(fixtures + 'qualification-P1', { fixtures: ['PER1–PER8', 'PER10–PER14'], phase });
+function main() {
+  for (const path of [fixtures, lake, ant]) mkdirSync(resolve(out, path), { recursive: true });
+  if (phase === 'P1') {
+    runFixtures();
+    if (!process.argv.includes('--fixtures-only')) {
+      compareLake('P3', variants);
+      compareLake('P2', variants);
+      compareAnt3(variants);
+      save(fixtures + 'qualification-P1', { fixtures: ['PER1–PER8', 'PER10–PER14'], phase });
+    }
+  } else if (phase === 'P2') {
+    read(resolve(out, fixtures, 'qualification-P1.json'));
+    runAssimilationFixtures();
+    const adaptive = [...variants, ['assimilation', { ...persistent, alpha: .5 }]];
+    compareLake('P3', adaptive);
+    compareLake('P2', adaptive);
+    compareAnt3(adaptive);
+    save(fixtures + 'qualification-P2', { fixtures: ['PER9', 'PER10', 'PER12'], phase });
+  } else if (phase === 'ANT3') {
+    read(resolve(out, fixtures, 'qualification-P2.json'));
+    compareAnt3([...variants, ['assimilation', { ...persistent, alpha: .5 }]]);
+  } else {
+    throw new Error('Phase inconnue : ' + phase);
   }
-} else if (phase === 'P2') {
-  read(resolve(out, fixtures, 'qualification-P1.json'));
-  runAssimilationFixtures();
-  const adaptive = [...variants, ['assimilation', { ...persistent, alpha: .5 }]];
-  compareLake('P3', adaptive);
-  compareLake('P2', adaptive);
-  compareAnt3(adaptive);
-  save(fixtures + 'qualification-P2', { fixtures: ['PER9', 'PER10', 'PER12'], phase });
-} else if (phase === 'ANT3') {
-  read(resolve(out, fixtures, 'qualification-P2.json'));
-  compareAnt3([...variants, ['assimilation', { ...persistent, alpha: .5 }]]);
-} else {
-  throw new Error('Phase inconnue : ' + phase);
 }
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

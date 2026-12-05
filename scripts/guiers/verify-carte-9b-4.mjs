@@ -6,10 +6,11 @@ import { pathToFileURL } from 'node:url';
 const require = createRequire(new URL('../../web/apps/frontend/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const out = resolve(process.argv[2] ?? 'build-graphe-9b-4');
+const interactions = process.argv.includes('--10c');
 const persistence = process.argv.includes('--10b-p');
 const redistribution = persistence || process.argv.includes('--10b');
 const comparison = redistribution || process.argv.includes('--10a');
-const increment = persistence ? '10b-p' : redistribution ? '10b' : comparison ? '10a' : '9b-4';
+const increment = interactions ? '10c' : persistence ? '10b-p' : redistribution ? '10b' : comparison ? '10a' : '9b-4';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
   const context = await browser.newContext({ offline: true });
@@ -17,6 +18,40 @@ try {
   const errors = [], external = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('request', request => { if (/^https?:/.test(request.url())) external.push(request.url()); });
+  if (interactions) {
+    for (const width of [390, 1040]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(pathToFileURL(resolve(out, 'carte-10c.html')).href);
+      assert.equal(await page.locator('#trial').inputValue(), 'B-simultane-M1');
+      assert.equal(await page.locator('#mode').inputValue(), 'fisher');
+      assert.equal(await page.locator('#fleet tr').count(), 6);
+      assert.match(await page.locator('#fleetAccounts').innerText(), /P001.*P002/s);
+      assert.match(await page.locator('#mapStatus').innerText(), /Z1 · P001, P002/);
+      assert.match(await page.locator('#realized').innerText(), /Poissons ramenés.*Argent obtenu.*Dépenses/s);
+      assert.equal(await page.locator('#programs').isVisible(), false);
+      assert.equal(await page.locator('#biomass').isVisible(), false);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+      assert.ok(await page.locator('#map').evaluate(canvas =>
+        canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(value => value !== 0)));
+      await page.screenshot({ path: resolve(out, width === 390 ? 'carte-mobile.png' : 'carte-ordinateur.png'),
+        fullPage: true });
+      await page.locator('#mapDay').fill('0');
+      assert.match(await page.locator('#mapStatus').innerText(), /aucun filet à l’eau/);
+      await page.selectOption('#mode', 'scientist');
+      await page.selectOption('#trial', 'E-simultane-alpha-0.5');
+      assert.match(await page.locator('#formula').innerText(), /α = 0.5/);
+      assert.match(await page.locator('#paired').innerText(), /programme fixé/);
+      assert.match(await page.locator('#biomass figcaption').innerText(), /Lac simulé/);
+      assert.match(await page.locator('#legend').innerText(), /Connaissances du pêcheur/);
+      assert.equal(await page.locator('#candidates > tr').count(), 9);
+      await page.selectOption('#decision', '5');
+      assert.equal(await page.locator('#candidates > tr').count(), 3);
+    }
+    await page.screenshot({ path: resolve(out, 'carte-scientifique.png'), fullPage: true });
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+    console.log('Carte 10C hors ligne à 390 et 1040 px, simultanéité, comparaison et modes vérifiés.');
+  } else {
   for (const width of [390, 1040]) {
     await page.setViewportSize({ width, height: 850 });
     await page.goto(pathToFileURL(resolve(out, 'carte-' + increment + '.html')).href);
@@ -98,6 +133,7 @@ try {
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
   console.log('Carte et graphiques Chrome hors ligne à 390 et 1040 px, aucun appel réseau.');
+  }
 } finally {
   await browser.close();
 }

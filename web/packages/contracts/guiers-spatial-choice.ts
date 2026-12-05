@@ -59,6 +59,18 @@ export type SpatialProspectiveState =
   | { schemaVersion: 1; mode: 'reconstruction' }
   | { schemaVersion: 1; mode: 'persistent'; alpha?: number };
 
+export interface SpatialInteractions {
+  schemaVersion: 1;
+  accounts?: readonly ({
+    accountId: string;
+    model?: 'M1' | 'M2';
+    redistribution?: SpatialRedistribution;
+    prospectiveState?: SpatialProspectiveState;
+    /** Optional per-account ceiling, bounded by the shared ceiling. */
+    maxChildRunCalls?: number;
+  })[];
+}
+
 export type SpatialAnticipation = {
   schemaVersion: 1;
   horizon: 1 | 2;
@@ -96,6 +108,10 @@ export interface SpatialAnticipationResult {
   initializationMicrostep: number;
   executionMicrostep: number;
   responseMicrostep: number;
+  prospectiveState?: SpatialProspectiveState;
+  preparationMicrostep?: number;
+  publicationMicrostep?: number;
+  departureMicrostep?: number | null;
   initial: SpatialPair<{
     zone: string;
     expectedKg: number;
@@ -149,6 +165,7 @@ export interface NativeSpatialChoiceConfiguration {
   schemaVersion: 1;
   knowledge?: SpatialKnowledge;
   anticipation?: SpatialAnticipation;
+  interactions?: SpatialInteractions;
   opportunities: (Pick<SpatialOpportunityTerms, 'day' | 'policy' | 'habitual' | 'minimumCash' | 'estimatesSource'> & {
     id: string;
     accountId: string;
@@ -218,17 +235,18 @@ export interface NativeSpatialChoiceResult {
   models: number;
   connections: number;
   knowledge?: SpatialLearningResult;
-  prospectiveState?: { schemaVersion: 1; mode: 'persistent'; alpha: number; zoneMemories: number;
+  prospectiveState?: { schemaVersion: 1; mode: 'persistent'; alpha?: number; zoneMemories: number;
     additionalModels: number; additionalMessages: number; initializationMs: number; propagationAndReadMs: number };
   anticipation?: {
     provenance: 'native-simulation-wrapper-guiers-9b.4-v1' | 'native-simulation-wrapper-guiers-10a-v1' |
-      'native-simulation-wrapper-guiers-10b-v1';
+      'native-simulation-wrapper-guiers-10b-v1' | 'native-simulation-wrapper-guiers-10c-v1';
     constructionMs: number;
     initializationBagsMs: number;
     executionBagsMs: number;
     aggregationMs: number;
     selectionMs: number;
     experiments: number;
+    campaigns?: number;
     prototypeModels?: number;
     candidateModels?: number;
     childRunCalls?: number;

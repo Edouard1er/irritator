@@ -1,12 +1,14 @@
 param(
     [string]$Output = 'build-graphe-10a',
-    [ValidateSet('10a', '10b')][string]$Increment = '10a'
+    [ValidateSet('10a', '10b', '10c')][string]$Increment = '10a'
 )
 
 $ErrorActionPreference = 'Stop'
 $directory = (Resolve-Path -LiteralPath $Output).Path
 $runner = Join-Path $directory 'runner/irritator-runner.exe'
-$ids = if ($Increment -eq '10b') {
+$ids = if ($Increment -eq '10c') {
+    'A-P2-M1-persistance', 'B-decale-M1', 'B-simultane-M2', 'C-simultane-M1-M2', 'E-simultane-alpha-0.5'
+} elseif ($Increment -eq '10b') {
     foreach ($mode in @('fixe', 'adaptatif')) {
         foreach ($model in @('M1', 'M2')) { "P2-$mode-$model-h2-mixed" }
     }
@@ -16,7 +18,8 @@ $ids = if ($Increment -eq '10b') {
     }
 }
 $samples = foreach ($id in $ids) {
-    $request = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $directory "lac-$Increment/$id-requete.json")
+    $lake = if ($Increment -eq '10c') { 'lac' } else { "lac-$Increment" }
+    $request = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $directory "$lake/$id-requete.json")
     $process = [System.Diagnostics.Process]::new()
     try {
         $process.StartInfo.FileName = $runner
@@ -41,9 +44,12 @@ $samples = foreach ($id in $ids) {
             }
         }
         if ($process.ExitCode -ne 0 -or $peak -eq 0) { throw "$id : $($stderr.Result)" }
+        if ($Increment -eq '10c' -and $peak -gt 1GB) { throw "$id dépasse le budget résident de 1 Gio" }
         $result = $stdout.Result | ConvertFrom-Json
-        [pscustomobject]@{ id = $id; peakWorkingSetBytes = $peak; experiments = $result.nativeSpatialChoice.anticipation.experiments }
+        [pscustomobject]@{ id = $id; peakWorkingSetBytes = $peak; experiments = $result.nativeSpatialChoice.anticipation.experiments
+            nativeMs = $result.nativeMs }
     }
     finally { $process.Dispose() }
 }
-ConvertTo-Json -InputObject @($samples) | Set-Content -Encoding utf8 -LiteralPath (Join-Path $directory 'memoire-processus.json')
+$json = ConvertTo-Json -InputObject @($samples)
+[IO.File]::WriteAllText((Join-Path $directory 'memoire-processus.json'), $json, [Text.UTF8Encoding]::new($false))

@@ -359,6 +359,7 @@ struct spatial_configuration {
     std::vector<unsigned> trip_branches, accounts, predecessors;
     std::optional<guiers_spatial::adaptive_knowledge> knowledge;
     std::vector<guiers_anticipation::plan> experiments;
+    bool interactions = false;
 };
 
 bool persistent_mode(const Value& anticipation)
@@ -372,7 +373,25 @@ bool persistent_mode(const Value& anticipation)
     return mode == "persistent";
 }
 
-void configure_anticipation(spatial_configuration& spatial, const Value& raw)
+void configure_prospective_state(guiers_anticipation::plan& plan, const Value& raw)
+{
+    plan.persistent = persistent_mode(raw);
+    plan.assimilation_alpha = 0.;
+    if (raw.HasMember("prospectiveState") && raw["prospectiveState"].HasMember("alpha")) {
+        if (!plan.persistent) throw std::invalid_argument("Assimilation requires persistent stock");
+        plan.assimilation_alpha = number(raw["prospectiveState"], "alpha", 0., 1.);
+    }
+}
+
+guiers_anticipation::redistribution read_redistribution(const Value& raw)
+{
+    const auto& declared = field(raw, "redistribution");
+    if (departure_text(declared, "capacityAssumption") != guiers_anticipation::capacity_assumption)
+        throw std::invalid_argument("M2 requires comparable effective compartment capacity");
+    return {number(declared, "gamma", 0., .5), departure_text(declared, "provenance")};
+}
+
+void configure_anticipation(spatial_configuration& spatial, const Value& raw, const Value* interaction)
 {
     using namespace guiers_anticipation;
     number(raw, "schemaVersion", 1., 1.);
@@ -386,22 +405,65 @@ void configure_anticipation(spatial_configuration& spatial, const Value& raw)
         (program_set != "repeated" && program_set != "mixed"))
         throw std::invalid_argument("Invalid anticipation model or program set");
     const bool depletion = model != "M0";
-    const bool persistent = persistent_mode(raw);
-    if (persistent && (!depletion || spatial.knowledge))
+    plan defaults;
+    defaults.requested_horizon = static_cast<unsigned>(horizon);
+    defaults.budget = static_cast<unsigned>(budget);
+    configure_prospective_state(defaults, raw);
+    if (defaults.persistent && (!depletion || spatial.knowledge))
         throw std::invalid_argument("Persistent stock requires M1 or M2 and fixed declared knowledge");
-    double alpha = 0.;
-    if (raw.HasMember("prospectiveState") && raw["prospectiveState"].HasMember("alpha")) {
-        if (!persistent) throw std::invalid_argument("Assimilation requires persistent stock");
-        alpha = number(raw["prospectiveState"], "alpha", 0., 1.);
-    }
-    std::optional<redistribution> exchange;
+    defaults.model = model == "M2" ? representation::redistribution :
+                     depletion ? representation::depletion : representation::constant_capture;
+    defaults.experimental = defaults.persistent || raw.HasMember("model") || raw.HasMember("programSet");
     if (model == "M2") {
-        const auto& declared = field(raw, "redistribution");
-        if (departure_text(declared, "capacityAssumption") != capacity_assumption)
-            throw std::invalid_argument("M2 requires comparable effective compartment capacity");
-        exchange = redistribution{number(declared, "gamma", 0., .5), departure_text(declared, "provenance")};
+        defaults.exchange = read_redistribution(raw);
     } else if (raw.HasMember("redistribution")) {
         throw std::invalid_argument("Redistribution parameters require M2");
+    }
+    std::map<std::string, plan> actors;
+    if (interaction) {
+        if (number(*interaction, "schemaVersion", 1., 1.) != 1. || !depletion || spatial.knowledge)
+            throw std::invalid_argument("Interactions require M1 or M2 with fixed declared knowledge");
+        std::map<std::string, unsigned> occasions;
+        for (const auto& op : spatial.opportunities)
+            if (++occasions[op.account] > 3)
+                throw std::invalid_argument("Interactions allow at most three occasions per account");
+        if (occasions.size() > 2)
+            throw std::invalid_argument("Interactions allow at most two actors");
+        defaults.experimental = true;
+        spatial.interactions = true;
+        if (interaction->HasMember("accounts")) {
+            const auto& entries = field(*interaction, "accounts");
+            if (!entries.IsArray() || entries.Size() > occasions.size())
+                throw std::invalid_argument("Invalid interaction account overrides");
+            for (const auto& entry : entries.GetArray()) {
+                const auto id = departure_text(entry, "accountId");
+                if (!occasions.contains(id) || actors.contains(id))
+                    throw std::invalid_argument("Unknown or duplicate interaction account " + id);
+                auto actor = defaults;
+                if (entry.HasMember("model")) {
+                    const auto name = departure_text(entry, "model");
+                    if (name != "M1" && name != "M2")
+                        throw std::invalid_argument("Interaction accounts require M1 or M2");
+                    actor.model = name == "M1" ? representation::depletion : representation::redistribution;
+                }
+                if (actor.model == representation::redistribution) {
+                    if (entry.HasMember("redistribution")) actor.exchange = read_redistribution(entry);
+                    if (!actor.exchange) throw std::invalid_argument("Interaction M2 requires redistribution");
+                } else {
+                    if (entry.HasMember("redistribution"))
+                        throw std::invalid_argument("Redistribution parameters require M2");
+                    actor.exchange.reset();
+                }
+                if (entry.HasMember("prospectiveState")) configure_prospective_state(actor, entry);
+                if (entry.HasMember("maxChildRunCalls")) {
+                    const auto limit = number(entry, "maxChildRunCalls", 1., budget);
+                    if (std::floor(limit) != limit)
+                        throw std::invalid_argument("Interaction child budget must be an integer");
+                    actor.budget = static_cast<unsigned>(limit);
+                }
+                actors.emplace(id, std::move(actor));
+            }
+        }
     }
     const bool mixed = program_set == "mixed";
     const auto names = mixed ? std::span<const char* const>(mixed_programs) :
@@ -454,15 +516,8 @@ void configure_anticipation(spatial_configuration& spatial, const Value& raw)
         const auto& op = spatial.opportunities[i];
         if (op.rule != guiers_spatial::policy::catch_weight && op.rule != guiers_spatial::policy::gain)
             throw std::invalid_argument("Anticipation requires spatial policy P2 or P3");
-        plan experiment;
-        experiment.requested_horizon = static_cast<unsigned>(horizon);
-        experiment.budget = static_cast<unsigned>(budget);
-        experiment.model = exchange ? representation::redistribution :
-                           depletion ? representation::depletion : representation::constant_capture;
-        experiment.exchange = exchange;
-        experiment.persistent = persistent;
-        experiment.assimilation_alpha = alpha;
-        experiment.experimental = persistent || raw.HasMember("model") || raw.HasMember("programSet");
+        const auto actor = actors.find(op.account);
+        auto experiment = actor == actors.end() ? defaults : actor->second;
         experiment.mixed = mixed;
         const auto next = successor[i];
         experiment.horizon = next == none ? 1U : experiment.requested_horizon;
@@ -475,7 +530,7 @@ void configure_anticipation(spatial_configuration& spatial, const Value& raw)
             used.insert(key);
             experiment.fractions[a] = fraction->second;
         }
-        if (persistent && spatial.predecessors[i] == none) {
+        if (experiment.persistent && spatial.predecessors[i] == none) {
             const auto first = op.alternatives[0].expected_kg / experiment.fractions[0].eta;
             const auto second = op.alternatives[1].expected_kg / experiment.fractions[1].eta;
             if (!std::isfinite(first + second))
@@ -632,8 +687,32 @@ spatial_configuration configure_spatial_choice(const Value& input, const Value& 
         throw std::invalid_argument("Every spatial itinerary must have an opportunity");
     if (config.knowledge && effort.size() != config.knowledge->initial.size())
         throw std::invalid_argument("Unused adaptive initial estimate");
-    if (input.HasMember("anticipation")) configure_anticipation(config, field(input, "anticipation"));
+    if (input.HasMember("anticipation") || input.HasMember("interactions"))
+        configure_anticipation(config, field(input, "anticipation"),
+            input.HasMember("interactions") ? &field(input, "interactions") : nullptr);
     return config;
+}
+
+bool has_persistent_actor(const Value& choice)
+{
+    if (!choice.IsObject() || !choice.HasMember("anticipation")) return false;
+    const bool persistent = persistent_mode(choice["anticipation"]);
+    if (!choice.HasMember("interactions")) return persistent;
+    const auto& settings = field(choice, "interactions");
+    if (!settings.IsObject() || !settings.HasMember("accounts")) return persistent;
+    const auto& accounts = field(settings, "accounts");
+    const auto& opportunities = field(choice, "opportunities");
+    if (!accounts.IsArray() || !opportunities.IsArray())
+        throw std::invalid_argument("Invalid interaction accounts or opportunities");
+    std::map<std::string, bool> modes;
+    for (const auto& account : accounts.GetArray())
+        if (account.IsObject() && account.HasMember("prospectiveState"))
+            modes.emplace(departure_text(account, "accountId"), persistent_mode(account));
+    for (const auto& opportunity : opportunities.GetArray()) {
+        const auto found = modes.find(departure_text(opportunity, "accountId"));
+        if (found == modes.end() ? persistent : found->second) return true;
+    }
+    return false;
 }
 }
 
@@ -642,9 +721,8 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     const auto started = clock_type::now();
     const double end = number(request, "endDay", 1e-6, 100.);
     const bool adaptive = request.HasMember("spatialChoice") && adaptive_mode(request["spatialChoice"]);
-    const bool partial_cycles = adaptive || (request.HasMember("spatialChoice") &&
-        request["spatialChoice"].IsObject() && request["spatialChoice"].HasMember("anticipation") &&
-        persistent_mode(request["spatialChoice"]["anticipation"]));
+    const bool partial_cycles = adaptive ||
+        (request.HasMember("spatialChoice") && has_persistent_actor(request["spatialChoice"]));
     const double schedule_end = partial_cycles ? 100. : end;
     const auto& boats = field(request, fishing ? "trips" : "boats");
     const unsigned nets = fishing ? index(request, "netCount", 101) : 0;
@@ -776,7 +854,10 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
                            "INITIALIZATION_ERROR", "Connect arrival to fishing net");
     }
     std::optional<guiers_coupled::graph> ecology;
+    const bool interactions = spatial && spatial->interactions;
+    const auto before_graph = interactions ? clock_type::now() : clock_type::time_point{};
     if (coupled) ecology.emplace(sim, config, end, net_ids);
+    const auto graph_construction_ms = interactions ? milliseconds(clock_type::now() - before_graph) : 0.;
     std::optional<guiers_departure::decisions> decisions;
     std::optional<guiers_spatial::choices> choices;
     std::vector<irt::model_id> openings;
@@ -791,7 +872,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         }
     }
     if (spatial) {
-        choices.emplace(sim, spatial->knowledge);
+        choices.emplace(sim, spatial->knowledge, spatial->interactions);
         for (unsigned i = 0; i < spatial->opportunities.size(); ++i) {
             const auto& op = spatial->opportunities[i];
             const auto index = choices->add(op, economic->boats[spatial->accounts[i]].initial,
@@ -911,6 +992,8 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
                 throw run_error("OBSERVATION_ERROR", "Invalid mobility output");
             if (conditional && (!authorized[(*trip_branches)[boat]] || emitted_stages[boat]++ != stage))
                 throw run_error("DEPARTURE_PROTOCOL", "Mobility emission without a prior unique activation");
+            if (interactions && stage == 0)
+                choices->departed((*trip_branches)[boat], boat, event.t, same_date_steps);
             emissions.push_back({event.t, boat, stage, event.mdl});
         }
         sim.clear_watched_events();
@@ -1021,6 +1104,9 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     }
     if (accounts) {
         writer.Key("economicConstructionMs"); writer.Double(construction_ms);
+        if (interactions) {
+            writer.Key("physicalGraphConstructionMs"); writer.Double(graph_construction_ms);
+        }
         writer.Key("maximumDateSteps"); writer.Uint(maximum_date_steps);
         accounts->write(writer);
     }

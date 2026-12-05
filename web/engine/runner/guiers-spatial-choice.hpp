@@ -91,11 +91,14 @@ class choices {
         const guiers_anticipation::plan* plan = nullptr;
         std::optional<guiers_anticipation::experiment> experiment;
         std::optional<persistence> belief;
+        std::optional<unsigned> prepared;
+        unsigned preparation_step = 0, publication_step = 0, departure_step = 0;
     };
 
 public:
-    explicit choices(irt::simulation& sim, const std::optional<adaptive_knowledge>& knowledge)
-        : m_sim(sim), m_sink(make<irt::counter>()), m_knowledge(knowledge)
+    explicit choices(irt::simulation& sim, const std::optional<adaptive_knowledge>& knowledge,
+                     bool interactions)
+        : m_sim(sim), m_sink(make<irt::counter>()), m_knowledge(knowledge), m_interactions(interactions)
     {
         if (m_knowledge)
             for (const auto& [key, initial] : m_knowledge->initial)
@@ -212,6 +215,7 @@ public:
         }
         const auto i = static_cast<unsigned>(m_rows.size());
         m_due.emplace(entry.op.day, i);
+        if (m_interactions) m_cohorts[entry.op.day].push_back(i);
         m_rows.push_back(std::move(entry));
         return i;
     }
@@ -339,6 +343,8 @@ public:
                 break;
             case signal::decision:
                 if (!row.affordable[0] || !row.affordable[1] || microstep <= row.read_step ||
+                    (m_interactions && (!row.publication_step || microstep <= row.publication_step ||
+                                        !row.prepared || *row.prepared != value)) ||
                     (value != 0. && value != 1. && value != 2.) ||
                     m_due.erase({row.op.day, index}) != 1)
                     throw run_error("SPATIAL_CHOICE_PROTOCOL", "Duplicate or premature choice");
@@ -384,7 +390,7 @@ public:
                     if (row.belief->after_candidates != row.belief->read)
                         throw run_error("SPATIAL_CHOICE_PROTOCOL", "Candidate modified current persistent stock");
                 }
-                publish(row, action);
+                prepare_choice(row, action, microstep);
                 break;
             }
             case signal::observation:
@@ -407,8 +413,9 @@ public:
             if (row.belief) read_persistent_stock(index, microstep);
             const std::array<double, 2> expected{expected_kg(row, 0), expected_kg(row, 1)};
             if (!row.experiment->request(m_sim, expected, microstep, row.belief ? row.belief->read : std::nullopt))
-                publish(row, 0);
+                prepare_choice(row, 0, microstep);
         }
+        if (m_interactions) publish_cohort(m_sim.current_time(), microstep);
     }
 
     void close(double day) const
@@ -417,6 +424,16 @@ public:
             throw run_error("SPATIAL_CHOICE_PROTOCOL", "Missing choice for " + m_rows[m_due.begin()->second].op.id);
         if (!m_learning_due.empty() && m_learning_due.begin()->first <= day)
             throw run_error("SPATIAL_CHOICE_PROTOCOL", "Missing learning for " + m_rows[m_learning_due.begin()->second].op.id);
+    }
+
+    void departed(unsigned branch, unsigned trip, double day, unsigned microstep)
+    {
+        auto& row = m_rows[branch / 2];
+        if (row.op.alternatives[branch % 2].trips.front() != trip) return;
+        if (row.op.day != day || row.selected != branch % 2 + 1 ||
+            !row.decision_step || row.decision_step >= microstep || row.departure_step)
+            throw run_error("SPATIAL_CHOICE_PROTOCOL", "Departure precedes collective authorization");
+        row.departure_step = microstep;
     }
 
     template<class Writer>
@@ -573,7 +590,9 @@ private:
         writer.Key("prospectiveState"); writer.StartObject();
         writer.Key("schemaVersion"); writer.Uint(1);
         writer.Key("mode"); writer.String("persistent");
-        writer.Key("alpha"); writer.Double(m_rows.front().plan->assimilation_alpha);
+        if (!m_interactions) {
+            writer.Key("alpha"); writer.Double(m_rows.front().plan->assimilation_alpha);
+        }
         writer.Key("zoneMemories"); writer.Uint(static_cast<unsigned>(m_stocks.size()));
         writer.Key("additionalModels"); writer.Uint(0);
         writer.Key("additionalMessages"); writer.Uint(0);
@@ -647,13 +666,14 @@ private:
         const auto ms = [](clock::duration value) { return std::chrono::duration<double, std::milli>(value).count(); };
         clock::duration construction{}, aggregation{}, selection{};
         const bool experimental = m_rows.front().plan->experimental;
-        unsigned count = 0, prototypes = 0, candidate_models = 0, run_calls = 0;
+        unsigned campaigns = 0, count = 0, prototypes = 0, candidate_models = 0, run_calls = 0;
         for (const auto& row : m_rows) {
             const auto& experiment = *row.experiment;
             construction += experiment.construction;
             aggregation += experiment.aggregation;
             selection += experiment.selection;
             prototypes += experiment.child_models;
+            if (experiment.request_step) ++campaigns;
             if (experiment.response_step) {
                 const auto candidates = static_cast<unsigned>(row.plan->order.size());
                 count += candidates;
@@ -662,7 +682,8 @@ private:
             }
         }
         writer.Key("anticipation"); writer.StartObject();
-        writer.Key("provenance"); writer.String(m_rows.front().plan->exchange ? "native-simulation-wrapper-guiers-10b-v1" :
+        writer.Key("provenance"); writer.String(m_interactions ? "native-simulation-wrapper-guiers-10c-v1" :
+                                               m_rows.front().plan->exchange ? "native-simulation-wrapper-guiers-10b-v1" :
                                                experimental ? "native-simulation-wrapper-guiers-10a-v1" :
                                                                "native-simulation-wrapper-guiers-9b.4-v1");
         writer.Key("constructionMs"); writer.Double(ms(construction));
@@ -671,6 +692,7 @@ private:
         writer.Key("aggregationMs"); writer.Double(ms(aggregation));
         writer.Key("selectionMs"); writer.Double(ms(selection));
         writer.Key("experiments"); writer.Uint(count);
+        if (m_interactions) { writer.Key("campaigns"); writer.Uint(campaigns); }
         if (experimental) {
             writer.Key("prototypeModels"); writer.Uint(prototypes);
             writer.Key("candidateModels"); writer.Uint(candidate_models);
@@ -712,6 +734,17 @@ private:
         writer.Key("initializationMicrostep"); writer.Uint(experiment.init_step);
         writer.Key("executionMicrostep"); writer.Uint(experiment.run_step);
         writer.Key("responseMicrostep"); writer.Uint(experiment.response_step);
+        if (m_interactions) {
+            writer.Key("prospectiveState"); writer.StartObject();
+            writer.Key("schemaVersion"); writer.Uint(1);
+            writer.Key("mode"); writer.String(plan.persistent ? "persistent" : "reconstruction");
+            if (plan.persistent) { writer.Key("alpha"); writer.Double(plan.assimilation_alpha); }
+            writer.EndObject();
+            writer.Key("preparationMicrostep"); writer.Uint(row.preparation_step);
+            writer.Key("publicationMicrostep"); writer.Uint(row.publication_step);
+            writer.Key("departureMicrostep");
+            if (row.departure_step) writer.Uint(row.departure_step); else writer.Null();
+        }
         writer.Key("initial"); writer.StartArray();
         for (unsigned i = 0; i < 2; ++i) {
             const auto& alt = row.op.alternatives[i];
@@ -813,6 +846,34 @@ private:
     void publish(row& row, unsigned action)
     {
         require_native(m_sim.send_value(row.selector, action), "EXECUTION_ERROR", "Publish prospective choice");
+    }
+
+    void prepare_choice(row& row, unsigned action, unsigned microstep)
+    {
+        if (!m_interactions) {
+            publish(row, action);
+            return;
+        }
+        if (row.prepared)
+            throw run_error("SPATIAL_CHOICE_PROTOCOL", "Duplicate preparation for " + row.op.id);
+        row.prepared = action;
+        row.preparation_step = microstep;
+    }
+
+    void publish_cohort(double day, unsigned microstep)
+    {
+        const auto cohort = m_cohorts.find(day);
+        if (cohort == m_cohorts.end()) return;
+        auto& indices = cohort->second;
+        if (std::ranges::any_of(indices, [&](unsigned i) { return !m_rows[i].prepared; })) return;
+        // Queue every decision before any selector can emit in the next bag.
+        std::ranges::sort(indices, {}, [&](unsigned i) -> const std::string& { return m_rows[i].op.account; });
+        for (const auto i : indices) {
+            auto& row = m_rows[i];
+            row.publication_step = microstep;
+            publish(row, *row.prepared);
+        }
+        m_cohorts.erase(cohort);
     }
 
     static void observe_return(row& row, unsigned a, double value, unsigned microstep)
@@ -989,7 +1050,9 @@ private:
     unsigned m_memory_models = 0, m_memory_connections = 0;
     model_id m_sink;
     const std::optional<adaptive_knowledge>& m_knowledge;
+    bool m_interactions;
     std::vector<row> m_rows;
+    std::map<double, std::vector<unsigned>> m_cohorts;
     std::set<std::pair<double, unsigned>> m_due;
     std::set<std::pair<double, unsigned>> m_learning_due;
     std::map<memory_key, memory_state> m_memory;
