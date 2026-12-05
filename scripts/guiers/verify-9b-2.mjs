@@ -201,7 +201,7 @@ function verify({ save, launch, witness: launchWitness }, id, request, manual, d
     decision.cashAfter = account.cash;
     if (knowledge && expected !== 'stay') knowledge.complete(op, op.alternatives[sites.indexOf(expected)], realized);
   }
-  if (knowledge) knowledge.finish(space.knowledge);
+  knowledge?.finish?.(space.knowledge);
   if (manual) assert.deepEqual(observedChoices, manual);
   assert.deepEqual(new Set(transfers.keys()), expectedTransfers);
   const checkedPostings = new Set();
@@ -272,7 +272,7 @@ function verify({ save, launch, witness: launchWitness }, id, request, manual, d
       economicModels: ledger.models, economicLinks: ledger.connections, physicalModels: coupled.models,
       physicalLinks: coupled.connections, maxMicrosteps: run.data.maximumDateSteps,
       steps: coupled.physicalSteps, witnessMs: witness.data.nativeMs } };
-  if (knowledge) {
+  if (space.knowledge) {
     metrics.performance.memoryModels = space.knowledge.models;
     metrics.performance.memoryLinks = space.knowledge.connections;
     metrics.learning = space.knowledge;

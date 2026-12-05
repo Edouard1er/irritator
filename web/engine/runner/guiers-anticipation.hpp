@@ -29,6 +29,8 @@ struct plan {
     unsigned requested_horizon = 1, horizon = 1, budget = 64;
     representation model = representation::depletion;
     bool mixed = false, experimental = false;
+    bool persistent = false;
+    double assimilation_alpha = 0.;
     std::vector<unsigned> order;
     std::array<fraction, 2> fractions;
     std::optional<redistribution> exchange;
@@ -251,14 +253,18 @@ public:
         construction = clock::now() - start;
     }
 
-    bool request(irt::simulation& sim, const std::array<double, 2>& estimates, unsigned microstep)
+    bool request(irt::simulation& sim, const std::array<double, 2>& estimates, unsigned microstep,
+                 const std::optional<std::array<double, 2>>& current_stock = std::nullopt)
     {
         request_step = microstep;
         m_estimates = estimates;
         auto inputs_values = estimates;
         if (m_plan.depletion()) {
-            for (unsigned i = 0; i < estimates.size(); ++i)
-                inputs_values[i] /= m_plan.fractions[i].eta;
+            if (current_stock)
+                inputs_values = *current_stock;
+            else
+                for (unsigned i = 0; i < estimates.size(); ++i)
+                    inputs_values[i] /= m_plan.fractions[i].eta;
             if (!std::isfinite(inputs_values[0]) || !std::isfinite(inputs_values[1])) {
                 m_fallback = "invalid-initial-stock";
                 return false;
@@ -303,7 +309,7 @@ public:
                 const auto model = resource.selections.get<model_id>(*sample++);
                 const auto* record = history.get(model);
                 protocol(record && !record->values.empty(), "Missing prospective observation");
-                if (m_plan.exchange)
+                if (m_plan.exchange || m_plan.persistent)
                     protocol(child.models.get(model).tl == double(time), "Incomplete prospective cycle");
                 const auto value = record->compute_result(irt::criteria_type::max_last);
                 protocol(std::isfinite(value) && (signed_value || value >= 0.), "Invalid prospective observation");

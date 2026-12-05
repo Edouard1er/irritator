@@ -159,7 +159,8 @@ export function oracle(op, predictions, decision, request) {
     near(candidate.cashAfter, cash, 'Solde final');
     near(candidate.score, op.policy === 'P2' ? total : gain, 'Score retenu pour le départage');
     if (horizon === 1) {
-      const a = indices[0], kg = a < 0 ? 0 : predictions[a].kg;
+      const a = indices[0];
+      const kg = a < 0 ? 0 : decision.persistentState ? decision.alternatives[a].expectedKg : predictions[a].kg;
       const { fishPrice, soldFraction } = candidate.cycles[0];
       assert.equal(candidate.score, op.policy === 'P2' ? kg : (kg * soldFraction) * fishPrice - candidate.expenses);
     }

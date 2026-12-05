@@ -361,6 +361,17 @@ struct spatial_configuration {
     std::vector<guiers_anticipation::plan> experiments;
 };
 
+bool persistent_mode(const Value& anticipation)
+{
+    if (!anticipation.IsObject() || !anticipation.HasMember("prospectiveState")) return false;
+    const auto& state = field(anticipation, "prospectiveState");
+    number(state, "schemaVersion", 1., 1.);
+    const auto mode = departure_text(state, "mode");
+    if (mode != "reconstruction" && mode != "persistent")
+        throw std::invalid_argument("Invalid prospective state mode");
+    return mode == "persistent";
+}
+
 void configure_anticipation(spatial_configuration& spatial, const Value& raw)
 {
     using namespace guiers_anticipation;
@@ -375,6 +386,14 @@ void configure_anticipation(spatial_configuration& spatial, const Value& raw)
         (program_set != "repeated" && program_set != "mixed"))
         throw std::invalid_argument("Invalid anticipation model or program set");
     const bool depletion = model != "M0";
+    const bool persistent = persistent_mode(raw);
+    if (persistent && (!depletion || spatial.knowledge))
+        throw std::invalid_argument("Persistent stock requires M1 or M2 and fixed declared knowledge");
+    double alpha = 0.;
+    if (raw.HasMember("prospectiveState") && raw["prospectiveState"].HasMember("alpha")) {
+        if (!persistent) throw std::invalid_argument("Assimilation requires persistent stock");
+        alpha = number(raw["prospectiveState"], "alpha", 0., 1.);
+    }
     std::optional<redistribution> exchange;
     if (model == "M2") {
         const auto& declared = field(raw, "redistribution");
@@ -441,7 +460,9 @@ void configure_anticipation(spatial_configuration& spatial, const Value& raw)
         experiment.model = exchange ? representation::redistribution :
                            depletion ? representation::depletion : representation::constant_capture;
         experiment.exchange = exchange;
-        experiment.experimental = raw.HasMember("model") || raw.HasMember("programSet");
+        experiment.persistent = persistent;
+        experiment.assimilation_alpha = alpha;
+        experiment.experimental = persistent || raw.HasMember("model") || raw.HasMember("programSet");
         experiment.mixed = mixed;
         const auto next = successor[i];
         experiment.horizon = next == none ? 1U : experiment.requested_horizon;
@@ -453,6 +474,12 @@ void configure_anticipation(spatial_configuration& spatial, const Value& raw)
                 throw std::invalid_argument("Missing anticipation fraction for " + op.account + "/" + key.second);
             used.insert(key);
             experiment.fractions[a] = fraction->second;
+        }
+        if (persistent && spatial.predecessors[i] == none) {
+            const auto first = op.alternatives[0].expected_kg / experiment.fractions[0].eta;
+            const auto second = op.alternatives[1].expected_kg / experiment.fractions[1].eta;
+            if (!std::isfinite(first + second))
+                throw std::invalid_argument("Non-finite initial persistent stock");
         }
         for (unsigned j = 0; j < experiment.horizon; ++j) {
             const auto& future = j == 0 ? op : spatial.opportunities[next];
@@ -615,7 +642,10 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     const auto started = clock_type::now();
     const double end = number(request, "endDay", 1e-6, 100.);
     const bool adaptive = request.HasMember("spatialChoice") && adaptive_mode(request["spatialChoice"]);
-    const double schedule_end = adaptive ? 100. : end;
+    const bool partial_cycles = adaptive || (request.HasMember("spatialChoice") &&
+        request["spatialChoice"].IsObject() && request["spatialChoice"].HasMember("anticipation") &&
+        persistent_mode(request["spatialChoice"]["anticipation"]));
+    const double schedule_end = partial_cycles ? 100. : end;
     const auto& boats = field(request, fishing ? "trips" : "boats");
     const unsigned nets = fishing ? index(request, "netCount", 101) : 0;
     const unsigned max_trips = fishing ? 300 : max_boats;
@@ -945,7 +975,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     if (fishing && net_emissions.size() != expected_net_emissions)
         throw std::invalid_argument("A fishing net did not accept its operation");
     if (ecology) ecology->finish();
-    if (accounts) accounts->finish(adaptive ? end : std::numeric_limits<double>::infinity());
+    if (accounts) accounts->finish(partial_cycles ? end : std::numeric_limits<double>::infinity());
     if (decisions) decisions->finish();
     if (choices) choices->close(end);
     require_native(sim.finalize(), "EXECUTION_ERROR", "Finalize mobility fleet");

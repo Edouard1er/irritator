@@ -6,9 +6,10 @@ import { pathToFileURL } from 'node:url';
 const require = createRequire(new URL('../../web/apps/frontend/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const out = resolve(process.argv[2] ?? 'build-graphe-9b-4');
-const redistribution = process.argv.includes('--10b');
+const persistence = process.argv.includes('--10b-p');
+const redistribution = persistence || process.argv.includes('--10b');
 const comparison = redistribution || process.argv.includes('--10a');
-const increment = redistribution ? '10b' : comparison ? '10a' : '9b-4';
+const increment = persistence ? '10b-p' : redistribution ? '10b' : comparison ? '10a' : '9b-4';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
   const context = await browser.newContext({ offline: true });
@@ -19,7 +20,8 @@ try {
   for (const width of [390, 1040]) {
     await page.setViewportSize({ width, height: 850 });
     await page.goto(pathToFileURL(resolve(out, 'carte-' + increment + '.html')).href);
-    assert.equal(await page.locator('#trial').inputValue(), redistribution ? 'P2-adaptatif-M2-h2-mixed' :
+    assert.equal(await page.locator('#trial').inputValue(), persistence ? 'P3-M2-persistance' :
+      redistribution ? 'P2-adaptatif-M2-h2-mixed' :
       comparison ? 'P2-adaptatif-M1-h2-mixed' : 'adaptatif-h2');
     assert.equal(await page.locator('#mode').inputValue(), 'fisher');
     assert.equal(await page.locator('#candidates > tr').count(), comparison ? 9 : 3);
@@ -35,12 +37,19 @@ try {
       assert.equal(await page.locator('#exchangeScience').isVisible(), false);
       assert.match(await page.locator('#movement').innerText(), /Déplacement supposé/);
       assert.match(await page.locator('#forecasts').innerText(), /Poissons espérés/);
-      assert.match(await page.locator('#choice').innerText(), /Zone choisie/);
+      assert.match(await page.locator('#choice').innerText(), persistence ? /Maintien à la base/ : /Zone choisie/);
       assert.match(await page.locator('#realized').innerText(), /Poissons ramenés.*Argent obtenu.*Dépenses/s);
     } else {
       assert.match(await page.locator('#forecastError').innerText(), /ramené moins anticipé/);
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    if (persistence) {
+      const text = await page.locator('#experienceLines').innerText();
+      assert.match(text, /Ce que je pensais trouver avant de pêcher.*Ce que je pense qu’il est arrivé aux poissons.*Ce que j’ai réellement ramené.*Ce que je pense trouver maintenant/s);
+      assert.match(text, /21,5 kg/);
+      assert.equal(await page.locator('#science').isVisible(), false);
+      assert.equal(await page.locator('#biomass').isVisible(), false);
+    }
     for (const selector of ['#map', '#anticipationChart'])
       assert.ok(await page.locator(selector).evaluate(canvas => canvas.getContext('2d')
         .getImageData(0, 0, canvas.width, canvas.height).data.some(value => value !== 0)));
@@ -49,6 +58,16 @@ try {
   }
   await page.locator('#anticipationChart').screenshot({ path: resolve(out, 'trajectoires.png') });
   await page.selectOption('#mode', 'scientist');
+  if (persistence) {
+    assert.match(await page.locator('#formula').innerText(), /γ = 0.25/);
+    assert.match(await page.locator('#formula').innerText(), /α = 0\./);
+    assert.match(await page.locator('#nativeUpdate').innerText(), /Transfert signé vers A.*Résidu de redistribution/s);
+    assert.match(await page.locator('#legend').innerText(), /Connaissances du pêcheur/);
+    assert.match(await page.locator('#biomass figcaption').innerText(), /Lac simulé/);
+    await page.selectOption('#trial', 'P2-M2-assimilation');
+    assert.match(await page.locator('#formula').innerText(), /α = 0.5/);
+    assert.match(await page.locator('#nativeUpdate').innerText(), /Variation de croyance.*Résidu de propagation/s);
+  }
   if (redistribution) {
     assert.equal(await page.locator('#forecastError').isVisible(), true);
     assert.match(await page.locator('#forecastError').innerText(), /ramené moins anticipé/);
@@ -64,7 +83,7 @@ try {
   if (redistribution) {
     assert.equal(await page.locator('#candidates > tr').count(), 3);
     assert.equal(await page.locator('#movement').isVisible(), false);
-    await page.selectOption('#trial', 'P2-fixe-M1-h2-mixed');
+    await page.selectOption('#trial', persistence ? 'P2-M1-persistance' : 'P2-fixe-M1-h2-mixed');
     assert.match(await page.locator('#prospectiveModel').innerText(), /il restera moins de poissons/);
     assert.equal(await page.locator('#exchangeScience').isVisible(), false);
   } else if (comparison) {

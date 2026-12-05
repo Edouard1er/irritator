@@ -55,14 +55,21 @@ export interface SpatialRedistribution {
   capacityAssumption: 'comparable-effective-capacity';
 }
 
+export type SpatialProspectiveState =
+  | { schemaVersion: 1; mode: 'reconstruction' }
+  | { schemaVersion: 1; mode: 'persistent'; alpha?: number };
+
 export type SpatialAnticipation = {
   schemaVersion: 1;
   horizon: 1 | 2;
   maxChildRunCalls?: number;
 } & (
-  | { model: 'M0'; fractions?: never; redistribution?: never }
-  | { model?: 'M1'; fractions: readonly SpatialCaptureFraction[]; redistribution?: never }
-  | { model: 'M2'; fractions: readonly SpatialCaptureFraction[]; redistribution: SpatialRedistribution }
+  | { model: 'M0'; fractions?: never; redistribution?: never;
+    prospectiveState?: Extract<SpatialProspectiveState, { mode: 'reconstruction' }> }
+  | { model?: 'M1'; fractions: readonly SpatialCaptureFraction[]; redistribution?: never;
+    prospectiveState?: SpatialProspectiveState }
+  | { model: 'M2'; fractions: readonly SpatialCaptureFraction[]; redistribution: SpatialRedistribution;
+    prospectiveState?: SpatialProspectiveState }
 ) & (
   | { programSet?: 'repeated'; programOrder?: readonly [SpatialProgram, SpatialProgram, SpatialProgram] }
   | {
@@ -179,12 +186,40 @@ export interface SpatialLearningResult {
   }[];
 }
 
+/** Stock pairs follow the stable zones listed in the decision's two alternatives. */
+export interface SpatialPersistentTransition {
+  stockAtReadKg: SpatialPair<number>;
+  stockAfterCandidatesKg: SpatialPair<number>;
+  settlement: 'base' | 'completed' | 'in-progress' | 'technical-fallback';
+  settlementDay: number | null;
+  settlementMicrostep: number | null;
+  internalCatchKg: number;
+  correction: {
+    alpha: number;
+    zone: string;
+    observedKg: number;
+    stockBeforeKg: number;
+    stockCorrectedKg: number;
+    deltaKg: number;
+  } | null;
+  stockAfterActionKg: SpatialPair<number> | null;
+  exchange: {
+    nextOpportunityId: string;
+    day: number;
+    microstep: number;
+    transferToFirstZoneKg: number;
+    stockAfterKg: SpatialPair<number>;
+  } | null;
+}
+
 export interface NativeSpatialChoiceResult {
   schemaVersion: 1;
   provenance: typeof nativeSpatialChoiceProvenance;
   models: number;
   connections: number;
   knowledge?: SpatialLearningResult;
+  prospectiveState?: { schemaVersion: 1; mode: 'persistent'; alpha: number; zoneMemories: number;
+    additionalModels: number; additionalMessages: number; initializationMs: number; propagationAndReadMs: number };
   anticipation?: {
     provenance: 'native-simulation-wrapper-guiers-9b.4-v1' | 'native-simulation-wrapper-guiers-10a-v1' |
       'native-simulation-wrapper-guiers-10b-v1';
@@ -208,6 +243,7 @@ export interface NativeSpatialChoiceResult {
     reason: SpatialChoicePolicy | 'habit-unavailable' | 'gain-not-positive' | 'no-admissible-zone' |
       'anticipation-base' | 'anticipation-fallback';
     anticipation?: SpatialAnticipationResult;
+    persistentState?: SpatialPersistentTransition;
     habitual: SpatialChoiceLabel;
     minimumCash: number;
     estimatesSource: string;
@@ -223,7 +259,7 @@ export interface NativeSpatialChoiceResult {
       expectedGain: number;
       financiallyAllowed: boolean;
       activity: 'activated' | 'cancelled';
-      estimateOrigin?: 'learned' | 'declared';
+      estimateOrigin?: 'learned' | 'declared' | 'persistent';
       estimateProvenance?: string;
       estimateReadMicrostep?: number;
       observationCount?: number;

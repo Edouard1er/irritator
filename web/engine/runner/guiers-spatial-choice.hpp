@@ -57,6 +57,27 @@ class choices {
         std::optional<double> estimate_kg, gain_value, observed_kg;
         unsigned read_step = 0, observation_step = 0, count_at_read = 0;
     };
+    using stocks = std::array<double, 2>;
+    struct persistent_zone {
+        double stock;
+        unsigned observations = 0;
+        std::string provenance;
+    };
+    struct interval {
+        unsigned next, microstep;
+        double transfer;
+        stocks stock_after;
+    };
+    struct correction {
+        double before, after;
+    };
+    struct persistence {
+        std::optional<stocks> read, after_candidates, after_action;
+        std::optional<unsigned> previous;
+        std::optional<interval> exchange;
+        std::optional<correction> assimilation;
+        double internal_catch = 0.;
+    };
     struct row {
         opportunity op;
         model_id opening, snapshot, selector;
@@ -69,6 +90,7 @@ class choices {
         std::array<learning, 2> learning_by_zone{};
         const guiers_anticipation::plan* plan = nullptr;
         std::optional<guiers_anticipation::experiment> experiment;
+        std::optional<persistence> belief;
     };
 
 public:
@@ -101,6 +123,17 @@ public:
         if (plan) {
             entry.experiment.emplace(m_sim, *plan);
             m_models += 5;
+            if (plan->persistent) {
+                const auto started = guiers_anticipation::clock::now();
+                entry.belief.emplace();
+                if (!has_previous)
+                    for (unsigned i = 0; i < entry.op.alternatives.size(); ++i) {
+                        const auto& a = entry.op.alternatives[i];
+                        m_stocks.emplace(key(entry.op, i), persistent_zone{
+                            a.expected_kg / plan->fractions[i].eta, 0, a.expected.provenance});
+                    }
+                m_persistent_initialization += guiers_anticipation::clock::now() - started;
+            }
         }
         const auto& rule = entry.op.rule;
         const auto filter = plan ? model_id{} : make<irt::candidate_filter>();
@@ -200,6 +233,7 @@ public:
 
     void follow(unsigned next, unsigned previous, model_id settled_a, model_id settled_b)
     {
+        if (auto& belief = m_rows.at(next).belief) belief->previous = previous;
         const auto opening = m_rows.at(next).opening;
         link(settled_a, 0, opening, 0);
         link(settled_b, 0, opening, 0);
@@ -318,6 +352,12 @@ public:
                         m_learning_due.emplace(row.op.alternatives[*row.selected - 1].finish, index);
                 }
                 resolve(index, *row.selected);
+                if (row.belief) {
+                    if (*row.selected)
+                        m_learning_due.emplace(row.op.alternatives[*row.selected - 1].finish, index);
+                    else if (!row.experiment->fallback())
+                        row.belief->after_action = current_stock(row);
+                }
                 break;
             case signal::financial: {
                 auto& affordable = row.affordable[a];
@@ -339,11 +379,17 @@ public:
             case signal::response: {
                 const auto action = row.experiment->complete(m_sim, m_sim.active_output_messages[i],
                     *row.cash, row.op.rule == policy::gain, microstep);
+                if (row.belief) {
+                    row.belief->after_candidates = current_stock(row);
+                    if (row.belief->after_candidates != row.belief->read)
+                        throw run_error("SPATIAL_CHOICE_PROTOCOL", "Candidate modified current persistent stock");
+                }
                 publish(row, action);
                 break;
             }
             case signal::observation:
                 observe_return(row, a, value, microstep);
+                if (row.belief) complete_persistent_cycle(index, a, day);
                 break;
             default:
                 observe_knowledge(index, a, kind, value, microstep);
@@ -358,8 +404,10 @@ public:
             if (row.experiment->request_step || !row.affordable[0] || !row.affordable[1]) continue;
             const auto& states = row.learning_by_zone;
             if (m_knowledge && (!states[0].gain_value || !states[1].gain_value)) continue;
+            if (row.belief) read_persistent_stock(index, microstep);
             const std::array<double, 2> expected{expected_kg(row, 0), expected_kg(row, 1)};
-            if (!row.experiment->request(m_sim, expected, microstep)) publish(row, 0);
+            if (!row.experiment->request(m_sim, expected, microstep, row.belief ? row.belief->read : std::nullopt))
+                publish(row, 0);
         }
     }
 
@@ -380,6 +428,7 @@ public:
         writer.Key("models"); writer.Uint(m_models);
         writer.Key("connections"); writer.Uint(m_connections);
         if (m_knowledge) write_knowledge(writer);
+        if (!m_stocks.empty()) write_persistent_metrics(writer);
         write_anticipation_timings(writer);
         writer.Key("decisions"); writer.StartArray();
         for (const auto& row : m_rows) {
@@ -422,10 +471,10 @@ public:
                 writer.Key("soldFraction"); writer.Double(op.sold_fraction);
                 writer.Key("estimatedCost"); writer.Double(a.expected.cost());
                 writer.Key("expectedGain"); writer.Double(trace.gain_value.value_or(op.gain(i)));
-                if (m_knowledge) {
-                    const auto& initial = m_knowledge->initial.at(key(op, i));
-                    writer.Key("estimateProvenance"); writer.String(initial.provenance.c_str());
+                if (m_knowledge || row.belief) {
+                    writer.Key("estimateProvenance"); writer.String(estimate_provenance(row, i).c_str());
                     writer.Key("estimateOrigin"); writer.String(
+                        row.belief ? "persistent" :
                         trace.count_at_read && m_knowledge->alpha != 0. ? "learned" : "declared");
                     writer.Key("observationCount"); writer.Uint(trace.count_at_read);
                     writer.Key("estimateReadMicrostep"); writer.Uint(trace.read_step);
@@ -442,12 +491,149 @@ public:
             }
             writer.EndArray();
             if (row.experiment) write_anticipation(writer, row);
+            if (row.belief) write_persistence(writer, row);
             writer.EndObject();
         }
         writer.EndArray(); writer.EndObject();
     }
 
 private:
+    const std::string& estimate_provenance(const row& row, unsigned i) const
+    {
+        if (row.belief) return m_stocks.at(key(row.op, i)).provenance;
+        if (m_knowledge) return m_knowledge->initial.at(key(row.op, i)).provenance;
+        return row.op.alternatives[i].expected.provenance;
+    }
+
+    stocks current_stock(const row& row) const
+    {
+        return {m_stocks.at(key(row.op, 0)).stock, m_stocks.at(key(row.op, 1)).stock};
+    }
+
+    void read_persistent_stock(unsigned index, unsigned microstep)
+    {
+        const auto started = guiers_anticipation::clock::now();
+        auto& row = m_rows[index];
+        auto& belief = *row.belief;
+        if (belief.previous) {
+            auto& previous = m_rows[*belief.previous];
+            auto& prior = *previous.belief;
+            if (!previous.selected || prior.exchange ||
+                (!prior.after_action && !previous.experiment->fallback()))
+                throw run_error("SPATIAL_CHOICE_PROTOCOL", "Persistent read precedes completed action");
+            if (prior.after_action && previous.plan->exchange) {
+                auto& first = m_stocks.at(key(previous.op, 0)).stock;
+                auto& second = m_stocks.at(key(previous.op, 1)).stock;
+                const auto transfer = previous.plan->exchange->gamma * (second - first);
+                first += transfer;
+                second -= transfer;
+                prior.exchange = interval{index, microstep, transfer, {first, second}};
+            }
+        }
+        belief.read = current_stock(row);
+        for (unsigned i = 0; i < row.op.alternatives.size(); ++i) {
+            auto& trace = row.learning_by_zone[i];
+            trace.estimate_kg = (*belief.read)[i] * row.plan->fractions[i].eta;
+            trace.gain_value = (*trace.estimate_kg * row.op.sold_fraction) * row.op.fish_price
+                               - row.op.alternatives[i].expected.cost();
+            trace.count_at_read = m_stocks.at(key(row.op, i)).observations;
+            trace.read_step = microstep;
+        }
+        m_persistent_execution += guiers_anticipation::clock::now() - started;
+    }
+
+    void complete_persistent_cycle(unsigned index, unsigned a, double day)
+    {
+        const auto started = guiers_anticipation::clock::now();
+        auto& row = m_rows[index];
+        auto& belief = *row.belief;
+        if (m_learning_due.erase({day, index}) != 1 || belief.after_action || belief.read != current_stock(row))
+            throw run_error("SPATIAL_CHOICE_PROTOCOL", "Invalid persistent cycle completion");
+        auto& zone = m_stocks.at(key(row.op, a));
+        const auto eta = row.plan->fractions[a].eta;
+        if (const auto alpha = row.plan->assimilation_alpha; alpha > 0.) {
+            const auto observed = *row.learning_by_zone[a].observed_kg;
+            const auto corrected = (1. - alpha) * zone.stock + (alpha * observed) / eta;
+            if (!std::isfinite(corrected + (*belief.read)[1 - a]))
+                throw run_error("NUMERICAL_DOMAIN", "Non-finite corrected persistent stock");
+            belief.assimilation = correction{zone.stock, corrected};
+            zone.stock = corrected;
+        }
+        belief.internal_catch = eta * zone.stock;
+        zone.stock -= belief.internal_catch;
+        ++zone.observations;
+        belief.after_action = current_stock(row);
+        m_persistent_execution += guiers_anticipation::clock::now() - started;
+    }
+
+    template<class Writer>
+    void write_persistent_metrics(Writer& writer) const
+    {
+        const auto ms = [](auto duration) { return std::chrono::duration<double, std::milli>(duration).count(); };
+        writer.Key("prospectiveState"); writer.StartObject();
+        writer.Key("schemaVersion"); writer.Uint(1);
+        writer.Key("mode"); writer.String("persistent");
+        writer.Key("alpha"); writer.Double(m_rows.front().plan->assimilation_alpha);
+        writer.Key("zoneMemories"); writer.Uint(static_cast<unsigned>(m_stocks.size()));
+        writer.Key("additionalModels"); writer.Uint(0);
+        writer.Key("additionalMessages"); writer.Uint(0);
+        writer.Key("initializationMs"); writer.Double(ms(m_persistent_initialization));
+        writer.Key("propagationAndReadMs"); writer.Double(ms(m_persistent_execution));
+        writer.EndObject();
+    }
+
+    template<class Writer>
+    void write_persistence(Writer& writer, const row& row) const
+    {
+        const auto& belief = *row.belief;
+        const auto write_stocks = [&](const char* name, const std::optional<stocks>& values) {
+            writer.Key(name);
+            if (values) {
+                writer.StartArray();
+                for (const auto value : *values) writer.Double(value);
+                writer.EndArray();
+            } else writer.Null();
+        };
+        const auto action = *row.selected;
+        writer.Key("persistentState"); writer.StartObject();
+        write_stocks("stockAtReadKg", belief.read);
+        write_stocks("stockAfterCandidatesKg", belief.after_candidates);
+        const auto& trace = row.learning_by_zone[action ? action - 1 : 0];
+        writer.Key("settlement"); writer.String(row.experiment->fallback() ? "technical-fallback" :
+            action == 0 ? "base" : trace.observed_kg ? "completed" : "in-progress");
+        writer.Key("settlementDay");
+        if (belief.after_action) writer.Double(action ? row.op.alternatives[action - 1].finish : row.op.day);
+        else writer.Null();
+        writer.Key("settlementMicrostep");
+        if (belief.after_action) writer.Uint(action ? trace.observation_step : row.decision_step);
+        else writer.Null();
+        writer.Key("internalCatchKg"); writer.Double(belief.internal_catch);
+        writer.Key("correction");
+        if (const auto& assimilation = belief.assimilation) {
+            writer.StartObject();
+            writer.Key("alpha"); writer.Double(row.plan->assimilation_alpha);
+            writer.Key("zone"); writer.String(row.op.alternatives[action - 1].zone.c_str());
+            writer.Key("observedKg"); writer.Double(*trace.observed_kg);
+            writer.Key("stockBeforeKg"); writer.Double(assimilation->before);
+            writer.Key("stockCorrectedKg"); writer.Double(assimilation->after);
+            writer.Key("deltaKg"); writer.Double(assimilation->after - assimilation->before);
+            writer.EndObject();
+        } else writer.Null();
+        write_stocks("stockAfterActionKg", belief.after_action);
+        writer.Key("exchange");
+        if (const auto& exchange = belief.exchange) {
+            const auto& next = m_rows[exchange->next].op;
+            writer.StartObject();
+            writer.Key("nextOpportunityId"); writer.String(next.id.c_str());
+            writer.Key("day"); writer.Double(next.day);
+            writer.Key("microstep"); writer.Uint(exchange->microstep);
+            writer.Key("transferToFirstZoneKg"); writer.Double(exchange->transfer);
+            write_stocks("stockAfterKg", exchange->stock_after);
+            writer.EndObject();
+        } else writer.Null();
+        writer.EndObject();
+    }
+
     static double expected_kg(const row& row, unsigned i)
     {
         return row.learning_by_zone[i].estimate_kg.value_or(row.op.alternatives[i].expected_kg);
@@ -494,7 +680,7 @@ private:
     }
 
     template<class Writer>
-    static void write_anticipation(Writer& writer, const row& row)
+    void write_anticipation(Writer& writer, const row& row) const
     {
         using namespace guiers_anticipation;
         const auto& plan = *row.plan;
@@ -532,7 +718,7 @@ private:
             writer.StartObject();
             writer.Key("zone"); writer.String(alt.zone.c_str());
             writer.Key("expectedKg"); writer.Double(expected_kg(row, i));
-            writer.Key("estimateProvenance"); writer.String(alt.expected.provenance.c_str());
+            writer.Key("estimateProvenance"); writer.String(estimate_provenance(row, i).c_str());
             writer.Key("observationCount"); writer.Uint(row.learning_by_zone[i].count_at_read);
             if (plan.depletion()) {
                 writer.Key("stockKg");
@@ -807,8 +993,10 @@ private:
     std::set<std::pair<double, unsigned>> m_due;
     std::set<std::pair<double, unsigned>> m_learning_due;
     std::map<memory_key, memory_state> m_memory;
+    std::map<memory_key, persistent_zone> m_stocks;
     std::vector<experience> m_experiences;
     std::map<irt::output_port_id, publication> m_ports;
     guiers_anticipation::clock::duration m_anticipation_initialization{}, m_anticipation_execution{};
+    guiers_anticipation::clock::duration m_persistent_initialization{}, m_persistent_execution{};
 };
 }

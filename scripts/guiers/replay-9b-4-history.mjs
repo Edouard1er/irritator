@@ -11,8 +11,9 @@ const historical = {
   '9b-3': ['fixtures-9b-3', 'lac-9b-3'],
   '9b-4': ['fixtures-9b-4', 'lac-9b-4'],
   '10a': ['fixtures-10a', 'lac-10a'],
+  '10b': ['fixtures-10b', 'lac-10b'],
 };
-const expectedCounts = { '9b-2': 33, '9b-3': 36, '9b-4': 20, '10a': 55 };
+const expectedCounts = { '9b-2': 33, '9b-3': 36, '9b-4': 20, '10a': 55, '10b': 44 };
 const versions = process.argv[3] ? [process.argv[3]] : ['9b-2', '9b-3'];
 function choiceWithoutTimings(choice) {
   if (!choice?.anticipation) return choice;
@@ -24,7 +25,8 @@ for (const version of versions) {
   const checked = [];
   for (const set of historical[version]) {
     const directory = resolve('build-graphe-' + version, set);
-    for (const file of readdirSync(directory).filter(name => name.endsWith('-natif.json'))) {
+    for (const file of readdirSync(directory).filter(name => name.endsWith('-natif.json') ||
+      (version === '10b' && name.startsWith('RED10-rejet-') && name.endsWith('.json')))) {
       const { request, status, data: expected } = read(resolve(directory, file));
       const actual = launch(request);
       assert.equal(actual.status, status, file);
