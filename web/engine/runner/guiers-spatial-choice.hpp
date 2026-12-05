@@ -460,22 +460,35 @@ private:
         using guiers_anticipation::clock;
         const auto ms = [](clock::duration value) { return std::chrono::duration<double, std::milli>(value).count(); };
         clock::duration construction{}, aggregation{}, selection{};
-        unsigned count = 0;
+        const bool experimental = m_rows.front().plan->experimental;
+        unsigned count = 0, prototypes = 0, candidate_models = 0, run_calls = 0;
         for (const auto& row : m_rows) {
             const auto& experiment = *row.experiment;
             construction += experiment.construction;
             aggregation += experiment.aggregation;
             selection += experiment.selection;
-            if (experiment.response_step) count += guiers_anticipation::programs;
+            prototypes += experiment.child_models;
+            if (experiment.response_step) {
+                const auto candidates = static_cast<unsigned>(row.plan->order.size());
+                count += candidates;
+                candidate_models += candidates * experiment.child_models;
+                for (const auto program : row.plan->order) run_calls += experiment.results()[program].calls;
+            }
         }
         writer.Key("anticipation"); writer.StartObject();
-        writer.Key("provenance"); writer.String("native-simulation-wrapper-guiers-9b.4-v1");
+        writer.Key("provenance"); writer.String(experimental ? "native-simulation-wrapper-guiers-10a-v1" :
+                                                               "native-simulation-wrapper-guiers-9b.4-v1");
         writer.Key("constructionMs"); writer.Double(ms(construction));
         writer.Key("initializationBagsMs"); writer.Double(ms(m_anticipation_initialization));
         writer.Key("executionBagsMs"); writer.Double(ms(m_anticipation_execution));
         writer.Key("aggregationMs"); writer.Double(ms(aggregation));
         writer.Key("selectionMs"); writer.Double(ms(selection));
         writer.Key("experiments"); writer.Uint(count);
+        if (experimental) {
+            writer.Key("prototypeModels"); writer.Uint(prototypes);
+            writer.Key("candidateModels"); writer.Uint(candidate_models);
+            writer.Key("childRunCalls"); writer.Uint(run_calls);
+        }
         writer.EndObject();
     }
 
@@ -489,6 +502,15 @@ private:
         writer.Key("requestedHorizon"); writer.Uint(plan.requested_horizon);
         writer.Key("horizon"); writer.Uint(plan.horizon);
         writer.Key("maxChildRunCalls"); writer.Uint(plan.budget);
+        if (plan.experimental) {
+            writer.Key("model"); writer.String(plan.depletion() ? "M1" : "M0");
+            writer.Key("programSet"); writer.String(plan.mixed ? "mixed" : "repeated");
+            writer.Key("maxCampaignRunCalls"); writer.Uint(plan.campaign_budget());
+            writer.Key("prototypeModels"); writer.Uint(experiment.child_models);
+            writer.Key("selectedProgram");
+            if (const auto selected = experiment.selected_program()) writer.String(plan.name(*selected));
+            else writer.Null();
+        }
         writer.Key("rule"); writer.String(row.op.rule == policy::gain ? "gain" : "capture");
         writer.Key("fallback");
         if (const auto reason = experiment.fallback()) writer.String(reason); else writer.Null();
@@ -504,18 +526,29 @@ private:
             writer.Key("expectedKg"); writer.Double(expected_kg(row, i));
             writer.Key("estimateProvenance"); writer.String(alt.expected.provenance.c_str());
             writer.Key("observationCount"); writer.Uint(row.learning_by_zone[i].count_at_read);
-            writer.Key("stockKg");
-            if (const auto& stock = experiment.initial_stock()) writer.Double((*stock)[i]); else writer.Null();
-            writer.Key("eta"); writer.Double(plan.fractions[i].eta);
-            writer.Key("etaProvenance"); writer.String(plan.fractions[i].provenance.c_str());
+            if (plan.depletion()) {
+                writer.Key("stockKg");
+                if (const auto& stock = experiment.initial_stock()) writer.Double((*stock)[i]); else writer.Null();
+                writer.Key("eta"); writer.Double(plan.fractions[i].eta);
+                writer.Key("etaProvenance"); writer.String(plan.fractions[i].provenance.c_str());
+            }
             writer.EndObject();
         }
         writer.EndArray();
         writer.Key("candidates"); writer.StartArray();
-        for (const auto action : plan.order) {
-            const auto& result = experiment.results()[action];
+        for (const auto program : plan.order) {
+            const auto& result = experiment.results()[program];
             writer.StartObject();
-            writer.Key("program"); writer.String(actions[action]);
+            writer.Key("program"); writer.String(plan.name(program));
+            if (plan.experimental) {
+                writer.Key("zoneSequence"); writer.StartArray();
+                for (unsigned i = 0; i < plan.horizon; ++i) {
+                    const auto action = plan.action(program, i);
+                    if (action) writer.String(row.op.alternatives[action - 1].zone.c_str());
+                    else writer.Null();
+                }
+                writer.EndArray();
+            }
             writer.Key("scenario");
             if (experiment.response_step) writer.Uint(result.scenario); else writer.Null();
             writer.Key("status"); writer.String(!experiment.response_step ? "not-run" :
@@ -529,10 +562,11 @@ private:
                 writer.Key("expenses"); writer.Double(result.spent);
                 writer.Key("gain"); writer.Double(result.gain);
                 writer.Key("cashAfter"); writer.Double(result.cash);
+                if (plan.experimental) { writer.Key("score"); writer.Double(result.score); }
             }
             writer.Key("cycles"); writer.StartArray();
             for (unsigned i = 0; i < plan.horizon; ++i) {
-                const auto& terms = plan.schedules[action][i];
+                const auto& terms = plan.schedules[plan.action(program, i)][i];
                 writer.StartObject();
                 writer.Key("internalTime"); writer.Uint(i + 1);
                 writer.Key("departureDay"); writer.Double(terms.day);
@@ -547,9 +581,11 @@ private:
                 if (result.status == outcome::success) {
                     const auto& cycle = result.cycles[i];
                     writer.Key("captureKg"); writer.Double(cycle.kg);
-                    writer.Key("stockKg"); writer.StartArray();
-                    for (const auto stock : cycle.stock) writer.Double(stock);
-                    writer.EndArray();
+                    if (plan.depletion()) {
+                        writer.Key("stockKg"); writer.StartArray();
+                        for (const auto stock : cycle.stock) writer.Double(stock);
+                        writer.EndArray();
+                    }
                     writer.Key("affordable"); writer.Bool(cycle.affordable);
                     writer.Key("revenue"); writer.Double(cycle.revenue);
                     writer.Key("cashAfter"); writer.Double(cycle.cash);
@@ -561,13 +597,13 @@ private:
         }
         writer.EndArray();
         const auto action = *row.selected;
-        const auto& selected = experiment.results()[action];
+        const auto selected = experiment.selected_program();
         writer.Key("realizedKg");
         const auto observed = action ? row.learning_by_zone[action - 1].observed_kg : std::nullopt;
         if (observed) writer.Double(*observed); else writer.Null();
         writer.Key("firstCycleErrorKg");
-        if (observed && selected.status == outcome::success)
-            writer.Double(*observed - selected.cycles[0].kg);
+        if (observed && selected)
+            writer.Double(*observed - experiment.results()[*selected].cycles[0].kg);
         else writer.Null();
         writer.EndObject();
     }

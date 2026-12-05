@@ -21,12 +21,26 @@ function nativeRun(runner, request) {
   }
 }
 
-export function spatialBench(out) {
+export function spatialBench(out, { reuseWitnesses = false } = {}) {
   const runner = resolve(out, 'runner', process.platform === 'win32' ? 'irritator-runner.exe' : 'irritator-runner');
   const save = (id, value) => writeFileSync(resolve(out, id + '.json'), JSON.stringify(value) + '\n');
   const launch = request => nativeRun(runner, request);
+  const witnesses = new Map();
+  const witness = request => {
+    if (!reuseWitnesses) return launch(request);
+    const id = JSON.stringify(request);
+    if (!witnesses.has(id)) witnesses.set(id, launch(request));
+    return witnesses.get(id);
+  };
   return { save, launch, verify: (id, request, manual, destination, knowledge, select = choose) =>
-    verify({ save, launch }, id, request, manual, destination, knowledge, select) };
+    verify({ save, launch, witness }, id, request, manual, destination, knowledge, select) };
+}
+
+export function staticProgram(request, trips) {
+  const { spatialChoice: _choice, ...staticRequest } = request;
+  const indices = [...trips].sort((a, b) => a - b);
+  return { ...staticRequest, trips: indices.map(i => request.trips[i]),
+    economy: { ...request.economy, trips: indices.map((i, order) => ({ ...request.economy.trips[i], order })) } };
 }
 
 const tariff = { initial: 2000, price: 100, fraction: 1, fuelPrice: 100, rate: .5, hourly: false, tripCost: 10 };
@@ -103,7 +117,7 @@ function realizedTrip(trip, price, transfers) {
       .map(stage => (price.hourly ? stage.hours : stage.distance) * price.rate * price.fuelPrice)] };
 }
 
-function verify({ save, launch }, id, request, manual, destination, knowledge, select) {
+function verify({ save, launch, witness: launchWitness }, id, request, manual, destination, knowledge, select) {
   save(destination + id + '-requete', request);
   const run = launch(request);
   save(destination + id + '-natif', { request, ...run });
@@ -231,10 +245,8 @@ function verify({ save, launch }, id, request, manual, destination, knowledge, s
       account.received, account.expenses, account.cash].forEach((n, j) => near(row[j], n, 'Compte final ' + ledger.columns[j]));
     near(row[7], request.economy.tariffs[i].initial + row[5] - row[6], 'Fermeture argent');
   }
-  const { spatialChoice: _choice, ...staticRequest } = request;
-  const witnessRequest = { ...staticRequest, trips: realizedTrips.map(i => request.trips[i]),
-    economy: { ...request.economy, trips: realizedTrips.map((i, order) => ({ ...request.economy.trips[i], order })) } };
-  const witness = launch(witnessRequest);
+  const witnessRequest = staticProgram(request, realizedTrips);
+  const witness = launchWitness(witnessRequest);
   assert.equal(witness.status, 0, JSON.stringify(witness.data.error));
   assert.deepEqual(run.data.emissions.map(([day, trip, stage]) => [day, index.get(trip), stage]),
     witness.data.emissions.map(row => row.slice(0, 3)));

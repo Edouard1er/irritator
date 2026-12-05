@@ -6,6 +6,8 @@ import { pathToFileURL } from 'node:url';
 const require = createRequire(new URL('../../web/apps/frontend/package.json', import.meta.url));
 const { chromium } = require('playwright');
 const out = resolve(process.argv[2] ?? 'build-graphe-9b-4');
+const comparison = process.argv.includes('--10a');
+const increment = comparison ? '10a' : '9b-4';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
   const context = await browser.newContext({ offline: true });
@@ -15,11 +17,16 @@ try {
   page.on('request', request => { if (/^https?:/.test(request.url())) external.push(request.url()); });
   for (const width of [390, 1040]) {
     await page.setViewportSize({ width, height: 850 });
-    await page.goto(pathToFileURL(resolve(out, 'carte-9b-4.html')).href);
-    assert.equal(await page.locator('#trial').inputValue(), 'adaptatif-h2');
+    await page.goto(pathToFileURL(resolve(out, 'carte-' + increment + '.html')).href);
+    assert.equal(await page.locator('#trial').inputValue(), comparison ? 'P2-adaptatif-M1-h2-mixed' : 'adaptatif-h2');
     assert.equal(await page.locator('#mode').inputValue(), 'fisher');
-    assert.equal(await page.locator('#candidates > tr').count(), 3);
+    assert.equal(await page.locator('#candidates > tr').count(), comparison ? 9 : 3);
     assert.match(await page.locator('#candidates').innerText(), /A–A.*B–B.*Base/s);
+    if (comparison) {
+      assert.match(await page.locator('#prospectiveModel').innerText(), /il restera moins de poissons/);
+      assert.match(await page.locator('#selectedProgram').innerText(), /Programme retenu/);
+      assert.equal(await page.locator('#candidates tr[aria-current=true]').count(), 1);
+    }
     assert.match(await page.locator('#forecastError').innerText(), /ramené moins anticipé/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     for (const selector of ['#map', '#anticipationChart'])
@@ -34,11 +41,16 @@ try {
   await page.locator('#biomass').screenshot({ path: resolve(out, 'biomasse.png') });
   await page.selectOption('#decision', '2');
   assert.match(await page.locator('#horizon').innerText(), /en un cycle/);
-  await page.selectOption('#trial', 'fixe');
+  if (comparison) {
+    assert.equal(await page.locator('#candidates > tr').count(), 3);
+    await page.selectOption('#trial', 'P3-fixe-M0-h2-repeated');
+    assert.match(await page.locator('#prospectiveModel').innerText(), /autant de poissons à chaque sortie/);
+  }
+  await page.selectOption('#trial', comparison ? 'P2-fixe' : 'fixe');
   assert.equal(await page.locator('#programs').isVisible(), false);
   assert.deepEqual(errors, []);
   assert.deepEqual(external, []);
-  console.log('Carte et graphiques Chrome hors ligne, 390 et 1040 px, six campagnes, aucun appel réseau.');
+  console.log('Carte et graphiques Chrome hors ligne à 390 et 1040 px, aucun appel réseau.');
 } finally {
   await browser.close();
 }

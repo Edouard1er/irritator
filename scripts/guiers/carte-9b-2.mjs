@@ -1,15 +1,18 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const anticipation = process.argv.includes('--anticipation');
+const comparison = process.argv.includes('--10a');
+const anticipation = comparison || process.argv.includes('--anticipation');
 const learning = anticipation || process.argv.includes('--learning');
-const increment = anticipation ? '9b-4' : learning ? '9b-3' : '9b-2';
+const increment = comparison ? '10a' : anticipation ? '9b-4' : learning ? '9b-3' : '9b-2';
 const out = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? 'build-graphe-' + increment);
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const root = file => read(new URL('../../' + file, import.meta.url));
 const results = resolve(out, 'lac-' + increment);
-const trials = [...new Set([...Object.keys(read(resolve(results, 'qualification.json'))),
-  ...(anticipation ? [] : ['fermeture-temporaire'])])];
+const trials = comparison
+  ? ['P2', 'P3'].flatMap(policy => Object.keys(read(resolve(results, 'qualification-' + policy + '.json')).trials))
+  : [...new Set([...Object.keys(read(resolve(results, 'qualification.json'))),
+    ...(anticipation ? [] : ['fermeture-temporaire'])])];
 const reports = Object.fromEntries(trials.map(id => {
   const { choices, learning, free, witnessRequest } = read(resolve(results, id + '-bilan.json'));
   return [id, { choices, learning, ...(anticipation ? { free } : {}), endDay: witnessRequest.endDay }];
@@ -71,7 +74,9 @@ writeFileSync(resolve(out, 'carte-' + increment + '.html'), `<!doctype html>
       <p id="why"></p>
       <table><thead><tr><th scope="col">Estimation du cycle</th><th scope="col">A · Z1</th><th scope="col">B · Z2</th></tr></thead>
         <tbody id="forecasts"></tbody></table>
-      ${anticipation ? '<section id="programs" hidden><h3>Si je pêche ici</h3><p id="horizon"></p><table><thead><tr><th>Programme</th><th>Capture par cycle</th><th>Gain attendu</th></tr></thead><tbody id="candidates"></tbody></table><canvas id="anticipationChart" width="520" height="240" aria-label="Captures anticipées par cycle et capture effectivement ramenée au premier cycle"></canvas><p id="forecastError"></p></section>' : ''}
+      ${anticipation ? '<section id="programs" hidden><h3>' + (comparison ? 'Sorties envisagées' : 'Si je pêche ici') +
+        '</h3>' + (comparison ? '<p id="prospectiveModel"></p><p id="selectedProgram"></p>' : '') +
+        '<p id="horizon"></p><table><thead><tr><th>Programme</th><th>Capture par cycle</th><th>Gain attendu</th></tr></thead><tbody id="candidates"></tbody></table><canvas id="anticipationChart" width="520" height="240" aria-label="Captures anticipées par cycle et capture effectivement ramenée au premier cycle"></canvas><p id="forecastError"></p></section>' : ''}
       <h3>Résultats obtenus</h3>
       <dl id="realized"></dl>
       ${learning ? '<section id="experience"><h3>Mon expérience</h3><div id="experienceLines"></div><p id="next"></p></section><section id="science" hidden><h3>Actualisation</h3><p id="formula"></p><p id="nativeUpdate"></p></section>' : ''}
@@ -203,16 +208,34 @@ function renderAnticipation(report, row) {
       'Jour', 'kg', Math.max(...points.map(p => p[0])), false);
   }
   if (!forecast) return;
-  const name = candidate => candidate.program === 'stay' ? 'Base' :
-    Array(forecast.horizon).fill(candidate.program).join('–');
+  const name = candidate => {
+    if (!forecast.model && candidate.program === 'stay') return 'Base';
+    const actions = candidate.program.includes('-') ? candidate.program.split('-') :
+      Array(forecast.horizon).fill(candidate.program);
+    return actions.map(action => action === 'stay' ? 'Base' : action).join('–');
+  };
   get('horizon').textContent = forecast.horizon === 2
-    ? 'Si je continue dans la même zone, voici comment mes captures pourraient évoluer sur deux cycles.'
+    ? forecast.programSet === 'mixed'
+      ? 'Je compare deux sorties et je décide à nouveau au prochain rendez-vous.'
+      : 'Si je continue dans la même zone, voici comment mes captures pourraient évoluer sur deux cycles.'
     : 'Voici ce que je pense pouvoir ramener en un cycle.';
+  if (forecast.model) {
+    const belief = forecast.model === 'M0'
+      ? 'Je pense retrouver autant de poissons à chaque sortie.'
+      : 'Je pense qu’il restera moins de poissons si je continue au même endroit.';
+    get('prospectiveModel').textContent = scientific() ? forecast.model + ' · ' + belief : belief;
+    const selected = forecast.candidates.find(candidate => candidate.program === forecast.selectedProgram);
+    get('selectedProgram').textContent = selected
+      ? 'Programme retenu · ' + name(selected)
+      : 'La comparaison a échoué. Je reste à la base.';
+  }
   get('candidates').replaceChildren(...forecast.candidates.map(candidate => {
     const tr = document.createElement('tr');
     const label = document.createElement('th');
     label.scope = 'row';
-    label.textContent = name(candidate);
+    const selected = candidate.program === forecast.selectedProgram;
+    label.textContent = name(candidate) + (selected ? ' · retenu' : '');
+    if (selected) tr.setAttribute('aria-current', 'true');
     tr.append(label);
     tr.insertCell().textContent = candidate.status === 'success'
       ? candidate.cycles.map(c => weight(c.captureKg)).join(' → ') + (candidate.admissible ? '' : ' · indisponible')
@@ -221,8 +244,9 @@ function renderAnticipation(report, row) {
     return tr;
   }));
   const colors = { A: '#087963', B: '#8b542e', stay: '#697577' };
-  const series = forecast.candidates.filter(c => c.status === 'success').map(candidate => ({
-    points: candidate.cycles.map(c => [c.internalTime, c.captureKg]), color: colors[candidate.program],
+  const series = forecast.candidates.filter(c => c.status === 'success' &&
+    (forecast.programSet !== 'mixed' || c.program === forecast.selectedProgram)).map(candidate => ({
+    points: candidate.cycles.map(c => [c.internalTime, c.captureKg]), color: colors[candidate.program.split('-')[0]],
     label: name(candidate),
   }));
   if (forecast.realizedKg !== null)
@@ -349,7 +373,12 @@ for (const id of Object.keys(reports)) {
   const campaignNames = { fixe: 'Estimations fixes', adaptatif: 'Avec apprentissage',
     'fixe-h1': 'Anticipation à 1 cycle', 'fixe-h2': 'Anticipation à 2 cycles',
     'adaptatif-h1': 'Anticipation à 1 cycle et apprentissage', 'adaptatif-h2': 'Anticipation à 2 cycles et apprentissage' };
-  const label = ${anticipation} ? campaignNames[id] : id === 'fermeture-temporaire' ? '1 pirogue · Fermeture temporaire de ${learning ? 'Z1' : 'Z2'}' :
+  const [rule10a, knowledge10a, model10a, horizon10a, set10a] = id.split('-');
+  const label = ${comparison} ? [rulesShort[rule10a], knowledge10a === 'fixe' ? 'Fixe' : 'Adaptatif',
+    model10a ? model10a + ' · ' + (horizon10a === 'h1' ? '1 cycle' : '2 cycles') + ' · ' +
+      (set10a === 'mixed' ? 'Mixtes' : 'Répétés')
+      : 'Sans simulation prospective'].join(' · ') :
+    ${anticipation} ? campaignNames[id] : id === 'fermeture-temporaire' ? '1 pirogue · Fermeture temporaire de ${learning ? 'Z1' : 'Z2'}' :
     boats + (boats === '1' ? ' pirogue' : ' pirogues') + ' · ' + (${learning}
       ? [rulesShort[policy], mode === 'fixe' ? 'Fixe' : modes[rate],
         ...(budget === 'contraint' ? ['Budget limité'] : [])].join(' · ')
@@ -359,7 +388,8 @@ for (const id of Object.keys(reports)) {
 trial.addEventListener('change', pickTrial);
 decision.addEventListener('change', render);
 get('mode')?.addEventListener('change', render);
-if (${anticipation}) trial.value = 'adaptatif-h2';
+if (${comparison}) trial.value = 'P2-adaptatif-M1-h2-mixed';
+else if (${anticipation}) trial.value = 'adaptatif-h2';
 else if (${learning}) trial.value = '1-suffisant-P2-alpha-0,5';
 pickTrial();
 </script>

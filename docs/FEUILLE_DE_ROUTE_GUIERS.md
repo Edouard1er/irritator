@@ -29,7 +29,7 @@ Le [plan expérimental](PLAN_EXPERIMENTAL.md) et la [matrice de capitalisation v
 | **9B.4** | Décision A-S. Deux stocks internes initialisés à partir des estimations du pêcheur. B* compare trois programmes exécutés dans des simulations DEVS distinctes, active le premier cycle retenu et réexamine son choix à l’opportunité suivante. Preuves à un et deux cycles, comparaison sur H sans croissance et carte hors ligne. [Rapport 9B.4](../GRAPHE_INCREMENT_9B_4_SIMULATION_ANTICIPATIVE.md) |
 | **Calibration Guiers** | Chantier distinct. Préparer les observations conjointes de biomasse, effort, captures, ventes et dépenses. [Note de préparation](NOTE_CALIBRATION_GUIERS.md) |
 | **9C** | Surveillance et conformité. |
-| **10** | Étendre la modélisation réflexive T* à d’autres représentations prospectives et comparer leurs effets sur les décisions. [Plan expérimental](PLAN_EXPERIMENTAL.md) |
+| **10A** | Comparaison native des représentations M0 (capture constante) et M1 (épuisement local), à horizons 1 et 2 sur deux zones. Les programmes répétés et mixtes changent certains choix sur H, selon la politique et le mode de connaissance. Les témoins contrefactuels ANT3 permettent de distinguer l’effet sur le choix de sa qualité dans A*c. [Rapport 10A](../GRAPHE_INCREMENT_10A_COMPARAISON_MODELES_PROSPECTIFS.md) |
 
 Le témoin J conserve le rejet `NUMERICAL_DOMAIN` du runner de référence et la trace instrumentée date séparément le premier franchissement et sa détection. [Témoin 8C.1](../build-graphe-8c/fixtures/J-depletion.json) · [Diagnostic 8C-N](../build-graphe-8c-n/qualification/N0-diagnostic.json)
 

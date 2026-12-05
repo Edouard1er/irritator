@@ -369,32 +369,52 @@ void configure_anticipation(spatial_configuration& spatial, const Value& raw)
     const auto budget = raw.HasMember("maxChildRunCalls") ? number(raw, "maxChildRunCalls", 1., 64.) : 64.;
     if (std::floor(horizon) != horizon || std::floor(budget) != budget)
         throw std::invalid_argument("Anticipation horizon and budget must be integers");
-    std::array<unsigned, programs> order{1, 2, 0};
+    const auto model = raw.HasMember("model") ? departure_text(raw, "model") : "M1";
+    const auto program_set = raw.HasMember("programSet") ? departure_text(raw, "programSet") : "repeated";
+    if ((model != "M0" && model != "M1") || (program_set != "repeated" && program_set != "mixed"))
+        throw std::invalid_argument("Invalid anticipation model or program set");
+    const bool depletion = model == "M1";
+    const bool mixed = program_set == "mixed";
+    const auto names = mixed ? std::span<const char* const>(mixed_programs) :
+                               std::span<const char* const>(actions);
+    const auto canonical = mixed ? std::span<const unsigned>(mixed_order) : std::span<const unsigned>(repeated_order);
+    std::vector<unsigned> order(canonical.begin(), canonical.end());
     if (raw.HasMember("programOrder")) {
         const auto& declared = field(raw, "programOrder");
-        if (!declared.IsArray() || declared.Size() != programs)
-            throw std::invalid_argument("Anticipation program order must contain A, B and stay");
+        if (!declared.IsArray() || declared.Size() != order.size())
+            throw std::invalid_argument("Anticipation program order must contain every program in the set");
         unsigned seen = 0;
-        for (unsigned i = 0; i < programs; ++i) {
+        for (unsigned i = 0; i < order.size(); ++i) {
             const auto& label = declared[i];
             if (!label.IsString()) throw std::invalid_argument("Invalid anticipation program");
-            const auto found = std::ranges::find(actions, std::string_view(label.GetString(), label.GetStringLength()));
-            if (found == std::end(actions) || (seen & (1u << (found - std::begin(actions)))))
-                throw std::invalid_argument("Anticipation program order must contain A, B and stay once");
-            order[i] = static_cast<unsigned>(found - std::begin(actions));
+            const auto found = std::ranges::find(names, std::string_view(label.GetString(), label.GetStringLength()));
+            if (found == names.end() || (seen & (1u << (found - names.begin()))))
+                throw std::invalid_argument("Anticipation program order must contain every program in the set once");
+            order[i] = static_cast<unsigned>(found - names.begin());
             seen |= 1u << order[i];
         }
     }
     std::map<guiers_spatial::memory_key, fraction> fractions;
-    const auto& entries = field(raw, "fractions");
-    if (!entries.IsArray() || entries.Empty() || entries.Size() > 2 * spatial.opportunities.size())
-        throw std::invalid_argument("Anticipation requires a capture fraction per account and zone");
-    for (const auto& entry : entries.GetArray()) {
-        const guiers_spatial::memory_key key{departure_text(entry, "accountId"), departure_text(entry, "zone")};
-        const auto eta = number(entry, "eta", 0., 1.);
-        if (eta == 0. || !fractions.emplace(key, fraction{eta, departure_text(entry, "provenance")}).second)
-            throw std::invalid_argument("Anticipation requires a unique, strictly positive eta per account and zone");
+    if (depletion) {
+        const auto& entries = field(raw, "fractions");
+        if (!entries.IsArray() || entries.Empty() || entries.Size() > 2 * spatial.opportunities.size())
+            throw std::invalid_argument("Anticipation requires a capture fraction per account and zone");
+        for (const auto& entry : entries.GetArray()) {
+            const guiers_spatial::memory_key key{departure_text(entry, "accountId"), departure_text(entry, "zone")};
+            const auto eta = number(entry, "eta", 0., 1.);
+            if (eta == 0. || !fractions.emplace(key, fraction{eta, departure_text(entry, "provenance")}).second)
+                throw std::invalid_argument("Anticipation requires a unique, strictly positive eta per account and zone");
+        }
+    } else if (raw.HasMember("fractions")) {
+        throw std::invalid_argument("Constant capture does not use capture fractions");
     }
+    std::vector<unsigned> single_cycle_order;
+    if (mixed)
+        for (const auto code : order) {
+            const auto action = code / 3;
+            if (std::ranges::find(single_cycle_order, action) == single_cycle_order.end())
+                single_cycle_order.push_back(action);
+        }
     constexpr auto none = guiers_economy::unconditional;
     std::vector successor(spatial.opportunities.size(), none);
     for (unsigned i = 0; i < spatial.predecessors.size(); ++i)
@@ -408,10 +428,13 @@ void configure_anticipation(spatial_configuration& spatial, const Value& raw)
         plan experiment;
         experiment.requested_horizon = static_cast<unsigned>(horizon);
         experiment.budget = static_cast<unsigned>(budget);
-        experiment.order = order;
+        experiment.model = depletion ? representation::depletion : representation::constant_capture;
+        experiment.experimental = raw.HasMember("model") || raw.HasMember("programSet");
+        experiment.mixed = mixed;
         const auto next = successor[i];
         experiment.horizon = next == none ? 1U : experiment.requested_horizon;
-        for (unsigned a = 0; a < op.alternatives.size(); ++a) {
+        experiment.order = mixed && experiment.horizon == 1 ? single_cycle_order : order;
+        for (unsigned a = 0; depletion && a < op.alternatives.size(); ++a) {
             const guiers_spatial::memory_key key{op.account, op.alternatives[a].zone};
             const auto fraction = fractions.find(key);
             if (fraction == fractions.end())

@@ -44,19 +44,38 @@ export type SpatialKnowledge =
   | { schemaVersion: 1; mode: 'adaptive'; alpha: number; initial: readonly SpatialInitialEstimate[] };
 
 export type SpatialProgram = SpatialChoiceLabel | 'stay';
+export type SpatialMixedProgram = `${SpatialProgram}-${SpatialProgram}`;
+export type SpatialProspectiveModel = 'M0' | 'M1';
 
-export interface SpatialAnticipation {
+export type SpatialAnticipation = {
   schemaVersion: 1;
   horizon: 1 | 2;
   maxChildRunCalls?: number;
-  programOrder?: readonly [SpatialProgram, SpatialProgram, SpatialProgram];
-  fractions: readonly (Pick<SpatialInitialEstimate, 'accountId' | 'zone' | 'provenance'> & { eta: number })[];
-}
+} & (
+  | { model: 'M0'; fractions?: never }
+  | {
+    model?: 'M1';
+    fractions: readonly (Pick<SpatialInitialEstimate, 'accountId' | 'zone' | 'provenance'> & { eta: number })[];
+  }
+) & (
+  | { programSet?: 'repeated'; programOrder?: readonly [SpatialProgram, SpatialProgram, SpatialProgram] }
+  | {
+    programSet: 'mixed';
+    programOrder?: readonly [SpatialMixedProgram, SpatialMixedProgram, SpatialMixedProgram,
+      SpatialMixedProgram, SpatialMixedProgram, SpatialMixedProgram,
+      SpatialMixedProgram, SpatialMixedProgram, SpatialMixedProgram];
+  }
+);
 
 export interface SpatialAnticipationResult {
   requestedHorizon: 1 | 2;
   horizon: 1 | 2;
   maxChildRunCalls: number;
+  model?: SpatialProspectiveModel;
+  programSet?: 'repeated' | 'mixed';
+  maxCampaignRunCalls?: number;
+  prototypeModels?: number;
+  selectedProgram?: SpatialProgram | SpatialMixedProgram | null;
   rule: 'capture' | 'gain';
   fallback: 'invalid-initial-stock' | 'candidate-failed' | null;
   requestMicrostep: number;
@@ -68,12 +87,13 @@ export interface SpatialAnticipationResult {
     expectedKg: number;
     estimateProvenance: string;
     observationCount: number;
-    stockKg: number | null;
-    eta: number;
-    etaProvenance: string;
+    stockKg?: number | null;
+    eta?: number;
+    etaProvenance?: string;
   }>;
   candidates: {
-    program: SpatialProgram;
+    program: SpatialProgram | SpatialMixedProgram;
+    zoneSequence?: (string | null)[];
     scenario: number | null;
     status: 'success' | 'budget-exceeded' | 'canceled' | 'numerical-invalid' | 'unavailable' | 'not-run';
     runCalls: number;
@@ -82,6 +102,7 @@ export interface SpatialAnticipationResult {
     expenses?: number;
     gain?: number;
     cashAfter?: number;
+    score?: number;
     cycles: {
       internalTime: number;
       departureDay: number;
@@ -152,13 +173,16 @@ export interface NativeSpatialChoiceResult {
   connections: number;
   knowledge?: SpatialLearningResult;
   anticipation?: {
-    provenance: 'native-simulation-wrapper-guiers-9b.4-v1';
+    provenance: 'native-simulation-wrapper-guiers-9b.4-v1' | 'native-simulation-wrapper-guiers-10a-v1';
     constructionMs: number;
     initializationBagsMs: number;
     executionBagsMs: number;
     aggregationMs: number;
     selectionMs: number;
     experiments: number;
+    prototypeModels?: number;
+    candidateModels?: number;
+    childRunCalls?: number;
   };
   decisions: {
     id: string;
