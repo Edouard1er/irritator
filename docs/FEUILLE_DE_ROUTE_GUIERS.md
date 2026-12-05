@@ -30,6 +30,7 @@ Le [plan expérimental](PLAN_EXPERIMENTAL.md) et la [matrice de capitalisation v
 | **Calibration Guiers** | Chantier distinct. Préparer les observations conjointes de biomasse, effort, captures, ventes et dépenses. [Note de préparation](NOTE_CALIBRATION_GUIERS.md) |
 | **9C** | Surveillance et conformité. |
 | **10A** | Comparaison native des représentations M0 (capture constante) et M1 (épuisement local), à horizons 1 et 2 sur deux zones. Les programmes répétés et mixtes changent certains choix sur H, selon la politique et le mode de connaissance. Les témoins contrefactuels ANT3 permettent de distinguer l’effet sur le choix de sa qualité dans A*c. [Rapport 10A](../GRAPHE_INCREMENT_10A_COMPARAISON_MODELES_PROSPECTIFS.md) |
+| **10B** | M2 ajoute une redistribution native entre deux compartiments synthétiques. ANT3 documente les changements de classement et le regret sur la grille prédéfinie. Sur H, les essais P2 puis P3 montrent des changements de calendrier et d’effort à γ = 0,25. Une étude distincte pourra examiner la mémoire persistante des stocks ou la dépendance à la durée entre occasions. [Rapport 10B](../GRAPHE_INCREMENT_10B_MODELE_PROSPECTIF_REDISTRIBUTION.md) |
 
 Le témoin J conserve le rejet `NUMERICAL_DOMAIN` du runner de référence et la trace instrumentée date séparément le premier franchissement et sa détection. [Témoin 8C.1](../build-graphe-8c/fixtures/J-depletion.json) · [Diagnostic 8C-N](../build-graphe-8c-n/qualification/N0-diagnostic.json)
 

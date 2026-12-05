@@ -10,12 +10,15 @@ const historical = {
   '9b-2': ['fixtures-9b-2', 'lac-9b-2'],
   '9b-3': ['fixtures-9b-3', 'lac-9b-3'],
   '9b-4': ['fixtures-9b-4', 'lac-9b-4'],
+  '10a': ['fixtures-10a', 'lac-10a'],
 };
+const expectedCounts = { '9b-2': 33, '9b-3': 36, '9b-4': 20, '10a': 55 };
 const versions = process.argv[3] ? [process.argv[3]] : ['9b-2', '9b-3'];
 function choiceWithoutTimings(choice) {
   if (!choice?.anticipation) return choice;
-  const { provenance, experiments } = choice.anticipation;
-  return { ...choice, anticipation: { provenance, experiments } };
+  const { constructionMs, initializationBagsMs, executionBagsMs, aggregationMs, selectionMs,
+    ...anticipation } = choice.anticipation;
+  return { ...choice, anticipation };
 }
 for (const version of versions) {
   const checked = [];
@@ -39,6 +42,6 @@ for (const version of versions) {
       console.log(version, checked.length, file);
     }
   }
-  if (version === '9b-2') assert.equal(checked.length, 33);
+  assert.equal(checked.length, expectedCounts[version]);
   save('concordance-' + version, { checked });
 }

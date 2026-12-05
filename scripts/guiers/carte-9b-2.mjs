@@ -1,10 +1,11 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const comparison = process.argv.includes('--10a');
+const redistribution = process.argv.includes('--10b');
+const comparison = redistribution || process.argv.includes('--10a');
 const anticipation = comparison || process.argv.includes('--anticipation');
 const learning = anticipation || process.argv.includes('--learning');
-const increment = comparison ? '10a' : anticipation ? '9b-4' : learning ? '9b-3' : '9b-2';
+const increment = redistribution ? '10b' : comparison ? '10a' : anticipation ? '9b-4' : learning ? '9b-3' : '9b-2';
 const out = resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) ?? 'build-graphe-' + increment);
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const root = file => read(new URL('../../' + file, import.meta.url));
@@ -76,7 +77,9 @@ writeFileSync(resolve(out, 'carte-' + increment + '.html'), `<!doctype html>
         <tbody id="forecasts"></tbody></table>
       ${anticipation ? '<section id="programs" hidden><h3>' + (comparison ? 'Sorties envisagées' : 'Si je pêche ici') +
         '</h3>' + (comparison ? '<p id="prospectiveModel"></p><p id="selectedProgram"></p>' : '') +
-        '<p id="horizon"></p><table><thead><tr><th>Programme</th><th>Capture par cycle</th><th>Gain attendu</th></tr></thead><tbody id="candidates"></tbody></table><canvas id="anticipationChart" width="520" height="240" aria-label="Captures anticipées par cycle et capture effectivement ramenée au premier cycle"></canvas><p id="forecastError"></p></section>' : ''}
+        (redistribution ? '<p id="movement" hidden></p>' : '') +
+        '<p id="horizon"></p><table><thead><tr><th>Programme</th><th>Capture par cycle</th><th>Gain attendu</th></tr></thead><tbody id="candidates"></tbody></table><canvas id="anticipationChart" width="520" height="240" aria-label="Captures anticipées par cycle et capture effectivement ramenée au premier cycle"></canvas><p id="forecastError"></p>' +
+        (redistribution ? '<details id="exchangeScience" hidden><summary>Hypothèses et bilans des stocks internes</summary><p id="exchangeParameters"></p><ul id="exchangeBalances"></ul></details>' : '') + '</section>' : ''}
       <h3>Résultats obtenus</h3>
       <dl id="realized"></dl>
       ${learning ? '<section id="experience"><h3>Mon expérience</h3><div id="experienceLines"></div><p id="next"></p></section><section id="science" hidden><h3>Actualisation</h3><p id="formula"></p><p id="nativeUpdate"></p></section>' : ''}
@@ -220,14 +223,17 @@ function renderAnticipation(report, row) {
       : 'Si je continue dans la même zone, voici comment mes captures pourraient évoluer sur deux cycles.'
     : 'Voici ce que je pense pouvoir ramener en un cycle.';
   if (forecast.model) {
+    const selected = forecast.candidates.find(candidate => candidate.program === forecast.selectedProgram);
     const belief = forecast.model === 'M0'
       ? 'Je pense retrouver autant de poissons à chaque sortie.'
-      : 'Je pense qu’il restera moins de poissons si je continue au même endroit.';
+      : forecast.model === 'M2'
+        ? 'Je pense que les poissons peuvent revenir dans cette zone en venant d’une autre partie du lac.'
+        : 'Je pense qu’il restera moins de poissons si je continue au même endroit.';
     get('prospectiveModel').textContent = scientific() ? forecast.model + ' · ' + belief : belief;
-    const selected = forecast.candidates.find(candidate => candidate.program === forecast.selectedProgram);
     get('selectedProgram').textContent = selected
       ? 'Programme retenu · ' + name(selected)
       : 'La comparaison a échoué. Je reste à la base.';
+    if (get('movement')) renderRedistribution(forecast, selected, name);
   }
   get('candidates').replaceChildren(...forecast.candidates.map(candidate => {
     const tr = document.createElement('tr');
@@ -254,6 +260,33 @@ function renderAnticipation(report, row) {
   drawSeries(get('anticipationChart'), series, 'Cycle', 'kg', forecast.horizon, true);
   get('forecastError').textContent = forecast.firstCycleErrorKg === null ? '' :
     'Premier cycle · ramené moins anticipé ' + weight(forecast.firstCycleErrorKg);
+  get('forecastError').hidden = ${redistribution} && !scientific();
+}
+function renderRedistribution(forecast, selected, name) {
+  const assumption = forecast.redistribution;
+  const first = selected?.cycles[0].exchange?.transferToFirstZoneKg;
+  const zones = forecast.initial.map(z => z.zone);
+  get('movement').hidden = first === undefined;
+  get('movement').textContent = first > 0 ? 'Déplacement supposé de ' + zones[1] + ' vers ' + zones[0] :
+    first < 0 ? 'Déplacement supposé de ' + zones[0] + ' vers ' + zones[1] :
+      'Le programme suppose un échange net nul entre les zones.';
+  get('exchangeScience').hidden = !assumption || !scientific();
+  if (!assumption || !scientific()) return;
+  const initial = forecast.initial.map(z => z.zone + ' ' + weight(z.stockKg) + ' (η = ' + z.eta + ')');
+  get('exchangeParameters').textContent = 'γ = ' + assumption.gamma + ' · ' + assumption.provenance +
+    ' · Capacités effectives comparables · Stocks synthétiques au départ ' + initial.join(' / ');
+  const total = pair => pair[0] + pair[1];
+  get('exchangeBalances').replaceChildren(...forecast.candidates.filter(c => c.status === 'success').map(c => {
+    const li = document.createElement('li'), cycle = c.cycles[0], last = c.cycles.at(-1);
+    const format = pair => pair.map((kg, i) => zones[i] + ' ' + weight(kg)).join(' / ');
+    const exchange = cycle.exchange;
+    li.textContent = name(c) + ' · Après prélèvement ' + format(cycle.stockKg) +
+      (exchange ? ' · Transfert vers ' + zones[0] + ' ' + weight(exchange.transferToFirstZoneKg) +
+        ' · Après échange ' + format(exchange.stockAfterKg) +
+        ' · Écart de masse de l’échange ' + weight(total(exchange.stockAfterKg) - total(cycle.stockKg)) : '') +
+      ' · Stocks finaux et captures ' + weight(total(last.stockKg) + c.captureKg);
+    return li;
+  }));
 }
 function drawSeries(canvas, series, xLabel, yLabel, end, fromZero) {
   const ctx = canvas.getContext('2d');
@@ -388,7 +421,7 @@ for (const id of Object.keys(reports)) {
 trial.addEventListener('change', pickTrial);
 decision.addEventListener('change', render);
 get('mode')?.addEventListener('change', render);
-if (${comparison}) trial.value = 'P2-adaptatif-M1-h2-mixed';
+if (${comparison}) trial.value = ${JSON.stringify(redistribution ? 'P2-adaptatif-M2-h2-mixed' : 'P2-adaptatif-M1-h2-mixed')};
 else if (${anticipation}) trial.value = 'adaptatif-h2';
 else if (${learning}) trial.value = '1-suffisant-P2-alpha-0,5';
 pickTrial();

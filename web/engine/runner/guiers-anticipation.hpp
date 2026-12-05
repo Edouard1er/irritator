@@ -16,7 +16,9 @@ inline constexpr const char* mixed_programs[] = {
 inline constexpr std::array repeated_order{1U, 2U, 0U};
 inline constexpr std::array mixed_order{4U, 5U, 3U, 7U, 8U, 6U, 1U, 2U, 0U};
 
-enum class representation { constant_capture, depletion };
+enum class representation { constant_capture, depletion, redistribution };
+inline constexpr auto capacity_assumption = "comparable-effective-capacity";
+struct redistribution { double gamma; std::string provenance; };
 struct fraction { double eta = 0.; std::string provenance; };
 struct terms {
     double day = 0., return_day = 0., minimum = 0., fuel = 0., other = 0.;
@@ -29,11 +31,17 @@ struct plan {
     bool mixed = false, experimental = false;
     std::vector<unsigned> order;
     std::array<fraction, 2> fractions;
+    std::optional<redistribution> exchange;
     std::array<std::array<terms, 2>, 3> schedules;
 
-    bool depletion() const { return model == representation::depletion; }
+    bool depletion() const { return model != representation::constant_capture; }
+    bool redistributes() const { return exchange && horizon == 2; }
     bool mixed_cycles() const { return mixed && horizon == 2; }
-    unsigned fields() const { return depletion() ? 3 : 1; }
+    unsigned observations() const { return (depletion() ? 3 : 1) * horizon + (redistributes() ? 3 : 0); }
+    const char* model_name() const
+    {
+        return model == representation::redistribution ? "M2" : depletion() ? "M1" : "M0";
+    }
     unsigned campaign_budget() const { return static_cast<unsigned>(order.size()) * budget; }
     unsigned action(unsigned program, unsigned i) const
     {
@@ -44,9 +52,14 @@ struct plan {
         return mixed_cycles() ? mixed_programs[program] : actions[program];
     }
 };
+struct exchange_observation {
+    double to_a = 0.;
+    std::array<double, 2> stock{};
+};
 struct cycle {
     double kg = 0., spent = 0., revenue = 0., cash = 0.;
     std::array<double, 2> stock{};
+    std::optional<exchange_observation> exchange;
     bool affordable = true;
 };
 struct result {
@@ -75,7 +88,7 @@ class experiment {
     {
         auto& child = resource.sim;
         protocol(child.grow_models_to(40) && child.grow_connections_to(72) &&
-                 resource.factors.reserve(factors) && resource.selections.reserve(plan.fields() * plan.horizon),
+                 resource.factors.reserve(factors) && resource.selections.reserve(plan.observations()),
                  "Allocate prospective prototype");
         child.limits.set_bound(0., std::nextafter(double(plan.horizon), std::numeric_limits<double>::infinity()));
         const auto make = [&](irt::dynamics_type type) {
@@ -154,6 +167,7 @@ class experiment {
             child.parameters[tick].set_constant(1., i + 1.);
             const auto total = numeric(1, 3);
             observe(total);
+            std::array<model_id, 2> after_catch;
             for (unsigned zone = 0; zone < quantity.size(); ++zone) {
                 if (i && plan.mixed_cycles()) rate[zone] = rate_for(zone, i);
                 const auto capture = numeric(3, 3);
@@ -171,7 +185,25 @@ class experiment {
                 link(capture, total, zone);
                 if (i + 1 < plan.horizon) {
                     quantity[zone] = make(irt::dynamics_type::value_memory);
-                    link(carry, quantity[zone], 0);
+                    after_catch[zone] = carry;
+                    if (!plan.redistributes()) link(carry, quantity[zone], 0);
+                }
+            }
+            if (plan.redistributes() && i + 1 < plan.horizon) {
+                // Join both post-catch values in one operator before publishing
+                // the single signed transfer used by both stock updates.
+                const auto difference = numeric(2, 3);
+                link(after_catch[1], difference, 0);
+                link(after_catch[0], difference, 1);
+                const auto transfer = numeric(3, 1, plan.exchange->gamma);
+                link(difference, transfer, 0);
+                observe(transfer);
+                for (unsigned zone = 0; zone < quantity.size(); ++zone) {
+                    const auto balance = numeric(zone == 0 ? 1 : 2, 3);
+                    link(after_catch[zone], balance, 0);
+                    link(transfer, balance, 1);
+                    observe(balance);
+                    link(balance, quantity[zone], 0);
                 }
             }
         }
@@ -199,7 +231,7 @@ public:
         auto& dyn = sim.alloc<irt::simulation_wrapper>();
         wrapper = sim.get_id(dyn);
         child_models = static_cast<unsigned>(resource.sim.models.size());
-        const unsigned base = factors + plan.fields() * plan.horizon;
+        const unsigned base = factors + plan.observations();
         completion_port = 2 * base + 1;
         protocol(dyn.x.resize(factors + 2) && dyn.y.resize(2 * base + 7), "Allocate wrapper ports");
         dyn.sim_id = m_resource;
@@ -267,11 +299,14 @@ public:
             ++valid;
             const auto& history = children.get<resource_type::simulation_observation>(id);
             auto sample = resource.selections.begin();
-            const auto read = [&] {
-                const auto* record = history.get(resource.selections.get<model_id>(*sample++));
+            const auto read = [&](unsigned time, bool signed_value = false) {
+                const auto model = resource.selections.get<model_id>(*sample++);
+                const auto* record = history.get(model);
                 protocol(record && !record->values.empty(), "Missing prospective observation");
+                if (m_plan.exchange)
+                    protocol(child.models.get(model).tl == double(time), "Incomplete prospective cycle");
                 const auto value = record->compute_result(irt::criteria_type::max_last);
-                protocol(std::isfinite(value) && value >= 0., "Invalid prospective observation");
+                protocol(std::isfinite(value) && (signed_value || value >= 0.), "Invalid prospective observation");
                 return value;
             };
             result.cash = opening;
@@ -280,8 +315,10 @@ public:
                 const auto action = m_plan.action(program, i);
                 const auto& terms = m_plan.schedules[action][i];
                 auto& cycle = result.cycles[i];
-                cycle.kg = read();
-                if (m_plan.depletion()) cycle.stock = {read(), read()};
+                cycle.kg = read(i + 1);
+                if (m_plan.depletion()) cycle.stock = {read(i + 1), read(i + 1)};
+                if (m_plan.redistributes() && i + 1 < m_plan.horizon)
+                    cycle.exchange = exchange_observation{read(i + 1, true), {read(i + 1), read(i + 1)}};
                 cycle.spent = terms.fuel + terms.other;
                 cycle.revenue = (cycle.kg * terms.sold_fraction) * terms.price;
                 cycle.affordable = !action || result.cash >= cycle.spent + terms.minimum;

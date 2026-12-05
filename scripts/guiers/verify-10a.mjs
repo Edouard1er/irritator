@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { fixture, near, route, sites, spatialBench, staticProgram, sum, terms } from './verify-9b-2.mjs';
 import { memoryOracle } from './memory-oracle.mjs';
 
@@ -18,7 +19,7 @@ const physical = data => ({
   economy: Object.fromEntries(['accounts', 'transactions', 'conditionalOperations'].map(k => [k, data.nativeEconomy[k]])),
 });
 
-function prepare(request, model, horizon, programSet = 'repeated', options = {}) {
+export function prepare(request, model, horizon, programSet = 'repeated', options = {}) {
   const configured = structuredClone(request);
   const fractions = new Map();
   for (const op of request.spatialChoice.opportunities)
@@ -30,12 +31,12 @@ function prepare(request, model, horizon, programSet = 'repeated', options = {})
     });
   configured.spatialChoice.anticipation = {
     schemaVersion: 1, horizon, model, programSet,
-    ...(model === 'M1' ? { fractions: [...fractions.values()] } : {}), ...options,
+    ...(model !== 'M0' ? { fractions: [...fractions.values()] } : {}), ...options,
   };
   return configured;
 }
 
-function oracle(op, predictions, decision, request) {
+export function oracle(op, predictions, decision, request) {
   const trace = decision.anticipation, plan = request.spatialChoice.anticipation;
   const future = request.spatialChoice.opportunities.find(o => o.accountId === op.accountId && o.day > op.day);
   const horizon = future ? plan.horizon : 1;
@@ -44,6 +45,7 @@ function oracle(op, predictions, decision, request) {
   const expected = plan.programSet === 'mixed' && !mixedCycles
     ? [...new Set(order.map(p => p.split('-')[0]))] : order;
   assert.equal(trace.model, plan.model);
+  assert.deepEqual(trace.redistribution, plan.redistribution);
   assert.equal(trace.programSet, plan.programSet);
   assert.equal(trace.horizon, horizon);
   assert.equal(trace.requestedHorizon, plan.horizon);
@@ -84,10 +86,12 @@ function oracle(op, predictions, decision, request) {
       assert.equal(candidate.admissible, false);
       assert.equal(candidate.score, undefined);
       assert.equal(candidate.captureKg, undefined);
-      assert.ok(candidate.cycles.every(c => c.captureKg === undefined && c.stockKg === undefined));
+      assert.ok(candidate.cycles.every(c => c.captureKg === undefined && c.stockKg === undefined && c.exchange === undefined));
       continue;
     }
     const exploitation = [0, 0], tariff = request.economy.tariffs[op.boat];
+    const initialStocks = plan.redistribution ? predictions.map(({ kg }, i) => kg / eta[i].eta) : null;
+    let stocks = initialStocks;
     let cash = decision.cashBefore, gain = 0, total = 0, expenses = 0, admissible = true;
     for (const [j, row] of candidate.cycles.entries()) {
       const at = j ? future : op, a = indices[j];
@@ -97,7 +101,8 @@ function oracle(op, predictions, decision, request) {
         trip.stages.map(s => tariff.hourly ? s.hours : s.distance)));
       const other = trips.length * tariff.tripCost;
       const spent = fuel + other;
-      const kg = chosen ? predictions[a].kg * (eta[a] ? (1 - eta[a].eta) ** exploitation[a] : 1) : 0;
+      const kg = !chosen ? 0 : stocks ? stocks[a] * eta[a].eta :
+        predictions[a].kg * (eta[a] ? (1 - eta[a].eta) ** exploitation[a] : 1);
       if (chosen) exploitation[a]++;
       const revenue = chosen ? (kg * tariff.fraction) * tariff.price : 0;
       const affordable = !chosen || cash >= spent + (at.minimumCash ?? 0);
@@ -114,7 +119,28 @@ function oracle(op, predictions, decision, request) {
       near(row.other, other, 'Frais prévus');
       near(row.captureKg, kg, 'Capture par cycle');
       near(row.revenue, revenue, 'Recette prévue');
-      if (plan.model === 'M1') {
+      if (stocks) {
+        const remaining = stocks.map((stock, i) => i === a ? stock - kg : stock);
+        assert.equal(row.stockKg.length, 2);
+        row.stockKg.forEach((stock, i) => {
+          assert.ok(stock >= 0);
+          near(stock, remaining[i], 'Stock après prélèvement');
+        });
+        near(sum(row.stockKg) + total + row.captureKg, sum(initialStocks), 'Stocks et captures cumulées');
+        if (j + 1 < horizon) {
+          const { gamma } = plan.redistribution;
+          // Transition matricielle indépendante de la transmission signée du prototype.
+          stocks = remaining.map((stock, i) => (1 - gamma) * stock + gamma * remaining[1 - i]);
+          assert.equal(row.exchange.stockAfterKg.length, 2);
+          row.exchange.stockAfterKg.forEach((stock, i) => {
+            assert.ok(stock >= 0);
+            near(stock, stocks[i], 'Stock après échange');
+          });
+          near(row.exchange.transferToFirstZoneKg, stocks[0] - remaining[0], 'Échange signé vers A');
+          near(row.exchange.transferToFirstZoneKg, remaining[1] - stocks[1], 'Échange opposé dans B');
+          near(sum(row.exchange.stockAfterKg), sum(row.stockKg), 'Masse préservée pendant l’échange');
+        } else assert.equal(row.exchange, undefined);
+      } else if (plan.model === 'M1') {
         assert.equal(row.stockKg.length, 2);
         row.stockKg.forEach((stock, a) => near(stock,
           (predictions[a].kg / eta[a].eta) * (1 - eta[a].eta) ** exploitation[a], 'Stock restant'));
@@ -132,6 +158,11 @@ function oracle(op, predictions, decision, request) {
     near(candidate.gain, gain, 'Gain cumulé');
     near(candidate.cashAfter, cash, 'Solde final');
     near(candidate.score, op.policy === 'P2' ? total : gain, 'Score retenu pour le départage');
+    if (horizon === 1) {
+      const a = indices[0], kg = a < 0 ? 0 : predictions[a].kg;
+      const { fishPrice, soldFraction } = candidate.cycles[0];
+      assert.equal(candidate.score, op.policy === 'P2' ? kg : (kg * soldFraction) * fishPrice - candidate.expenses);
+    }
     if (admissible) ranked.push(candidate);
   }
   if (trace.fallback) {
@@ -200,7 +231,7 @@ function qualify(id, request, expected, directory = fixtures) {
   return evidenceSummary;
 }
 
-function season(policy = 'P2', first = {}, second = {}, tariff = {}) {
+export function season(policy = 'P2', first = {}, second = {}, tariff = {}) {
   return fixture([{ opportunities: [terms(.25, policy, { expected: [8, 6], ...first }),
     terms(2.25, policy, { expected: [8, 6], ...second })], tariff }], { equivalent: true });
 }
@@ -379,12 +410,14 @@ function qualifyTwoBoats() {
   save(lake + 'qualification-deux-pirogues', { trials, pair: comparePair(repeated, mixed, trials) });
 }
 
-if (args.includes('--two-boats')) {
-  qualifyTwoBoats();
-} else {
-  if (!args.some(a => a.startsWith('--policy='))) qualifyFixtures();
-  if (!args.includes('--fixtures-only')) {
-    const policies = args.find(a => a.startsWith('--policy='))?.split('=')[1] ?? 'P2,P3';
-    for (const policy of policies.split(',')) qualifyLake(policy);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (args.includes('--two-boats')) {
+    qualifyTwoBoats();
+  } else {
+    if (!args.some(a => a.startsWith('--policy='))) qualifyFixtures();
+    if (!args.includes('--fixtures-only')) {
+      const policies = args.find(a => a.startsWith('--policy='))?.split('=')[1] ?? 'P2,P3';
+      for (const policy of policies.split(',')) qualifyLake(policy);
+    }
   }
 }

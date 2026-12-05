@@ -371,9 +371,19 @@ void configure_anticipation(spatial_configuration& spatial, const Value& raw)
         throw std::invalid_argument("Anticipation horizon and budget must be integers");
     const auto model = raw.HasMember("model") ? departure_text(raw, "model") : "M1";
     const auto program_set = raw.HasMember("programSet") ? departure_text(raw, "programSet") : "repeated";
-    if ((model != "M0" && model != "M1") || (program_set != "repeated" && program_set != "mixed"))
+    if ((model != "M0" && model != "M1" && model != "M2") ||
+        (program_set != "repeated" && program_set != "mixed"))
         throw std::invalid_argument("Invalid anticipation model or program set");
-    const bool depletion = model == "M1";
+    const bool depletion = model != "M0";
+    std::optional<redistribution> exchange;
+    if (model == "M2") {
+        const auto& declared = field(raw, "redistribution");
+        if (departure_text(declared, "capacityAssumption") != capacity_assumption)
+            throw std::invalid_argument("M2 requires comparable effective compartment capacity");
+        exchange = redistribution{number(declared, "gamma", 0., .5), departure_text(declared, "provenance")};
+    } else if (raw.HasMember("redistribution")) {
+        throw std::invalid_argument("Redistribution parameters require M2");
+    }
     const bool mixed = program_set == "mixed";
     const auto names = mixed ? std::span<const char* const>(mixed_programs) :
                                std::span<const char* const>(actions);
@@ -428,7 +438,9 @@ void configure_anticipation(spatial_configuration& spatial, const Value& raw)
         plan experiment;
         experiment.requested_horizon = static_cast<unsigned>(horizon);
         experiment.budget = static_cast<unsigned>(budget);
-        experiment.model = depletion ? representation::depletion : representation::constant_capture;
+        experiment.model = exchange ? representation::redistribution :
+                           depletion ? representation::depletion : representation::constant_capture;
+        experiment.exchange = exchange;
         experiment.experimental = raw.HasMember("model") || raw.HasMember("programSet");
         experiment.mixed = mixed;
         const auto next = successor[i];

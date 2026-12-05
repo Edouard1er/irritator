@@ -45,18 +45,24 @@ export type SpatialKnowledge =
 
 export type SpatialProgram = SpatialChoiceLabel | 'stay';
 export type SpatialMixedProgram = `${SpatialProgram}-${SpatialProgram}`;
-export type SpatialProspectiveModel = 'M0' | 'M1';
+export type SpatialProspectiveModel = 'M0' | 'M1' | 'M2';
+type SpatialCaptureFraction = Pick<SpatialInitialEstimate, 'accountId' | 'zone' | 'provenance'> & { eta: number };
+
+export interface SpatialRedistribution {
+  /** Dimensionless synthetic coefficient in [0, 0.5], applied once between prospective occasions. */
+  gamma: number;
+  provenance: string;
+  capacityAssumption: 'comparable-effective-capacity';
+}
 
 export type SpatialAnticipation = {
   schemaVersion: 1;
   horizon: 1 | 2;
   maxChildRunCalls?: number;
 } & (
-  | { model: 'M0'; fractions?: never }
-  | {
-    model?: 'M1';
-    fractions: readonly (Pick<SpatialInitialEstimate, 'accountId' | 'zone' | 'provenance'> & { eta: number })[];
-  }
+  | { model: 'M0'; fractions?: never; redistribution?: never }
+  | { model?: 'M1'; fractions: readonly SpatialCaptureFraction[]; redistribution?: never }
+  | { model: 'M2'; fractions: readonly SpatialCaptureFraction[]; redistribution: SpatialRedistribution }
 ) & (
   | { programSet?: 'repeated'; programOrder?: readonly [SpatialProgram, SpatialProgram, SpatialProgram] }
   | {
@@ -72,6 +78,7 @@ export interface SpatialAnticipationResult {
   horizon: 1 | 2;
   maxChildRunCalls: number;
   model?: SpatialProspectiveModel;
+  redistribution?: SpatialRedistribution;
   programSet?: 'repeated' | 'mixed';
   maxCampaignRunCalls?: number;
   prototypeModels?: number;
@@ -115,7 +122,13 @@ export interface SpatialAnticipationResult {
       fishPrice: number;
       soldFraction: number;
       captureKg?: number;
+      /** Stocks in initial zone order after capture, before any redistribution. */
       stockKg?: SpatialPair<number>;
+      exchange?: {
+        /** Signed transfer into initial[0]. The same quantity leaves initial[1]. */
+        transferToFirstZoneKg: number;
+        stockAfterKg: SpatialPair<number>;
+      };
       affordable?: boolean;
       revenue?: number;
       cashAfter?: number;
@@ -173,7 +186,8 @@ export interface NativeSpatialChoiceResult {
   connections: number;
   knowledge?: SpatialLearningResult;
   anticipation?: {
-    provenance: 'native-simulation-wrapper-guiers-9b.4-v1' | 'native-simulation-wrapper-guiers-10a-v1';
+    provenance: 'native-simulation-wrapper-guiers-9b.4-v1' | 'native-simulation-wrapper-guiers-10a-v1' |
+      'native-simulation-wrapper-guiers-10b-v1';
     constructionMs: number;
     initializationBagsMs: number;
     executionBagsMs: number;

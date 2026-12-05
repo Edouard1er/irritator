@@ -476,7 +476,8 @@ private:
             }
         }
         writer.Key("anticipation"); writer.StartObject();
-        writer.Key("provenance"); writer.String(experimental ? "native-simulation-wrapper-guiers-10a-v1" :
+        writer.Key("provenance"); writer.String(m_rows.front().plan->exchange ? "native-simulation-wrapper-guiers-10b-v1" :
+                                               experimental ? "native-simulation-wrapper-guiers-10a-v1" :
                                                                "native-simulation-wrapper-guiers-9b.4-v1");
         writer.Key("constructionMs"); writer.Double(ms(construction));
         writer.Key("initializationBagsMs"); writer.Double(ms(m_anticipation_initialization));
@@ -503,13 +504,20 @@ private:
         writer.Key("horizon"); writer.Uint(plan.horizon);
         writer.Key("maxChildRunCalls"); writer.Uint(plan.budget);
         if (plan.experimental) {
-            writer.Key("model"); writer.String(plan.depletion() ? "M1" : "M0");
+            writer.Key("model"); writer.String(plan.model_name());
             writer.Key("programSet"); writer.String(plan.mixed ? "mixed" : "repeated");
             writer.Key("maxCampaignRunCalls"); writer.Uint(plan.campaign_budget());
             writer.Key("prototypeModels"); writer.Uint(experiment.child_models);
             writer.Key("selectedProgram");
             if (const auto selected = experiment.selected_program()) writer.String(plan.name(*selected));
             else writer.Null();
+        }
+        if (plan.exchange) {
+            writer.Key("redistribution"); writer.StartObject();
+            writer.Key("gamma"); writer.Double(plan.exchange->gamma);
+            writer.Key("provenance"); writer.String(plan.exchange->provenance.c_str());
+            writer.Key("capacityAssumption"); writer.String(capacity_assumption);
+            writer.EndObject();
         }
         writer.Key("rule"); writer.String(row.op.rule == policy::gain ? "gain" : "capture");
         writer.Key("fallback");
@@ -585,6 +593,14 @@ private:
                         writer.Key("stockKg"); writer.StartArray();
                         for (const auto stock : cycle.stock) writer.Double(stock);
                         writer.EndArray();
+                    }
+                    if (cycle.exchange) {
+                        writer.Key("exchange"); writer.StartObject();
+                        writer.Key("transferToFirstZoneKg"); writer.Double(cycle.exchange->to_a);
+                        writer.Key("stockAfterKg"); writer.StartArray();
+                        for (const auto stock : cycle.exchange->stock) writer.Double(stock);
+                        writer.EndArray();
+                        writer.EndObject();
                     }
                     writer.Key("affordable"); writer.Bool(cycle.affordable);
                     writer.Key("revenue"); writer.Double(cycle.revenue);
