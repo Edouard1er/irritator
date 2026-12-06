@@ -21,7 +21,9 @@ test('C++: native catalogue handshake',()=>{
 test('C++: reference oracle',()=>{
   const r=success(reference());
   assert.deepEqual(r.observations[0].samples,[{time:0,value:10},{time:1,value:110},{time:2,value:1110}]);
-  assert.equal(r.simulation.finalTime,3); assert.equal(r.simulation.runCalls,10);
+  assert.equal(r.simulation.finalTime,3);
+  // One constant and one zero-delay sum output at each date, then the horizon.
+  assert.equal(r.simulation.runCalls, 2 + 2 + 2 + 1);
 });
 test('C++: changed values and dynamic sum2 topology',()=>{
   const m=reference(); m.model.components[0].parameters.value=-2; m.model.components[1].parameters.value=7; m.model.components[2].parameters.value=40;

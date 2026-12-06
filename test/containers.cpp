@@ -9,8 +9,11 @@
 #include <boost/ut.hpp>
 
 #include <array>
+#include <cstdint>
+#include <map>
 #include <memory>
 #include <numeric>
+#include <string>
 #include <string_view>
 
 using namespace std::literals;
@@ -1817,6 +1820,91 @@ int main()
         expect(counting_less::calls() <= unsigned(count));
         expect(tbl.size() == unsigned(count));
         expect(*tbl.get(count - 1) == count - 1);
+    };
+
+    "table-map-differential"_test = [] {
+        struct descending {
+            bool operator()(int left, int right) const noexcept
+            {
+                return left > right;
+            }
+        };
+
+        const auto verify = []<class Compare>(Compare, int direction) {
+            irt::table<int, std::string, Compare> actual;
+            std::map<int, std::string, Compare>   expected;
+
+            const auto check = [&] {
+                const auto& constant = actual;
+                expect(actual.size() == expected.size());
+
+                auto entry = actual.data.begin();
+                for (const auto& [key, value] : expected) {
+                    if (not expect(entry != actual.data.end()))
+                        break;
+                    expect(entry->id == key);
+                    expect(entry->value == value);
+                    ++entry;
+                }
+                expect(entry == actual.data.end());
+
+                for (int key = -2; key < 68; ++key) {
+                    const auto found = expected.find(key);
+                    const auto* value = actual.get(key);
+                    expect(constant.get(key) == value);
+                    if (found == expected.end())
+                        expect(value == nullptr);
+                    else if (expect(value != nullptr))
+                        expect(*value == found->second);
+                }
+            };
+
+            const auto set = [&](int key, int revision) {
+                const auto value = std::string(80, 'x') + ':' +
+                                   std::to_string(key) + ':' +
+                                   std::to_string(revision);
+                actual.set(key, value);
+                expected.insert_or_assign(key, value);
+                check();
+            };
+
+            const auto erase = [&](int key) {
+                actual.erase(key);
+                expected.erase(key);
+                check();
+            };
+
+            check();
+            erase(0);
+            unsigned reallocations = 0;
+            for (int i = 0; i < 64; ++i) {
+                const auto capacity = actual.data.capacity();
+                set(direction > 0 ? i : 63 - i, 0);
+                if (actual.data.capacity() > capacity)
+                    ++reallocations;
+            }
+            expect(reallocations > 1u);
+
+            set(32, 1);
+            erase(32);
+            set(32, 2);
+            erase(67);
+
+            std::uint32_t state = 0x6c726974u;
+            for (int i = 0; i < 256; ++i) {
+                state = 1664525u * state + 1013904223u;
+                const auto key = static_cast<int>((state >> 16u) % 68u);
+                if ((state >> 30u) == 0)
+                    erase(key);
+                else
+                    set(key, i + 3);
+            }
+        };
+
+        verify(irt::table_less<int>{}, 1);
+        verify(irt::table_less<int>{}, -1);
+        verify(descending{}, 1);
+        verify(descending{}, -1);
     };
 
     "ring-buffer"_test = [] {

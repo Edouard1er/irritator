@@ -28,7 +28,10 @@ test('real TCP HTTP -> Fastify -> C++ -> libirritator scientific campaign',{time
   try {
     const h=await fetch(`${url}/api/v1/health`);assert.equal(h.status,200);assert.equal((await h.json() as {runner:{available:boolean}}).runner.available,true);
     const c=await fetch(`${url}/api/v1/components`);assert.equal(c.status,200);assert.deepEqual(await c.json(),catalog);
-    const r=await run(reference());assert.deepEqual(r.observations[0]!.samples,[{time:0,value:10},{time:1,value:110},{time:2,value:1110}]);assert.equal(r.simulation.runCalls,10);
+    const r=await run(reference());
+    assert.deepEqual(r.observations[0]!.samples,[{time:0,value:10},{time:1,value:110},{time:2,value:1110}]);
+    // Two scheduler calls per emission date and one to reach the horizon.
+    assert.equal(r.simulation.runCalls, 2 + 2 + 2 + 1);
     const changed=reference();changed.model.id='changed';changed.model.components[0]!.parameters.value=-2;changed.model.components[1]!.parameters.value=7;changed.model.components[2]!.parameters.value=40;
     assert.deepEqual((await run(changed)).observations[0]!.samples.map(s=>s.value),[-2,5,45]);
     changed.model.id='two-inputs';changed.model.components.splice(2,1);changed.model.components[2]!.type='qss1_sum_2';changed.model.connections.pop();

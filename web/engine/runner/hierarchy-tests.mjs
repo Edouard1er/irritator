@@ -26,10 +26,21 @@ for (const name of ['hierarchy-sum', 'hierarchy-nested']) test(`C++ project::set
   const model = example(name), result = run(model), flat = run(example('sum3'));
   assert.deepEqual(values(result), values(flat));
   assert.deepEqual(values(result), [{ time: 0, value: 10 }, { time: 1, value: 110 }, { time: 2, value: 1110 }]);
-  assert.equal(result.simulation.runCalls, 14);
+  // c1 -> A -> B at 0, c2 -> A -> B at 1, c3 -> B at 2, then the horizon.
+  assert.equal(result.simulation.runCalls, 3 + 3 + 2 + 1);
   assert.equal(result.diagnostics.nativeModelCount, 5);
   assert.equal(result.diagnostics.distinctNativeModelIds, true);
   assert.deepEqual(run(JSON.parse(JSON.stringify(model))).observations, result.observations);
+});
+test('C++ project::set: a zero-delay output can be confluent with a routed input', () => {
+  const model = example('hierarchy-sum');
+  model.model.components.find(component => component.id === 'c3').parameters.offset = 0;
+  const result = run(model);
+  assert.equal(result.simulation.finalTime, 3);
+  // The two constants share the first step. B emits its old value as A
+  // supplies 10, then emits 1010 in the next step. At t=1 it emits 1110.
+  assert.equal(result.simulation.runCalls, 3 + 3 + 1);
+  assert.deepEqual(values(result), [{ time: 0, value: 1010 }, { time: 1, value: 1110 }]);
 });
 test('C++ project::set: independent QSS2 states and reproducible initialization', () => {
   const model = example('hierarchy-independent'), result = run(model);
