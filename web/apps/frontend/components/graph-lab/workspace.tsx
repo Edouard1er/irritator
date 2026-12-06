@@ -187,11 +187,14 @@ function Experiment6d() {
 export function GraphWorkspace() {
   const [mode, setMode] = useState<'6d' | 'generic'>('6d');
   const [hasOpenedGeneric, setHasOpenedGeneric] = useState(false);
+  const [interactive, setInteractive] = useState(false);
+  useEffect(() => setInteractive(true), []);
+
   return <div className={styles.surface}>
     <div className={styles.graphChoice}>
       <div className={styles.toolbar} role="group" aria-label="Expérience Graphe">
-        <button type="button" aria-pressed={mode === '6d'} onClick={() => setMode('6d')}>Expérience 6D</button>
-        <button type="button" aria-pressed={mode === 'generic'} onClick={() => {
+        <button type="button" disabled={!interactive} aria-pressed={mode === '6d'} onClick={() => setMode('6d')}>Expérience 6D</button>
+        <button type="button" disabled={!interactive} aria-pressed={mode === 'generic'} onClick={() => {
           setHasOpenedGeneric(true);
           setMode('generic');
         }}>Graphe personnalisé</button>

@@ -23,7 +23,7 @@ export function decisionFiltrage(threshold = 140) {
   };
 }
 export function schaeferExternal(threshold = 140) {
-  const m = JSON.parse(readFileSync(new URL('../../model-test/schaefer-six-scenarios.source.json', import.meta.url), 'utf8'));
+  const m = JSON.parse(readFileSync(new URL('../../examples/reference-fixtures/schaefer-six-scenarios.source.json', import.meta.url), 'utf8'));
   m.model.id = 'decision-schaefer-external';
   const w = m.model.components.find(c => c.type === 'simulation_wrapper');
   Object.assign(w.experiment, {

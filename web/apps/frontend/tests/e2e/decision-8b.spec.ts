@@ -41,7 +41,7 @@ async function roundtrip(page:Page,name:string,result:any) {
 }
 test('8B construit tout le décideur depuis le seul prospectif Schaefer et configure les seuils',async({page})=>{
   test.setTimeout(240000);await open(page);
-  const original=JSON.parse(await readFile(path.resolve('../../model-test/schaefer-six-scenarios.source.json'),'utf8'));
+  const original=JSON.parse(await readFile(new URL('../../../../examples/reference-fixtures/schaefer-six-scenarios.source.json', import.meta.url),'utf8'));
   const source={schemaVersion:2,model:{id:'manual-schaefer',definitions:original.model.definitions,components:[original.model.components[0]],connections:[],observations:[]},simulation:original.simulation};
   await page.getByLabel('Ouvrir un modèle JSON',{exact:true}).setInputFiles({name:'prospectif-seul.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(source))});
   await add(page,'simulation_wrapper','decision');await page.getByLabel('Définition prospective',{exact:true}).selectOption('Schaefer');

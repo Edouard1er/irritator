@@ -6,7 +6,7 @@ import { fallbackDefinition } from './decision-8c-fixture.mjs';
 const ports = names => names.map((name, port) => ({ port, name }));
 const coupled = (id, definition) => ({ id, type: 'coupled', parameters: {}, definition });
 export function schaeferFeedback({ times = [1, 3], delay = 0, initialN = 150, initialC = 0, command = 260, threshold = 140 } = {}) {
-  const prospect = structuredClone(JSON.parse(readFileSync(new URL('../../model-test/schaefer-six-scenarios.source.json', import.meta.url), 'utf8')).model.definitions[0]);
+  const prospect = structuredClone(JSON.parse(readFileSync(new URL('../../examples/reference-fixtures/schaefer-six-scenarios.source.json', import.meta.url), 'utf8')).model.definitions[0]);
   Object.assign(prospect, { id: 'SchaeferProspect', name: 'Schaefer prospectif' });
   prospect.components.find(c => c.id === 'N').parameters.X = -777;
   prospect.components.find(c => c.id === 'C').parameters.X = -888;

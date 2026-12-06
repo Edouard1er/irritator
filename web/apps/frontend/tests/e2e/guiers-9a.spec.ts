@@ -24,12 +24,13 @@ test('compare les comptes hors API et conserve les poissons de l’archive', asy
   const revenue = comparison.locator('tbody tr').first().locator('td').nth(5).locator('data');
   const original = Number(await revenue.getAttribute('value'));
   expect(original).toBeGreaterThan(0);
-  await economy.getByText('Modifier les hypothèses économiques', { exact: true }).click();
+  const parametersToggle = economy.getByTestId('guiers-economy-parameters');
+  await parametersToggle.click();
   await economy.getByLabel('Prix du poisson').fill('3000');
   await economy.getByRole('button', { name: 'Appliquer les hypothèses' }).click();
   await expect(revenue).toHaveAttribute('value', String(original * 2));
   await expect(physical.locator('td').nth(3).locator('data')).toHaveAttribute('value', recovered!);
-  await economy.getByText('Modifier les hypothèses économiques', { exact: true }).click();
+  await parametersToggle.click();
   await comparison.scrollIntoViewIfNeeded();
   await page.screenshot({ path: info.outputPath('01-comparaison-pecheur.png') });
 
@@ -48,7 +49,7 @@ test('compare les comptes hors API et conserve les poissons de l’archive', asy
   expect(exported.transactions.some((row: { type: string }) => row.type === 'receipt')).toBe(true);
   expect(exported.mass.at(-1).redistributionResidualKg).toBeCloseTo(0, 10);
 
-  await economy.getByText('Modifier les hypothèses économiques', { exact: true }).click();
+  await parametersToggle.click();
   const parameters = page.waitForEvent('download');
   await economy.getByRole('button', { name: 'Exporter les paramètres (JSON)' }).click();
   const file = await readFile((await (await parameters).path())!);

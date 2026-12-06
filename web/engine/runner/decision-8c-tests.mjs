@@ -110,7 +110,7 @@ test('8C: missing closure stays passive, capacity and incoherent counts fail', a
 test('8C: six Schaefer rows, relative weighted score, constraint and real fallback', async () => {
   for (const [weight, threshold] of [[.5, 140], [.5, 120], [1, 120], [0, 140], [.5, 160]]) {
     const m = schaeferCampaign({ weight, threshold }), r = await run(m, `schaefer-${weight}-${threshold}`);
-    const source = JSON.parse(readFileSync(new URL('../../model-test/schaefer-six-scenarios.source.json', import.meta.url), 'utf8'));
+    const source = JSON.parse(readFileSync(new URL('../../examples/reference-fixtures/schaefer-six-scenarios.source.json', import.meta.url), 'utf8'));
     assert.deepEqual(m.model.definitions[0], source.model.definitions[0]);
     const rows = Array.from({ length: 6 }, (_, i) => Object.fromEntries([['action', 5], ['n', 7], ['ch', 8]].map(([name, port]) => [name, r.resultEvents.find(e => e.port === port && e.value[1] === i).value[0]])));
     const max = Math.max(...rows.map(row => row.ch));

@@ -1783,6 +1783,40 @@ int main()
         expect(tbl.data[2].value.x == 2.f);
         expect(tbl.data[3].value.x == 3.f);
         expect(tbl.data[4].value.x == 4.f);
+
+        tbl.set(6, 6.f);
+        tbl.set(5, *tbl.get(6));
+        tbl.set(3, 30.f);
+        expect(tbl.size() == 7u);
+        expect(tbl.data[5].id == 5);
+        expect(tbl.get(5)->x == 6.f);
+        expect(tbl.get(3)->x == 30.f);
+    };
+
+    "table-ordered-insertion"_test = [] {
+        struct counting_less {
+            static unsigned& calls() noexcept
+            {
+                static unsigned count = 0;
+                return count;
+            }
+
+            bool operator()(int left, int right) const noexcept
+            {
+                ++calls();
+                return left < right;
+            }
+        };
+
+        constexpr int count = 1024;
+        irt::table<int, int, counting_less> tbl{ count, irt::reserve_tag };
+        counting_less::calls() = 0;
+        for (int id = 0; id != count; ++id)
+            tbl.set(id, id);
+
+        expect(counting_less::calls() <= unsigned(count));
+        expect(tbl.size() == unsigned(count));
+        expect(*tbl.get(count - 1) == count - 1);
     };
 
     "ring-buffer"_test = [] {

@@ -2,11 +2,11 @@ import { expect, test, type Page } from '@playwright/test';
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
 
-const evidence = path.resolve('../../../reports/niveau2-2.3.A/regression-territoire');
 test.use({ hasTouch: true });
 const captureStyle = 'html,body,.level-application,.level-workspace,.workbench,.modeling-workspace{height:auto!important;max-height:none!important;overflow:visible!important}nextjs-portal{display:none!important}';
 async function switchLevel(page: Page, level: 1 | 2) { await page.getByRole('button', { name: level === 1 ? 'Niveau 1 — Atelier actuel' : 'Niveau 2 — Lac de Guiers', exact: true }).click(); }
-test('independent levels retain model, scenario, playback, draft geography and native results', async ({ page }) => {
+test('independent levels retain model, scenario, playback, draft geography and native results', async ({ page }, info) => {
+  const evidence = info.outputPath('regression-territoire');
   const errors: string[] = []; let calls = 0;
   page.on('pageerror', e => errors.push(e.message)); page.on('dialog', d => d.accept());
   page.on('request', r => { if (r.url().endsWith('/api/v1/simulations/run')) calls++; });

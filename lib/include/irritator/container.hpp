@@ -6041,12 +6041,18 @@ template<typename Identifier, typename T, class Compare, typename A>
 constexpr void table<Identifier, T, Compare, A>::set(const Identifier id,
                                                      const T& value) noexcept
 {
-    if (auto* value_found = get(id); value_found) {
-        *value_found = value;
-    } else {
+    value_type_compare compare;
+    if (data.empty() or compare(data.back(), id)) {
         data.emplace_back(id, value);
-        sort();
+        return;
     }
+
+    const auto position =
+      std::lower_bound(data.begin(), data.end(), id, compare);
+    if (position != data.end() and not compare(id, *position))
+        position->value = value;
+    else
+        data.insert(position, value_type{ id, value });
 }
 
 template<typename Identifier, typename T, class Compare, typename A>

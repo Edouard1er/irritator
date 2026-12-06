@@ -28,6 +28,23 @@ async function run(page: Page, url = endpoint) {
   return { validation, displayMs, bytes: body.length, ...resource };
 }
 
+test('attend que le choix du graphe soit interactif avant de proposer le clic', async ({ page }) => {
+  const scripts = Promise.withResolvers<void>();
+  await page.route(/\/_next\/static\/.*\.js(?:\?.*)?$/, async route => {
+    await scripts.promise;
+    await route.continue();
+  });
+  await page.goto('/graphe', { waitUntil: 'commit' });
+  const generic = page.getByRole('button', { name: 'Graphe personnalisé', exact: true });
+  try {
+    await expect(generic).toBeDisabled();
+  } finally {
+    scripts.resolve();
+  }
+  await generic.click();
+  await expect(heading(page)).toBeVisible();
+});
+
 test('édite les populations et connexions, déplace une population et réimporte le JSON', async ({ page }) => {
   await page.goto('/graphe');
   await openGeneric(page);

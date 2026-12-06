@@ -35,7 +35,7 @@ async function run(m, name) {
 }
 test('8B: six native scenarios, raw ports, internal e3 and external e5', async () => {
   const m = schaeferExternal(), r = await run(m, 'baseline');
-  const source = JSON.parse(readFileSync(new URL('../../model-test/schaefer-six-scenarios.source.json', import.meta.url), 'utf8'));
+  const source = JSON.parse(readFileSync(new URL('../../examples/reference-fixtures/schaefer-six-scenarios.source.json', import.meta.url), 'utf8'));
   assert.deepEqual(m.model.definitions[0], source.model.definitions[0]);
   assert.equal(r.wrappers[0].scenarioCount, 6);
   assert.equal(wrapperOutputs(m.model.components[1].experiment).length, 10);
@@ -60,7 +60,7 @@ test('8B: six native scenarios, raw ports, internal e3 and external e5', async (
 test('8B: each prospective row matches an independent flat native Schaefer run', async () => {
   const r=await run(schaeferExternal(),'flat-comparison-source');
   for (const [i,row] of rows(r).entries()) {
-    const source=JSON.parse(readFileSync(new URL('../../model-test/schaefer-six-scenarios.source.json',import.meta.url),'utf8'));
+    const source=JSON.parse(readFileSync(new URL('../../examples/reference-fixtures/schaefer-six-scenarios.source.json',import.meta.url),'utf8'));
     const m={schemaVersion:1,model:{id:'flat-six-scenarios',components:source.model.definitions[0].components,connections:source.model.definitions[0].connections,observations:[]},simulation:{start:0,end:20}};
     m.model.components.find(c=>c.id==='E').parameters.value=row.E;
     m.model.components.find(c=>c.id==='q').parameters.value=row.q;

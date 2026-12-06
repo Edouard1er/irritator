@@ -25,10 +25,10 @@ try {
         & $nodeAtelier "$web/node_modules/typescript/bin/tsc" -p "$web/apps/api/tsconfig.json" --outDir $compilation
         if ($LASTEXITCODE) { throw 'Échec de la compilation TypeScript.' }
     }
-    if ($sources) {
+    if ($sources -and !$AtelierReflexif) {
         & $nodeAtelier scripts/guiers/prepare-7d-2-ui.mjs
         if ($LASTEXITCODE) { throw 'Échec de la préparation du catalogue.' }
-    } else {
+    } elseif (!$sources) {
         Write-Host 'Archive source absente. Les paquets préparés restent accessibles depuis les ressources locales ou par import.'
     }
     $env:IRRITATOR_API_URL = "http://127.0.0.1:$PortApi"
@@ -38,8 +38,6 @@ try {
     $env:NEXT_TELEMETRY_DISABLED = '1'
     if ($AtelierReflexif) {
         $env:GUIERS_10F_ARCHIVES_ONLY = if ($ArchivesSeules) { '1' } else { '0' }
-        & $nodeAtelier scripts/guiers/prepare-10f-archives.mjs
-        if ($LASTEXITCODE) { throw 'Échec de la préparation des cartes historiques.' }
     }
     if (!$ArchivesSeules) {
         $env:IRRITATOR_RUNNER = (Resolve-Path $RunnerHistorique).Path

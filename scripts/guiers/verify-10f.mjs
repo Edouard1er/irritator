@@ -7,8 +7,8 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 
 const [api = 'http://127.0.0.1:3001', binary = 'build-graphe-10e-1/runner-final/irritator-runner.exe', ...ids] = process.argv.slice(2);
-const evidence = resolve('build-graphe-10f');
-const build = pathToFileURL(resolve('web/build-graphe-10f-api') + '/');
+const evidence = resolve(process.env.GUIERS_10F_EVIDENCE ?? 'build-graphe-10f');
+const build = pathToFileURL(resolve(process.env.GUIERS_10F_API_BUILD ?? 'web/build-graphe-10f-api') + '/');
 const { planWorkshop } = await import(new URL('apps/api/src/services/guiers-workshop.js', build));
 const { workshopVariants, workshopNativeBudgetMs } = await import(new URL('packages/contracts/guiers-workshop.js', build));
 const read = async file => JSON.parse(await readFile(file, 'utf8'));

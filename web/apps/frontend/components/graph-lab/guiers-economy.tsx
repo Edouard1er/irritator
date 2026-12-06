@@ -62,7 +62,7 @@ function EconomicAssumptions({ parameters, setParameters, scientific }: {
     catch (cause) { setError((cause as Error).message); }
   }
   return <details className={styles.coupledScience}>
-    <summary>Modifier les prix, l’argent disponible et les dépenses</summary>
+    <summary data-testid="guiers-economy-parameters">Modifier les prix, l’argent disponible et les dépenses</summary>
     <form className={economy.form} onSubmit={apply} key={JSON.stringify(parameters)}>
       {fieldKeys.map(key => <label key={key}>{fields[key]} · {parameters[key].unit}
         <input name={key} type="number" min={0} max={key === 'soldFraction' ? 1 : undefined} step="any"

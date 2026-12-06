@@ -12,6 +12,7 @@ const config: NextConfig = {
   outputFileTracingRoot: path.resolve(import.meta.dirname, '../..'),
   turbopack: { root: path.resolve(import.meta.dirname, '../..') },
   async rewrites() {
+    if (process.env.GUIERS_10F_ARCHIVES_ONLY === '1') return [];
     const api = process.env.IRRITATOR_API_URL ?? 'http://127.0.0.1:3001';
     return [
       { source: '/api/v1/:path*', destination: `${api}/api/v1/:path*` },

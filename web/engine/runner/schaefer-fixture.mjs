@@ -1,6 +1,6 @@
 // Test-only scientific fixtures. Production decisions remain in libirritator.
 import { readFileSync } from 'node:fs';
-export const reference = () => JSON.parse(readFileSync(new URL('../../model-test/modelhalieutiquetest.json', import.meta.url), 'utf8'));
+export const reference = () => JSON.parse(readFileSync(new URL('../../examples/reference-fixtures/modelhalieutiquetest.json', import.meta.url), 'utf8'));
 export const schaefer = () => JSON.parse(readFileSync(new URL('../../examples/wrapper-schaefer-v3.json', import.meta.url), 'utf8'));
 export const experiment = m => m.model.components.find(c => c.type === 'simulation_wrapper').experiment;
 export function efforts(m, values) {

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { validateRequest, type RunRequest } from '@contracts';
 import example from '../../../examples/wrapper-schaefer-v3.json';
-import reference from '../../../model-test/modelhalieutiquetest.json';
+import reference from '../../../examples/reference-fixtures/modelhalieutiquetest.json';
 import { deserializeModel, serializeModel } from '@/lib/modeling/model';
 import { rootScope } from '@/lib/modeling/hierarchy';
 import { prospectiveAtoms, scenarioCount, updateExperiment, wrapperSpec } from '@/lib/modeling/wrapper';

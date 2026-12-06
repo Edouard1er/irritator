@@ -19,7 +19,7 @@ void near(double a, double b, double tol = tolerance) {
             "Schaefer mismatch: " + std::to_string(a) + " vs " + std::to_string(b));
 }
 rapidjson::Document reference() {
-    std::ifstream file(std::string(SCHAEFER_ROOT) + "/web/model-test/modelhalieutiquetest.json");
+    std::ifstream file(std::string(SCHAEFER_ROOT) + "/web/examples/reference-fixtures/modelhalieutiquetest.json");
     require(file.good(), "Schaefer reference file");
     const std::string input{std::istreambuf_iterator<char>(file), {}};
     rapidjson::Document doc; doc.Parse(input.c_str());

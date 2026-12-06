@@ -2,7 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-const proofs = resolve(import.meta.dirname, '../../../../../build-graphe-10f');
+const proofs = process.env.GUIERS_10F_EVIDENCE
+  ? resolve(process.env.GUIERS_10F_EVIDENCE)
+  : resolve(import.meta.dirname, '../../../../../build-graphe-10f');
 const path = '/guiers-natif?atelier=1';
 const runPath = '/api/v2/guiers-atelier/run';
 
@@ -47,7 +49,7 @@ test('WEB0, WEB1, WEB2, WEB8, WEB9, WEB11 et WEB12 sur ordinateur', async ({ pag
   await expect(page.locator('[data-choice]')).toHaveCount(2);
   await expect(page.locator('[data-choice="B"]')).toHaveCount(2);
   await page.getByRole('button', { name: 'Conserver comme référence' }).click();
-  await page.getByLabel('Variante').selectOption('zone-fermeture');
+  await page.getByRole('combobox', { name: 'Variante' }).selectOption('zone-fermeture');
   await run(page, 'zone-fermeture');
   await expect(page.locator('[data-choice="A"]')).toHaveCount(1);
   await expect(page.getByText('restriction de pêche', { exact: false })).toBeVisible();
@@ -69,12 +71,12 @@ test('WEB0, WEB1, WEB2, WEB8, WEB9, WEB11 et WEB12 sur ordinateur', async ({ pag
   await expect(page.getByText(/Résultat importé/)).toBeVisible();
   await expect(page.getByRole('region', { name: 'Comparaison d’expériences' })).toBeVisible();
 
-  await page.getByLabel('Profil').selectOption('programme');
+  await page.getByRole('combobox', { name: 'Profil' }).selectOption('programme');
   await run(page, 'programme');
-  await page.getByLabel('Profil').selectOption('memoire');
+  await page.getByRole('combobox', { name: 'Profil' }).selectOption('memoire');
   await run(page, 'memoire-P2-adaptative');
   await expect(page.locator('[data-choice]')).toHaveCount(3);
-  await page.getByLabel('Profil').selectOption('depart');
+  await page.getByRole('combobox', { name: 'Profil' }).selectOption('depart');
   await run(page, 'depart');
   await expect(page.getByRole('heading', { name: /Maintien à la base/ })).toBeVisible();
   await page.getByRole('button', { name: 'Revenir au parcours historique' }).click();
@@ -96,8 +98,8 @@ test('WEB3 à WEB7, mode scientifique et carte projetée', async ({ page }) => {
     ['redistribution', 'redistribution'], ['persistance', 'persistance-M2-reconstruction'],
     ['persistance', 'persistance-M2-persistance'], ['selection', 'selection'],
   ]) {
-    await page.getByLabel('Profil').selectOption(profile!);
-    await page.getByLabel('Variante').selectOption(variant!);
+    await page.getByRole('combobox', { name: 'Profil' }).selectOption(profile!);
+    await page.getByRole('combobox', { name: 'Variante' }).selectOption(variant!);
     await run(page, variant!);
     await expect(page.getByText('Programmes évalués, stocks internes et transferts').first()).toBeVisible();
   }
@@ -111,7 +113,7 @@ test('WEB3 à WEB7, mode scientifique et carte projetée', async ({ page }) => {
   await page.getByRole('button', { name: 'Fin', exact: true }).click();
   await page.screenshot({ path: resolve(proofs, 'projection.png') });
   await page.evaluate(() => document.exitFullscreen());
-  await page.getByLabel('Profil').selectOption('collectif');
+  await page.getByRole('combobox', { name: 'Profil' }).selectOption('collectif');
   if (await run(page, 'collectif', true)) {
     await page.getByLabel('Fiche du pêcheur').selectOption('1');
     await expect(page.getByRole('heading', { name: /P002/ })).toBeVisible();
@@ -135,7 +137,7 @@ test('WEB10, mobile et carte autonome sans API', async ({ page }) => {
   await page.reload();
   await expect(page.getByText(/Moteur local indisponible/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Lancer la simulation' })).toHaveCount(0);
-  await page.getByLabel('Profil').selectOption('collectif');
+  await page.getByRole('combobox', { name: 'Profil' }).selectOption('collectif');
   await page.getByRole('button', { name: 'Afficher le résultat historique 10C' }).click();
   await expect(page.getByText(/Résultat archivé · Runner historique 10C/)).toBeVisible();
   await page.getByText('Cartes autonomes des expériences historiques', { exact: true }).click();

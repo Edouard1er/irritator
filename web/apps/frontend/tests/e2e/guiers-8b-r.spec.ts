@@ -4,9 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { FishingCatalog } from '../../../../packages/contracts/guiers-fishing';
 import type { NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
 
-const directory = resolve(process.env.IRRITATOR_GUIERS_RESERVE_CAPTURES ?? '../../../build-graphe-8b-r/captures');
-
-async function capture(page: Page, name: string) {
+async function capture(page: Page, directory: string, name: string) {
   await page.screenshot({ path: resolve(directory, name + '.png'), fullPage: true, animations: 'disabled' });
 }
 
@@ -33,7 +31,8 @@ async function seek(page: Page, day: number) {
   await page.getByRole('slider', { name: 'Temps simulé', exact: true }).fill(String(day));
 }
 
-test('réserves, refus préalables et comparaison sur le résultat natif', async ({ page }) => {
+test('réserves, refus préalables et comparaison sur le résultat natif', async ({ page }, info) => {
+  const directory = resolve(process.env.IRRITATOR_GUIERS_RESERVE_CAPTURES ?? info.outputPath('captures'));
   test.setTimeout(90000);
   page.setDefaultTimeout(15000);
   await mkdir(directory, { recursive: true });
@@ -62,10 +61,10 @@ test('réserves, refus préalables et comparaison sur le résultat natif', async
   await clickCell(page, portion);
   await expect(page.getByText('2 population(s) sélectionnée(s)', { exact: true })).toBeVisible();
   await expect(graphic(destination)).toHaveAttribute('data-reserve-selected', 'true');
-  await capture(page, '01-selection-et-creation');
+  await capture(page, directory, '01-selection-et-creation');
   await page.getByRole('button', { name: 'Valider la réserve' }).click();
   await expect(graphic(destination)).toHaveAttribute('data-reserve-state', 'active');
-  await capture(page, '02-reserve-permanente');
+  await capture(page, directory, '02-reserve-permanente');
   expect(posts).toBe(0);
 
   await layer.uncheck();
@@ -74,7 +73,7 @@ test('réserves, refus préalables et comparaison sur le résultat natif', async
   await expect(rejection).toContainText('Destination de pêche interdite');
   await expect(rejection).toContainText('Interdit — Réserve active');
   await layer.check();
-  await capture(page, '03-destination-interdite');
+  await capture(page, directory, '03-destination-interdite');
   expect(posts).toBe(1);
 
   await page.getByRole('button', { name: 'Modifier', exact: true }).click();
@@ -84,7 +83,7 @@ test('réserves, refus préalables et comparaison sur le résultat natif', async
   await run.click();
   await expect(rejection).toContainText('Opération sur le filet complet refusée');
   await expect(page.getByLabel('Restrictions de la dernière demande')).toContainText('1 pose refusée');
-  await capture(page, '04-pose-refusee');
+  await capture(page, directory, '04-pose-refusee');
 
   await page.getByRole('button', { name: 'Modifier', exact: true }).click();
   await page.getByRole('combobox', { name: 'Fermeture', exact: true }).selectOption('temporary');
@@ -105,23 +104,23 @@ test('réserves, refus préalables et comparaison sur le résultat natif', async
   await balances.getByRole('button', { name: 'Exporter la comparaison (JSON)' }).click();
   const file = await downloaded;
   expect(file.suggestedFilename()).toBe('guiers-comparaison-reserves.json');
-  await capture(page, '05-comparaison-avec-et-sans-reserve');
+  await capture(page, directory, '05-comparaison-avec-et-sans-reserve');
   await comparison.getByRole('button', { name: /avec réserve/ }).click();
   await page.getByRole('combobox', { name: 'Cellule', exact: true }).selectOption(portion);
   await expect(graphic(portion)).toHaveAttribute('data-reserve-state', 'scheduled');
-  await capture(page, '06-temporaire-avant-fermeture');
+  await capture(page, directory, '06-temporaire-avant-fermeture');
   await seek(page, 0.75);
   await expect(graphic(portion)).toHaveAttribute('data-reserve-state', 'active');
   await expect(balances.getByText('Active', { exact: true })).toBeVisible();
   await expect(page.getByText('Fermeture · Protection du secteur Z1', { exact: false }).first()).toBeVisible();
-  await capture(page, '07-temporaire-active-carte-rouge');
+  await capture(page, directory, '07-temporaire-active-carte-rouge');
   await page.getByLabel('Flux de biomasse').check();
   await expect(page.locator('[data-exchange]').first()).toBeAttached();
-  await capture(page, '08-reserve-et-flux');
+  await capture(page, directory, '08-reserve-et-flux');
   await seek(page, 1.5);
   await expect(graphic(portion)).toHaveAttribute('data-reserve-state', 'expired');
   await expect(balances.getByText('Réouverte', { exact: true })).toBeVisible();
-  await capture(page, '09-temporaire-apres-reouverture');
+  await capture(page, directory, '09-temporaire-apres-reouverture');
 
   const requests = posts;
   await layer.uncheck();
