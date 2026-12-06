@@ -38,7 +38,7 @@ test('Guiers 8C compare les scénarios sur une horloge native commune', async ({
   await comparison.getByRole('button', { name: 'S2 · Redistribution' }).click();
   await expect(slider).toHaveValue('0.8');
   await expect(map.getByText('Échelle commune', { exact: false })).toHaveText(scale);
-  await reader.getByRole('button', { name: 'Fin', exact: true }).click();
+  await reader.getByRole('button', { name: 'Aller à la fin', exact: true }).click();
   await map.getByRole('button', { name: 'Recentrer le lac' }).click();
   await expect(map.locator('[data-fishing-net]')).toHaveCount(0);
   await expect(reader).toContainText('11,37 kg');

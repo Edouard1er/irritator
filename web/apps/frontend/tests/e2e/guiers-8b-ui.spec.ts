@@ -130,7 +130,7 @@ test('Guiers 8B-UI préserve les valeurs et les commandes dans les deux modes pl
   await page.setViewportSize(viewport);
 
   await table.getByRole('button', { name: 'S2 · Redistribution' }).click();
-  await reader.getByRole('button', { name: 'Fin', exact: true }).click();
+  await reader.getByRole('button', { name: 'Aller à la fin', exact: true }).click();
   await expect(reader).toContainText('11,37 kg');
   await table.screenshot({ path: join(shots, '06-comparaison-mbane.png') });
   await expect(page.getByRole('button', { name: 'Mode atelier' })).toHaveAttribute('aria-pressed', 'true');

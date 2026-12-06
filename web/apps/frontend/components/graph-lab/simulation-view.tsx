@@ -1,8 +1,10 @@
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
+import { observationDates } from '@/lib/graph-lab/atelier-time';
 import type { GraphResult, GraphTopology } from '@/lib/graph-lab/reference';
 import { playbackSpeeds, usePlayback, type PlaybackSpeed } from '@/lib/graph-lab/use-playback';
 import type { Selection } from './configuration';
 import { Network } from './network';
+import { PlaybackControls } from './playback-controls';
 import { ExchangeInspector, format, formatParameter, GlobalTrajectories, Indicators, PopulationInspector, Trajectory } from './readings';
 import styles from './graph-lab.module.css';
 
@@ -16,6 +18,9 @@ export function PlaybackPanel({ clock, result, speed, onSpeed, grid, formatDay }
 }) {
   const titleId = useId();
   const { beginDay, endDay, observationStepDay } = result;
+  const nativeDates = grid?.days;
+  const dates = useMemo(() => nativeDates ?? observationDates(beginDay, endDay, observationStepDay),
+    [nativeDates, beginDay, endDay, observationStepDay]);
   const scrubberDay = Math.min(endDay, beginDay + Math.round((clock.day - beginDay) / observationStepDay) * observationStepDay);
   const displayedDay = grid ? grid.days[grid.index]! : clock.day;
   const lastIndex = grid ? grid.days.length - 1 : 0;
@@ -30,28 +35,16 @@ export function PlaybackPanel({ clock, result, speed, onSpeed, grid, formatDay }
         ? `Jour ${formatDay?.(displayedDay) ?? format(displayedDay, 1)} / ${format(endDay, 0)} · ${format(grid.days.length, 0)} dates${formatDay ? '' : ' collectées'}`
         : `${format(displayedDay, 1)} / ${format(endDay, 0)} j`}</span>
     </div>
+    <PlaybackControls label="Commandes de lecture" clock={clock} begin={beginDay} end={endDay}
+      dates={dates} navigationDay={displayedDay}
+      speed={speed} nominal={5} historical={playbackSpeeds} onSpeed={onSpeed}>
     <input className={styles.range} type="range" aria-label="Temps simulé" aria-valuetext={(formatDay?.(displayedDay) ?? format(displayedDay, 1)) + ' jours'}
       min={grid ? 0 : beginDay} max={grid ? lastIndex : endDay} step={grid ? 1 : observationStepDay}
       value={grid ? grid.index : scrubberDay}
       onChange={event => grid ? seekIndex(event.currentTarget.valueAsNumber) : clock.seek(event.currentTarget.valueAsNumber)} />
-    <div className={styles.spread}>
-      <div className={styles.toolbar}>
-        <button type="button" aria-label="Revenir au début" onClick={() => clock.seek(beginDay)}>↺ Début</button>
-        {grid && <button type="button" disabled={grid.index === 0} onClick={() => seekIndex(grid.index - 1)}>Date précédente</button>}
-        <button type="button" className={styles.primary} onClick={clock.toggle}>
-          <span aria-hidden="true">{clock.playing ? 'Ⅱ' : '▶'}</span> {clock.playing ? 'Pause' : 'Lecture'}
-        </button>
-        {grid && <button type="button" disabled={grid.index === lastIndex} onClick={() => seekIndex(grid.index + 1)}>Date suivante</button>}
-        <select aria-label="Vitesse de lecture" value={speed} onChange={event => {
-          const next = playbackSpeeds.find(option => option === Number(event.currentTarget.value));
-          if (next !== undefined) onSpeed(next);
-        }}>
-          {playbackSpeeds.map(option => <option key={option} value={option}>{option} j/s</option>)}
-        </select>
-      </div>
+    </PlaybackControls>
       {result.equilibriumDensityKgKm2 !== undefined && result.equilibriumKg !== undefined &&
         <small>Équilibre théorique · {formatParameter(result.equilibriumDensityKgKm2, 5)} kg/km² · {formatParameter(result.equilibriumKg, 5)} kg</small>}
-    </div>
   </section>;
 }
 

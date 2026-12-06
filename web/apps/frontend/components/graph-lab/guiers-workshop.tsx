@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
 import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
 import { errorText, requestApiJson } from '@/lib/api/client';
-import { coupledCellValue, coupledMapScales } from '@/lib/graph-lab/guiers-coupled-display';
+import { adjacentDates } from '@/lib/graph-lab/atelier-time';
+import { coupledCellValue, coupledMapScales, coupledTimeline } from '@/lib/graph-lab/guiers-coupled-display';
 import { guiersColor, guiersDateLabel } from '@/lib/graph-lab/guiers-display';
 import { fluxStyle, type GuiersLink } from '@/lib/graph-lab/guiers-flux';
 import type { GuiersReference } from '@/lib/graph-lab/guiers-native';
@@ -22,6 +23,7 @@ import { GuiersLegend } from './guiers-native-readings';
 import { guiersSigView, GuiersSigControls, GuiersSigLegend, type SigState } from './guiers-native-sig';
 import { GuiersValue } from './guiers-value';
 import { WorkshopComparison, WorkshopFisher, WorkshopTrace } from './guiers-workshop-readings';
+import { PlaybackControls } from './playback-controls';
 import graph from './graph-lab.module.css';
 import styles from './guiers-workshop.module.css';
 
@@ -86,6 +88,7 @@ export function GuiersWorkshop({ reference, links, sig, archivesOnly }: {
   const [speed, setSpeed] = useState(1);
   const [flux, setFlux] = useState(false);
   const [presentation, setPresentation] = useState(false);
+  const [consultation, setConsultation] = useState<number>();
   const [selected, setSelected] = useState<string>();
   const [selectedNetId, selectNet] = useState<string>();
   const [selectedBoatId, selectBoat] = useState<string>();
@@ -95,15 +98,18 @@ export function GuiersWorkshop({ reference, links, sig, archivesOnly }: {
   const policy = (Object.keys(policyDescriptions) as (keyof typeof policyDescriptions)[])
     .find(policy => variant.includes('-' + policy));
   const physical = result?.physical;
+  const stale = result && (result.request.variant !== variant ||
+    JSON.stringify(result.request.accounts) !== JSON.stringify(accounts));
   const guides = guiersSigView(sig, presentation);
   const clock = usePlayback(0, physical?.activity.endDay ?? 0, speed);
   const frame = physical ? coupledFrameAt(physical.series.dates, clock.day) : 0;
-  const dates = useMemo(() => [...new Set([
-    ...(physical?.series.dates ?? []), ...((result?.choice?.decisions ?? result?.departure?.decisions ?? []).map(row => row.day)),
-    ...(result?.inputs.reserves?.reserves.flatMap(reserve => reserve.endDay === null ? [reserve.startDay] : [reserve.startDay, reserve.endDay]) ?? []),
-  ])].sort((a, b) => a - b), [physical, result]);
-  const prev = dates.findLast(day => day < clock.day);
-  const next = dates.find(day => day > clock.day);
+  const interval = consultation ?? (presentation ? 1 : 0);
+  const dates = useMemo(() => physical ? [...new Set([
+    ...coupledTimeline(physical, interval).dates,
+    ...(result?.choice?.decisions ?? result?.departure?.decisions ?? []).map(row => row.day)
+      .filter(day => day >= 0 && day <= physical.activity.endDay),
+  ])].sort((a, b) => a - b) : [], [physical, result, interval]);
+  const { previous: prev, next } = adjacentDates(dates, clock.day);
   const index = useMemo(() => new Map(physical?.cells.map((cell, i) => [cell.id, i])), [physical]);
   const edgeIndex = useMemo(() => new Map(physical?.edges.map((edge, i) => [edge.id, i])), [physical]);
   const scales = useMemo(() => coupledMapScales(physical ? [physical] : []), [physical]);
@@ -280,8 +286,9 @@ export function GuiersWorkshop({ reference, links, sig, archivesOnly }: {
         }} /></label>
       </div>
       <p role="status">{busy ? 'Simulation native en cours…' : archivesOnly ? 'Consultation locale des archives' : availability}</p>
+      {stale && <p role="status">Le résultat affiché correspond à la configuration précédente. Relancez la simulation pour appliquer vos modifications.</p>}
       {scientific && diagnostic && <p>{diagnostic}</p>}
-      {error && <p className={graph.notice} role="alert">{error}</p>}
+      {error && <p className={graph.notice} role="alert">{error}{result && ' Le dernier résultat valide reste affiché.'}</p>}
     </form>
     {archives.length > 0 && <details className={styles.settings}><summary>Cartes autonomes des expériences historiques</summary>
       <ul>{archives.map(id => <li key={id}><a href={'/guiers-atelier-archives/carte-' + id + '.html'}>
@@ -293,16 +300,14 @@ export function GuiersWorkshop({ reference, links, sig, archivesOnly }: {
         <div><h2>Carte du lac</h2><p>Poissons libres et activités de pêche observées</p></div>
         <button type="button" aria-pressed={presentation} onClick={() => setPresentation(!presentation)}>Vue projection</button>
       </header>
-      {physical && <div className={styles.settings}><div className={styles.actions}>
-        <button type="button" onClick={() => clock.seek(0)}>Début</button>
-        <button type="button" disabled={prev === undefined} onClick={() => clock.seek(prev!)}>Date précédente</button>
-        <button type="button" onClick={clock.toggle}>{clock.playing ? 'Pause' : 'Lire'}</button>
-        <button type="button" disabled={next === undefined} onClick={() => clock.seek(next!)}>Date suivante</button>
-        <button type="button" onClick={() => clock.seek(physical.activity.endDay)}>Fin</button>
-        <label>Vitesse<select value={speed} onChange={event => setSpeed(Number(event.target.value))}>
-          <option value=".25">× 0,25</option><option value="1">× 1</option><option value="2">× 2</option>
-        </select></label>
-      </div>
+      {physical && <PlaybackControls label="Lecteur de l’atelier" clock={clock} end={physical.activity.endDay} dates={dates}
+        speed={speed} nominal={1} onSpeed={setSpeed} play="Lire" className={styles.settings} toolbarClassName={styles.actions}>
+      <label>Intervalle de consultation <select value={interval} onChange={event => setConsultation(Number(event.target.value))}>
+        <option value={0}>Toutes les observations natives</option>
+        {[1, 2, 5, 7, 10, 30].map(days => <option key={days} value={days}>{days} j</option>)}
+      </select></label>
+      {interval > 0 && <small> La navigation par date conserve les événements et les bornes. Le calcul conserve son pas d’observation.</small>}
+      <p>Croissance désactivée · Diffusion activée · Pêcherie {physical.activity.nets.length > 0 ? 'activée' : 'désactivée'}</p>
       <label className={styles.timeline}>Temps simulé <strong>{guiersDateLabel(clock.day, [prev, next])}</strong>
         <input type="range" min="0" max={physical.activity.endDay} step="any" value={clock.day}
           aria-label="Temps simulé" onChange={event => clock.seek(event.target.valueAsNumber)} />
@@ -316,7 +321,7 @@ export function GuiersWorkshop({ reference, links, sig, archivesOnly }: {
       {(result?.choice?.decisions ?? []).filter(row => row.day === clock.day)
         .map(row => <p key={row.id}>{row.anticipation?.fallback ? 'Échec de prévision' : row.selected === 'stay' ? 'Maintien à la base' : 'Départ vers la zone ' + row.selected}
           {' · '}{scientific ? row.accountId : 'Pêcheur ' + (physical.activity.boats.findIndex(boat => 'compte/' + boat.id === row.accountId) + 1)}</p>)}
-      </div>}
+      </PlaybackControls>}
       <div className={presentation ? styles.projection : styles.mapBody}>
         <div className={styles.actions}>
           <label><input type="checkbox" checked={flux} disabled={!physical || !links} onChange={event => setFlux(event.target.checked)} /> Flux de poissons</label>

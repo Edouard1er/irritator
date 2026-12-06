@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ClientError, errorText, requestApiJson } from '@/lib/api/client';
+import { validHorizon } from '@/lib/graph-lab/atelier-time';
 import type { ReserveConfiguration, ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
 import { GuiersNavigationDetours, GuiersReserveConflict } from './guiers-reserves';
 import { formatGuiersNumber } from '@/lib/graph-lab/guiers-display';
@@ -9,6 +10,8 @@ import { boatAt, mobilityPhaseNames, segmentGeometry, simulatedTime } from '@/li
 import { usePlayback } from '@/lib/graph-lab/use-playback';
 import type { Position } from '../../../../packages/contracts/geo-atlas';
 import type { BoatResult, MobilityRequest, MobilityResult, NavigationEdge, NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
+import { mobilityLimits } from '../../../../packages/contracts/guiers-mobility';
+import { PlaybackControls } from './playback-controls';
 import graphStyles from './graph-lab.module.css';
 import styles from './guiers-mobility.module.css';
 
@@ -30,12 +33,15 @@ export function useGuiersMobility(reserves?: ReserveConfiguration) {
   const [error, setError] = useState<string>();
   const [conflict, setConflict] = useState<ReserveConflict>();
   const [speed, setSpeed] = useState(30);
+  const [horizon, setHorizon] = useState('7');
+  const [revision, setRevision] = useState(0);
+  const [calculatedRevision, setCalculatedRevision] = useState(0);
   const pending = useRef<AbortController | undefined>(undefined);
-  const end = result ? result.reserves ? result.endDay : Math.max(...result.boats.map(boat => boat.finishDay)) : 0;
+  const end = result?.endDay ?? 0;
   const clock = usePlayback(0, end, speed / 1440);
   const edges = useMemo(() => new Map(network?.edges.map(edge => [edge.id, edge])), [network]);
   const dates = useMemo(() => result
-    ? [...new Set([0, ...(result.reserves ? [result.endDay, ...result.reserves.boundaryDays] : []),
+    ? [...new Set([0, result.endDay, ...(result.reserves?.boundaryDays ?? []),
       ...result.boats.flatMap(boat => boat.events.map(event => event.day))])].sort((a, b) => a - b)
     : [], [result]);
   const boat = result?.boats.find(boat => boat.id === selectedId);
@@ -78,6 +84,7 @@ export function useGuiersMobility(reserves?: ReserveConfiguration) {
           data.boats.some(boat => !boat.events.length || boat.segments.some(segment => !edges.has(segment.edgeId))))
         throw new Error('Trace native de mobilité incohérente.');
       setResult(data);
+      setCalculatedRevision(revision);
       select(data.boats[0]?.id);
       clock.seek(0);
     } catch (failure) {
@@ -96,10 +103,14 @@ export function useGuiersMobility(reserves?: ReserveConfiguration) {
     setConflict(undefined);
     setVisible(checked);
     if (!checked) clock.pause();
+    else if (result) setRevision(current => current + 1);
   }
+  const stale = result && (revision !== calculatedRevision ||
+    JSON.stringify(reserves) !== JSON.stringify(result.reserves?.configuration));
 
   return { visible, show, network, showNetwork, setShowNetwork, result, boat, select, edges, dates, end,
-    clock, speed, setSpeed, error, conflict, requestPending, simulate, cancel: () => pending.current?.abort() };
+    clock, speed, setSpeed, error, conflict, requestPending, simulate, horizon, setHorizon, stale,
+    edit: () => setRevision(current => current + 1), cancel: () => pending.current?.abort() };
 }
 
 type Mobility = ReturnType<typeof useGuiersMobility>;
@@ -109,7 +120,7 @@ export function GuiersMobilityControls({ mobility, ecologicalDay }: { mobility: 
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!network) return;
+    if (!network || !validHorizon(mobility.horizon, 1e-6, mobilityLimits.days)) return;
     const form = new FormData(event.currentTarget);
     const origin = String(form.get('origin'));
     const destination = String(form.get('destination'));
@@ -122,16 +133,14 @@ export function GuiersMobilityControls({ mobility, ecologicalDay }: { mobility: 
       const third = network.sites.find(site => site.id !== origin && site.id !== destination);
       if (third) boats.push({ ...boats[0]!, id: 'P03', origin: third.id, startDay: 5 / 1440 });
     }
-    void mobility.simulate({ schemaVersion: 1, graphId: network.id, endDay: 7, boats, blockedEdges: [] });
+    void mobility.simulate({ schemaVersion: 1, graphId: network.id, endDay: Number(mobility.horizon), boats, blockedEdges: [] });
   }
 
-  const previous = dates.findLast(date => date < clock.day);
-  const next = dates.find(date => date > clock.day);
   return <section className={styles.controls} aria-label="Expérience de mobilité">
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{error}{result && ' Le dernier résultat valide reste affiché.'}</p>}
     {mobility.conflict && <GuiersReserveConflict conflict={mobility.conflict} />}
     {!network && !error && <p role="status">Chargement du graphe de navigation…</p>}
-    {network && <form onSubmit={submit} className={styles.form}>
+    {network && <form onSubmit={submit} onChange={mobility.edit} className={styles.form}>
       <label>Départ expérimental
         <select name="origin" defaultValue={network.sites[0]!.id}>
           {network.sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
@@ -144,27 +153,22 @@ export function GuiersMobilityControls({ mobility, ecologicalDay }: { mobility: 
       </label>
       <label>Vitesse simulée (km/h)<input name="speed" type="number" min={0.01} max={100} step="any" defaultValue={6} required /></label>
       <label>Attente (min)<input name="wait" type="number" min={0} max={120} step={1} defaultValue={10} required /></label>
+      <label>Horizon de mobilité (jours)<input type="number" required min={1e-6} max={mobilityLimits.days} step="any"
+        value={mobility.horizon} onChange={event => mobility.setHorizon(event.target.value)} /></label>
       <label className={styles.check}><input name="round" type="checkbox" defaultChecked /> Aller-retour</label>
       <label className={styles.check}><input name="fleet" type="checkbox" /> Plusieurs pirogues</label>
       <button className={graphStyles.primary} disabled={requestPending}>Simuler les déplacements</button>
       {requestPending && <button type="button" onClick={mobility.cancel}>Annuler les déplacements</button>}
     </form>}
     {!result && <p>Points de départ fictifs, passages candidats sur HydroLAKES H.</p>}
-    {result && <section className={styles.reader} aria-label="Lecteur de mobilité">
+    {result && <PlaybackControls label="Lecteur de mobilité" className={styles.reader} toolbarClassName={graphStyles.toolbar}
+      clock={clock} end={end} dates={dates} speed={mobility.speed} nominal={30} minutesPerUnit={1}
+      historical={uiSpeedMinutes} onSpeed={mobility.setSpeed} play="Lire les déplacements" pause="Pause mobilité"
+      beginLabel="Retour au départ" previous="Événement précédent" following="Événement suivant">
+      {mobility.stale && <p role="status">Résultat précédent sur {result.endDay} jours. Relancez les déplacements pour appliquer la configuration modifiée.</p>}
       <label>Pirogue
         <select value={mobility.boat?.id ?? ''} onChange={event => mobility.select(event.target.value)}>
           {result.boats.map(boat => <option key={boat.id}>{boat.id}</option>)}
-        </select>
-      </label>
-      <div role="group" aria-label="Commandes de lecture des pirogues">
-        <button type="button" onClick={() => clock.seek(0)}>Retour au départ</button>
-        <button type="button" disabled={previous === undefined} onClick={() => clock.seek(previous!)}>Événement précédent</button>
-        <button type="button" disabled={end === 0} onClick={clock.toggle}>{clock.playing ? 'Pause mobilité' : 'Lire les déplacements'}</button>
-        <button type="button" disabled={next === undefined} onClick={() => clock.seek(next!)}>Événement suivant</button>
-      </div>
-      <label>Vitesse de lecture
-        <select value={mobility.speed} onChange={event => mobility.setSpeed(Number(event.target.value))}>
-          {uiSpeedMinutes.map(speed => <option key={speed} value={speed}>{speed} min simulées/s</option>)}
         </select>
       </label>
       <label className={styles.scrubber}>Temps de mobilité <output aria-live="off">{simulatedTime(clock.day)}</output>
@@ -173,7 +177,7 @@ export function GuiersMobilityControls({ mobility, ecologicalDay }: { mobility: 
           onChange={event => clock.seek(Number(event.target.value))} />
       </label>
       {ecologicalDay !== undefined && <p>Écologie au jour {String(ecologicalDay).replace('.', ',')} · calculs indépendants.</p>}
-    </section>}
+    </PlaybackControls>}
   </section>;
 }
 

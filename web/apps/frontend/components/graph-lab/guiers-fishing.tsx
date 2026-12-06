@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { ClientError, errorText, requestApiJson } from '@/lib/api/client';
+import { validHorizon } from '@/lib/graph-lab/atelier-time';
 import { reserveState, type ReserveConfiguration, type ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
 import { GuiersNavigationDetours, GuiersReserveConflict } from './guiers-reserves';
 import { boatAt, mobilityPhaseNames, simulatedTime } from '@/lib/graph-lab/guiers-mobility';
@@ -12,12 +13,13 @@ import type { Position } from '../../../../packages/contracts/geo-atlas';
 import type { NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
 import type { CatchTransfer, CoupledRecovery } from '../../../../packages/contracts/guiers-coupled';
 import {
-  effortAt, fishingPresets, makeFishingPreset, netAt,
+  effortAt, fishingLimits, fishingPresets, makeFishingPreset, netAt,
   type FishingCatalog, type FishingPreset, type FishingRequest, type FishingResult, type NetPhase, type NetResult,
 } from '../../../../packages/contracts/guiers-fishing';
 import graph from './graph-lab.module.css';
 import { GuiersMassChart, GuiersRecoveryHistory } from './guiers-recovery';
 import { GuiersValue } from './guiers-value';
+import { PlaybackControls } from './playback-controls';
 import styles from './guiers-fishing.module.css';
 
 const endpoint = '/api/v2/guiers-fishing';
@@ -51,15 +53,18 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
   const [error, setError] = useState<string>();
   const [conflict, setConflict] = useState<ReserveConflict>();
   const [speed, setSpeed] = useState(60);
+  const [horizon, setHorizon] = useState('7');
+  const [revision, setRevision] = useState(0);
+  const [calculatedRevision, setCalculatedRevision] = useState(0);
   const pending = useRef<AbortController | undefined>(undefined);
   const clock = usePlayback(0, result?.endDay ?? 0, speed / 1440);
   const edges = useMemo(() => new Map(assets?.network.edges.map(edge => [edge.id, edge])), [assets]);
   const nodes = useMemo(() => new Map(assets?.network.nodes.map(node => [node.id, node.coordinates])), [assets]);
   const sites = useMemo(() => new Map(assets?.network.sites.map(site => [site.id, site])), [assets]);
   const geometries = useMemo(() => new Map(result?.geometries.map(item => [item.id, item])), [result]);
-  const dates = useMemo(() => result ? [...new Set([0, ...result.events.map(event => event.day),
+  const dates = useMemo(() => result ? [...new Set([0, result.endDay, ...result.events.map(event => event.day),
     ...(result.reserves?.boundaryDays ?? []),
-    ...result.boats.flatMap(boat => boat.trips.flatMap(trip => [trip.startDay, trip.finishDay]))])]
+    ...result.boats.flatMap(boat => boat.trips.flatMap(trip => trip.events.map(event => event.day)))])]
     .sort((a, b) => a - b) : [], [result]);
   const scales = useMemo(() => {
     const max = { activeKm: 0, cumulativeKmHours: 0, density: 0 };
@@ -123,6 +128,7 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
         results[label] = value;
       }
       setComparison(programs.length > 1 ? results : {});
+      setCalculatedRevision(revision);
       display(results[programs[0]!.label]!);
     } catch (failure) {
       if (!controller.signal.aborted) {
@@ -142,11 +148,14 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
     if (!checked) {
       clock.pause();
       pending.current?.abort();
-    }
+    } else if (result) setRevision(current => current + 1);
   }
+  const stale = result && (revision !== calculatedRevision ||
+    JSON.stringify(reserves) !== JSON.stringify(result.reserves?.configuration));
   return { visible, show, assets, result, comparison, selectedNetId, selectNet, selectedBoatId, selectBoat,
     clock, speed, setSpeed, edges, nodes, sites, geometries, mode, setMode, scales, dates, loading, error,
-    simulate, display, conflict, cancel: () => pending.current?.abort() };
+    simulate, display, conflict, horizon, setHorizon, stale, edit: () => setRevision(current => current + 1),
+    cancel: () => pending.current?.abort() };
 }
 
 type Fishing = ReturnType<typeof useGuiersFishing>;
@@ -160,10 +169,11 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
   const [scenario, setScenario] = useState<FishingPreset>('reference');
   const [geometryId, setGeometryId] = useState('G1');
   const geometry = assets?.catalog.geometries.find(item => item.id === geometryId);
+  const horizonValid = validHorizon(fishing.horizon, 1e-6, fishingLimits.days);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!assets) return;
+    if (!assets || !horizonValid) return;
     const form = new FormData(event.currentTarget);
     const configuration = scenario === 'reference' ? makeFishingPreset(assets.catalog, scenario, {
       geometryId, origin: String(form.get('origin')), speedKmh: Number(form.get('speed')),
@@ -184,23 +194,23 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
       const mesh = String(form.get('mesh') ?? '');
       if (mesh !== '') net.meshMm = Number(mesh);
     }
-    void fishing.simulate([{ label: scenario, configuration }]);
+    void fishing.simulate([{ label: scenario, configuration: { ...configuration, endDay: Number(fishing.horizon) } }]);
   }
 
-  const previous = dates.findLast(date => date < clock.day);
-  const next = dates.find(date => date > clock.day);
   const current = result && effortAt(result.effort.lake, clock.day);
   const activeCount = result?.nets.filter(net => netAt(net, clock.day, 0).active).length ?? 0;
   return <section className={styles.controls} aria-label="Activités et filets">
-    {fishing.error && <p role="alert">{fishing.error}</p>}
+    {fishing.error && <p role="alert">{fishing.error}{result && ' Le dernier résultat valide reste affiché.'}</p>}
     {fishing.conflict && <GuiersReserveConflict conflict={fishing.conflict} />}
     {!assets && !fishing.error && <p role="status">Chargement des lieux de pêche…</p>}
-    {assets && <form className={styles.form} onSubmit={submit}>
+    {assets && <form className={styles.form} onSubmit={submit} onChange={fishing.edit}>
       <label>Programme de pêche
         <select value={scenario} onChange={event => setScenario(event.target.value as FishingPreset)}>
           {Object.entries(fishingPresets).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
         </select>
       </label>
+      <label>Horizon de pêche (jours)<input type="number" required min={1e-6} max={fishingLimits.days} step="any"
+        value={fishing.horizon} onChange={event => fishing.setHorizon(event.target.value)} /></label>
       {scenario === 'reference' && <>
         <label>Point de départ
           <select name="origin" defaultValue="X1">{assets.catalog.sites.map(site =>
@@ -215,12 +225,14 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
         </label>
         <label>Départ au jour 1<input name="time" type="time" defaultValue="06:00" required /></label>
         <label>Vitesse (km/h)<input name="speed" type="number" min={0.01} max={100} step="any" defaultValue={6} required /></label>
-        <label>Immersion souhaitée (h)<input name="immersion" type="number" min={0.01} max={144}
+        <label>Durée totale d’immersion (h)<input name="immersion" type="number" min={0.01} max={144}
           step="any" defaultValue={24} required /></label>
-        <label>Relève après la pose (h)<input name="haul" type="number" min={0} max={144}
+        <label>Relève intermédiaire après la pose (h)<input name="haul" type="number" min={0} max={144}
           step="any" defaultValue={12} required aria-describedby="guiers-haul-hint" />
           <small id="guiers-haul-hint">0 pour passer directement au retrait</small>
         </label>
+        <p className={styles.wide}>La relève intermédiaire permet de récupérer les poissons sans terminer le cycle de pêche.
+          Dans le modèle actuel, le filet demeure actif après cette opération. Une valeur de 0 désactive la relève intermédiaire.</p>
         <label className={styles.check}><input name="stay" type="checkbox" /> Rester sur place après la pose</label>
         <details className={styles.wide}>
           <summary>Pirogue et caractéristiques du filet</summary>
@@ -235,8 +247,8 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
       </>}
       <div className={styles.actions}>
         <button className={graph.primary} disabled={loading}>Simuler la pêche</button>
-        <button type="button" disabled={loading} onClick={() => void fishing.simulate(comparables.map(label =>
-          ({ label, configuration: makeFishingPreset(assets.catalog, label) })))}>Comparer S0, S1 et S2</button>
+        <button type="button" disabled={loading || !horizonValid} onClick={() => void fishing.simulate(comparables.map(label =>
+          ({ label, configuration: { ...makeFishingPreset(assets.catalog, label), endDay: Number(fishing.horizon) } })))}>Comparer S0, S1 et S2</button>
         {loading && <button type="button" onClick={fishing.cancel}>Annuler la simulation de pêche</button>}
       </div>
     </form>}
@@ -257,18 +269,11 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
         })}</tbody>
       </table>
     </section>}
-    {result && <section className={styles.reader} aria-label="Lecteur de pêche">
-      <div className={styles.actions}>
-        <button type="button" onClick={() => clock.seek(0)}>Début</button>
-        <button type="button" disabled={previous === undefined} onClick={() => clock.seek(previous!)}>Étape de pêche précédente</button>
-        <button type="button" onClick={clock.toggle}>{clock.playing ? 'Pause pêche' : 'Lire les activités'}</button>
-        <button type="button" disabled={next === undefined} onClick={() => clock.seek(next!)}>Étape de pêche suivante</button>
-      </div>
-      <label>Vitesse de lecture de la pêche
-        <select value={fishing.speed} onChange={event => fishing.setSpeed(Number(event.target.value))}>
-          {[30, 60, 120, 360].map(speed => <option key={speed} value={speed}>{speed} min simulées/s</option>)}
-        </select>
-      </label>
+    {result && <PlaybackControls label="Lecteur de pêche" className={styles.reader} toolbarClassName={`${styles.actions} ${styles.wide}`}
+      clock={clock} end={result.endDay} dates={dates} speed={fishing.speed} nominal={60} minutesPerUnit={1}
+      historical={[30, 60, 120, 360]} onSpeed={fishing.setSpeed} play="Lire les activités" pause="Pause pêche"
+      previous="Étape de pêche précédente" following="Étape de pêche suivante">
+      {fishing.stale && <p role="status" className={styles.wide}>Résultat précédent sur {result.endDay} jours. Relancez la pêche pour appliquer la configuration modifiée.</p>}
       <label className={styles.wide}>Instant de pêche <output aria-live="off">{dayLabel(clock.day)}</output>
         <input aria-label="Instant de pêche" type="range" min={0} max={result.endDay} step="any"
           value={clock.day} aria-valuetext={dayLabel(clock.day)} onChange={event => clock.seek(Number(event.target.value))} />
@@ -281,7 +286,7 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
         {ecologicalDay !== undefined && <> Carte écologique au jour {formatGuiersNumber(ecologicalDay)}.
           {' '}<button type="button" onClick={alignEcology}>Aligner la date écologique</button></>}
       </p>
-    </section>}
+    </PlaybackControls>}
   </section>;
 }
 

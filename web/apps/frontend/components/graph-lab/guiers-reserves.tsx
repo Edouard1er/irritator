@@ -12,7 +12,7 @@ import styles from './guiers-native.module.css';
 
 const empty: FishingReserve[] = [];
 const policies = { fishing: 'Pêche interdite', 'fishing-and-navigation': 'Pêche et navigation interdites' };
-const states = { scheduled: 'Programmée', active: 'Active', expired: 'Terminée' };
+const states = { scheduled: 'Programmée', active: 'Active', expired: 'Terminée', draft: 'Sélection en cours' };
 
 export function useGuiersReserves() {
   const [saved, setSaved] = useState<FishingReserve[]>([]);
@@ -85,6 +85,10 @@ function ReserveEditor({ editor, reference }: { editor: Reserves; reference: Gui
   }
   return <form className={styles.reserveEditor} onSubmit={submit}>
     <p>Cliquez sur les cellules de la carte pour les ajouter ou les retirer.</p>
+    <div className={styles.reserveButtons}>
+      <button type="button" onClick={() => update({ cellIds: reference.cells.map(cell => cell.id) })}>Sélectionner tout le lac</button>
+      <button type="button" disabled={!draft.cellIds.length} onClick={() => update({ cellIds: [] })}>Effacer la sélection</button>
+    </div>
     <p aria-live="polite"><strong>{draft.cellIds.length} population(s) sélectionnée(s)</strong>
       {' · '}<GuiersValue value={reserveArea(draft.cellIds, reference.byId)} unit="km²" /></p>
     <div className={styles.reserveFields}>
@@ -168,7 +172,7 @@ export function GuiersReserveControls({ editor, view, reference, hasResult }: {
 export function reserveMapLayer(editor: Reserves, view: View, day: number) {
   if (!editor.visible || !view.rows.length) return undefined;
   return view.rows.map(row => ({ id: row.id, name: row.name, cells: row.cellIds,
-    state: reserveState(row, day), pattern: row.pattern,
+    state: row.id === editor.draft?.id ? 'draft' as const : reserveState(row, day), pattern: row.pattern,
     selected: row.id === (editor.draft?.id ?? editor.selectedId) }));
 }
 
@@ -176,10 +180,12 @@ export function GuiersReserveReadings({ editor, view, reference, day, cell }: {
   editor: Reserves; view: View; reference: GuiersReference; day: number; cell?: string | undefined;
 }) {
   if (!view.rows.length) return null;
-  const active = view.rows.filter(row => reserveState(row, day) === 'active');
+  const effective = view.rows.filter(row => row.id !== editor.draft?.id);
+  const stateAt = (row: FishingReserve) => row.id === editor.draft?.id ? 'draft' : reserveState(row, day);
+  const active = effective.filter(row => reserveState(row, day) === 'active');
   const cells = new Set(active.flatMap(row => row.cellIds));
   const area = reserveArea(cells, reference.byId);
-  const relevant = cell ? view.rows.filter(row => row.cellIds.includes(cell)) : [];
+  const relevant = cell ? effective.filter(row => row.cellIds.includes(cell)) : [];
   const navigation = relevant.filter(row => row.policy === 'fishing-and-navigation');
   const fishingOpen = !relevant.some(row => reserveState(row, day) === 'active');
   const navigationOpen = !navigation.some(row => reserveState(row, day) === 'active');
@@ -197,9 +203,9 @@ export function GuiersReserveReadings({ editor, view, reference, day, cell }: {
       {relevant.map(row => <button type="button" className={styles.reserveChoice} key={row.id} onClick={() => editor.select(row.id)}>
         {row.name} · {states[reserveState(row, day)]}</button>)}
     </div>}
-    {chosen && <div data-reserve-status={reserveState(chosen, day)}>
+    {chosen && <div data-reserve-status={stateAt(chosen)}>
       <h3>{chosen.name || 'Sélection en cours'}</h3>
-      <p>{states[reserveState(chosen, day)]} · {policies[chosen.policy]}</p>
+      <p>{states[stateAt(chosen)]} · {policies[chosen.policy]}</p>
       <p>{chosen.cellIds.length} population(s) · <GuiersValue value={reserveArea(chosen.cellIds, reference.byId)} unit="km²" />
         {' · '}<GuiersValue value={100 * reserveArea(chosen.cellIds, reference.byId) / reference.areaKm2} unit="%" /></p>
       <p>Début <GuiersValue value={chosen.startDay} unit="j" /> · {chosen.endDay === null ? 'Sans réouverture' :

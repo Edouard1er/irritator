@@ -4,7 +4,7 @@ import { geometryPoints, type GeoAtlasFeature, type GeoGeometry, type Position }
 export type DrawMode = 'browse' | 'point' | 'sector' | 'verbal';
 type WaterGeometry = Exclude<GeoGeometry, { type: 'Point' }>;
 type ExchangeStyle = { direction: number; width: number; opacity: number; missing?: boolean };
-type ReserveMapRow = { id: string; name: string; cells: readonly string[]; state: 'scheduled' | 'active' | 'expired';
+type ReserveMapRow = { id: string; name: string; cells: readonly string[]; state: 'scheduled' | 'active' | 'expired' | 'draft';
   pattern: 'diagonal' | 'crosshatch'; selected: boolean };
 type SimulationLayer = {
   cells: readonly { id: string; geometry: WaterGeometry }[];
@@ -224,16 +224,17 @@ function SimulationReserves({ paths, rows, prefix }: {
       if (!covered) return null;
       const selected = covered.some(row => row.selected);
       const active = covered.filter(row => row.state === 'active');
-      const state = active.length ? 'active' : covered.some(row => row.state === 'scheduled') ? 'scheduled' : 'expired';
+      const state = active.length ? 'active' : covered.some(row => row.state === 'draft') ? 'draft'
+        : covered.some(row => row.state === 'scheduled') ? 'scheduled' : 'expired';
       const overlap = covered.length > 1;
       const pattern = overlap || covered.some(row => row.pattern === 'crosshatch') ? 'crosshatch' : 'diagonal';
       return <path key={id} d={d} fillRule="evenodd" data-reserve-cell={id} data-reserve-state={state}
         data-reserve-overlap={overlap || undefined} data-reserve-selected={selected || undefined}
-        fill={state === 'active' || selected ? `url(#${prefix}-reserve-${pattern})` : 'none'}
+        fill={state === 'active' || (selected && state !== 'draft') ? `url(#${prefix}-reserve-${pattern})` : 'none'}
         fillOpacity={selected ? 0.9 : overlap ? 0.8 : 0.55}
         stroke={selected ? '#391068' : state === 'expired' ? '#8a789b' : '#622da1'}
         strokeWidth={selected ? 2 : overlap ? 1.6 : 1.25}
-        strokeDasharray={state === 'scheduled' ? '5 3' : state === 'expired' ? '1 3' : undefined}
+        strokeDasharray={state === 'draft' || state === 'scheduled' ? '5 3' : state === 'expired' ? '1 3' : undefined}
         vectorEffect="non-scaling-stroke"><title>{covered.map(row => row.name).join(' · ')}</title></path>;
     })}
   </g>;

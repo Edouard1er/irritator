@@ -84,7 +84,7 @@ test('WEB0, WEB1, WEB2, WEB8, WEB9, WEB11 et WEB12 sur ordinateur', async ({ pag
   await expect(page.getByRole('button', { name: /Niveau 2/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Diffusion dans le lac de Guiers' })).toBeVisible();
   await page.getByLabel('Diffusion et pêche couplées').check();
-  await expect(page.getByRole('heading', { name: 'Diffusion et pêche dans le lac de Guiers' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Croissance – Diffusion – Pêcherie' })).toBeVisible();
   await page.getByRole('button', { name: 'Expériences avec renouvellement des poissons' }).click();
   await expect(page.getByText(/Expériences avec renouvellement des poissons/).last()).toBeVisible();
 });
@@ -110,7 +110,7 @@ test('WEB3 à WEB7, mode scientifique et carte projetée', async ({ page }) => {
   await page.getByRole('button', { name: 'Vue projection' }).click();
   await page.getByRole('button', { name: /Agrandir.*Carte de l’atelier|Plein écran.*Carte de l’atelier/i }).click();
   await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBeTruthy();
-  await page.getByRole('button', { name: 'Fin', exact: true }).click();
+  await page.getByRole('button', { name: 'Aller à la fin', exact: true }).click();
   await page.screenshot({ path: resolve(proofs, 'projection.png') });
   await page.evaluate(() => document.exitFullscreen());
   await page.getByRole('combobox', { name: 'Profil' }).selectOption('collectif');

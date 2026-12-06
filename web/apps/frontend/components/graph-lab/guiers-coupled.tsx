@@ -5,6 +5,7 @@ import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
 import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
 import { GuiersCellTypha, GuiersSigControls, GuiersSigInspection, GuiersSigLegend, guiersSigView, type SigState } from './guiers-native-sig';
 import { ClientError, errorText, requestApiJson } from '@/lib/api/client';
+import { adjacentDates, configurationChanged, validHorizon } from '@/lib/graph-lab/atelier-time';
 import { coupledCapturesByCell, coupledCellValue, coupledMapScales, coupledTimeline, guiersMeasures } from '@/lib/graph-lab/guiers-coupled-display';
 import { formatGuiersNumber, guiersColor, guiersDateLabel, type GuiersMetric } from '@/lib/graph-lab/guiers-display';
 import { fluxStyle, type GuiersLink } from '@/lib/graph-lab/guiers-flux';
@@ -12,10 +13,10 @@ import type { GuiersReference } from '@/lib/graph-lab/guiers-native';
 import { usePlayback } from '@/lib/graph-lab/use-playback';
 import type { GeoAtlasFeature } from '../../../../packages/contracts/geo-atlas';
 import {
-  coupledFrameAt, coupledNetCapture, experimentalBetaKmPerDay,
+  coupledFrameAt, coupledNetCapture, coupledSampleSteps, experimentalBetaKmPerDay,
   type CoupledRequest, type CoupledResult,
 } from '../../../../packages/contracts/guiers-coupled';
-import { effortAt, fishingPresets, makeFishingPreset, netAt, type FishingCatalog } from '../../../../packages/contracts/guiers-fishing';
+import { effortAt, fishingLimits, fishingPresets, makeFishingPreset, netAt, type FishingCatalog } from '../../../../packages/contracts/guiers-fishing';
 import type { ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
 import {
   GuiersReserveConflict, GuiersReserveControls, GuiersReserveReadings, reserveMapLayer, useReserveView, type Reserves,
@@ -27,6 +28,7 @@ import { GuiersLegend } from './guiers-native-readings';
 import { GuiersValue } from './guiers-value';
 import { economicTraceFromCoupled } from '../../../../packages/contracts/guiers-economy-trace';
 import { GuiersEconomy, workshopEconomy, type EconomyScenario } from './guiers-economy';
+import { PlaybackControls } from './playback-controls';
 import graph from './graph-lab.module.css';
 import styles from './guiers-native.module.css';
 
@@ -37,7 +39,7 @@ type Scenario = keyof typeof scenarios;
 type ScenarioResult = keyof typeof scenarioNames;
 const metricIndex = { biomass: 0, density: 1, effort: 2, harvest: 3 } as const;
 const metrics = Object.keys(guiersMeasures) as GuiersMetric[];
-const speeds = [0.25, 0.5, 1, 2, 5];
+const defaultHorizon = 7;
 const layers = {
   boundaries: 'Limites des cellules', flux: 'Flux de biomasse', network: 'Graphe de navigation',
   routes: 'Itinéraires', boats: 'Pirogues', nets: 'Filets',
@@ -123,7 +125,10 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
   const [sector, setSector] = useState('G1');
   const [startDay, setStartDay] = useState('0.25');
   const [immersionHours, setImmersionHours] = useState('24');
-  const [endDay, setEndDay] = useState('7');
+  const [endDay, setEndDay] = useState(String(defaultHorizon));
+  const [step, setStep] = useState<CoupledRequest['sampleStepDay']>();
+  const [consultation, setConsultation] = useState<number>();
+  const [calculated, setCalculated] = useState<string>();
   const [beta, setBeta] = useState(String(experimentalBetaKmPerDay));
   const [nativeRecovery, setNativeRecovery] = useState(true);
   const [error, setError] = useState<string>();
@@ -140,9 +145,15 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
   const [visible, setVisible] = useState({ boundaries: true, flux: false, network: false, routes: true, boats: true, nets: true });
   const pending = useRef<AbortController | null>(null);
   const result = results.find(([key]) => key === active)?.[1];
+  const horizonValid = validHorizon(endDay, 1e-6, fishingLimits.days);
+  const sampleStepDay = step ?? (Number(endDay) > 30 ? 1 : 0.25);
+  const interval = consultation ?? (presentation ? 1 : 0);
+  const draft = JSON.stringify([preset, Number(endDay), sampleStepDay, Number(beta), nativeRecovery,
+    reserves.configuration, preset === 'manual' && [sector, Number(startDay), Number(immersionHours)]]);
+  const stale = configurationChanged(calculated, draft);
   const reserveView = useReserveView(reserves, result?.activity.reserves?.configuration, Boolean(result));
   const clock = usePlayback(0, result?.activity.endDay ?? 0, 0.2 * speed);
-  const timeline = useMemo(() => result && coupledTimeline(result), [result]);
+  const timeline = useMemo(() => result && coupledTimeline(result, interval), [result, interval]);
   const frame = result ? coupledFrameAt(result.series.dates, clock.day) : 0;
   const recovery = result?.recovery;
   const index = useMemo(() => new Map(result?.cells.map((cell, i) => [cell.id, i])), [result]);
@@ -170,13 +181,14 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
 
   function choose(key: ScenarioResult, next: CoupledResult, reset = false) {
     setActive(key);
+    if (clock.day > next.activity.endDay) clock.seek(next.activity.endDay);
     reserveView.setPreview(false);
     if (reset || !next.activity.nets.some(net => net.id === fishing.selectedNetId)) fishing.selectNet(next.activity.nets[0]?.id);
     if (reset || !next.activity.boats.some(boat => boat.id === fishing.selectedBoatId)) fishing.selectBoat(next.activity.boats[0]?.id);
   }
 
   async function simulate(keys: readonly ScenarioResult[]) {
-    if (pending.current || !fishing.assets || reserves.draft) return;
+    if (pending.current || !fishing.assets || reserves.draft || !horizonValid) return;
     const catalog = fishing.assets.catalog;
     const controller = new AbortController();
     pending.current = controller;
@@ -191,14 +203,15 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
         const scenario = key === 'baseline' ? preset : key;
         const configuration = key === 'baseline' ? undefined : reserves.configuration;
         const parameters = { schemaVersion: 1 as const, betaKmPerDay: Number(beta), ...(nativeRecovery ? { nativeRecovery } : {}),
-          sampleStepDay: Number(endDay) > 30 && (scenario === 'rest' || scenario === 'manual') ? 1 as const : 0.25 as const };
+          sampleStepDay };
         const program = scenario === 'manual'
           ? { ...makeFishingPreset(catalog, 'reference', { geometryId: sector, origin: sector === 'G2' ? 'X3' : 'X1',
             startHour: 24 * Number(startDay), immersionHours: Number(immersionHours), haulHour: 0 }), endDay: Number(endDay) }
           : scenario === 'rest'
             ? { ...makeFishingPreset(catalog, 'reference'), endDay: Number(endDay), nets: [],
               boats: [{ id: 'P001', ownerId: 'U001', initialSite: 'X1', trips: [] }] }
-            : configuration && makeFishingPreset(catalog, scenario);
+            : (configuration || Number(endDay) !== defaultHorizon)
+              ? { ...makeFishingPreset(catalog, scenario), endDay: Number(endDay) } : undefined;
         const request: CoupledRequest = program
           ? { ...parameters, program: { ...program, ...(configuration ? { reserves: configuration } : {}) } }
           : { ...parameters, preset: scenario === 'manual' || scenario === 'rest' ? 'reference' : scenario };
@@ -215,6 +228,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
         updates.push([key, next]);
       }
       setResults(updates);
+      setCalculated(draft);
       choose(...updates[0]!, true);
       clock.seek(0);
     } catch (failure) {
@@ -239,14 +253,12 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
   }
 
   const dates = timeline?.dates ?? [];
-  const position = dates.length ? coupledFrameAt(dates, clock.day) : 0;
-  const previous = dates[clock.day > dates[position]! ? position : position - 1];
-  const following = dates[position + 1];
-  const timeLabel = guiersDateLabel(clock.day, [previous, following]);
+  const neighbors = adjacentDates(dates, clock.day);
+  const timeLabel = guiersDateLabel(clock.day, [neighbors.previous, neighbors.next]);
   const dateEvents = timeline?.events.get(clock.day);
   const dateTransfers = recovery?.transfers.filter(transfer => transfer.day === clock.day) ?? [];
   const measure = guiersMeasures[metric];
-  const canRun = !loading && Boolean(fishing.assets) && beta !== '' && !reserves.draft;
+  const canRun = !loading && Boolean(fishing.assets) && beta !== '' && !reserves.draft && horizonValid;
 
   return <SpatialFullscreen exclusive active={Boolean(result)} label="Espace de simulation" className={styles.fullWorkspace}
     toolbarClassName={styles.fullscreenToolbar}>
@@ -254,6 +266,8 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
       <label>Scénario <select value={preset} onChange={event => setPreset(event.target.value as Scenario)}>
         {Object.entries(scenarios).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
       </select></label>
+      <label>Horizon (j)<input type="number" required min={1e-6} max={fishingLimits.days} step="any" value={endDay}
+        onChange={event => setEndDay(event.target.value)} /></label>
       <button type="button" className={graph.primary} disabled={!canRun}
         onClick={() => void simulate([preset])}>Simuler le couplage</button>
       <button type="button" disabled={!canRun}
@@ -272,14 +286,23 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
           <option value="G1">Z1</option><option value="G2">Z2</option>
         </select></label>
         <label>Départ (j)<input type="number" min={0} step="any" value={startDay} onChange={event => setStartDay(event.target.value)} /></label>
-        <label>Immersion (h)<input type="number" min={0} step="any" value={immersionHours}
+        <label>Durée totale d’immersion (h)<input type="number" min={0} step="any" value={immersionHours}
           onChange={event => setImmersionHours(event.target.value)} /></label>
       </>}
-      <label>Horizon (j)<input type="number" min={0} max={100} step="any" value={endDay} onChange={event => setEndDay(event.target.value)} /></label>
     </div>}
-    <p className={styles.experimental}><strong>Simulation expérimentale et non calibrée.</strong> Croissance désactivée.</p>
+    {!horizonValid && <p role="alert">L’horizon doit être compris entre 0,000001 et {fishingLimits.days} jours.</p>}
+    <p className={styles.experimental}><strong>Simulation expérimentale et non calibrée.</strong>{' '}
+      Croissance désactivée · Diffusion activée · {result
+        ? `Pêcherie ${result.activity.nets.length > 0 ? 'activée' : 'désactivée'}` : 'Pêcherie selon le programme'}</p>
+    {result && <p role="status">Résultat calculé par le moteur · {result.activity.endDay} jours.
+      {stale && ' Relancez la simulation pour appliquer la configuration modifiée.'}</p>}
     <details open={!presentation} className={styles.settings}>
       <summary>Paramètres scientifiques</summary>
+      <label>Pas d’observation écologique (jours)
+        <select value={sampleStepDay} onChange={event => setStep(Number(event.target.value) as CoupledRequest['sampleStepDay'])}>
+          {coupledSampleSteps.map(value => <option value={value} key={value}>{String(value).replace('.', ',')}</option>)}
+        </select>
+      </label>
       <label>Capturabilité expérimentale (km/j)
         <input type="number" min={0} max={1} step="any" value={beta}
           onChange={event => setBeta(event.target.value)} />
@@ -330,17 +353,13 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
     </dl>
     </div>}
     <SpatialFullscreen exclusive active label="Carte" className={`${styles.fullMap} ${styles.coupledMap}`} toolbarClassName={styles.fullscreenToolbar}>
-      {result && <section className={styles.coupledPlayback} aria-label="Lecture de la simulation couplée">
+      {result && <PlaybackControls label="Lecture de la simulation couplée" className={styles.coupledPlayback}
+        clock={clock} end={result.activity.endDay} dates={dates} speed={speed} nominal={1} minutesPerUnit={288}
+        onSpeed={setSpeed} play="Lire le couplage">
         <div className={graph.toolbar}>
-          <button type="button" onClick={() => clock.seek(0)}>Début</button>
-          <button type="button" disabled={previous === undefined}
-            onClick={() => clock.seek(previous!)}>Date précédente</button>
-          <button type="button" onClick={clock.toggle}>{clock.playing ? 'Pause' : 'Lire le couplage'}</button>
-          <button type="button" disabled={following === undefined}
-            onClick={() => clock.seek(following!)}>Date suivante</button>
-          <button type="button" onClick={() => clock.seek(result.activity.endDay)}>Fin</button>
-          <label>Vitesse de lecture <select value={speed} onChange={event => setSpeed(Number(event.target.value))}>
-            {speeds.map(rate => <option value={rate} key={rate}>× {String(rate).replace('.', ',')}</option>)}
+          <label>Intervalle de consultation <select value={interval} onChange={event => setConsultation(Number(event.target.value))}>
+            <option value={0}>Toutes les observations natives</option>
+            {[1, 2, 5, 7, 10, 30].map(days => <option key={days} value={days}>{days} j</option>)}
           </select></label>
           {results.length > 1 && <label>Scénario affiché <select value={active} onChange={event => {
             const next = results.find(([key]) => key === event.target.value);
@@ -349,6 +368,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
             {results.map(([key]) => <option value={key} key={key}>{scenarioNames[key]}</option>)}
           </select></label>}
         </div>
+        {interval > 0 && <small>La navigation par date conserve les événements et les bornes. Le pas natif reste celui du calcul.</small>}
         <label className={styles.timeReadout}>
           <span>Temps simulé <strong title={clock.day + ' j'}>{timeLabel}</strong></span>
           <input type="range" min={0} max={result.activity.endDay} step="any" value={clock.day}
@@ -359,14 +379,15 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
           <span title={result.series.dates[frame]! + ' j'}>Dernière observation écologique {guiersDateLabel(result.series.dates[frame]!,
             [result.series.dates[frame - 1], result.series.dates[frame + 1]])}</span>
           {dateEvents && <span>{[...dateEvents].join(' · ')}</span>}
-          <strong className={styles.fullMapStatus}>Expérimental · non calibré · croissance désactivée</strong>
+          <strong className={styles.fullMapStatus}>Expérimental · non calibré · Croissance désactivée · Diffusion activée
+            · Pêcherie {result.activity.nets.length > 0 ? 'activée' : 'désactivée'}</strong>
           <span>Captures cumulées <strong><GuiersValue value={result.series.mass[frame * 3 + 1]} unit="kg" /></strong></span>
           {dateTransfers.map(transfer => <span key={transfer.id} title={`${transfer.day} j`}>
             {transfer.kind === 'haul' ? 'Relève' : 'Retrait'} · {transfer.netId} → {transfer.beneficiaryId} ·
             {' '}<strong><GuiersValue value={transfer.quantityKg} unit="kg" /> récupérés</strong>
           </span>)}
         </div>
-      </section>}
+      </PlaybackControls>}
       <div className={styles.layout}>
         <section className={styles.mapCard} aria-label="Carte du couplage">
           <div className={styles.mapTools}>

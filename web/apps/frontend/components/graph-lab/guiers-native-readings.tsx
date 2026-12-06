@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import {
-  guiersGeography, type GuiersCell, type GuiersReference, type GuiersRun,
+  guiersGeography, guiersReferenceHorizon, type GuiersCell, type GuiersReference, type GuiersRun,
 } from '@/lib/graph-lab/guiers-native';
 import { formatGuiersNumber, guiersInvalidColor, guiersPalettes, guiersSelectionColor, guiersZeroColor,
   type GuiersMetric, type GuiersScale } from '@/lib/graph-lab/guiers-display';
@@ -28,7 +28,7 @@ function Readings({ entries }: { entries: [string, ReactNode][] }) {
 
 export function GuiersIndicators({ reference, frame }: { reference: GuiersReference; frame?: Frame }) {
   const stats: [string, ReactNode][] = [
-    ['Cellules aquatiques', <GuiersValue value={reference.cells.length} count />],
+    ['Populations écologiques simulées', <GuiersValue value={reference.cells.length} count />],
     ['Surface aquatique', measurement(reference.areaKm2, 'km²')],
     ['Biomasse totale', measurement(frame?.mass, 'kg')],
     ['Densité moyenne continue (M/A)', measurement(frame?.meanDensity, 'kg/km²')],
@@ -247,13 +247,16 @@ export function GuiersProvenance({ run, frame }: { run?: GuiersRun; frame?: Fram
     <summary>Provenance et qualification scientifique</summary>
     <Readings entries={[
       ['Scénario', 'Diffusion pure'],
+      ['Nombre total de cellules agrégées (H)', '405'],
+      ['Composantes aquatiques et populations écologiques (H)', String(run?.cells.size ?? 449)],
       ['Source géographique', guiersGeography.source],
       ['Attribution', guiersGeography.attribution],
       ['Projection scientifique', `${guiersGeography.metricCrs} · maille de ${guiersGeography.resolutionM} m`],
       ['Système des coordonnées affichées', guiersGeography.displayCrs],
     ]} />
     {run && configuration && provenance && frame && drift !== undefined && <Readings entries={[
-      ['Qualification numérique', run.flux ? 'Configuration qualifiée en 7C'
+      ['Qualification numérique', run.result.endDay !== guiersReferenceHorizon ? 'Variante de l’horizon historique'
+        : run.flux ? 'Configuration qualifiée en 7C'
         : run.qualified ? 'Configuration qualifiée en 7A-FINAL' : 'Configuration exploratoire'],
       ['Horizon simulé', `Jours ${run.result.beginDay} à ${run.result.endDay}`],
       ['Configuration exécutée', `Graphe générique v${configuration.schemaVersion} · ${configuration.populations.length} cellules · ${configuration.edges.length} interfaces`],

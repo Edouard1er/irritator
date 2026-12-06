@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 export const playbackSpeeds = [1, 5, 20, 50] as const;
-export type PlaybackSpeed = typeof playbackSpeeds[number];
+export type PlaybackSpeed = number;
 
 export function usePlayback(beginDay: number, endDay: number, speed: number) {
   const [clock, setClock] = useState({ day: beginDay, phase: 0 });
@@ -48,9 +48,15 @@ export function usePlayback(beginDay: number, endDay: number, speed: number) {
       setPlaying(false);
       return;
     }
+    if (endDay <= beginDay) return;
     if (current.current.day >= endDay) update({ day: beginDay, phase: 0 });
     setPlaying(true);
   }
 
-  return { ...clock, playing, seek, toggle, pause: () => setPlaying(false) };
+  function restart() {
+    update({ day: beginDay, phase: 0 });
+    setPlaying(endDay > beginDay);
+  }
+
+  return { ...clock, playing, seek, toggle, restart, pause: () => setPlaying(false) };
 }

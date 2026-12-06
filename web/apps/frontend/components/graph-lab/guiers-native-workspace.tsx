@@ -5,9 +5,10 @@ import dynamic from 'next/dynamic';
 import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
 import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
 import { errorText, requestApiJson } from '@/lib/api/client';
+import { validHorizon } from '@/lib/graph-lab/atelier-time';
 import { guiersColor } from '@/lib/graph-lab/guiers-display';
 import {
-  guiersRequest, indexGuiersRun, prepareGuiersReference,
+  guiersReferenceHorizon, guiersRequest, indexGuiersRun, prepareGuiersReference,
   type GuiersCell, type GuiersReference, type GuiersRun, type GuiersStep, type GuiersVariable,
 } from '@/lib/graph-lab/guiers-native';
 import { fluxStyle, prepareGuiersLinks, type GuiersLink } from '@/lib/graph-lab/guiers-flux';
@@ -73,6 +74,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
   const [cancelled, setCancelled] = useState(false);
   const pending = useRef<AbortController | undefined>(undefined);
   const [step, setStep] = useState<GuiersStep>(1);
+  const [horizon, setHorizon] = useState(String(guiersReferenceHorizon));
   const [collectFlux, setCollectFlux] = useState(false);
   const [showFlux, setShowFlux] = useState(false);
   const [cellOnly, setCellOnly] = useState(false);
@@ -92,6 +94,9 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
   const flux = run?.flux;
   const exchange = selectedExchange ? flux?.exchanges.get(selectedExchange) : undefined;
   const requestedStep = collectFlux ? 1 : step;
+  const horizonValid = validHorizon(horizon, 1, guiersReferenceHorizon, true);
+  const stale = run && (!horizonValid || run.result.endDay !== Number(horizon) ||
+    run.result.sampleStepDay !== requestedStep || Boolean(run.flux) !== collectFlux);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -122,7 +127,8 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
   useEffect(() => () => pending.current?.abort(), []);
 
   async function simulate() {
-    if (!reference || pending.current || (collectFlux && !links)) return;
+    if (!reference || pending.current || !horizonValid || (collectFlux && !links)) return;
+    const endDay = Number(horizon);
     const fluxLinks = collectFlux ? links : undefined;
     const controller = new AbortController();
     pending.current = controller;
@@ -134,11 +140,11 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
       const data = await requestApiJson('/api/v2/graph-generic/run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(guiersRequest(reference, requestedStep, collectFlux)),
+        body: JSON.stringify(guiersRequest(reference, requestedStep, collectFlux, endDay)),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65000)]),
       });
       if (controller.signal.aborted) return;
-      const next = indexGuiersRun(reference, data, requestedStep, fluxLinks);
+      const next = indexGuiersRun(reference, data, requestedStep, fluxLinks, endDay);
       clock.seek(next.result.beginDay);
       setRun(next);
       setShowFlux(Boolean(next.flux));
@@ -210,23 +216,27 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
       <div hidden={showArchives || showWorkshop}>
       <header className={styles.header}>
         <div>
-          <h1>{coupled ? 'Diffusion et pêche dans le lac de Guiers' : 'Diffusion dans le lac de Guiers'}</h1>
+          <h1>{coupled ? 'Croissance – Diffusion – Pêcherie' : 'Diffusion dans le lac de Guiers'}</h1>
           <p>{coupled ? 'Biomasse, activités de pêche et captures dans une même simulation.' :
-            'Biomasse et densité simulées sur 100 jours.'}</p>
+            'Biomasse et densité simulées sur le maillage historique du lac de Guiers.'}</p>
         </div>
         {!coupled && !archivesOnly && <div className={styles.runControls} aria-label="Exécution native">
-          <label>Dates à collecter
+          <label>Horizon de simulation (jours)
+            <input type="number" min={1} max={guiersReferenceHorizon} step={1} required value={horizon}
+              onChange={event => setHorizon(event.target.value)} />
+          </label>
+          <label>Pas d’observation écologique (jours)
             <select disabled={collectFlux || pendingStep !== undefined} value={requestedStep}
-              onChange={event => setStep(event.target.value === '1' ? 1 : 0.1)}>
-              <option value={1}>1 jour · 101 dates</option>
-              <option value={0.1}>0,1 jour · 1 001 dates</option>
+              onChange={event => setStep(Number(event.target.value) as GuiersStep)}>
+              {[1, 0.5, 0.1].map(value => <option key={value} value={value}>{String(value).replace('.', ',')}
+                {horizonValid ? ` · ${Math.round(Number(horizon) / value) + 1} dates` : ''}</option>)}
             </select>
           </label>
           <label className={styles.fluxCheckbox}>
             <input type="checkbox" checked={collectFlux} disabled={!links || pendingStep !== undefined}
               onChange={event => setCollectFlux(event.target.checked)} /> Collecter les flux de biomasse
           </label>
-          <button type="button" className={graph.primary} disabled={!reference || pendingStep !== undefined}
+          <button type="button" className={graph.primary} disabled={!reference || !horizonValid || pendingStep !== undefined}
             onClick={() => void simulate()}>Simuler</button>
           {pendingStep !== undefined && <button type="button" onClick={cancel} disabled={cancelled}>Annuler</button>}
         </div>}
@@ -247,8 +257,11 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
       </label>
       {reference && coupled && <GuiersCoupledWorkspace reference={reference} links={links} sig={sig} reserves={reserves} />}
       {!coupled && <>
-      {runError && <p className={graph.notice} role="alert">Simulation indisponible. {runError}</p>}
-      {pendingStep !== undefined && !cancelled && <p role="status">Calcul natif en cours · pas de {pendingStep === 1 ? '1' : '0,1'} jour…</p>}
+      {!horizonValid && <p role="alert">Saisissez un horizon entier de 1 à {guiersReferenceHorizon} jours.</p>}
+      {runError && <p className={graph.notice} role="alert">Simulation indisponible. {runError}
+        {run && ' Le dernier résultat valide reste affiché.'}</p>}
+      {pendingStep !== undefined && !cancelled && <p role="status">Calcul natif en cours · pas de {String(pendingStep).replace('.', ',')} jour…</p>}
+      {stale && <p role="status">Résultat précédent sur {run.result.endDay} jours. Relancez la simulation pour appliquer la configuration modifiée.</p>}
       {cancelled && <p role="status">Simulation annulée.</p>}
       {reference && <SpatialFullscreen exclusive active label="Espace de simulation" className={styles.fullWorkspace}
         toolbarClassName={styles.fullscreenToolbar}>

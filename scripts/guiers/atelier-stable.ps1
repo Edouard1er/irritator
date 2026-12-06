@@ -6,6 +6,7 @@ param(
     [ValidateRange(1024, 65535)][int]$PortWeb = 3000,
     [ValidateRange(1024, 65535)][int]$PortApi = 3001,
     [string]$Runner = 'build-graphe-10f-r/runner/irritator-runner.exe',
+    [string]$RepertoireSessions,
     [string]$Node,
     [string]$PythonSIG
 )
@@ -94,9 +95,10 @@ try {
     if ($LASTEXITCODE) { throw 'Ressources de démonstration indisponibles ou altérées. Voir GUIDE_DEPANNAGE.md.' }
 
     if ($ArchivesSeules -and $Verifier) { return }
-    $sessionBase = Join-Path $web 'build-graphe-10f-r-sessions'
+    $sessionBase = if ($RepertoireSessions) { $RepertoireSessions } else { Join-Path $web 'build-graphe-10f-r-sessions' }
     $session = Join-Path $sessionBase ("{0}-{1}-{2}" -f (Get-Date -Format yyyyMMdd-HHmmss), $PortWeb, $PID)
     $null = New-Item -ItemType Directory -Force -Path $session
+    $session = (Resolve-Path -LiteralPath $session).Path
     Write-Host "Journaux : $session"
     if (!$ArchivesSeules) {
         $probe = Join-Path $web 'apps/api/src/services/guiers-workshop-probe.json'
@@ -118,6 +120,9 @@ try {
     $env:IRRITATOR_API_URL = "http://127.0.0.1:$PortApi"
     $env:NEXT_TELEMETRY_DISABLED = '1'
     if (!$ArchivesSeules) {
+        if ($RepertoireSessions) {
+            $null = New-Item -ItemType Junction -Path "$session/node_modules" -Target "$web/node_modules"
+        }
         & $Node $tsc -p "$web/apps/api/tsconfig.json" --outDir "$session/api" *> "$session/compilation-api.log"
         if ($LASTEXITCODE) { throw "Échec de l’émission de l’API. Voir $session/compilation-api.log." }
         $env:HOST = '127.0.0.1'

@@ -1,5 +1,6 @@
 import { coupledCellColumns, coupledShareColumns, type CoupledResult } from '../../../../packages/contracts/guiers-coupled';
 import { includeGuiersValue, type GuiersMetric, type GuiersScale } from './guiers-display';
+import { consultationDate } from './atelier-time';
 
 export const guiersMeasures = {
   biomass: { label: 'Biomasse', unit: 'kg' },
@@ -47,21 +48,27 @@ export function coupledMapScales(results: readonly MapSeries[]) {
   return { scales, fluxMaximum };
 }
 
-export function coupledTimeline(result: CoupledResult) {
+export function coupledTimeline(result: CoupledResult, interval = 0) {
   const events = new Map<number, Set<string>>();
   function add(day: number, label: string) {
     const labels = events.get(day) ?? new Set<string>();
     labels.add(label);
     events.set(day, labels);
   }
-  result.series.dates.forEach(day => add(day, 'Observation écologique'));
+  const end = result.activity.endDay;
+  const observed = new Set(result.series.dates);
   result.activity.boats.forEach(boat => boat.trips.forEach(trip =>
     trip.events.forEach(event => add(event.day, 'Navigation'))));
   const operations = { deploy: 'Pose', haul: 'Relève', remove: 'Retrait' };
   result.activity.events.forEach(event => add(event.day, operations[event.kind]));
+  result.recovery?.transfers.forEach(transfer => add(transfer.day, 'Transfert de captures'));
   result.activity.reserves?.configuration.reserves.forEach(reserve => {
     if (reserve.startDay <= result.activity.endDay) add(reserve.startDay, 'Fermeture · ' + reserve.name);
     if (reserve.endDay !== null && reserve.endDay <= result.activity.endDay) add(reserve.endDay, 'Réouverture · ' + reserve.name);
+  });
+  observed.forEach(day => {
+    if (!interval || day === 0 || day === end || events.has(day) || consultationDate(day, interval))
+      add(day, 'Observation écologique');
   });
   return { events, dates: [...events.keys()].sort((a, b) => a - b) };
 }

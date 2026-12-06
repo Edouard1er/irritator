@@ -1,0 +1,160 @@
+import { expect, test } from '@playwright/test';
+import type { CoupledResult } from '../../../../packages/contracts/guiers-coupled';
+import type { FishingResult } from '../../../../packages/contracts/guiers-fishing';
+import { openExperiment } from './logistic-workshop';
+
+test('11A · horizon et observation native, commandes focalisées, projection', async ({ page }, info) => {
+  test.setTimeout(90_000);
+  await page.goto('/guiers-natif');
+  const horizon = page.getByLabel('Horizon de simulation (jours)');
+  await horizon.fill('30');
+  await page.getByLabel('Pas d’observation écologique (jours)').selectOption('0.5');
+  const pending = page.waitForResponse(response => response.url().endsWith('/api/v2/graph-generic/run'));
+  await page.getByRole('button', { name: 'Simuler', exact: true }).click();
+  const response = await pending;
+  expect(response.ok(), await response.text()).toBe(true);
+  expect(response.request().postDataJSON().simulation).toMatchObject({ endDay: 30, sampleStepDay: 0.5 });
+  const result = await response.json();
+  expect(result).toMatchObject({ endDay: 30, sampleStepDay: 0.5, frameCount: 61, source: 'irritator-native' });
+
+  const reader = page.getByRole('region', { name: 'Commandes de lecture', exact: true });
+  const slider = reader.getByRole('slider');
+  await expect(slider).toHaveAttribute('max', '60');
+  await horizon.fill('17');
+  await expect(page.getByText(/Résultat précédent sur 30 jours/)).toBeVisible();
+  await horizon.press('r');
+  await expect(reader.getByRole('button', { name: 'Lecture' })).toBeVisible();
+
+  await reader.press('ArrowRight');
+  await expect(slider).toHaveValue('1');
+  await reader.press('ArrowLeft');
+  await expect(slider).toHaveValue('0');
+  await reader.press('End');
+  await expect(slider).toHaveValue('60');
+  await reader.press('Home');
+  await expect(slider).toHaveValue('0');
+
+  const speed = reader.getByLabel('Vitesse de lecture');
+  await expect(speed.locator('option:checked')).toHaveText('×1 · 1 s réelle = 5 j simulés');
+  for (const rate of ['5', '2.5', '1.25']) {
+    await speed.selectOption(rate);
+    await reader.press('Space');
+    await expect(reader.getByRole('button', { name: 'Pause' })).toBeVisible();
+    await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);
+    await reader.press('Space');
+    await expect(reader.getByRole('button', { name: 'Lecture' })).toBeVisible();
+    await reader.press('s');
+    await expect(slider).toHaveValue('0');
+  }
+  await reader.press('+');
+  await expect(speed).toHaveValue('2.5');
+  await reader.press('-');
+  await expect(speed).toHaveValue('1.25');
+  await reader.press('r');
+  await expect(reader.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await reader.getByRole('button', { name: 'Arrêt' }).click();
+  await expect(slider).toHaveValue('0');
+
+  await page.getByLabel('Activités de pêche et filets').check();
+  const fishing = page.getByRole('region', { name: 'Activités et filets' });
+  await fishing.getByLabel('Horizon de pêche (jours)').fill('30');
+  const fishingPending = page.waitForResponse('**/api/v2/guiers-fishing/run');
+  await fishing.getByRole('button', { name: 'Simuler la pêche', exact: true }).click();
+  const fishingResponse = await fishingPending;
+  expect(fishingResponse.ok(), await fishingResponse.text()).toBe(true);
+  const activity = await fishingResponse.json() as FishingResult;
+  expect(activity.endDay).toBe(30);
+  expect(activity.events.map(event => event.kind)).toEqual(['deploy', 'haul', 'remove']);
+  const fishingReader = page.getByRole('region', { name: 'Lecteur de pêche' });
+  await fishingReader.press('Space');
+  await expect(fishingReader.getByRole('button', { name: 'Pause pêche' })).toBeVisible();
+  await expect(reader.getByRole('button', { name: 'Lecture' })).toBeVisible();
+  await fishingReader.press('Space');
+  await expect(fishingReader.getByRole('button', { name: 'Lire les activités' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Plein écran · Carte', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
+  await reader.press('ArrowRight');
+  await expect(slider).toHaveValue('1');
+  await reader.getByText('Raccourcis clavier').click();
+  await page.screenshot({ path: info.outputPath('11a-plein-ecran-vitesses.png') });
+  await page.keyboard.press('Escape');
+  await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(false);
+});
+
+test('11A · réserve du lac entière, ancien programme et résultat conservé après refus', async ({ page }, info) => {
+  test.setTimeout(90_000);
+  await page.goto('/guiers-natif');
+  await page.getByLabel('Diffusion et pêche couplées').check();
+  await expect(page.getByRole('heading', { name: 'Croissance – Diffusion – Pêcherie' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mode atelier' }).click();
+  const run = page.getByRole('button', { name: 'Simuler le couplage' });
+  await expect(run).toBeEnabled();
+  await page.getByText('Gestion des réserves', { exact: false }).click();
+  await page.getByRole('button', { name: 'Créer une réserve' }).click();
+  const select = page.getByRole('button', { name: 'Sélectionner tout le lac' });
+  await select.click();
+  await expect(page.getByText('449 population(s) sélectionnée(s)', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-reserve-state="draft"]')).toHaveCount(449);
+  await expect(run).toBeDisabled();
+  await page.screenshot({ path: info.outputPath('11a-selecteur-lac.png'), fullPage: true });
+  await page.getByRole('button', { name: 'Effacer la sélection' }).click();
+  await expect(page.getByText('0 population(s) sélectionnée(s)', { exact: true })).toBeVisible();
+  await select.click();
+  await page.getByLabel('Nom de la réserve').fill('Protection du lac');
+  await page.getByRole('button', { name: 'Valider la réserve' }).click();
+
+  const scenario = page.getByRole('combobox', { name: 'Scénario', exact: true });
+  await scenario.selectOption('rest');
+  await page.getByLabel('Horizon (j)').fill('30');
+  await page.getByText('Paramètres scientifiques', { exact: true }).click();
+  await page.getByLabel('Pas d’observation écologique (jours)').selectOption('1');
+  const restPending = page.waitForResponse('**/api/v2/guiers-coupled/run');
+  await run.click();
+  const response = await restPending;
+  expect(response.ok(), await response.text()).toBe(true);
+  const body = response.request().postDataJSON();
+  expect(body.sampleStepDay).toBe(1);
+  expect(body.program.endDay).toBe(30);
+  expect(new Set(body.program.reserves.reserves[0].cellIds).size).toBe(449);
+  const result = await response.json() as CoupledResult;
+  expect(result.series.dates).toEqual(Array.from({ length: 31 }, (_, index) => index));
+  await expect(page.getByText(/Croissance désactivée · Diffusion activée · Pêcherie désactivée/).first()).toBeVisible();
+  const reader = page.getByRole('region', { name: 'Lecture de la simulation couplée' });
+  await expect(reader.getByLabel('Intervalle de consultation')).toHaveValue('1');
+  await reader.getByLabel('Intervalle de consultation').selectOption('5');
+  await reader.press('ArrowRight');
+  await expect(reader.getByRole('slider')).toHaveValue('5');
+  await page.screenshot({ path: info.outputPath('11a-reserve-totale-resultat.png'), fullPage: true });
+
+  await scenario.selectOption('S0');
+  const rejection = page.waitForResponse('**/api/v2/guiers-coupled/run');
+  await run.click();
+  const rejected = await rejection;
+  expect(rejected.status()).toBe(422);
+  expect(await rejected.json()).toMatchObject({ error: { code: 'ACTIVE_RESERVE' } });
+  await expect(page.getByRole('alert').filter({ hasText: 'dernier résultat valide' })).toBeVisible();
+  await expect(reader.getByRole('slider')).toHaveValue('5');
+  await page.screenshot({ path: info.outputPath('11a-refus-resultat-conserve.png'), fullPage: true });
+});
+
+test('11A · croissance sur H, lecture quotidienne et maintien du calcul précédent', async ({ page }, info) => {
+  test.setTimeout(100_000);
+  const panel = await openExperiment(page);
+  await panel.getByRole('combobox', { name: 'Mode de l’expérience' }).selectOption('guiers');
+  const horizon = panel.getByLabel('Horizon de simulation (jours)');
+  await horizon.fill('3');
+  await panel.getByRole('button', { name: 'Lancer la simulation native' }).click();
+  await expect(panel.getByText('Simulation native terminée')).toBeVisible({ timeout: 60_000 });
+  const reader = panel.getByRole('region', { name: 'Lecture temporelle de la croissance' });
+  await expect(reader.getByRole('slider')).toHaveValue('3');
+  await reader.press('Home');
+  await reader.press('ArrowRight');
+  await expect(reader.getByRole('slider')).toHaveValue('1');
+  const total = await panel.locator('[data-total-biomass]').getAttribute('data-total-biomass');
+  await horizon.fill('6');
+  await expect(panel.getByText(/Résultat précédent sur 3 jours/)).toBeVisible();
+  await expect(reader.getByRole('slider')).toHaveValue('1');
+  await expect(panel.locator('[data-total-biomass]')).toHaveAttribute('data-total-biomass', total!);
+  await panel.getByLabel('Carte de biomasse').screenshot({ path: info.outputPath('11a-croissance-h.png') });
+});

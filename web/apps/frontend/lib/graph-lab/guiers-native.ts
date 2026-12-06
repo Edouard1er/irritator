@@ -3,7 +3,7 @@ import { graphBudget, parseGenericGraphResult, parseGenericGraphV2, type Generic
 import { indexGuiersFlux, type GuiersLink } from './guiers-flux';
 import { includeGuiersValue, type GuiersScale } from './guiers-display';
 
-export type GuiersStep = 1 | 0.1;
+export type GuiersStep = 1 | 0.5 | 0.1;
 export type GuiersVariable = 'biomass' | 'density';
 type WaterGeometry = Exclude<GeoGeometry, { type: 'Point' }>;
 
@@ -18,7 +18,7 @@ export const guiersGeography = {
 const qualifiedCore = 'a09bea3375f675453a7bb34d80eef329bd82caa4a5de562ea467536b60b11bd4';
 const cellCount = 449;
 const edgeCount = 679;
-const horizon = 100;
+export const guiersReferenceHorizon = 100;
 
 export interface GuiersCell {
   id: string;
@@ -41,7 +41,7 @@ function isGuiersPosition(position: Position) {
 export function prepareGuiersReference(geography: unknown, configuration: unknown) {
   const request = parseGenericGraphV2(configuration);
   const { endDay, sampleStepDay, quantum } = request.simulation;
-  if (request.observationProfile !== 'spatial' || endDay !== horizon || sampleStepDay !== 1 ||
+  if (request.observationProfile !== 'spatial' || endDay !== guiersReferenceHorizon || sampleStepDay !== 1 ||
       quantum.unit !== 'kg/km2' || quantum.value !== 0.001 || request.populations.length !== cellCount ||
       request.edges.length !== edgeCount || request.populations.some(cell => cell.growthPerDay !== 0)) {
     throw new Error('Configuration de diffusion pure de référence invalide.');
@@ -91,9 +91,10 @@ export function prepareGuiersReference(geography: unknown, configuration: unknow
 
 export type GuiersReference = ReturnType<typeof prepareGuiersReference>;
 
-export function guiersRequest(reference: GuiersReference, step: GuiersStep, withFlux = false): GenericGraphV2 {
+export function guiersRequest(reference: GuiersReference, step: GuiersStep, withFlux = false,
+  endDay = guiersReferenceHorizon): GenericGraphV2 {
   return { ...reference.request, observationProfile: withFlux ? 'spatial-flux' : 'spatial',
-    simulation: { ...reference.request.simulation, sampleStepDay: step } };
+    simulation: { ...reference.request.simulation, endDay, sampleStepDay: step } };
 }
 
 // Keep the order of the qualified request when using the shared contract validator.
@@ -114,15 +115,16 @@ function orderById(rows: unknown, expected: readonly { id: string }[], label: st
   });
 }
 
-export function indexGuiersRun(reference: GuiersReference, input: unknown, step: GuiersStep, links?: readonly GuiersLink[]) {
-  const requested = guiersRequest(reference, step, links !== undefined);
+export function indexGuiersRun(reference: GuiersReference, input: unknown, step: GuiersStep,
+  links?: readonly GuiersLink[], endDay = guiersReferenceHorizon) {
+  const requested = guiersRequest(reference, step, links !== undefined, endDay);
   const raw = record(input);
   if (raw.observationProvenance === undefined) {
     throw new Error('Observations natives Spatial absentes. Activez IRRITATOR_SPATIAL_NATIVE_OBSERVATION=1 côté serveur.');
   }
   const configuration = record(raw.configuration);
   const { frameCount } = graphBudget(requested);
-  if (raw.beginDay !== 0 || raw.endDay !== horizon || raw.sampleStepDay !== step ||
+  if (raw.beginDay !== 0 || raw.endDay !== endDay || raw.sampleStepDay !== step ||
       raw.observationStepDay !== step || raw.frameCount !== frameCount) {
     throw new Error('Dates ou nombre d’observations incompatibles avec la grille demandée.');
   }

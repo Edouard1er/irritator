@@ -1,13 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { Play } from 'lucide-react';
 import { catalog } from '@contracts';
 import referenceData from '@/data/geography/guiers-metric-reference.json';
 import { errorText } from '@/lib/api/client';
 import { hasLocalGuiersPerimeter, hasLocalGuiersProfile, localGuiersJson } from '@/lib/api/local-guiers';
 import { runLakeBatch } from '@/lib/simulation/spatial-experiment';
 import { GeoAtlasMap, type AtlasMapLayers } from '@/components/territory/geo-atlas-map';
+import { PlaybackControls } from '@/components/graph-lab/playback-controls';
+import { observationDates } from '@/lib/graph-lab/atelier-time';
 import {
   guiersGrid, guiersIdentity, guiersResolutions, parseGuiersCandidate, type GuiersCandidate,
   type GuiersConfiguration, type GuiersExperimentPerimeter, type GuiersGrid, type GuiersReference,
@@ -140,7 +142,7 @@ export function GuiersLogisticExperiment({ active }: { active: boolean }) {
         </select></label>
         <dl className={styles.metrics} aria-label="Domaine géographique">
           <div><dt>Surface en eau</dt><dd data-area-m2={domain.grid.areaM2}>{area.format(domain.grid.areaM2 / 1e6)} km²</dd></div>
-          <div><dt>Cellules actives</dt><dd data-active-cells={domain.grid.cells.length}>{format.format(domain.grid.cells.length)}</dd></div>
+          <div><dt>Nombre total de cellules</dt><dd data-active-cells={domain.grid.cells.length}>{format.format(domain.grid.cells.length)}</dd></div>
         </dl>
       </div>
       {references.warnings.map(message => <p key={message} role="alert">{message}</p>)}
@@ -203,6 +205,8 @@ function ExperimentRun({ active, domain, parameters, setParameters }: {
   const [result, setResult] = useState<ResultState>({});
   const [day, setDay] = useState(0);
   const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [restartCount, setRestartCount] = useState(0);
   const [selected, setSelected] = useState('');
   const [showGrid, setShowGrid] = useState(true);
   const [showParts, setShowParts] = useState(false);
@@ -226,19 +230,32 @@ function ExperimentRun({ active, domain, parameters, setParameters }: {
   }, [grid, parameters]);
   const current = result.current, comparison = result.comparison;
   const horizon = current?.data.parameters.days;
+  const calculated = current?.data.parameters;
+  const stale = calculated && (Object.keys(parameters) as (keyof Parameters)[]).some(key =>
+    calculated[key] !== parameters[key]);
+  const displayedCells = useMemo(() => calculated && guiersLogisticCells(grid, calculated), [grid, calculated]) ?? preview.cells;
   useEffect(() => { if (!active) setPlaying(false); }, [active]);
   useEffect(() => {
     if (!active || !playing || horizon === undefined || day >= horizon) return;
     const timer = window.setTimeout(() => {
       setDay(day + 1);
       if (day + 1 === horizon) setPlaying(false);
-    }, 300);
+    }, 300 / speed);
     return () => window.clearTimeout(timer);
-  }, [active, day, horizon, playing]);
+  }, [active, day, horizon, playing, speed, restartCount]);
+  function seek(nextDay: number) {
+    setPlaying(false);
+    setDay(nextDay);
+  }
+  function restart() {
+    setDay(0);
+    setPlaying(true);
+    setRestartCount(count => count + 1);
+  }
 
   const index = grid.cells.findIndex(cell => cell.id === selected);
   const cell = grid.cells[index];
-  const biology: ModelCell | undefined = preview.cells?.[index];
+  const biology: ModelCell | undefined = displayedCells?.[index];
   const localMass = biology && (current ? sampleAt(current, index, day) : biology.initial);
   const initialMass = useMemo(() => preview.cells?.reduce((sum, member) => sum + member.initial, 0), [preview.cells]);
   const total = current?.totals[day] ?? initialMass;
@@ -269,8 +286,8 @@ function ExperimentRun({ active, domain, parameters, setParameters }: {
     removed: showCut ? domain.removed : undefined, cut: showCut ? domain.cut : undefined,
     mask: showCut ? domain.mask : undefined, clipAreasToWater: configuration === 'HP_PLUS',
     cells: shapes, waterParts: showParts ? graph?.nodes : undefined, waterLinks: links,
-    density: preview.cells && shapes.map((shape, i) => {
-      const member = preview.cells![i]!;
+    density: displayedCells && shapes.map((shape, i) => {
+      const member = displayedCells[i]!;
       const mass = current ? sampleAt(current, i, day) : member.initial;
       return { ...shape, fill: fill(mass / member.capacity), kgM2: mass / grid.cells[i]!.waterAreaM2 };
     }),
@@ -299,7 +316,10 @@ function ExperimentRun({ active, domain, parameters, setParameters }: {
   }
 
   function edit(next: Partial<Parameters>) {
-    reset();
+    controller.current?.abort();
+    controller.current = undefined;
+    setPlaying(false);
+    setResult(({ current, comparison }) => ({ current, comparison }));
     setParameters({ ...parameters, ...next });
   }
 
@@ -317,11 +337,11 @@ function ExperimentRun({ active, domain, parameters, setParameters }: {
   }
 
   async function simulate(target: 'current' | 'comparison') {
-    if (controller.current || !preview.cells) return;
+    if (controller.current || !preview.cells || (target === 'comparison' && stale)) return;
     const abort = new AbortController();
     controller.current = abort;
     setPlaying(false);
-    setResult(value => target === 'current' ? { running: target } : { current: value.current, running: target });
+    setResult(value => ({ ...value, running: target, error: undefined }));
     const inputs = target === 'current' ? parameters : { ...parameters, distribution: 'density' as const };
     try {
       const data: GuiersLogisticResult = domain.profile ? await localGuiersJson('run',
@@ -337,7 +357,7 @@ function ExperimentRun({ active, domain, parameters, setParameters }: {
       setResult(value => target === 'current' ? { current: run } : { current: value.current, comparison: run });
       if (target === 'current') setDay(inputs.days);
     } catch (cause) {
-      if (!abort.signal.aborted) setResult(value => ({ current: value.current, error: errorText(cause) }));
+      if (!abort.signal.aborted) setResult(value => ({ ...value, running: undefined, error: errorText(cause) }));
     } finally {
       if (controller.current === abort) controller.current = undefined;
     }
@@ -377,7 +397,8 @@ function ExperimentRun({ active, domain, parameters, setParameters }: {
         {(current || result.running) && <button onClick={reset}>Réinitialiser la simulation</button>}
         <span role="status">{result.running ? 'Calcul natif en cours…' : current ? 'Simulation native terminée' : 'Distribution initiale'}</span>
       </div>
-      {result.error && <p className={styles.notice} role="alert">{result.error}</p>}
+      {result.error && <p className={styles.notice} role="alert">{result.error}{current && ' Le dernier résultat valide reste affiché.'}</p>}
+      {stale && <p role="status">Résultat précédent sur {horizon} jours. Relancez la simulation pour appliquer la configuration modifiée.</p>}
     </section>
 
     <div className={styles.workspace}>
@@ -405,19 +426,19 @@ function ExperimentRun({ active, domain, parameters, setParameters }: {
           {[0, 0.5, 1, 1.1].map(value => <li key={value}><i style={{ background: fill(value) }} />
             {value > 1 ? '> 100 %' : ratioFormat.format(value)}</li>)}
         </ul>
-        <div className={styles.actions} role="group" aria-label="Lecture temporelle">
-          <button disabled={!current} onClick={() => {
-            if (!playing && day === horizon) setDay(0);
-            setPlaying(!playing);
-          }}>{playing ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-            {playing ? 'Pause' : 'Lire'}</button>
-          <button disabled={!current} onClick={() => { setPlaying(false); setDay(0); }}>
-            <RotateCcw size={16} aria-hidden="true" /> Remettre au jour 0</button>
+        {horizon !== undefined ? <PlaybackControls label="Lecture temporelle de la croissance" end={horizon}
+          dates={observationDates(0, horizon, 1)} speed={speed} nominal={1} minutesPerUnit={4800} onSpeed={setSpeed}
+          play="Lire" beginLabel="Remettre au jour 0" toolbarClassName={styles.actions}
+          clock={{ day, playing, seek, restart, toggle: () => {
+            if (!playing && day === horizon) restart();
+            else setPlaying(!playing);
+          } }}>
           <label className={styles.scrubber}>Jour de simulation <input aria-label="Jour de simulation" type="range" min="0"
-            max={horizon ?? 1} value={day} disabled={!current}
-            onChange={event => { setPlaying(false); setDay(event.target.valueAsNumber); }} /></label>
-          <output data-day={day}>Jour {day} / {horizon ?? parameters.days}</output>
-        </div>
+            max={horizon} value={day} onChange={event => seek(event.target.valueAsNumber)} /></label>
+          <output data-day={day}>Jour {day} / {horizon}</output>
+        </PlaybackControls> : <label className={styles.scrubber}>Jour de simulation
+          <input type="range" min={0} max={1} value={0} disabled />
+        </label>}
       </section>
 
       <section className={styles.card} aria-labelledby="guiers-results-heading">
@@ -452,18 +473,18 @@ function ExperimentRun({ active, domain, parameters, setParameters }: {
           {graph.version} · {format.format(graph.nodes.length)} parties · {format.format(graph.edges.length)} interfaces.
         </p>}
         {current && <div className={styles.series}>
-          <LogisticTrajectoryPlot label="Trajectoire de biomasse totale" start={0} end={parameters.days} time={day}
+          <LogisticTrajectoryPlot label="Trajectoire de biomasse totale" start={0} end={current.data.parameters.days} time={day}
             tokenMass="kg" tokenTime="j" series={[current, ...(comparison ? [comparison] : [])].map((run, i) => ({
               name: distributionLabels[run.data.parameters.distribution ?? 'density'], current: run.totals[day],
               points: run.totals.map((value, time) => ({ time, value })), color: i === 0 ? '#17655e' : '#9d4a16',
               dash: i === 0 ? 'solid' : 'dash',
             }))} />
-          {cell && <LogisticTrajectoryPlot label="Trajectoire de biomasse locale" start={0} end={parameters.days} time={day}
+          {cell && <LogisticTrajectoryPlot label="Trajectoire de biomasse locale" start={0} end={current.data.parameters.days} time={day}
             tokenMass="kg" tokenTime="j" series={[{ name: cell.id, current: localMass, points: current.data.cells[index]!.samples,
               color: '#17655e', dash: 'solid' }]} />}
           {comparison ? <p data-comparison-total={comparison.totals[day]}>Densité uniforme au jour {day} ·
             {' '}{format.format(comparison.totals[day]!)} kg (courbe en tirets).</p> :
-            parameters.distribution !== 'density' && <button disabled={!!result.running} onClick={() => void simulate('comparison')}>
+            parameters.distribution !== 'density' && <button disabled={!!result.running || stale} onClick={() => void simulate('comparison')}>
               Comparer à la densité uniforme
             </button>}
         </div>}

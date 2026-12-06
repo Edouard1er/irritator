@@ -19,7 +19,7 @@ test('affiche et anime les deux grilles réellement collectées dans le lac de G
   const legend = page.getByRole('region', { name: 'Légende cartographique' });
   const stats = page.getByLabel('Indicateurs globaux');
   const simulate = page.getByRole('button', { name: 'Simuler', exact: true });
-  const grid = page.getByLabel('Dates à collecter');
+  const grid = page.getByLabel('Pas d’observation écologique (jours)');
   const requestCount = () => requests.filter(url => url.endsWith('/api/v2/graph-generic/run')).length;
   async function locate(id: string) {
     await cellId.fill(id);
