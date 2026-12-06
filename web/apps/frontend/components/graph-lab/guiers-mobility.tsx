@@ -11,6 +11,8 @@ import { usePlayback } from '@/lib/graph-lab/use-playback';
 import type { Position } from '../../../../packages/contracts/geo-atlas';
 import type { BoatResult, MobilityRequest, MobilityResult, NavigationEdge, NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
 import { mobilityLimits } from '../../../../packages/contracts/guiers-mobility';
+import { resolveGuiersPortChoice, type GuiersPort } from '../../../../packages/contracts/guiers-ports';
+import { GuiersPortOptions } from './guiers-ports';
 import { PlaybackControls } from './playback-controls';
 import graphStyles from './graph-lab.module.css';
 import styles from './guiers-mobility.module.css';
@@ -23,7 +25,7 @@ const eventName = {
 };
 const kmText = (metres: number) => `${formatGuiersNumber(metres / 1000)} km`;
 
-export function useGuiersMobility(reserves?: ReserveConfiguration) {
+export function useGuiersMobility(reserves?: ReserveConfiguration, loadNetwork = false) {
   const [visible, setVisible] = useState(false);
   const [showNetwork, setShowNetwork] = useState(false);
   const [network, setNetwork] = useState<NavigationGraph>();
@@ -47,7 +49,7 @@ export function useGuiersMobility(reserves?: ReserveConfiguration) {
   const boat = result?.boats.find(boat => boat.id === selectedId);
 
   useEffect(() => {
-    if (!visible || network) return;
+    if ((!visible && !loadNetwork) || network) return;
     const controller = new AbortController();
     requestApiJson(`${endpoint}/graph`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) })
       .then(value => {
@@ -59,7 +61,7 @@ export function useGuiersMobility(reserves?: ReserveConfiguration) {
         setNetwork(data);
       }).catch(failure => { if (!controller.signal.aborted) setError(errorText(failure)); });
     return () => controller.abort();
-  }, [visible, network]);
+  }, [visible, network, loadNetwork]);
 
   useEffect(() => () => pending.current?.abort(), []);
 
@@ -115,15 +117,24 @@ export function useGuiersMobility(reserves?: ReserveConfiguration) {
 
 type Mobility = ReturnType<typeof useGuiersMobility>;
 
-export function GuiersMobilityControls({ mobility, ecologicalDay }: { mobility: Mobility; ecologicalDay?: number | undefined }) {
+export function GuiersMobilityControls({ mobility, ecologicalDay, ports }: {
+  mobility: Mobility; ecologicalDay?: number | undefined; ports: readonly GuiersPort[];
+}) {
   const { network, result, dates, clock, end, error, requestPending } = mobility;
+  const [round, setRound] = useState(true);
+  const [fleet, setFleet] = useState(false);
+  const [portError, setPortError] = useState(false);
+  const originType = round || fleet ? 'both' : 'boarding';
+  const destinationType = fleet ? 'both' : 'landing';
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!network || !validHorizon(mobility.horizon, 1e-6, mobilityLimits.days)) return;
     const form = new FormData(event.currentTarget);
-    const origin = String(form.get('origin'));
-    const destination = String(form.get('destination'));
+    const origin = resolveGuiersPortChoice(String(form.get('origin')), ports, originType, network, network.sites);
+    const destination = resolveGuiersPortChoice(String(form.get('destination')), ports, destinationType, network, network.sites);
+    setPortError(!origin || !destination);
+    if (!origin || !destination) return;
     const boats = [{
       id: 'P01', origin, destination, speedKmh: Number(form.get('speed')),
       startDay: 0, waitDay: Number(form.get('wait')) / 1440, roundTrip: form.has('round'),
@@ -140,23 +151,26 @@ export function GuiersMobilityControls({ mobility, ecologicalDay }: { mobility: 
     {error && <p role="alert">{error}{result && ' Le dernier résultat valide reste affiché.'}</p>}
     {mobility.conflict && <GuiersReserveConflict conflict={mobility.conflict} />}
     {!network && !error && <p role="status">Chargement du graphe de navigation…</p>}
-    {network && <form onSubmit={submit} onChange={mobility.edit} className={styles.form}>
-      <label>Départ expérimental
+    {network && <form onSubmit={submit} onChange={() => { setPortError(false); mobility.edit(); }} className={styles.form}>
+      <label>Départ expérimental ou port
         <select name="origin" defaultValue={network.sites[0]!.id}>
           {network.sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
+          <GuiersPortOptions ports={ports} usage={originType} graph={network} sites={network.sites} />
         </select>
       </label>
       <label>Destination
         <select name="destination" defaultValue={network.sites[1]!.id}>
           {network.sites.map(site => <option key={site.id} value={site.id}>{site.name}</option>)}
+          <GuiersPortOptions ports={ports} usage={destinationType} graph={network} sites={network.sites} />
         </select>
       </label>
       <label>Vitesse simulée (km/h)<input name="speed" type="number" min={0.01} max={100} step="any" defaultValue={6} required /></label>
       <label>Attente (min)<input name="wait" type="number" min={0} max={120} step={1} defaultValue={10} required /></label>
       <label>Horizon de mobilité (jours)<input type="number" required min={1e-6} max={mobilityLimits.days} step="any"
         value={mobility.horizon} onChange={event => mobility.setHorizon(event.target.value)} /></label>
-      <label className={styles.check}><input name="round" type="checkbox" defaultChecked /> Aller-retour</label>
-      <label className={styles.check}><input name="fleet" type="checkbox" /> Plusieurs pirogues</label>
+      <label className={styles.check}><input name="round" type="checkbox" checked={round} onChange={event => setRound(event.target.checked)} /> Aller-retour</label>
+      <label className={styles.check}><input name="fleet" type="checkbox" checked={fleet} onChange={event => setFleet(event.target.checked)} /> Plusieurs pirogues</label>
+      {portError && <p role="alert">Choisissez un départ et une destination utilisables pour ce trajet.</p>}
       <button className={graphStyles.primary} disabled={requestPending}>Simuler les déplacements</button>
       {requestPending && <button type="button" onClick={mobility.cancel}>Annuler les déplacements</button>}
     </form>}

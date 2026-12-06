@@ -54,8 +54,10 @@ test('8B-SIG importe H+, inspecte les couches et préserve le couplage dans les 
   for (const name of ['native-sig-local.json', 'native-sig-synthetic.json', 'candidate-local-v2.json']) {
     expect((await page.request.get(`/geography/${name}`)).status()).toBe(404);
   }
-  await expect(page.getByText('Couches complémentaires non chargées.')).toBeVisible();
   const file = await showImport(page);
+  const remove = page.getByRole('button', { name: 'Retirer le paquet de la session' });
+  await remove.click();
+  await expect(page.getByText('Couches complémentaires non chargées.')).toBeVisible();
   await file.setInputFiles(wrap(raw, p => { p.target.partsSha256 = '0'.repeat(64); }));
   await expect(page.getByRole('region', { name: 'Référentiel SIG complémentaire' }).getByRole('alert'))
     .toContainText('Référentiel H natif');
@@ -157,8 +159,6 @@ test('8B-SIG importe H+, inspecte les couches et préserve le couplage dans les 
   await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(false);
   await page.getByRole('button', { name: 'Mode atelier' }).click();
   await expect(map.getByText(/Données synthétiques/)).toBeVisible();
-  const viewport = page.viewportSize()!;
-  await page.setViewportSize({ ...viewport, height: 1800 });
   await page.getByRole('button', { name: 'Plein écran · Espace de simulation', exact: true }).click();
   const exit = page.getByRole('button', { name: 'Quitter le plein écran · Espace de simulation', exact: true });
   await expect(exit).toBeVisible();
@@ -167,7 +167,6 @@ test('8B-SIG importe H+, inspecte les couches et préserve le couplage dans les 
   await expect(typha).toBeChecked();
   await page.screenshot({ path: join(shots, '05-synthetique-espace-plein-ecran-atelier.png') });
   await exit.click();
-  await page.setViewportSize(viewport);
   await page.getByRole('button', { name: 'Mode atelier' }).click();
   await showImport(page);
   await page.getByRole('button', { name: 'Retirer le paquet de la session' }).click();

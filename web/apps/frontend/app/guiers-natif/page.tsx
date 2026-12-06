@@ -8,5 +8,6 @@ export const metadata: Metadata = {
 
 export default async function GuiersNativePage({ searchParams }: { searchParams: Promise<{ atelier?: string }> }) {
   const { atelier } = await searchParams;
-  return <GuiersNativeWorkspace workshopOpen={atelier === '1'} archivesOnly={process.env.GUIERS_10F_ARCHIVES_ONLY === '1'} />;
+  return <GuiersNativeWorkspace workshopOpen={atelier === '1'} archivesOnly={process.env.GUIERS_10F_ARCHIVES_ONLY === '1'}
+    autoPresentation={process.env.GUIERS_11B_DISABLE_DEFAULT_SIG !== '1'} />;
 }

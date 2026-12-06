@@ -10,11 +10,27 @@ import styles from './guiers-native.module.css';
 const villageName = (village: NonNullable<GuiersNativeSig['villages']>[number]) => village.properties.name || village.id;
 const coordinate = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 7, useGrouping: false });
 const villageSearch = (name: string) => name.toLocaleLowerCase('fr').normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '');
+const presentationFile = '/geography/guiers-sig-villages-presentation-corrige.json';
+const presentationFileHash = 'b0489757f85cd47d66b3b1b6d1fd63554d0a8151c2d8dfd6f5a08b89c7757f9e';
+const presentationPayloadHash = '061fc7c1393d96f385834cc08bb3d9788a4bdd0921e87b3dbd3da0b261e66895';
+const indicativeVillages = 'Villages de présentation — positions indicatives.';
 
-export function useGuiersNativeSig(reference: GuiersReference | undefined) {
+async function readPresentation(reference: GuiersReference) {
+  const response = await fetch(presentationFile, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const bytes = await response.arrayBuffer();
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  const hex = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+  if (hex !== presentationFileHash) throw new Error('Empreinte du fichier incorrecte.');
+  return parseGuiersNativeSig(new TextDecoder('utf-8', { fatal: true }).decode(bytes), reference.byId);
+}
+
+export function useGuiersNativeSig(reference: GuiersReference | undefined, autoPresentation = false) {
   const [active, setActive] = useState<GuiersNativeSig>();
   const [preview, setPreview] = useState<GuiersNativeSig>();
   const [error, setError] = useState('');
+  const [presentationError, setPresentationError] = useState(false);
+  const [loadingPresentation, setLoadingPresentation] = useState(false);
   const [reading, setReading] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [selected, setSelected] = useState<string>();
@@ -23,6 +39,44 @@ export function useGuiersNativeSig(reference: GuiersReference | undefined) {
   const [showAreas, setShowAreas] = useState(false);
   const [showNames, setShowNames] = useState(true);
   const version = useRef(0);
+  const presentation = useRef<{ reference: GuiersReference; promise: Promise<GuiersNativeSig> } | undefined>(undefined);
+  const sessionChoice = useRef(false);
+
+  function applyPackage(next: GuiersNativeSig) {
+    setActive(next);
+    setPreview(undefined);
+    setSelected(undefined);
+    setFocus(undefined);
+    setShowPoints(Boolean(next.villages));
+    setShowAreas(Boolean(next.typha));
+    setShowNames(true);
+  }
+
+  function presentationFor(ready: GuiersReference) {
+    if (presentation.current?.reference !== ready) {
+      const promise = readPresentation(ready).catch(error => {
+        if (presentation.current?.promise === promise) presentation.current = undefined;
+        throw error;
+      });
+      presentation.current = { reference: ready, promise };
+    }
+    return presentation.current.promise;
+  }
+
+  useEffect(() => {
+    if (!reference || !autoPresentation || sessionChoice.current) return;
+    const token = version.current;
+    let current = true;
+    setLoadingPresentation(true);
+    void presentationFor(reference).then(next => {
+      if (current && token === version.current) applyPackage(next);
+    }).catch(() => {
+      if (current && token === version.current) setPresentationError(true);
+    }).finally(() => {
+      if (current && token === version.current) setLoadingPresentation(false);
+    });
+    return () => { current = false; };
+  }, [reference, autoPresentation]);
 
   useEffect(() => {
     function update() { setFullscreen(Boolean(document.fullscreenElement)); }
@@ -42,7 +96,9 @@ export function useGuiersNativeSig(reference: GuiersReference | undefined) {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file || !reference) return;
+    sessionChoice.current = true;
     const token = ++version.current;
+    setLoadingPresentation(false);
     setPreview(undefined);
     setError('');
     setReading(true);
@@ -60,17 +116,15 @@ export function useGuiersNativeSig(reference: GuiersReference | undefined) {
 
   function activate() {
     if (!preview) return;
-    setActive(preview);
-    setPreview(undefined);
-    setSelected(undefined);
-    setFocus(undefined);
-    setShowPoints(Boolean(preview.villages));
-    setShowAreas(Boolean(preview.typha));
-    setShowNames(true);
+    applyPackage(preview);
+    setPresentationError(false);
   }
 
   function remove() {
+    sessionChoice.current = true;
     ++version.current;
+    setLoadingPresentation(false);
+    setPresentationError(false);
     setReading(false);
     setActive(undefined);
     setPreview(undefined);
@@ -81,8 +135,28 @@ export function useGuiersNativeSig(reference: GuiersReference | undefined) {
     setError('');
   }
 
+  async function restorePresentation() {
+    if (!reference) return;
+    sessionChoice.current = true;
+    const token = ++version.current;
+    setReading(false);
+    setPreview(undefined);
+    setError('');
+    setPresentationError(false);
+    setLoadingPresentation(true);
+    try {
+      const next = await presentationFor(reference);
+      if (token === version.current) applyPackage(next);
+    } catch {
+      if (token === version.current) setPresentationError(true);
+    } finally {
+      if (token === version.current) setLoadingPresentation(false);
+    }
+  }
+
   return { active, preview, error, focus, selected, showNames, showPoints, showAreas, reading, fullscreen,
     points, areas, readFile, activate, remove, setSelected, setShowPoints, setShowAreas, setShowNames,
+    presentationError, loadingPresentation, restorePresentation,
     clearFocus: () => setFocus(undefined), cancelPreview: () => setPreview(undefined),
     locateVillage: (village: NonNullable<GuiersNativeSig['villages']>[number]) => {
       setSelected(village.id);
@@ -113,14 +187,25 @@ export function GuiersSigControls({ sig, view, ready }: { sig: SigState; view: S
       <label className={styles.boundaries}><input type="checkbox" checked={Boolean(active?.villages && sig.showPoints)}
         disabled={!active?.villages} onChange={event => sig.setShowPoints(event.target.checked)} /> Villages</label>
       <label className={styles.boundaries}><input type="checkbox" checked={Boolean(active?.villages && sig.showNames)}
-        disabled={!active?.villages || !sig.showPoints} onChange={event => sig.setShowNames(event.target.checked)} /> Noms des villages</label>
+        disabled={!active?.villages} onChange={event => sig.setShowNames(event.target.checked)} /> Noms des villages</label>
       <label className={styles.boundaries}><input type="checkbox" checked={Boolean(active?.typha && sig.showAreas)}
         disabled={!active?.typha} onChange={event => sig.setShowAreas(event.target.checked)} /> Zones de Typha</label>
     </div>
     {restricted ? <p>Présentation des couches locales non autorisée pour ce paquet.</p>
-      : active ? <p>{active.authorization.mode === 'synthetic' ? 'Données synthétiques · recette 8B-SIG.' : 'Données candidates · usage local.'}
-        {!active.villages && ' Villages indisponibles.'}{!active.typha && ' Typha indisponible.'}</p>
+      : active ? <p>{active.sha256 === presentationPayloadHash ? indicativeVillages :
+        active.authorization.mode === 'synthetic' ? 'Données synthétiques · recette 8B-SIG.' : 'Données candidates · usage local.'}
+        {!active.villages && ' Villages indisponibles.'}{active.typha ? ' Typha théorique · géométries illustratives.' : ' Typha indisponible.'}</p>
         : <p>Couches complémentaires non chargées.</p>}
+    {sig.loadingPresentation && <p role="status">Vérification des couches de présentation…</p>}
+    {sig.presentationError && <p role="alert">Couches de présentation indisponibles. Les simulations restent accessibles.</p>}
+    {active?.typha && <details><summary>Provenance de la végétation</summary>
+      <p>Typha théorique · couche illustrative fournie avec le paquet SIG.</p>
+      <p>Végétation aquatique générique · fonds documentaires, couche vectorielle indisponible.</p>
+      <p>Typha identifié sur le terrain ou par une source spécifique · couche indisponible.</p>
+      <SourceReading source={active.sources.tipha_theoric!} />
+    </details>}
+    {!protectedMode && <button type="button" disabled={!ready || sig.loadingPresentation}
+      onClick={() => void sig.restorePresentation()}>Revenir aux couches de présentation par défaut</button>}
     {!protectedMode && <details>
       <summary>Importer les couches locales</summary>
       <label>Paquet SIG pour H natif <input type="file" accept=".json,application/json" disabled={!ready}
@@ -157,7 +242,8 @@ function SourceReading({ source }: { source: NonNullable<GuiersNativeSig['source
 export function GuiersSigLegend({ sig, view }: { sig: SigState; view: SigView }) {
   if (!(view.active?.villages && sig.showPoints) && !(view.active?.typha && sig.showAreas)) return null;
   return <div className={styles.layerLegend} aria-label="Légende des couches géographiques">
-    {view.active?.villages && sig.showPoints && <span><i className={styles.villageKey} /> Villages</span>}
+    {view.active?.villages && sig.showPoints && <span><i className={styles.villageKey} />
+      {view.active.sha256 === presentationPayloadHash ? 'Villages · positions indicatives' : 'Villages'}</span>}
     {view.active?.typha && sig.showAreas && <span><i className={styles.typhaKey} /> Typha théorique</span>}
   </div>;
 }

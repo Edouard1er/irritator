@@ -21,6 +21,7 @@ import { modelDescriptions, policyDescriptions, readWorkshopRequest, workshopAcc
 import { GuiersFishingOverlay } from './guiers-fishing';
 import { GuiersLegend } from './guiers-native-readings';
 import { guiersSigView, GuiersSigControls, GuiersSigLegend, type SigState } from './guiers-native-sig';
+import { GuiersPortLayers, GuiersPortLegend, portMapLayer, type PortsState } from './guiers-ports';
 import { GuiersValue } from './guiers-value';
 import { WorkshopComparison, WorkshopFisher, WorkshopTrace } from './guiers-workshop-readings';
 import { PlaybackControls } from './playback-controls';
@@ -67,8 +68,8 @@ function EconomyForm({ accounts, onChange }: {
   </fieldset>);
 }
 
-export function GuiersWorkshop({ reference, links, sig, archivesOnly }: {
-  reference: GuiersReference; links: GuiersLink[] | undefined; sig: SigState; archivesOnly: boolean;
+export function GuiersWorkshop({ reference, links, sig, ports, archivesOnly }: {
+  reference: GuiersReference; links: GuiersLink[] | undefined; sig: SigState; ports: PortsState; archivesOnly: boolean;
 }) {
   const [scientific, setScientific] = useState(false);
   const [variant, setVariant] = useState('zone-P2');
@@ -326,10 +327,12 @@ export function GuiersWorkshop({ reference, links, sig, archivesOnly }: {
         <div className={styles.actions}>
           <label><input type="checkbox" checked={flux} disabled={!physical || !links} onChange={event => setFlux(event.target.checked)} /> Flux de poissons</label>
           {scientific && <GuiersSigControls sig={sig} view={guides} ready />}
+          <GuiersPortLayers ports={ports} />
         </div>
         <GeoAtlasMap features={[]} {...(selected ? { selected } : {})} onSelect={setSelected} simulation={{
           cells: reference.cells, showBoundaries: true, focus: guides.active ? sig.focus : undefined,
           geography: guides.geography, geographyRestricted: guides.restricted, reserves,
+          ports: portMapLayer(ports),
           fill: id => {
             const cell = index.get(id);
             return physical && cell !== undefined ? guiersColor(coupledCellValue(physical, frame, cell, 1), scales.scales.density, 'density') : undefined;
@@ -350,6 +353,7 @@ export function GuiersWorkshop({ reference, links, sig, archivesOnly }: {
         {scientific && physical && selectedExchange !== undefined &&
           <p>{exchangeId} · Flux orienté <GuiersValue value={physical.series.flux[frame * physical.edges.length + selectedExchange]} unit="kg/j" /></p>}
         <GuiersSigLegend sig={sig} view={guides} />
+        <GuiersPortLegend ports={ports} />
       </div>
     </SpatialFullscreen>
     {result && <>

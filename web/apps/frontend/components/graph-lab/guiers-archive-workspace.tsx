@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
 import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
+import { GuiersSigControls, GuiersSigInspection, GuiersSigLegend, guiersSigView, type SigState } from './guiers-native-sig';
+import { GuiersPortLayers, GuiersPortLegend, portMapLayer, type PortsState } from './guiers-ports';
 import {
   archiveCatalog, archiveCell, archiveReadings, fetchArchive, indexArchive, productionMagnitude, readArchive, signedProductionColor,
   workshopCatalog, type IndexedArchive, type LoadedArchive,
@@ -40,8 +42,8 @@ const fleet = ['H-S0', 'H-S1', 'H-S2'];
 const labels = { strict: 'Qualification stricte', ecological: 'Qualification écologique',
   rejected: 'Résultat rejeté', unqualified: 'Configuration non qualifiée' };
 
-export function GuiersArchiveWorkspace({ reference, links, economyOpen }: {
-  reference: GuiersReference; links: GuiersLink[] | undefined; economyOpen: boolean;
+export function GuiersArchiveWorkspace({ reference, links, economyOpen, sig, ports }: {
+  reference: GuiersReference; links: GuiersLink[] | undefined; economyOpen: boolean; sig: SigState; ports: PortsState;
 }) {
   const [selected, setSelected] = useState('H-S0');
   const [comparison, setComparison] = useState<string[]>();
@@ -139,7 +141,7 @@ export function GuiersArchiveWorkspace({ reference, links, economyOpen }: {
       setRetry(value => value + 1);
     }}>Réessayer</button></p> : <p role="status">Ouverture des archives locales…</p>)}
     {loaded && <ArchiveView key={ids.join('/')} archives={archives} selected={selected}
-      select={setSelected} scientific={scientific} reference={reference} links={links}
+      select={setSelected} scientific={scientific} reference={reference} links={links} sig={sig} ports={ports}
       economyOpen={economyOpen} economicParameters={economicParameters} setEconomicParameters={setEconomicParameters} />}
     {scientific && <details className={styles.coupledScience}>
       <summary>Diagnostic scientifique · configurations écartées</summary>
@@ -157,11 +159,13 @@ const layerLabels: Record<Layer, string> = {
   production: 'Production biologique nette cumulée',
 };
 
-function ArchiveView({ archives, selected, select, scientific, reference, links, economyOpen, economicParameters, setEconomicParameters }: {
+function ArchiveView({ archives, selected, select, scientific, reference, links, economyOpen, economicParameters, setEconomicParameters, sig, ports }: {
   archives: LoadedArchive[]; selected: string; select: (id: string) => void; scientific: boolean;
   reference: GuiersReference; links: GuiersLink[] | undefined;
   economyOpen: boolean; economicParameters: EconomicParameters; setEconomicParameters: (value: EconomicParameters) => void;
+  sig: SigState; ports: PortsState;
 }) {
+  const sigView = guiersSigView(sig);
   const runs = useMemo(() => archives.map(indexArchive), [archives]);
   const run = runs.find(row => row.entry.id === selected)!;
   const raw = archives.find(row => row.entry.id === selected)!;
@@ -199,6 +203,7 @@ function ArchiveView({ archives, selected, select, scientific, reference, links,
   function locate(id: string) {
     const cell = reference.byId.get(id);
     if (!cell) return;
+    sig.clearFocus();
     selectCell(id);
     setFocus({ center: cell.center, zoom: cell.areaKm2 < 0.001 ? 64 : 8 });
   }
@@ -268,9 +273,12 @@ function ArchiveView({ archives, selected, select, scientific, reference, links,
             {scientific && activity && <label className={styles.boundaries}><input type="checkbox" checked={showNetwork}
               onChange={event => setShowNetwork(event.target.checked)} /> Graphe de navigation</label>}
           </div>
+          <GuiersSigControls sig={sig} view={sigView} ready />
+          <GuiersPortLayers ports={ports} />
           <GeoAtlasMap features={features} {...(cellId && { selected: cellId })}
             onSelect={id => { selectCell(id); selectExchange(undefined); }} simulation={{
-              cells: reference.cells, fill, showBoundaries: true, ...(focus && { focus }), reserves: reserveLayers,
+              cells: reference.cells, fill, showBoundaries: true, focus: (sigView.active && sig.focus) ?? focus, reserves: reserveLayers,
+              geography: sigView.geography, geographyRestricted: sigView.restricted, ports: portMapLayer(ports),
               ...(showFlux && links && { exchanges: { links, onSelect: selectExchange,
                 ...(exchangeId && { selected: exchangeId }),
                 style: id => {
@@ -294,6 +302,8 @@ function ArchiveView({ archives, selected, select, scientific, reference, links,
               <GuiersValue value={-productionMaximum} /><span>0</span><GuiersValue value={productionMaximum} />
             </div>
           </div> : <GuiersLegend variable={layer} scale={scales[layer]} measure={guiersMeasures[layer]} common={isComparing} />}
+          <GuiersSigLegend sig={sig} view={sigView} />
+          <GuiersPortLegend ports={ports} />
           {showFlux && <p className={archive.date}>Les flèches indiquent le sens des flux · échelle fixe jusqu’à
             {' '}<GuiersValue value={fluxMaximum} unit="kg/j" />.</p>}
           {showRoutes && activity && <p className={archive.date}>
@@ -301,6 +311,7 @@ function ArchiveView({ archives, selected, select, scientific, reference, links,
           </p>}
         </section>
         <aside className={`${graph.panel} ${archive.inspection}`} aria-label="Inspection de la carte">
+          <GuiersSigInspection sig={sig} view={sigView} />
           {scientific && <label className={styles.exchangeSearch}>Population
             <select aria-label="Population" value={cellId ?? ''} onChange={event => {
               if (event.target.value) locate(event.target.value);

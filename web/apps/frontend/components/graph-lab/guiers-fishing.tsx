@@ -11,6 +11,8 @@ import type { GuiersCell } from '@/lib/graph-lab/guiers-native';
 import { usePlayback } from '@/lib/graph-lab/use-playback';
 import type { Position } from '../../../../packages/contracts/geo-atlas';
 import type { NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
+import { resolveGuiersPortChoice, type GuiersPort } from '../../../../packages/contracts/guiers-ports';
+import { GuiersPortOptions } from './guiers-ports';
 import type { CatchTransfer, CoupledRecovery } from '../../../../packages/contracts/guiers-coupled';
 import {
   effortAt, fishingLimits, fishingPresets, makeFishingPreset, netAt,
@@ -162,12 +164,14 @@ type Fishing = ReturnType<typeof useGuiersFishing>;
 type FishingObservation = Pick<Fishing, 'clock' | 'selectedNetId' | 'selectedBoatId' | 'selectNet' |
   'selectBoat' | 'geometries' | 'sites' | 'nodes' | 'edges'> & { result: Omit<FishingResult, 'diagnostics'> | undefined };
 
-export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: {
+export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology, ports }: {
   fishing: Fishing; ecologicalDay?: number | undefined; alignEcology?: (() => void) | undefined;
+  ports: readonly GuiersPort[];
 }) {
   const { assets, result, clock, dates, loading, comparison } = fishing;
   const [scenario, setScenario] = useState<FishingPreset>('reference');
   const [geometryId, setGeometryId] = useState('G1');
+  const [portError, setPortError] = useState(false);
   const geometry = assets?.catalog.geometries.find(item => item.id === geometryId);
   const horizonValid = validHorizon(fishing.horizon, 1e-6, fishingLimits.days);
 
@@ -175,8 +179,12 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
     event.preventDefault();
     if (!assets || !horizonValid) return;
     const form = new FormData(event.currentTarget);
+    const origin = scenario === 'reference' ? resolveGuiersPortChoice(String(form.get('origin')), ports, 'both',
+      assets.network, assets.catalog.sites) : undefined;
+    setPortError(scenario === 'reference' && !origin);
+    if (scenario === 'reference' && !origin) return;
     const configuration = scenario === 'reference' ? makeFishingPreset(assets.catalog, scenario, {
-      geometryId, origin: String(form.get('origin')), speedKmh: Number(form.get('speed')),
+      geometryId, origin: origin!, speedKmh: Number(form.get('speed')),
       startHour: Number(form.get('time')?.toString().slice(0, 2)) + Number(form.get('time')?.toString().slice(3, 5)) / 60,
       immersionHours: Number(form.get('immersion')), haulHour: Number(form.get('haul')),
       keepBoat: form.has('stay'), declaredLengthKm: Number(form.get('length')),
@@ -203,7 +211,7 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
     {fishing.error && <p role="alert">{fishing.error}{result && ' Le dernier résultat valide reste affiché.'}</p>}
     {fishing.conflict && <GuiersReserveConflict conflict={fishing.conflict} />}
     {!assets && !fishing.error && <p role="status">Chargement des lieux de pêche…</p>}
-    {assets && <form className={styles.form} onSubmit={submit} onChange={fishing.edit}>
+    {assets && <form className={styles.form} onSubmit={submit} onChange={() => { setPortError(false); fishing.edit(); }}>
       <label>Programme de pêche
         <select value={scenario} onChange={event => setScenario(event.target.value as FishingPreset)}>
           {Object.entries(fishingPresets).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
@@ -212,9 +220,11 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
       <label>Horizon de pêche (jours)<input type="number" required min={1e-6} max={fishingLimits.days} step="any"
         value={fishing.horizon} onChange={event => fishing.setHorizon(event.target.value)} /></label>
       {scenario === 'reference' && <>
-        <label>Point de départ
+        <label>Point de départ et de retour
           <select name="origin" defaultValue="X1">{assets.catalog.sites.map(site =>
-            <option key={site.id} value={site.id}>{site.name}</option>)}</select>
+            <option key={site.id} value={site.id}>{site.name}</option>)}
+            <GuiersPortOptions ports={ports} usage="both" graph={assets.network} sites={assets.catalog.sites} />
+          </select>
         </label>
         <label>Lieu et tracé du filet
           <select value={geometryId} onChange={event => setGeometryId(event.target.value)}>
@@ -245,6 +255,7 @@ export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology }: 
           </div>
         </details>
       </>}
+      {portError && <p role="alert">Choisissez un point de départ et de retour utilisable pour ce programme.</p>}
       <div className={styles.actions}>
         <button className={graph.primary} disabled={loading}>Simuler la pêche</button>
         <button type="button" disabled={loading || !horizonValid} onClick={() => void fishing.simulate(comparables.map(label =>

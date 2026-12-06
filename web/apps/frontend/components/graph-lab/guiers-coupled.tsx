@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
 import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
 import { GuiersCellTypha, GuiersSigControls, GuiersSigInspection, GuiersSigLegend, guiersSigView, type SigState } from './guiers-native-sig';
+import { GuiersPortLayers, GuiersPortLegend, portMapLayer, type PortsState } from './guiers-ports';
 import { ClientError, errorText, requestApiJson } from '@/lib/api/client';
 import { adjacentDates, configurationChanged, validHorizon } from '@/lib/graph-lab/atelier-time';
 import { coupledCapturesByCell, coupledCellValue, coupledMapScales, coupledTimeline, guiersMeasures } from '@/lib/graph-lab/guiers-coupled-display';
@@ -115,8 +116,8 @@ function comparisonSummary(runs: readonly [ScenarioResult, CoupledResult][], cat
   });
 }
 
-export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
-  reference: GuiersReference; links: GuiersLink[] | undefined; sig: SigState; reserves: Reserves;
+export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports }: {
+  reference: GuiersReference; links: GuiersLink[] | undefined; sig: SigState; reserves: Reserves; ports: PortsState;
 }) {
   const fishing = useGuiersFishing(reference.cells, true);
   const [results, setResults] = useState<[ScenarioResult, CoupledResult][]>([]);
@@ -402,6 +403,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
             </div>
           </div>
           <GuiersSigControls sig={sig} view={sigView} ready />
+          <GuiersPortLayers ports={ports} />
           <GuiersReserveControls editor={reserves} view={reserveView} reference={reference} hasResult={Boolean(result)} />
           <GeoAtlasMap features={features} selected={selected} onSelect={id => {
             setSelected(id);
@@ -409,6 +411,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
           }} simulation={{
             cells: reference.cells, showBoundaries: visible.boundaries, focus: (sigView.active && sig.focus) ?? focus,
             geography: sigView.geography, geographyRestricted: sigView.restricted,
+            ports: portMapLayer(ports),
             reserves: reserveMapLayer(reserves, reserveView, clock.day),
             fill: id => {
               const i = index.get(id);
@@ -425,6 +428,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves }: {
           }} />
           <GuiersLegend variable={metric} scale={result ? scales[metric] : undefined} measure={measure} common={results.length > 1} />
           <GuiersSigLegend sig={sig} view={sigView} />
+          <GuiersPortLegend ports={ports} />
           {result && <div className={styles.layerLegend}>
             {visible.network && <span><i className={styles.networkLine} /> Graphe navigable</span>}
             {visible.routes && <span><i className={styles.routeLine} /> Itinéraires et points d’opération</span>}

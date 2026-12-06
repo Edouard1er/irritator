@@ -3,6 +3,7 @@ param(
     [switch]$ArchivesSeules,
     [switch]$SansNavigateur,
     [switch]$Production,
+    [switch]$CarteAuDemarrage,
     [ValidateRange(1024, 65535)][int]$PortWeb = 3000,
     [ValidateRange(1024, 65535)][int]$PortApi = 3001,
     [string]$Runner = 'build-graphe-10f-r/runner/irritator-runner.exe',
@@ -158,7 +159,8 @@ try {
         }
     } finally { Pop-Location }
 
-    $url = "http://127.0.0.1:$PortWeb/guiers-natif?atelier=1"
+    $path = if ($CarteAuDemarrage) { '/guiers-natif' } else { '/guiers-natif?atelier=1' }
+    $url = "http://127.0.0.1:$PortWeb$path"
     $frontend = Start-Process -FilePath $Node -ArgumentList "node_modules/next/dist/bin/next $nextMode --hostname 127.0.0.1 --port $PortWeb" `
         -WorkingDirectory $staging -WindowStyle Hidden -PassThru -RedirectStandardOutput "$session/web.log" -RedirectStandardError "$session/web.stderr"
     $null = Wait-Http $url $frontend "$session/web.stderr" 100

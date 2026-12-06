@@ -164,6 +164,18 @@
 .fullMap:fullscreen .layout { grid-template-columns: minmax(0, 3fr) minmax(235px, 1fr); }
 .fullMap:fullscreen .mapCard :global(.geo-map) svg { height: max(360px, calc(100dvh - 345px)); }
 .fullWorkspace:fullscreen .mapCard :global(.geo-map) svg { height: max(400px, 56dvh); }
+@media (min-width: 1100px) {
+  .nativeProjection:fullscreen { display: flex; flex-direction: column; padding: 12px; }
+  .nativeProjection:fullscreen .layout { flex: 1 1 0; min-height: 430px; align-items: stretch; grid-template-rows: minmax(0, 1fr); }
+  .nativeProjection:fullscreen .mapCard { display: flex; flex-direction: column; overflow: auto; }
+  .nativeProjection:fullscreen .mapCard :global(.geo-map) { display: flex; flex-direction: column; flex: 1 1 0; min-height: 345px; }
+  .nativeProjection:fullscreen .mapCard :global(.geo-map) svg { height: 0; flex: 1 1 auto; min-height: 280px; }
+  .nativeProjection:fullscreen .layout > aside { overflow: auto; }
+  .nativeProjection:fullscreen .mapTools, .nativeProjection:fullscreen .legend { padding-block: 5px; }
+  .nativeProjection:fullscreen .layerLegend { padding-block: 3px; }
+  .nativeProjection:fullscreen .sigControls { padding-block: 4px; }
+  .nativeProjection:fullscreen .mapCard :global(.geo-map-controls) { padding-block: 5px; }
+}
 .fullMap:fullscreen .coupledInspection { max-height: calc(100dvh - 175px); overflow: auto; }
 .fullMap.coupledMap:fullscreen { display: flex; flex-direction: column; padding: 12px; }
 .coupledMap:fullscreen > .fullscreenToolbar { margin: 0; padding: 2px; }
@@ -186,6 +198,7 @@
   font-size: .83rem;
 }
 .layerLegend { padding: 5px 16px 12px; }
+.geographyLegends { display: flex; flex-wrap: wrap; }
 .layerLegend i { display: inline-block; vertical-align: middle; width: 16px; border-top: 2px solid #526579; }
 .layerLegend .routeLine { border-top: 2px dashed #27537c; }
 .layerLegend .netLine { border-top: 4px solid #65ecf4; filter: drop-shadow(0 0 1px #073145); }
@@ -197,6 +210,10 @@
   clip-path: polygon(0 45%, 50% 0, 100% 45%, 100% 100%, 0 100%);
 }
 .layerLegend .typhaKey { height: 10px; border: 1px dashed #395625; background: #d0dcb8; }
+.layerLegend .portKey { width: 10px; height: 10px; margin-inline: 3px 5px; border: 2px solid #0e567f; transform: rotate(45deg); }
+.portForm { padding-block: 8px; }
+.portForm label { display: grid; gap: 3px; max-width: 100%; }
+.portForm input, .portForm select, .sigControls select { max-width: 100%; min-width: 0; }
 .sigControls { padding: 6px 16px 8px; border-top: 1px solid #e1e8ea; font-size: .85rem; }
 .sigControls p, .sigInspection p, .sigCell p { margin: 4px 0; }
 .sigControls summary, .sigInspection summary, .sigCell summary { cursor: pointer; }

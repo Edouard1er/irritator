@@ -24,6 +24,7 @@ import {
 } from './guiers-fishing';
 import { CellReading, ExchangeReading, GuiersFluxLegend, GuiersIndicators, GuiersLegend, GuiersProvenance } from './guiers-native-readings';
 import { GuiersCellTypha, GuiersSigControls, GuiersSigInspection, GuiersSigLegend, guiersSigView, useGuiersNativeSig } from './guiers-native-sig';
+import { GuiersPortEditor, GuiersPortLegend, portMapLayer, useGuiersPorts } from './guiers-ports';
 import { GuiersReserveControls, GuiersReserveReadings, reserveMapLayer, useGuiersReserves, useReserveView } from './guiers-reserves';
 import graph from './graph-lab.module.css';
 import mobilityStyles from './guiers-mobility.module.css';
@@ -46,13 +47,15 @@ function sha256Integrity(hex: string) {
 
 const GuiersWorkshop = dynamic(() => import('./guiers-workshop').then(module => module.GuiersWorkshop));
 
-export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = false }: {
-  workshopOpen?: boolean; archivesOnly?: boolean;
+export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = false, autoPresentation = true }: {
+  workshopOpen?: boolean; archivesOnly?: boolean; autoPresentation?: boolean;
 }) {
   const reserves = useGuiersReserves();
-  const mobility = useGuiersMobility(reserves.configuration);
+  const [portsOpen, setPortsOpen] = useState(false);
+  const ports = useGuiersPorts();
+  const mobility = useGuiersMobility(reserves.configuration, portsOpen && !archivesOnly);
   const [reference, setReference] = useState<GuiersReference>();
-  const sig = useGuiersNativeSig(reference);
+  const sig = useGuiersNativeSig(reference, autoPresentation);
   const sigView = guiersSigView(sig);
   const fishing = useGuiersFishing(reference?.cells, false, reserves.configuration);
   const observedActivity = (fishing.visible ? fishing.result : undefined) ?? (mobility.visible ? mobility.result : undefined);
@@ -164,6 +167,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
 
   function locate(cell: GuiersCell) {
     sig.clearFocus();
+    ports.clearFocus();
     setSelectedId(cell.id);
     setSelectedExchange(undefined);
     setFocus({ center: cell.center, zoom: cell.areaKm2 < 0.001 ? 64 : 8 });
@@ -206,9 +210,9 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
           setShowEconomy(value => !value);
         }}>Économie de la pêche</button>
       </div>
-      {showArchives && reference && <GuiersArchiveWorkspace reference={reference} links={links} economyOpen={showEconomy} />}
+      {showArchives && reference && <GuiersArchiveWorkspace reference={reference} links={links} economyOpen={showEconomy} sig={sig} ports={ports} />}
       {workshopVisited && reference && <div hidden={!showWorkshop}>
-        <GuiersWorkshop reference={reference} links={links} sig={sig} archivesOnly={archivesOnly} />
+        <GuiersWorkshop reference={reference} links={links} sig={sig} ports={ports} archivesOnly={archivesOnly} />
       </div>}
       {showWorkshop && !reference && <p role={referenceError ? 'alert' : 'status'}>
         {referenceError ?? 'Chargement de la géographie de référence…'}
@@ -255,7 +259,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
           setCoupled(event.target.checked);
         }} /> Diffusion et pêche couplées
       </label>
-      {reference && coupled && <GuiersCoupledWorkspace reference={reference} links={links} sig={sig} reserves={reserves} />}
+      {reference && coupled && <GuiersCoupledWorkspace reference={reference} links={links} sig={sig} reserves={reserves} ports={ports} />}
       {!coupled && <>
       {!horizonValid && <p role="alert">Saisissez un horizon entier de 1 à {guiersReferenceHorizon} jours.</p>}
       {runError && <p className={graph.notice} role="alert">Simulation indisponible. {runError}
@@ -266,18 +270,18 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
       {reference && <SpatialFullscreen exclusive active label="Espace de simulation" className={styles.fullWorkspace}
         toolbarClassName={styles.fullscreenToolbar}>
         <GuiersIndicators reference={reference} frame={frame} />
-        <SpatialFullscreen exclusive active label="Carte" className={styles.fullMap} toolbarClassName={styles.fullscreenToolbar}>
+        <SpatialFullscreen exclusive active label="Carte" className={`${styles.fullMap} ${styles.nativeProjection}`} toolbarClassName={styles.fullscreenToolbar}>
         {run && <PlaybackPanel clock={clock} result={run.result} speed={speed} onSpeed={setSpeed} grid={{ days: run.days, index }} />}
         <label className={styles.boundaries}>
           <input type="checkbox" checked={mobility.visible} disabled={archivesOnly} onChange={event => mobility.show(event.target.checked)} />
           Pirogues et déplacements
         </label>
-        {mobility.visible && <GuiersMobilityControls mobility={mobility} ecologicalDay={run?.days[index]} />}
+        {mobility.visible && <GuiersMobilityControls mobility={mobility} ecologicalDay={run?.days[index]} ports={ports.items} />}
         <label className={styles.boundaries}>
           <input type="checkbox" checked={fishing.visible} disabled={archivesOnly} onChange={event => fishing.show(event.target.checked)} />
           Activités de pêche et filets
         </label>
-        {fishing.visible && <GuiersFishingControls fishing={fishing} ecologicalDay={run?.days[index]}
+        {fishing.visible && <GuiersFishingControls fishing={fishing} ecologicalDay={run?.days[index]} ports={ports.items}
           alignEcology={() => clock.seek(fishing.clock.day)} />}
         <div className={styles.layout}>
           <section className={styles.mapCard} aria-label="Restitution cartographique">
@@ -299,7 +303,12 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
               {fishing.visible && <FishingMapTools fishing={fishing} />}
             </div>
             <GuiersSigControls sig={sig} view={sigView} ready={Boolean(reference)} />
+            <GuiersPortEditor ports={ports} sig={sigView.active} graph={mobility.network} open={portsOpen} setOpen={open => {
+              setPortsOpen(open);
+              if (!open && ports.placing) ports.cancel();
+            }} />
             <GuiersReserveControls editor={reserves} view={reserveView} reference={reference} hasResult={Boolean(observedActivity)} />
+            {ports.placing && reserves.draft && <p role="status">Sélection des cellules de réserve suspendue pendant le placement du port.</p>}
             {showFlux && flux && <div className={styles.fluxTools}>
               <label>Interfaces affichées
                 <select value={cellOnly ? 'cell' : 'all'} onChange={event => setCellOnly(event.target.value === 'cell')}>
@@ -317,9 +326,11 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
               </label>
             </div>}
             <GeoAtlasMap features={mapFeatures} selected={selectedId}
+              portPlacement={ports.placing ? { place: ports.place, cancel: ports.cancel } : undefined}
               onSelect={id => { setSelectedId(id); setSelectedExchange(undefined); reserves.toggleCell(id); }} simulation={{
-              cells: reference.cells, showBoundaries: boundaries, focus: (sigView.active && sig.focus) ?? focus,
+              cells: reference.cells, showBoundaries: boundaries, focus: ports.focus ?? (sigView.active && sig.focus) ?? focus,
               geography: sigView.geography, geographyRestricted: sigView.restricted,
+              ports: { ...portMapLayer(ports, true), onSelect: id => { ports.select(id); setPortsOpen(true); } },
               reserves: reserveMapLayer(reserves, reserveView, reserveDay ?? clock.day),
               fill: id => fishing.visible && fishing.mode !== 'ecology'
                 ? fishingFill(fishing, reference.byId.get(id)!)
@@ -344,7 +355,10 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
             }} />
             {fishing.visible && fishing.mode !== 'ecology' ? <FishingLegend fishing={fishing} />
               : <GuiersLegend variable={variable} scale={run?.scales[variable]} />}
-            <GuiersSigLegend sig={sig} view={sigView} />
+            <div className={styles.geographyLegends}>
+              <GuiersSigLegend sig={sig} view={sigView} />
+              <GuiersPortLegend ports={ports} />
+            </div>
             {fishing.visible && fishing.result && <p className={mobilityStyles.legend}>
               Itinéraires de pêche en tirets bleus · filets immergés en cyan · lieux de pêche en carrés.
             </p>}
@@ -354,7 +368,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
             {showFlux && flux && <GuiersFluxLegend flux={flux} index={index} threshold={threshold} />}
           </section>
           <aside className={graph.panel} aria-label="Inspection de la carte">
-            <GuiersSigInspection sig={sig} view={sigView} />
+            <GuiersSigInspection sig={{ ...sig, locateVillage: village => { ports.clearFocus(); sig.locateVillage(village); } }} view={sigView} />
             <GuiersReserveReadings editor={reserves} view={reserveView} reference={reference}
               day={reserveDay ?? clock.day} cell={selectedId} />
             {mobility.visible && <GuiersMobilityReading mobility={mobility} />}

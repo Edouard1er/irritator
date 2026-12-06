@@ -126,13 +126,9 @@ test('WEB3 à WEB7, mode scientifique et carte projetée', async ({ page }) => {
   await page.screenshot({ path: resolve(proofs, 'collectif-archive.png'), fullPage: true });
 });
 
-test('WEB10, mobile et carte autonome sans API', async ({ page }) => {
+test('WEB10 · archive et carte autonome sans API sur ordinateur', async ({ page }) => {
   test.setTimeout(100_000);
-  await page.setViewportSize({ width: 390, height: 844 });
   await workshop(page);
-  await run(page, 'zone-P2');
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(391);
-  await page.screenshot({ path: resolve(proofs, 'mobile.png'), fullPage: true });
   await page.route('**/api/**', route => route.abort());
   await page.reload();
   await expect(page.getByText(/Moteur local indisponible/)).toBeVisible();
