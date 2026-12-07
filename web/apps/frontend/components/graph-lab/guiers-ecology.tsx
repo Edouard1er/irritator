@@ -15,7 +15,7 @@ import { biomassInKg, ecologyDistributions, ecologyProfiles, historicalInitialKg
 import { effortAt, fishingPresets, makeFishingPreset, type FishingPreset } from '../../../../packages/contracts/guiers-fishing';
 import type { ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
 import { GuiersFishingOverlay, GuiersFishingReading, useGuiersFishing } from './guiers-fishing';
-import { GuiersCampaignPanel, type CampaignDraft } from './guiers-campaign';
+import { GuiersCampaignPanel, useGuiersCampaignBudgets, type CampaignDraft } from './guiers-campaign';
 import { GuiersLegend } from './guiers-native-readings';
 import { GuiersCellTypha, GuiersSigControls, GuiersSigInspection, GuiersSigLegend, guiersSigView, type SigState } from './guiers-native-sig';
 import { GuiersPortLayers, GuiersPortLegend, portMapLayer, type PortsState } from './guiers-ports';
@@ -121,7 +121,9 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
   const date = result?.series.dates[frame];
   const resultParameters = result && { growth: result.parameters.growthPerDay > 0,
     diffusion: result.edges.length > 0, fishing: result.activity.nets.length > 0 };
-  const outOfRange = !Number.isFinite(endDay) || endDay < 0.1 || endDay > 7;
+  const budgets = useGuiersCampaignBudgets();
+  const horizon = budgets?.execution.ecologyEndDay ?? 7;
+  const outOfRange = !Number.isFinite(endDay) || endDay < 0.1 || endDay > horizon;
 
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
@@ -176,7 +178,7 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
     try {
       const next = await requestApiJson('/api/v2/guiers-ecology/run', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65000)]),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(Math.max(65000, (budgets?.execution.timeoutMs ?? 0) + 30000))]),
       }) as EcologyResult;
       const expected = await sha256(startingState);
       if (controller.signal.aborted) return;
@@ -308,7 +310,7 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
             'Pêcherie inactive · aucun déplacement ni filet.'}</small>
         </fieldset>
         <fieldset><legend>Paramètres temporels</legend>
-          <label>Horizon écologique (jours)<input type="number" min={0.1} max={7} step="any" value={end}
+          <label>Horizon écologique (jours)<input type="number" min={0.1} max={horizon} step="any" value={end}
             onChange={event => setEnd(event.currentTarget.value)} /></label>
           <label>Pas d’observation écologique (jours)<select value={sampleStepDay}
             onChange={event => setStep(Number(event.currentTarget.value) as EcologyRequest['sampleStepDay'])}>
@@ -331,7 +333,8 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
     </div>
     {draft.profile === 'viablab' && <p>Viablab · paramètres d’un ancien modèle. Choisissez la biomasse initiale.
       Le seuil de 1 000 tonnes est indicatif. Les simulations à cette échelle restent non qualifiées.</p>}
-    {outOfRange && <p role="alert">L’horizon écologique doit être compris entre 0,1 et 7 jours.</p>}
+    {outOfRange && <p role="alert">L’horizon écologique doit être compris entre 0,1 et {horizon} jours.</p>}
+    {endDay > 7 && !outOfRange && <p>Horizon exploratoire au-delà de 7 jours. Le banc sur H couvre des témoins jusqu’à 30 jours.</p>}
     {(error ?? fishing.error) && <p role="alert">{error ?? fishing.error}{result && ' Le dernier résultat valide reste disponible.'}</p>}
     {conflict && <GuiersReserveConflict conflict={conflict} />}
     {loading && <p role="status">Simulation écologique native en cours…</p>}

@@ -104,7 +104,9 @@ export interface MobilityResult {
   reserves?: ReserveResult;
   configuration?: MobilityRequest;
   boats: BoatResult[];
-  diagnostics: { nativeModels: number; nativeEmissions: number; nativeSteps: number; nativeMs: number; collectionMs: number; routingMs: number };
+  diagnostics: { nativeModels: number; nativeEmissions: number; nativeSteps: number; nativeMs: number; collectionMs: number;
+    routingMs: number; constructionMs?: number; initializationMs?: number; simulationMs?: number;
+    finalizationMs?: number; serializationMs?: number; stdoutWriteMs?: number };
 }
 
 export type RouteStep = { edge: NavigationEdge; from: string; to: string; reversed: boolean };

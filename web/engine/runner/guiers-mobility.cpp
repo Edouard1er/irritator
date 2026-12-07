@@ -15,12 +15,44 @@
 #include "guiers-spatial-choice.hpp"
 
 namespace {
-constexpr unsigned max_boats = 100;
-constexpr unsigned max_models = max_boats + 10000;
+unsigned capacity(const char* setting, unsigned historical, unsigned guarded_maximum)
+{
+    return guiers_budget::read(setting, historical,
+        std::getenv("GUIERS_PROCESS_MEMORY_BYTES") ? guarded_maximum : historical);
+}
+
+unsigned boat_budget() { return capacity("GUIERS_BOATS", 100, 2048); }
 using rapidjson::Value;
 using clock_type = std::chrono::steady_clock;
 using graph_native::require_native;
 using graph_native::run_error;
+
+class guiers_output_stream {
+public:
+    using Ch = char;
+
+    void Put(Ch value)
+    {
+        if (used == buffer.size()) Flush();
+        buffer[used++] = value;
+    }
+
+    void Flush()
+    {
+        if (!used) return;
+        const auto started = clock_type::now();
+        std::cout.write(buffer.data(), static_cast<std::streamsize>(used));
+        if (!std::cout) throw run_error("OUTPUT_LIMIT", "Could not transmit native Guiers JSON");
+        transmission += clock_type::now() - started;
+        used = 0;
+    }
+
+    clock_type::duration transmission{};
+
+private:
+    std::array<Ch, 64 * 1024> buffer{};
+    std::size_t used = 0;
+};
 
 const Value& field(const Value& object, const char* key)
 {
@@ -105,12 +137,17 @@ guiers_coupled::configuration ecology_configuration(const Value& request, unsign
         number(input, "quantumDensity", reaction ? 0.00025 : 0.001, 0.1),
         number(input, "sampleStepDay", 0.001, 1.)};
     config.reaction_observation = reaction;
+    // At most 256 MiB of raw doubles, before growth and JSON serialization.
+    config.observation_budget = capacity("GUIERS_OBSERVATION_VALUES", 1'000'000, 32 * 1024 * 1024);
     const auto& cells = field(input, "cells");
     const auto& edges = field(input, "edges");
     const auto& shares = field(input, "shares");
     if (!cells.IsArray() || cells.Empty() || cells.Size() > 449 ||
-        !edges.IsArray() || edges.Size() > 679 || !shares.IsArray() || shares.Size() > 1000)
+        !edges.IsArray() || edges.Size() > 679 || !shares.IsArray())
         throw std::invalid_argument("Invalid coupled topology dimensions");
+    const auto share_budget = capacity("GUIERS_CONTRIBUTIONS", 1000, 12000);
+    if (shares.Size() > share_budget)
+        throw run_error("COMPUTATION_LIMIT", guiers_budget::exceeded("net contributions", shares.Size(), share_budget, "GUIERS_CONTRIBUTIONS"));
     if (input.HasMember("observationDays")) {
         const auto& dates = input["observationDays"];
         if (!dates.IsArray() || dates.Size() > 32)
@@ -126,7 +163,7 @@ guiers_coupled::configuration ecology_configuration(const Value& request, unsign
     }
     if (input.HasMember("recovery")) {
         const auto& recovery = input["recovery"];
-        const auto boat_count = index(recovery, "boatCount", max_boats + 1);
+        const auto boat_count = index(recovery, "boatCount", boat_budget() + 1);
         const auto& net_boats = field(recovery, "netBoats");
         if (!net_boats.IsArray() || net_boats.Size() != nets)
             throw std::invalid_argument("Invalid native catch beneficiaries");
@@ -138,10 +175,10 @@ guiers_coupled::configuration ecology_configuration(const Value& request, unsign
         }
     }
     const auto recovery_columns = config.recovery ? config.recovery->frame_width() : 0;
-    if ((std::ceil(end / config.step) + 1. + config.observation_days.size()) *
+    if ((std::ceil(end / config.step) + 1.) *
         (4 + 6 * cells.Size() + edges.Size() + 3 * shares.Size() + recovery_columns +
-         (reaction ? 1 + cells.Size() + edges.Size() : 0)) > 1'000'000.)
-        throw run_error("OUTPUT_LIMIT", "Coupled grid exceeds its observation budget");
+         (reaction ? 1 + cells.Size() + edges.Size() : 0)) > config.observation_budget)
+        throw run_error("OUTPUT_LIMIT", "Regular grid exceeds GUIERS_OBSERVATION_VALUES before collecting event dates");
     for (const auto& cell : cells.GetArray())
         config.cells.push_back({number(cell, "areaKm2", 4e-6, 1e4),
                                 number(cell, "initialBiomassKg", 0., 1e9),
@@ -743,18 +780,24 @@ bool has_persistent_actor(const Value& choice)
 int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
 {
     const auto started = clock_type::now();
-    const double end = number(request, "endDay", 1e-6, 100.);
+    const auto day_budget = capacity("GUIERS_END_DAY", 100, 365);
+    const double end = number(request, "endDay", 1e-6, day_budget);
     const bool adaptive = request.HasMember("spatialChoice") && adaptive_mode(request["spatialChoice"]);
     const bool partial_cycles = adaptive ||
         (request.HasMember("spatialChoice") && has_persistent_actor(request["spatialChoice"]));
     const double schedule_end = partial_cycles ? 100. : end;
     const auto& boats = field(request, fishing ? "trips" : "boats");
-    const unsigned nets = fishing ? index(request, "netCount", 101) : 0;
-    const unsigned max_trips = fishing ? 300 : max_boats;
+    const unsigned nets = fishing ? index(request, "netCount", capacity("GUIERS_NETS", 100, 4000) + 1) : 0;
+    const auto max_trips = fishing ? capacity("GUIERS_OPERATIONS", 300, 12000) : boat_budget();
+    const auto max_models = capacity("GUIERS_NAVIGATION_MODELS", 10100, 300000);
+    const auto max_stages = capacity("GUIERS_NAVIGATION_STAGES", 10000, 285000);
     if (number(request, "schemaVersion", 1., 1.) != 1. ||
         !boats.IsArray() || (!fishing && boats.Empty()) || boats.Size() > max_trips)
         throw std::invalid_argument("Invalid mobility version or fleet size");
     unsigned count = boats.Size();
+    if (std::size_t(count) + nets > max_models)
+        throw run_error("COMPUTATION_LIMIT", guiers_budget::exceeded("navigation models", std::size_t(count) + nets,
+            max_models, "GUIERS_NAVIGATION_MODELS"));
     std::vector<itinerary> fleet;
     for (const auto& boat : boats.GetArray()) {
         const auto start = number(boat, "startDay", 0., schedule_end);
@@ -768,7 +811,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         for (const auto& stage : stages.GetArray()) {
             double delay;
             if (stage.IsObject() && stage.MemberCount() == 1 && stage.HasMember("waitDay"))
-                delay = number(stage, "waitDay", 1e-12, 100.);
+                delay = number(stage, "waitDay", 1e-12, schedule_end);
             else if (stage.IsObject() && stage.MemberCount() == 1) {
                 const auto length = number(stage, "lengthM", 1e-6, 1e6);
                 delay = length / (24000. * speed);
@@ -790,8 +833,9 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         }
         fleet.push_back(std::move(trip));
     }
-    if (count - boats.Size() > 10000)
-        throw run_error("COMPUTATION_LIMIT", "Mobility stage budget exceeded");
+    if (count - boats.Size() > max_stages)
+        throw run_error("COMPUTATION_LIMIT", guiers_budget::exceeded("navigation stages", count - boats.Size(),
+            max_stages, "GUIERS_NAVIGATION_STAGES"));
 
     const auto config = coupled ? ecology_configuration(request, nets, end)
                                 : guiers_coupled::configuration{};
@@ -866,6 +910,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
             const auto id = sim.get_id(stage);
             if (economic) trip.stages.push_back(id);
             sim.parameters[id].set_queue(trip.delays[i]);
+            if (!economic) sim.parameters[id].set_queue_fifo(irt::fifo_overflow::error, 1);
             require_native(sim.connect(sim.models.get(previous), 0, irt::get_model(stage), 0),
                            "INITIALIZATION_ERROR", "Connect mobility stage");
             watches.emplace(id, std::pair{boat_index, i + 1});
@@ -956,11 +1001,9 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         accounts->reserve_runtime(static_cast<unsigned>(recovery_models + decision_models));
     }
     const auto construction_ms = milliseconds(clock_type::now() - started);
-    const auto before_initialization = model_selection || config.reaction_observation
-        ? clock_type::now() : clock_type::time_point{};
+    const auto before_initialization = clock_type::now();
     require_native(sim.initialize(), "INITIALIZATION_ERROR", "Initialize mobility fleet");
-    const auto initialization_ms = model_selection || config.reaction_observation
-        ? milliseconds(clock_type::now() - before_initialization) : 0.;
+    const auto initialization_ms = milliseconds(clock_type::now() - before_initialization);
     if (ecology) ecology->start();
     if (accounts) accounts->start();
     if (decisions) decisions->start();
@@ -981,6 +1024,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     clock_type::duration collection{};
     clock_type::duration execution{}, protocol_collection{};
     const auto loop_start = clock_type::now();
+    const auto max_steps = capacity("GUIERS_PHYSICAL_STEPS", 500'000, 2'000'000);
     std::vector<unsigned> emitted_stages(fleet.size(), 0);
     std::vector<bool> authorized(openings.size(), false);
     auto resolve = [&](unsigned branch, bool allowed) {
@@ -999,8 +1043,11 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
             same_date_steps = date == previous_date ? same_date_steps + 1 : 1;
             maximum_date_steps = std::max(maximum_date_steps, same_date_steps);
             previous_date = date;
-            if (ecology->steps >= 500'000 || same_date_steps > 2'000)
-                throw run_error("COMPUTATION_LIMIT", "Coupled scheduler budget exceeded at day " + std::to_string(date));
+            if (ecology->steps >= max_steps)
+                throw run_error("COMPUTATION_LIMIT", guiers_budget::exceeded("scheduler steps", std::size_t(ecology->steps) + 1,
+                    max_steps, "GUIERS_PHYSICAL_STEPS") + " at day " + std::to_string(date));
+            if (same_date_steps > 2'000)
+                throw run_error("COMPUTATION_LIMIT", "Runner exceeded 2000 microsteps at day " + std::to_string(date));
         }
         const auto before_run = conditional ? clock_type::now() : clock_type::time_point{};
         require_native(sim.run(), "EXECUTION_ERROR", "Advance mobility fleet");
@@ -1092,14 +1139,25 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     if (accounts) accounts->finish(partial_cycles ? end : std::numeric_limits<double>::infinity());
     if (decisions) decisions->finish();
     if (choices) choices->close(end);
+    const auto finalization_start = clock_type::now();
+    if (!economic) {
+        // The complete, unconditional itinerary has one message per stage.
+        // Release its empty queues together before finalize() would return
+        // them one at a time to the data array's sorted free list.
+        for (const auto& fifo : sim.dated_messages)
+            if (!fifo.empty()) throw run_error("OBSERVATION_ERROR", "Unprocessed mobility stage at finalization");
+        sim.dated_messages.clear();
+    }
     require_native(sim.finalize(), "EXECUTION_ERROR", "Finalize mobility fleet");
+    const auto finalization_ms = milliseconds(clock_type::now() - finalization_start);
     const auto native_ms = milliseconds(clock_type::now() - started);
     std::ranges::sort(emissions, [](const emission& a, const emission& b) {
         return std::tie(a.day, a.boat, a.stage) < std::tie(b.day, b.boat, b.stage);
     });
 
-    rapidjson::StringBuffer output;
-    rapidjson::Writer<rapidjson::StringBuffer> writer(output);
+    const auto serialization_start = clock_type::now();
+    guiers_output_stream output;
+    rapidjson::Writer<guiers_output_stream> writer(output);
     writer.StartObject();
     writer.Key("schemaVersion"); writer.Uint(1);
     writer.Key("source"); writer.String("irritator-native");
@@ -1108,12 +1166,11 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     writer.Key("nativeSteps"); writer.Uint(steps);
     writer.Key("nativeMs"); writer.Double(native_ms);
     writer.Key("collectionMs"); writer.Double(milliseconds(collection));
-    if (config.reaction_observation) {
-        writer.Key("constructionMs"); writer.Double(construction_ms);
-        writer.Key("initializationMs"); writer.Double(initialization_ms);
-        writer.Key("simulationMs"); writer.Double(milliseconds(clock_type::now() - loop_start));
-        writer.Key("maximumMicrostepsAtDate"); writer.Uint(maximum_date_steps);
-    }
+    writer.Key("constructionMs"); writer.Double(construction_ms);
+    if (!conditional) { writer.Key("initializationMs"); writer.Double(initialization_ms); }
+    writer.Key("simulationMs"); writer.Double(loop_ms);
+    writer.Key("finalizationMs"); writer.Double(finalization_ms);
+    writer.Key("maximumMicrostepsAtDate"); writer.Uint(maximum_date_steps);
     auto write_emissions = [&](const char* key, const std::vector<emission>& events) {
         writer.Key(key); writer.StartArray();
         for (const auto& event : events) {
@@ -1156,7 +1213,10 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     }
     if (decisions) decisions->write(writer);
     if (choices) choices->write(writer);
+    writer.Key("serializationMs"); writer.Double(milliseconds(clock_type::now() - serialization_start - output.transmission));
+    writer.Key("stdoutWriteMs"); writer.Double(milliseconds(output.transmission));
     writer.EndObject();
-    std::cout << output.GetString() << '\n';
+    output.Put('\n');
+    output.Flush();
     return 0;
 }

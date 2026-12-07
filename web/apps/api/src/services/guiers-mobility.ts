@@ -2,11 +2,12 @@ import { performance } from 'node:perf_hooks';
 import graphAsset from '../../../../packages/contracts/guiers-navigation.json' with { type: 'json' };
 import { ApiError } from '../../../../packages/contracts/index.js';
 import {
-  mobilityLimits, navigationIndex, segmentDays, shortestRoute,
+  navigationIndex, segmentDays, shortestRoute,
   type BoatCommand, type BoatResult, type MobilityEvent, type MobilityPhase, type MobilityRequest,
   type MobilityResult, type MobilitySegment, type NavigationGraph, type RouteStep,
 } from '../../../../packages/contracts/guiers-mobility.js';
 import { parseReserves, ReserveManager } from './guiers-reserves.js';
+import { checkGuiersBudget, guiersBudget } from './guiers-budget.js';
 
 // The build_navigation.py qualification checks the generated coordinates and tuples.
 export const navigationGraph = graphAsset as unknown as NavigationGraph;
@@ -37,7 +38,7 @@ export function parseMobilityRequest(value: unknown): MobilityRequest {
   const payload = fields(value, ['schemaVersion', 'graphId', 'endDay', 'blockedEdges', 'boats'], ['reserves']);
   if (payload.schemaVersion !== 1 || payload.graphId !== navigationGraph.id)
     invalid('Version ou référentiel de navigation inconnu.');
-  const endDay = scalar(payload.endDay, 'Horizon (j)', 1e-6, mobilityLimits.days);
+  const endDay = scalar(payload.endDay, 'Horizon (j)', 1e-6, guiersBudget.endDay);
   if (!Array.isArray(payload.blockedEdges) || payload.blockedEdges.length > edges.size)
     invalid('Liste des passages bloqués invalide.');
   const blocked = new Set<string>();
@@ -45,8 +46,8 @@ export function parseMobilityRequest(value: unknown): MobilityRequest {
     if (typeof id !== 'string' || !edges.has(id) || blocked.has(id)) invalid('Passage bloqué inconnu ou répété.');
     blocked.add(id);
   }
-  if (!Array.isArray(payload.boats) || !payload.boats.length || payload.boats.length > mobilityLimits.boats)
-    invalid(`Nombre de pirogues attendu entre 1 et ${mobilityLimits.boats}.`);
+  if (!Array.isArray(payload.boats) || !payload.boats.length) invalid('Au moins une pirogue est attendue.');
+  checkGuiersBudget('pirogues', payload.boats.length, guiersBudget.boats, 'GUIERS_BOATS');
   const ids = new Set<string>();
   const boats = payload.boats.map((value): BoatCommand => {
     const boat = fields(value, ['id', 'origin', 'destination', 'startDay', 'speedKmh', 'waitDay', 'roundTrip']);
@@ -93,7 +94,9 @@ export function mobilityRouter(graph: NavigationGraph, blocked: string[]) {
 export type TripRoute = { outbound: RouteStep[]; returning: RouteStep[] };
 
 export function planMobility(request: MobilityRequest,
-  router?: ReturnType<typeof mobilityRouter>, stageLimit = mobilityLimits.stages, selectedRoutes?: TripRoute[]) {
+  router?: ReturnType<typeof mobilityRouter>,
+  stageLimit = Math.min(guiersBudget.navigationStages, guiersBudget.navigationModels - request.boats.length),
+  selectedRoutes?: TripRoute[]) {
   const started = performance.now();
   const { positions, route, adjacent } = router ?? mobilityRouter(navigationGraph, request.blockedEdges);
   const reserves = request.reserves && new ReserveManager(request.reserves, navigationGraph, request.endDay);
@@ -123,7 +126,7 @@ export function planMobility(request: MobilityRequest,
     if (boat.waitDay > 0) stages.push({ waitDay: boat.waitDay });
     stages.push(...returning.map(step => ({ step, returning: true })));
     count += stages.length;
-    if (count > stageLimit) throw new ApiError('COMPUTATION_LIMIT', 'Budget de segments et attentes dépassé.', 422);
+    checkGuiersBudget('segments et attentes', count, stageLimit, 'GUIERS_NAVIGATION_STAGES / GUIERS_NAVIGATION_MODELS');
     return { boat, origin, stages, outboundCount: outbound.length };
   });
   const nativeRequest = {
@@ -140,6 +143,8 @@ export function planMobility(request: MobilityRequest,
       return { startDay: boat.startDay, speedKmh: boat.speedKmh, stages: inputs };
     }),
   };
+  checkGuiersBudget('octets de configuration de mobilité', Buffer.byteLength(JSON.stringify(nativeRequest)),
+    guiersBudget.nativeBytes, 'GUIERS_NATIVE_BYTES');
   return { request, trips, nativeRequest, reserves: reserves?.result, preciseDates: Boolean(reserves || selectedRoutes),
     count: count + trips.length, routingMs: performance.now() - started };
 }
@@ -232,12 +237,15 @@ export function readMobilityResult(value: unknown, plan: ReturnType<typeof planM
   if (traces.some((trace, i) => trace.length !==
     (fishing?.executed && !fishing.executed.has(i) ? 0 : plan.trips[i]!.stages.length + 1)))
     throw new Error('Chronologie native de mobilité incomplète.');
+  const timings = Object.fromEntries(['constructionMs', 'initializationMs', 'simulationMs', 'finalizationMs',
+    'serializationMs', 'stdoutWriteMs'].flatMap(key => measurement(native[key]) ? [[key, native[key]]] : []));
   return {
     schemaVersion: 1, graphId: plan.request.graphId, endDay: plan.request.endDay,
     ...(plan.reserves ? { reserves: plan.reserves, configuration: plan.request } : {}),
     source: 'irritator-native', observation: 'constant-queue-output-watch',
     boats: plan.trips.flatMap((trip, i) => traces[i]!.length ? [boatResult(trip, traces[i]!)] : []),
     diagnostics: { nativeModels: Number(native.nativeModels), nativeEmissions: native.emissions.length,
-      nativeSteps: native.nativeSteps, nativeMs: native.nativeMs, collectionMs: native.collectionMs, routingMs: plan.routingMs },
+      nativeSteps: native.nativeSteps, nativeMs: native.nativeMs, collectionMs: native.collectionMs, routingMs: plan.routingMs,
+      ...timings },
   };
 }

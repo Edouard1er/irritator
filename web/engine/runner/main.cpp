@@ -11,6 +11,7 @@
 #include "contracts.hpp"
 #ifdef IRRITATOR_RUNNER_NATIVE_PROJECTS
 #include "graph6d-config.hpp"
+#include "guiers-memory.hpp"
 #endif
 
 #include <algorithm>
@@ -380,12 +381,17 @@ int main(int argc,char** argv) {
         const bool fishing = command == "--guiers-fishing" || coupled;
         const bool mobility = command == "--guiers-mobility" || fishing;
         if (generic || mobility || command == "--graph6d-configured") {
+            const bool guarded = mobility && std::getenv("GUIERS_PROCESS_MEMORY_BYTES");
+            if (guarded && !limit_guiers_process_memory(guiers_budget::read("GUIERS_PROCESS_MEMORY_BYTES", 0, 1024 * 1024 * 1024)))
+                fail("MEMORY_LIMIT", "Cannot establish the requested Guiers process memory budget");
+            const auto input_limit = mobility ? (guarded ? guiers_budget::read("GUIERS_NATIVE_BYTES", 512 * 1024, 16 * 1024 * 1024) : 512 * 1024) :
+                generic ? 192 * 1024 : 4096;
             std::string input;
             char buffer[4096];
             while (std::cin.read(buffer, sizeof buffer) || std::cin.gcount()) {
                 input.append(buffer, static_cast<std::size_t>(std::cin.gcount()));
-                if (input.size() > (mobility ? 512 * 1024 : generic ? 192 * 1024 : 4096))
-                    fail("LIMIT_EXCEEDED", mobility ? "Mobility stdin exceeds 512 KiB" :
+                if (input.size() > input_limit)
+                    fail("LIMIT_EXCEEDED", mobility ? guiers_budget::exceeded("configuration bytes", input.size(), input_limit, "GUIERS_NATIVE_BYTES") :
                         generic ? "Generic graph stdin exceeds 192 KiB" : "Configured 6D stdin exceeds 4 KiB");
             }
             if (input.find('\0') != std::string::npos) fail("INVALID_JSON", "NUL byte in JSON document");
@@ -410,7 +416,7 @@ int main(int argc,char** argv) {
                 result.native = error.native_code;
                 throw result;
             } catch (const std::bad_alloc&) {
-                if (coupled) fail("MEMORY_LIMIT", "Native coupled graph memory allocation failed");
+                if (mobility) fail("MEMORY_LIMIT", "Native Guiers memory allocation failed");
                 if (generic && request.IsObject() && request.HasMember("schemaVersion") && request["schemaVersion"] == 2)
                     fail("MEMORY_LIMIT", "Native graph memory allocation failed");
                 throw;

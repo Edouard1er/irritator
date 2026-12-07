@@ -1,6 +1,7 @@
 #pragma once
 
 #include "guiers-recovery.hpp"
+#include "guiers-budget.hpp"
 
 // Additive pure-diffusion composition using the same QSS3 density gain,
 // oriented gradient and opposite fluxes as the historical Cell/Edge registry.
@@ -21,6 +22,7 @@ struct configuration {
     std::vector<double> observation_days;
     std::optional<recovery_configuration> recovery;
     bool reaction_observation = false;
+    std::size_t observation_budget = 1'000'000;
 
     unsigned model_budget() const
     {
@@ -239,8 +241,10 @@ public:
         const auto columns = 4 + 6 * m_cells.size() + m_edges.size() + 3 * m_shares.size() +
             (m_config.reaction_observation ? 1 + m_cells.size() + m_edges.size() : 0) +
             (m_config.recovery ? m_config.recovery->frame_width() : 0);
-        if ((m_dates.size() + 1) * columns > 1'000'000)
-            throw run_error("OUTPUT_LIMIT", "Coupled observation budget exceeded");
+        const auto values = (m_dates.size() + 1) * columns;
+        if (values > m_config.observation_budget)
+            throw run_error("OUTPUT_LIMIT", guiers_budget::exceeded("collected values", values,
+                m_config.observation_budget, "GUIERS_OBSERVATION_VALUES"));
         m_dates.push_back(date);
         std::vector<double> diffusion(m_cells.size()), captures(m_cells.size());
         std::vector<long double> net_captures(m_config.recovery ? m_config.recovery->net_boats.size() : 0);

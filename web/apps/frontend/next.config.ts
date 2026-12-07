@@ -7,7 +7,9 @@ const config: NextConfig = {
   experimental: {
     extensionAlias: { '.js': ['.ts', '.tsx', '.js'] },
     // Let Fastify return its bounded workshop timeout and typed native diagnostics.
-    ...(process.env.GUIERS_10F_ARCHIVES_ONLY === '0' ? { proxyTimeout: 45_000 } : {}),
+    ...(process.env.GUIERS_10F_ARCHIVES_ONLY === '0' ? {
+      proxyTimeout: Math.max(45_000, Number(process.env.GUIERS_TIMEOUT_MS ?? 0) + 15_000),
+    } : {}),
   },
   outputFileTracingRoot: path.resolve(import.meta.dirname, '../..'),
   turbopack: { root: path.resolve(import.meta.dirname, '../..') },

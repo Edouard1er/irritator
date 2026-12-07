@@ -4,6 +4,7 @@ import type { FishingOperation, FishingRequest, FishingResult } from './guiers-f
 import type { ReserveConfiguration } from './guiers-reserves.js';
 
 export const campaignLimits = { boats: 306, cycles: 306, equipment: 1000, bytes: 512 * 1024 };
+export type CampaignPreparationBudget = typeof campaignLimits;
 export const campaignRandomAlgorithm = 'mulberry32-v1';
 
 export type CampaignStrategy = { mode: 'fixed'; geometryId: string } | { mode: 'manual' } |
@@ -87,6 +88,8 @@ export interface CampaignPreview {
   resources: { boats: number; activeBoats: number; actors: number; equipment: number; nets: number;
     cycles: number; deploy: number; haul: number; remove: number; trips: number; stages: number; distanceKm: number;
     contributions: number; nativeBytes: number; configurationBytes: number; estimatedObservationValues: number;
+    maximumObservationDates: number; plannedObservationDates: number;
+    estimatedNativeModels: number;
     plannedEffortKmHours: number; routingMs: number; planningMs: number };
 }
 
@@ -126,14 +129,14 @@ export const defaultFleetTemplate: FleetTemplate = { boatCount: 1, ownerCount: 1
   lengthKm: 2, count: 1, firstHour: 6, intervalHours: 48, restHours: 24, frequency: 'regular', calendar: [6, 54, 102],
   immersionHours: 24, haulHours: [12], stayAtSite: false };
 
-export function generateCampaignFleet(template: FleetTemplate) {
+export function generateCampaignFleet(template: FleetTemplate, budget: CampaignPreparationBudget = campaignLimits) {
   const { boatCount, ownerCount, activeCount, equipmentCount, startSites, frequency, calendar } = template;
   const count = frequency === 'calendar' ? calendar.length : template.count;
-  const limits = [[boatCount, 1, campaignLimits.boats], [ownerCount, 1, campaignLimits.boats],
-    [activeCount, 0, boatCount], [equipmentCount, 1, campaignLimits.equipment], [count, 0, campaignLimits.cycles]];
-  if (limits.some(([value, min, max]) => !Number.isInteger(value) || value! < min! || value! > max!) ||
-      !startSites.length || boatCount * equipmentCount > campaignLimits.equipment || activeCount * count > campaignLimits.cycles)
-    throw new Error(`Génération hors limites (préparation : ${campaignLimits.boats} pirogues, ${campaignLimits.cycles} cycles, ${campaignLimits.equipment} équipements).`);
+  const limits = [[boatCount, 1, budget.boats], [ownerCount, 1, budget.boats],
+    [activeCount, 0, boatCount], [equipmentCount, 1, budget.equipment], [count, 0, budget.cycles]];
+  if (limits.some(([value, min, max]) => !Number.isSafeInteger(value) || value! < min! || value! > max!) ||
+      !startSites.length || boatCount * equipmentCount > budget.equipment || activeCount * count > budget.cycles)
+    throw new Error(`Budget de préparation : ${budget.boats} pirogues, ${budget.cycles} cycles et ${budget.equipment} équipements disponibles.`);
   const actors = Array.from({ length: ownerCount }, (_, index) => campaignIdentifier('U', index));
   const boats: CampaignBoat[] = Array.from({ length: boatCount }, (_, index) => {
     const startSite = startSites[index % startSites.length]!;

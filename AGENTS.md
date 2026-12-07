@@ -24,3 +24,9 @@ Pour la recette Playwright, sélectionner les fichiers pertinents et vérifier l
 4. Fournir les URL, les ports, les chemins des journaux et les commandes d’arrêt et de redémarrage.
 
 Si l’environnement empêche de conserver les processus, décrire la limitation constatée, réaliser les vérifications possibles et fournir la commande de redémarrage immédiat. Vérifier que les services utilisent les nouvelles compilations. Préserver les autres processus et exécuter aussi les qualifications scientifiques et techniques applicables.
+
+## Qualification des capacités et justification des limites
+
+Les plafonds logiciels hérités ne sont pas des contraintes scientifiques intangibles. Identifier la couche responsable, conserver la configuration de reproduction, adapter les plafonds arbitraires, puis rejouer la même expérience avec des mesures de ressources et des contrôles scientifiques.
+
+Documenter séparément les limites de sécurité configurables, les limites historiques non justifiées, le domaine expérimental qualifié, les limites techniques démontrées et les limitations numériques. Une limite du moteur ou du matériel exige une preuve reproductible. Un budget opérationnel doit indiquer la ressource, la quantité demandée et la quantité disponible.

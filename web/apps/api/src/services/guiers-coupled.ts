@@ -5,7 +5,7 @@ import {
   coupledBalanceColumns, coupledCellColumns, coupledRecoveryColumns, coupledSampleSteps, coupledShareColumns,
   type CoupledEdge, type CoupledRequest, type CoupledResult, type CoupledShare,
 } from '../../../../packages/contracts/guiers-coupled.js';
-import { effortAt, fishingLimits, fishingPresets, makeFishingPreset,
+import { effortAt, fishingPresets, makeFishingPreset,
   type FishingPreset, type FishingRequest,
 } from '../../../../packages/contracts/guiers-fishing.js';
 import { fishingCatalog, parseFishingRequest, planFishing, readFishingResult } from './guiers-fishing.js';
@@ -13,6 +13,7 @@ import { readNativeRecovery } from './guiers-recovery.js';
 import { ecologyProfileSources, ecologyRandomAlgorithm, type EcologyRequest, type EcologyResult,
   type PreparedEcology } from '../../../../packages/contracts/guiers-ecology.js';
 import nativeReference from '../../../../packages/contracts/guiers-native-reference.json' with { type: 'json' };
+import { checkGuiersBudget, guiersBudget } from './guiers-budget.js';
 
 function invalid(message: string): never {
   throw new ApiError('INVALID_MODEL', message, 400);
@@ -36,9 +37,11 @@ export function parseCoupledRequest(value: unknown): CoupledRequest {
   if (typeof preset !== 'string' || !Object.hasOwn(fishingPresets, preset))
     invalid('Scénario de pêche inconnu.');
   if (repeatCycles === undefined) return { ...common, preset: preset as FishingPreset };
-  if (typeof repeatCycles !== 'number' || !Number.isInteger(repeatCycles) || repeatCycles < 1 ||
-      repeatCycles > Math.floor(fishingLimits.trips / (preset === 'reference' ? 3 : 20)))
-    invalid('Nombre de cycles hors budget.');
+  if (typeof repeatCycles !== 'number' || !Number.isSafeInteger(repeatCycles) || repeatCycles < 1)
+    invalid('Nombre de cycles invalide.');
+  checkGuiersBudget('cycles du scénario', repeatCycles, Math.floor(guiersBudget.endDay / 2), 'GUIERS_END_DAY');
+  checkGuiersBudget('opérations du scénario', repeatCycles * (preset === 'reference' ? 3 : 20),
+    guiersBudget.operations, 'GUIERS_OPERATIONS');
   return { ...common, preset: preset as FishingPreset, repeatCycles };
 }
 
@@ -62,6 +65,13 @@ const referenceEdges: CoupledEdge[] = pure.edges.map(({ id, sourceId, targetId, 
 const cellWidth = coupledCellColumns.length;
 const shareWidth = coupledShareColumns.length;
 const balanceWidth = coupledBalanceColumns.length;
+
+function observationDates(endDay: number, sampleStepDay: number, events: Iterable<number>, boundaries: readonly number[] = []) {
+  const dates = new Set([0, endDay, ...events, ...boundaries]);
+  const intervals = Math.ceil(endDay / sampleStepDay);
+  for (let i = 1; i < intervals && i * sampleStepDay < endDay; i++) dates.add(i * sampleStepDay);
+  return dates;
+}
 
 export function planCoupled(configuration: CoupledRequest,
   extension?: { requested: EcologyRequest; initial: PreparedEcology }, preparedFishing?: ReturnType<typeof planFishing>) {
@@ -100,21 +110,21 @@ export function planCoupled(configuration: CoupledRequest,
     ...(extension ? { reactionVersion: 1 } : {}),
     sampleStepDay: configuration.sampleStepDay, ...(boundaryDays?.length ? { observationDays: boundaryDays } : {}),
     ...(recovery ? { recovery } : {}) };
-  const count = Math.ceil(fishing.request.endDay / ecology.sampleStepDay) + 1 + fishing.operations.length +
+  const maximumObservationDates = Math.ceil(fishing.request.endDay / ecology.sampleStepDay) + 1 + fishing.operations.length +
     (boundaryDays?.length ?? 0);
+  const plannedObservationDates = observationDates(fishing.request.endDay, ecology.sampleStepDay,
+    fishing.schedule.map(operation => operation.operationDay), boundaryDays).size;
   const nativeRequest = { ...fishing.nativeRequest, ecology };
   const recoveryWidth = recovery ? recovery.boatCount + recovery.netBoats.length + coupledRecoveryColumns.length : 0;
   const reactionWidth = extension ? 1 + cells.length + edges.length : 0;
-  const estimatedObservationValues = count * (1 + balanceWidth + cellWidth * cells.length + edges.length +
+  const estimatedObservationValues = plannedObservationDates * (1 + balanceWidth + cellWidth * cells.length + edges.length +
     shareWidth * shares.length + recoveryWidth + reactionWidth);
-  if (shares.length > 1000)
-    throw new ApiError('COMPUTATION_LIMIT', `Contributions spatiales de filet : ${shares.length}, maximum 1000.`, 422);
-  if (estimatedObservationValues > 1_000_000)
-    throw new ApiError('COMPUTATION_LIMIT', `Budget de collecte : ${estimatedObservationValues} valeurs, maximum 1000000.`, 422);
+  checkGuiersBudget('contributions spatiales de filet', shares.length, guiersBudget.contributions, 'GUIERS_CONTRIBUTIONS');
+  checkGuiersBudget('valeurs de collecte', estimatedObservationValues, guiersBudget.observationValues, 'GUIERS_OBSERVATION_VALUES');
   const bytes = Buffer.byteLength(JSON.stringify(nativeRequest));
-  if (bytes > fishingLimits.configurationBytes)
-    throw new ApiError('COMPUTATION_LIMIT', `Configuration couplée : ${bytes} octets, maximum ${fishingLimits.configurationBytes}.`, 422);
+  checkGuiersBudget('octets de configuration couplée', bytes, guiersBudget.nativeBytes, 'GUIERS_NATIVE_BYTES');
   return { fishing, configuration, nativeRequest, cells, edges, extension, growthPerDay, factor, estimatedObservationValues,
+    maximumObservationDates, plannedObservationDates,
     preparationMs: performance.now() - started };
 }
 
@@ -142,11 +152,8 @@ function readCoupledPhysical(value: unknown, plan: ReturnType<typeof planCoupled
   }
   const { shares, sampleStepDay, quantumDensity } = plan.nativeRequest.ecology;
   const dates = numbers('dates');
-  const intervals = Math.ceil(activity.endDay / sampleStepDay);
-  const expectedDates = new Set([0, activity.endDay, ...activity.events.map(event => event.day),
-    ...(activity.reserves?.boundaryDays ?? [])]);
-  for (let i = 1; i < intervals && i * sampleStepDay < activity.endDay; i++)
-    expectedDates.add(i * sampleStepDay);
+  const expectedDates = observationDates(activity.endDay, sampleStepDay,
+    activity.events.map(event => event.day), activity.reserves?.boundaryDays);
   if (dates.length !== expectedDates.size ||
       dates.some((date, i) => !expectedDates.has(date) || (i > 0 && date <= dates[i - 1]!))) throw inconsistency();
   const stocks = numbers('cells', dates.length * cells.length * cellWidth);

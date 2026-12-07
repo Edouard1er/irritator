@@ -70,8 +70,10 @@ function Stop-OwnedProcess([Diagnostics.Process]$process) {
 Push-Location $root
 try {
     if (!$ArchivesSeules -and $PortApi -eq $PortWeb) { throw 'Les ports Web et API doivent être distincts.' }
-    Confirm-Port $PortWeb
-    if (!$ArchivesSeules) { Confirm-Port $PortApi }
+    if (!$Verifier) {
+        Confirm-Port $PortWeb
+        if (!$ArchivesSeules) { Confirm-Port $PortApi }
+    }
 
     if (!$Node) {
         $Node = (Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source

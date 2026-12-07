@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
 import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
 import { errorText, requestApiJson } from '@/lib/api/client';
@@ -8,9 +8,9 @@ import type { GuiersReference } from '@/lib/graph-lab/guiers-native';
 import {
   campaignIdentifier, campaignLimits, defaultFleetTemplate, generateCampaignFleet,
   type CampaignBoat, type CampaignConfiguration, type CampaignCycle, type CampaignDocument,
-  type CampaignPreview, type CampaignRun, type CampaignStrategy, type CampaignTarget, type FleetTemplate,
+  type CampaignPreparationBudget, type CampaignPreview, type CampaignRun, type CampaignStrategy, type CampaignTarget, type FleetTemplate,
 } from '../../../../packages/contracts/guiers-campaign';
-import { coupledFrameAt, coupledNetCapture } from '../../../../packages/contracts/guiers-coupled';
+import { coupledFrameAt } from '../../../../packages/contracts/guiers-coupled';
 import { effortAt, fishingLimits, netAt, type FishingCatalog } from '../../../../packages/contracts/guiers-fishing';
 import type { NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
 import { guiersPortOption } from '../../../../packages/contracts/guiers-ports';
@@ -30,6 +30,20 @@ const strategyLabels = { fixed: 'Destination fixe', manual: 'Destination manuell
 const frequencyLabels = { fixed: 'Nombre fixe · enchaînement dès le retour', regular: 'Intervalle régulier',
   calendar: 'Calendrier explicite', rest: 'Après retour et repos' };
 const displayNumber = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 5 });
+type CampaignBudgets = { preparation: CampaignPreparationBudget;
+  execution: { boats: number; nets: number; operations: number; observationValues: number; timeoutMs: number;
+    endDay: number; ecologyEndDay: number } };
+
+export function useGuiersCampaignBudgets() {
+  const [budgets, setBudgets] = useState<CampaignBudgets>();
+  useEffect(() => {
+    const controller = new AbortController();
+    void requestApiJson('/api/v2/guiers-campaign/budgets', { signal: controller.signal })
+      .then(value => setBudgets(value as CampaignBudgets)).catch(() => {});
+    return () => controller.abort();
+  }, []);
+  return budgets;
+}
 const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'UTC' });
 const dateAt = (epoch: string, day: number) => dateFormat.format(Date.parse(epoch) + Math.round(day * 86400) * 1000);
 const numbers = (value: string) => value.trim() ? value.trim().split(/[;\s]+/).map(item => Number(item.replace(',', '.'))) : [];
@@ -77,8 +91,8 @@ function GeometryOptions({ catalog }: { catalog: FishingCatalog }) {
     {item.id} · {item.zoneName} · {displayNumber.format(item.lengthKm)} km</option>)}</>;
 }
 
-function StrategyEditor({ strategy, change, catalog }: { strategy: CampaignStrategy;
-  change: (strategy: CampaignStrategy) => void; catalog: FishingCatalog }) {
+function StrategyEditor({ strategy, change, catalog, cycleBudget }: { strategy: CampaignStrategy;
+  change: (strategy: CampaignStrategy) => void; catalog: FishingCatalog; cycleBudget: number }) {
   function select(mode: CampaignStrategy['mode']) {
     const candidates = catalog.geometries.filter(geometry => geometry.lengthKm === 2).map(geometry => geometry.id);
     if (mode === 'fixed') change({ mode, geometryId: candidates[0]! });
@@ -100,7 +114,7 @@ function StrategyEditor({ strategy, change, catalog }: { strategy: CampaignStrat
           unit: event.currentTarget.value as 'percent' | 'count' })}><option value="percent">Pourcentages</option>
           <option value="count">Effectifs de cycles</option></select></label>
         {catalog.geometries.map(item => <Field key={item.id} label={`${item.id} · ${item.zoneName}`} value={strategy.weights[item.id] ?? 0}
-          max={strategy.unit === 'percent' ? 100 : campaignLimits.cycles} step={strategy.unit === 'count' ? 1 : 'any'}
+          max={strategy.unit === 'percent' ? 100 : cycleBudget} step={strategy.unit === 'count' ? 1 : 'any'}
           onChange={value => change({ ...strategy, weights: { ...strategy.weights, [item.id]: value } })} />)}
       </>}
     </div>
@@ -118,10 +132,10 @@ function FleetEditor({ template, setTemplate, assets, ports, generate }: { templ
   const edit = (changes: Partial<FleetTemplate>) => setTemplate({ ...template, ...changes });
   return <fieldset><legend>Modèle collectif</legend>
     <div className={styles.fields}>
-      <Field label="Nombre de pirogues" value={template.boatCount} min={1} max={campaignLimits.boats} step={1}
+      <Field label="Nombre de pirogues" value={template.boatCount} min={1} step={1}
         onChange={boatCount => edit({ boatCount, activeCount: boatCount, ownerCount: boatCount })} />
       <Field label="Pirogues actives" value={template.activeCount} step={1} max={template.boatCount} onChange={activeCount => edit({ activeCount })} />
-      <Field label="Nombre de pêcheurs" value={template.ownerCount} min={1} max={campaignLimits.boats} step={1} onChange={ownerCount => edit({ ownerCount })} />
+      <Field label="Nombre de pêcheurs" value={template.ownerCount} min={1} step={1} onChange={ownerCount => edit({ ownerCount })} />
       <label>Affectation des propriétaires<select value={template.ownerAllocation} onChange={event => edit({ ownerAllocation:
         event.currentTarget.value as FleetTemplate['ownerAllocation'] })}><option value="alternating">Alternance</option><option value="grouped">Par groupes</option></select></label>
       <label>Départs répartis entre les ports<select multiple size={4} value={template.startSites}
@@ -265,8 +279,24 @@ function CampaignResults({ run, preview }: { run: CampaignRun; preview: Campaign
   const mass = ecology?.series.mass.slice(frame * 3, frame * 3 + 3);
   const recovery = ecology?.recovery?.series.mass.slice(frame * 3, frame * 3 + 3);
   const production = ecology?.kind === 'guiers-ecology' && ecology.parameters.growthPerDay > 0 ? ecology.series.productionTotalKg[frame] : undefined;
-  const netIndex = new Map(activity.nets.map((net, index) => [net.id, index]));
-  const capture = (id: string) => ecology ? coupledNetCapture(ecology, frame, netIndex.get(id)!) : undefined;
+  const netIndex = useMemo(() => new Map(activity.nets.map((net, index) => [net.id, index])), [activity]);
+  const captures = useMemo(() => {
+    if (!ecology) return undefined;
+    const values = new Float64Array(activity.nets.length);
+    const offset = frame * ecology.shares.length;
+    ecology.shares.forEach((share, index) => { values[share.net]! += ecology.series.shares[3 * (offset + index) + 2]!; });
+    return values;
+  }, [activity, ecology, frame]);
+  const capture = (id: string) => captures?.[netIndex.get(id)!];
+  const netsByBoat = useMemo(() => {
+    const index = new Map<string, typeof activity.nets>();
+    for (const net of activity.nets) {
+      let nets = index.get(net.boatId);
+      if (!nets) index.set(net.boatId, nets = []);
+      nets.push(net);
+    }
+    return index;
+  }, [activity]);
   const display = (value: number | undefined, unit: string) => value === undefined ? '—' : `${displayNumber.format(value)} ${unit}`;
   const phases = preview.assignments.map(item => {
     const net = activity.nets[netIndex.get(item.nativeNetId)!]!;
@@ -287,7 +317,7 @@ function CampaignResults({ run, preview }: { run: CampaignRun; preview: Campaign
   const navigated = activity.boats.flatMap(boat => boat.trips).flatMap(trip => trip.segments).reduce((sum, segment) =>
     sum + (segment.toM - segment.fromM) * Math.min(1, Math.max(0, (day - segment.fromDay) / (segment.toDay - segment.fromDay))), 0) / 1000;
   const active = activity.boats.filter(boat => boat.trips.some(trip => trip.startDay <= day && trip.finishDay > day)
-    || activity.nets.some(net => net.boatId === boat.id && netAt(net, day, net.declaredLengthKm).active)).length;
+    || netsByBoat.get(boat.id)?.some(net => netAt(net, day, net.declaredLengthKm).active)).length;
   return <section aria-label="Résultats natifs de la campagne">
     <h3>Résultats natifs de la campagne</h3>
     <p>{routeLabels[run.mode]} · moteur Irritator<br /><small className={styles.hash}>SHA-256 du moteur {run.runnerSha256}</small></p>
@@ -317,22 +347,36 @@ function CampaignResults({ run, preview }: { run: CampaignRun; preview: Campaign
     <details><summary>Captures par pirogue et par propriétaire</summary><div className={styles.table}><table>
       <thead><tr><th>Pirogue</th><th>Propriétaire</th><th>Captures</th></tr></thead><tbody>
         {activity.boats.map(boat => <tr key={boat.id}><th scope="row">{boat.id}</th><td>{boat.ownerId}</td><td>
-          {display(ecology ? activity.nets.filter(net => net.boatId === boat.id).reduce((sum, net) => sum + capture(net.id)!, 0) : undefined, 'kg')}
+          {display(ecology ? (netsByBoat.get(boat.id) ?? []).reduce((sum, net) => sum + capture(net.id)!, 0) : undefined, 'kg')}
         </td></tr>)}
       </tbody></table></div></details>
   </section>;
 }
 
 function CampaignCalendar({ preview, run, boat }: { preview: CampaignPreview; run: CampaignRun | undefined; boat: string }) {
+  const [equipment, setEquipment] = useState('');
+  const [page, setPage] = useState(0);
+  const pageSize = 100;
+  const rows = preview.assignments.filter(row => (!boat || row.boatId === boat) &&
+    `${row.equipmentId} ${row.nativeNetId}`.toLowerCase().includes(equipment.toLowerCase()))
+    .flatMap(row => row.operations.map((operation, index) => ({ row, operation, index })));
+  const current = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1));
   const { epoch } = preview.document.configuration;
   const activity = run && (run.mode === 'fishing' ? run.result : run.result.activity);
   const observed = new Map(activity?.events.map(event => [event.tripId, event.day]));
   const trips = new Map(preview.program.boats.flatMap(boat => boat.trips.map(trip => [trip.id, trip] as const)));
-  return <div className={styles.table} tabIndex={0} aria-label="Calendrier des activités"><table>
+  return <><div className={styles.actions}>
+    <label>Rechercher un équipement<input type="search" value={equipment} onChange={event => { setEquipment(event.currentTarget.value); setPage(0); }} /></label>
+    {rows.length > pageSize && <>
+      <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)}>Page précédente</button>
+      <span>{current * pageSize + 1}–{Math.min(rows.length, (current + 1) * pageSize)} sur {rows.length} opérations</span>
+      <button type="button" disabled={(current + 1) * pageSize >= rows.length} onClick={() => setPage(current + 1)}>Page suivante</button>
+    </>}
+  </div><div className={styles.table} tabIndex={0} aria-label="Calendrier des activités"><table>
     <caption>Calendrier {boat || 'de la flotte'}</caption>
     <thead><tr><th>Pirogue</th><th>Cycle</th><th>Équipement / instance</th><th>Destination</th><th>Opération</th>
       <th>Itinéraire</th><th>Demande</th><th>Départ planifié</th><th>Opération planifiée</th><th>Fin du trajet</th>{run && <th>Opération native</th>}</tr></thead>
-    <tbody>{preview.assignments.filter(row => !boat || row.boatId === boat).flatMap(row => row.operations.map((operation, index) => {
+    <tbody>{rows.slice(current * pageSize, (current + 1) * pageSize).map(({ row, operation, index }) => {
       const requested = row.requestedDeparture;
       const day = observed.get(operation.tripId);
       const trip = trips.get(operation.tripId)!;
@@ -343,8 +387,8 @@ function CampaignCalendar({ preview, run, boat }: { preview: CampaignPreview; ru
           `+${displayNumber.format(24 * (operation.operationDay - row.operations[0]!.operationDay))} h après pose`}</td>
         <td>{dateAt(epoch, operation.departureDay)}</td><td>{dateAt(epoch, operation.operationDay)}</td>
         <td>{dateAt(epoch, operation.finishDay)}</td>{run && <td>{day === undefined ? '—' : dateAt(epoch, day)}</td>}</tr>;
-    }))}</tbody>
-  </table></div>;
+    })}</tbody>
+  </table></div></>;
 }
 
 function CampaignMap({ preview, assets, reference, sig, ports, reserves, boat }: { preview: CampaignPreview; assets: Assets;
@@ -382,6 +426,7 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
   const [calendarFilter, setCalendarFilter] = useState(false);
   const [actorIndex, setActorIndex] = useState(0);
   const [busy, setBusy] = useState(false);
+  const budgets = useGuiersCampaignBudgets();
   const [error, setError] = useState('');
   const [validated, setValidated] = useState<{ preview: CampaignPreview; key: string }>();
   const [observed, setObserved] = useState<{ run: CampaignRun; preview: CampaignPreview }>();
@@ -410,7 +455,7 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
     setError('');
     try {
       if (!toSelection) {
-        update(generateCampaignFleet(template));
+        update(generateCampaignFleet(template, budgets?.preparation));
         setBoatIndex(0); setActorIndex(0); setSelection([]); setQuery('');
         return;
       }
@@ -433,7 +478,7 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
     try {
       const response = await requestApiJson(`/api/v2/guiers-campaign/${action}`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65000)]),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(Math.max(65000, (budgets?.execution.timeoutMs ?? 0) + 30000))]),
       });
       if (controller.signal.aborted) return;
       if (action === 'preview') setValidated({ preview: response as CampaignPreview, key });
@@ -453,21 +498,29 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
     finally { request.current = undefined; setBusy(false); }
   }
 
+  const ecologyHorizon = budgets?.execution.ecologyEndDay ?? 7;
+  const campaignHorizon = budgets?.execution.endDay ?? fishingLimits.days;
   const scopeInvalid = target.mode === 'ecology' && (!target.ecology.mechanisms.fishing || configuration?.endDay === undefined ||
-    configuration.endDay < 0.1 || configuration.endDay > 7 || target.ecology.profile === 'viablab');
+    configuration.endDay < 0.1 || configuration.endDay > ecologyHorizon || target.ecology.profile === 'viablab');
   return <details className={styles.panel} open={initiallyOpen || undefined}>
     <summary>Campagne de pêche personnalisée</summary>
     {!assets || !configuration ? <p>Chargement du catalogue qualifié…</p> : <>
-      <p><strong>{routeLabels[target.mode]}</strong> · {target.mode === 'ecology' ? '0,1 à 7 jours' : `jusqu’à ${fishingLimits.days} jours`} ·
-        {` ${fishingLimits.boats} pirogues, ${fishingLimits.nets} épisodes d’immersion et ${fishingLimits.trips} opérations au maximum à l’exécution.`}</p>
-      {scopeInvalid && <p>Pour valider une campagne écologique, activez la pêcherie, choisissez un profil exécutable et un horizon de 0,1 à 7 jours.</p>}
+      <p><strong>{routeLabels[target.mode]}</strong> · {target.mode === 'ecology' ? `0,1 à ${ecologyHorizon} jours` : `jusqu’à ${campaignHorizon} jours`} ·
+        mesures natives.</p>
+      {scopeInvalid && <p>Pour valider une campagne écologique, activez la pêcherie, choisissez un profil exécutable et un horizon de 0,1 à {ecologyHorizon} jours.</p>}
+      {target.mode === 'ecology' && configuration.endDay > 7 && !scopeInvalid &&
+        <p>Horizon exploratoire au-delà du domaine interactif historique de 7 jours.</p>}
+      {target.mode === 'ecology' && (budgets?.execution.boats ?? 0) >= 306 && <p>
+        Témoins qualifiés sur H à 7 jours avec croissance, diffusion et pêche. Flottes de 100, 200 et 306 pirogues,
+        trois cycles en navettes à G1 avec filets de 2 km, immersions de 24 h et relèves à 12 h.
+      </p>}
       <div className={styles.fields}>
         <label>Nom de la campagne<input value={configuration.name} onChange={event => update({ name: event.currentTarget.value })} /></label>
         <label>Identifiant de campagne<input value={configuration.id} onChange={event => update({ id: event.currentTarget.value })} /></label>
         <label>Provenance<input value={configuration.provenance} onChange={event => update({ provenance: event.currentTarget.value })} /></label>
         <label>Date de référence du calendrier (UTC)<input type="date" value={configuration.epoch}
           onChange={event => update({ epoch: event.currentTarget.value })} /></label>
-        <Field label="Horizon de la campagne (j)" value={configuration.endDay} min={0.1} max={fishingLimits.days}
+        <Field label="Horizon de la campagne (j)" value={configuration.endDay} min={0.1} max={campaignHorizon}
           onChange={endDay => update({ endDay })} />
       </div>
       <div className={styles.actions}>
@@ -476,7 +529,8 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
         <small>Une configuration de réserve active dans l’atelier a priorité. Ports X1 à X4 et ports d’atelier dont le raccordement a été validé.</small>
       </div>
       <p>Après le premier cycle, la pirogue repart du port où elle a débarqué.</p>
-      <StrategyEditor strategy={configuration.strategy} change={strategy => update({ strategy })} catalog={assets.catalog} />
+      <StrategyEditor strategy={configuration.strategy} change={strategy => update({ strategy })} catalog={assets.catalog}
+        cycleBudget={budgets?.preparation.cycles ?? campaignLimits.cycles} />
       <div className={styles.actions}>
         <label><input type="radio" name={radioName} checked={mode === 'collective'} onChange={() => setMode('collective')} />Génération collective</label>
         <label><input type="radio" name={radioName} checked={mode === 'individual'} onChange={() => setMode('individual')} />Configuration individuelle</label>
@@ -525,14 +579,15 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
         <label>Importer une campagne<input type="file" accept=".json,application/json" disabled={busy} onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
-          if (file) void file.text().then(value => {
-            if (file.size > campaignLimits.bytes) throw new Error('Fichier de campagne trop volumineux.');
+          const maximum = budgets?.preparation.bytes ?? campaignLimits.bytes;
+          if (file && file.size > maximum) setError(`Budget HTTP · ${file.size} octets demandés, ${maximum} disponibles.`);
+          else if (file) void file.text().then(value => {
             return send('import', JSON.parse(value));
           }).catch(failure => setError(errorText(failure)));
         }} /></label>
       </div>
       {error && <p role="alert">{error}</p>}
-      {busy && <p role="status">Traitement de la campagne…</p>}
+      {busy && <p role="status">Traitement de la campagne en cours…</p>}
       {validated && !preview && <p role="status">Paramètres modifiés. Validez de nouveau avant de lancer la campagne.</p>}
       {preview && <section aria-label="Aperçu du programme de campagne">
         <h3>Aperçu du programme validé</h3>
@@ -543,6 +598,7 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
           ['Poses', preview.resources.deploy], ['Relèves', preview.resources.haul], ['Retraits', preview.resources.remove], ['Trajets', preview.resources.trips],
           ['Horizon', `${preview.program.endDay} j`], ['Effort prévu', `${displayNumber.format(preview.resources.plannedEffortKmHours)} km·h`],
           ['Étapes nautiques', preview.resources.stages], ['Contributions spatiales', preview.resources.contributions],
+          ['Modèles natifs estimés', preview.resources.estimatedNativeModels],
           ['Configuration native', `${displayNumber.format(preview.resources.nativeBytes / 1024)} Kio`],
         ]} />
         <p>Répartition des cycles · {[...new Set(preview.assignments.map(item => item.geometryId))].sort().map(id =>
@@ -554,7 +610,9 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
           boat={calendarFilter ? selected?.id ?? '' : ''} />
         <details><summary>Empreintes et ressources</summary>
           <p className={styles.hash}>Campagne SHA-256 {preview.document.sha256}<br />Programme natif SHA-256 {preview.native.sha256}</p>
-          <p>Algorithme {preview.assignmentAlgorithm} · {preview.resources.estimatedObservationValues} valeurs d’observation au plus.</p>
+          <p>Algorithme {preview.assignmentAlgorithm} · {displayNumber.format(preview.resources.estimatedObservationValues)} valeurs estimées sur {preview.resources.plannedObservationDates} dates distinctes.
+            {' '}Majoration sans dédupliquer les dates {' '}{preview.resources.maximumObservationDates} dates.</p>
+          {budgets && <p>Budget de collecte {displayNumber.format(budgets.execution.observationValues)} valeurs · délai moteur {budgets.execution.timeoutMs / 1000} s.</p>}
         </details>
       </section>}
       {observed && <>

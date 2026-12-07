@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  campaignIdentifier, campaignLimits, campaignQuotas, campaignRandomAlgorithm, canonicalCampaignJson,
+  campaignIdentifier, campaignQuotas, campaignRandomAlgorithm, canonicalCampaignJson,
   type CampaignAssignment, type CampaignBoat, type CampaignConfiguration, type CampaignCycle, type CampaignDocument,
   type CampaignPreview, type CampaignStrategy, type CampaignTarget,
 } from '../../../../packages/contracts/guiers-campaign.js';
@@ -11,6 +11,7 @@ import { parseEcologyRequest, planEcology } from './guiers-ecology.js';
 import { fishingCatalog, parseFishingRequest, planFishing } from './guiers-fishing.js';
 import { mobilityRouter, navigationGraph } from './guiers-mobility.js';
 import { parseReserves, ReserveManager, ReservePlanError } from './guiers-reserves.js';
+import { checkGuiersBudget, guiersBudget } from './guiers-budget.js';
 
 const geometries = new Map(fishingCatalog.geometries.map(geometry => [geometry.id, geometry]));
 const sites = new Set(fishingCatalog.sites.map(site => site.id));
@@ -75,7 +76,7 @@ function strategyFrom(value: unknown): CampaignStrategy {
     const entries = Object.entries(object(weights));
     if (!entries.length || entries.length > geometries.size) return invalid('Répartition spatiale vide ou hors limites.');
     return { mode, unit, weights: Object.fromEntries(entries.map(([id, weight]) => [known(id, geometries, 'Géométrie'),
-      number(weight, 0, unit === 'percent' ? 100 : campaignLimits.cycles, 'Quota', unit === 'count')])) };
+      number(weight, 0, unit === 'percent' ? 100 : guiersBudget.campaignCycles, 'Quota', unit === 'count')])) };
   }
   return invalid('Stratégie spatiale inconnue.');
 }
@@ -89,16 +90,16 @@ export function parseCampaignConfiguration(value: unknown): CampaignConfiguratio
     return invalid('Version ou référentiels de campagne incompatibles.');
   if (typeof epoch !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(epoch) || !Number.isFinite(Date.parse(epoch)) ||
       new Date(epoch).toISOString().slice(0, 10) !== epoch) return invalid('Date de référence invalide.');
-  const endDay = number(row.endDay, 1e-6, fishingLimits.days, 'Horizon (j)');
-  const actors = unique(array(row.actors, campaignLimits.boats, 'Pêcheurs').map(id => identifier(id, 'Pêcheur')), 'Pêcheurs').sort(compare);
+  const endDay = number(row.endDay, 1e-6, guiersBudget.endDay, 'Horizon (j)');
+  const actors = unique(array(row.actors, guiersBudget.campaignBoats, 'Pêcheurs').map(id => identifier(id, 'Pêcheur')), 'Pêcheurs').sort(compare);
   const owners = new Set(actors);
   let cycleCount = 0;
   let equipmentCount = 0;
   const equipmentIds: string[] = [];
-  const boats = array(row.boats, campaignLimits.boats, 'Pirogues').map((value): CampaignBoat => {
+  const boats = array(row.boats, guiersBudget.campaignBoats, 'Pirogues').map((value): CampaignBoat => {
     const row = object(value, ['id', 'ownerId', 'startSite', 'returnSite', 'speedKmh', 'equipment', 'cycles']);
     const id = identifier(row.id, 'Pirogue');
-    const equipment = array(row.equipment, campaignLimits.equipment - equipmentCount, 'Équipements').map(value => {
+    const equipment = array(row.equipment, guiersBudget.campaignEquipment - equipmentCount, 'Équipements').map(value => {
       const item = object(value, ['id', 'lengthKm', 'meshMm']);
       const equipmentId = identifier(item.id, 'Filet physique');
       equipmentIds.push(equipmentId);
@@ -107,21 +108,21 @@ export function parseCampaignConfiguration(value: unknown): CampaignConfiguratio
     }).sort((a, b) => compare(a.id, b.id));
     equipmentCount += equipment.length;
     const gears = new Set(equipment.map(item => item.id));
-    const cycles = array(row.cycles, campaignLimits.cycles - cycleCount, 'Cycles').map((value, index): CampaignCycle => {
+    const cycles = array(row.cycles, guiersBudget.campaignCycles - cycleCount, 'Cycles').map((value, index): CampaignCycle => {
       const item = object(value, ['id', 'equipmentId', 'departure', 'immersionHours', 'haulHours', 'stayAtSite', 'geometryId']);
       const cycleId = identifier(item.id, 'Cycle');
       const timing = object(item.departure, ['startHour', 'restHours']);
       if (Object.keys(timing).length !== 1 || typeof item.stayAtSite !== 'boolean')
         return invalid(`${id} · ${cycleId} · horaire ou type de retour invalide.`);
       if (index === 0 && timing.restHours !== undefined) invalid(`${id} · le premier cycle doit avoir une date de départ.`);
-      const immersionHours = number(item.immersionHours, 1e-8, 2400, 'Immersion (h)');
-      const haulHours = array(item.haulHours, fishingLimits.trips - 2, 'Relèves').map(value => number(value, 1e-8, immersionHours, 'Relève (h)'));
+      const immersionHours = number(item.immersionHours, 1e-8, guiersBudget.endDay * 24, 'Immersion (h)');
+      const haulHours = array(item.haulHours, guiersBudget.operations - 2, 'Relèves').map(value => number(value, 1e-8, immersionHours, 'Relève (h)'));
       if (haulHours.some((hour, i) => hour >= immersionHours || (i > 0 && hour <= haulHours[i - 1]!)))
         invalid(`${id} · ${cycleId} · relèves strictement croissantes avant le retrait.`);
       return { id: cycleId, equipmentId: known(item.equipmentId, gears, 'Filet disponible'), immersionHours, haulHours,
         stayAtSite: item.stayAtSite, departure: Object.hasOwn(timing, 'startHour')
-          ? { startHour: number(timing.startHour, 0, 2400, 'Heure de départ') }
-          : { restHours: number(timing.restHours, 0, 2400, 'Repos (h)') },
+          ? { startHour: number(timing.startHour, 0, guiersBudget.endDay * 24, 'Heure de départ') }
+          : { restHours: number(timing.restHours, 0, guiersBudget.endDay * 24, 'Repos (h)') },
         ...(item.geometryId !== undefined ? { geometryId: known(item.geometryId, geometries, 'Géométrie') } : {}) };
     });
     cycleCount += cycles.length;
@@ -171,10 +172,10 @@ function buildProgram(configuration: CampaignConfiguration) {
   const { endDay, graphId, boats, blockedEdges, strategy, reserves } = configuration;
   const cycles = boats.flatMap(boat => boat.cycles);
   const tripsCount = cycles.reduce((sum, cycle) => sum + 2 + cycle.haulHours.length, 0);
-  const ceilings = [[boats.length, fishingLimits.boats, 'pirogues'], [cycles.length, fishingLimits.nets, 'instances natives de filet'],
-    [tripsCount, fishingLimits.trips, 'trajets']] as const;
-  const limits = ceilings.filter(([count, max]) => count > max).map(([count, max, unit]) => `${count} ${unit} (maximum ${max})`);
-  if (limits.length) throw new ApiError('COMPUTATION_LIMIT', limits.join(' · '), 422);
+  checkGuiersBudget('pirogues', boats.length, guiersBudget.boats, 'GUIERS_BOATS');
+  checkGuiersBudget('instances natives de filet', cycles.length, guiersBudget.nets, 'GUIERS_NETS');
+  checkGuiersBudget('trajets', tripsCount, guiersBudget.operations, 'GUIERS_OPERATIONS');
+  checkGuiersBudget('départs et instances de filet', tripsCount + cycles.length, guiersBudget.navigationModels, 'GUIERS_NAVIGATION_MODELS');
   const base = { schemaVersion: 1 as const, graphId, endDay, blockedEdges, ...(reserves ? { reserves } : {}) };
   const router = mobilityRouter(navigationGraph, blockedEdges);
   const restrictions = reserves && new ReserveManager(reserves, navigationGraph, endDay);
@@ -275,8 +276,9 @@ export function prepareCampaign(value: unknown): PreparedCampaign {
   const document = documentFor(parseCampaignConfiguration(configuration));
   const { mode } = object(target);
   if (mode !== 'fishing' && mode !== 'coupled' && mode !== 'ecology') return invalid('Parcours de campagne inconnu.');
-  if (mode === 'ecology' && (document.configuration.endDay < 0.1 || document.configuration.endDay > 7))
-    return impossible('Le parcours écologique 11C accepte un horizon de 0,1 à 7 jours.');
+  const ecologicalHorizon = Math.min(guiersBudget.ecologyEndDay, guiersBudget.endDay);
+  if (mode === 'ecology' && (document.configuration.endDay < 0.1 || document.configuration.endDay > ecologicalHorizon))
+    throw new ApiError('NUMERICAL_DOMAIN', `Horizon écologique interactif de 0,1 à ${ecologicalHorizon} j. L’extension nécessite une qualification numérique.`, 422);
   const { program, fishing, assignments, quotas, routingMs } = buildProgram(document.configuration);
   let settings: CampaignTarget;
   let simulation: PreparedCampaign['simulation'];
@@ -299,6 +301,14 @@ export function prepareCampaign(value: unknown): PreparedCampaign {
   const command = mode === 'fishing' ? '--guiers-fishing' : '--guiers-coupled';
   const serialized = JSON.stringify(payload);
   const { boats, actors, strategy } = document.configuration;
+  const navigationModels = fishing.mobility.count + program.nets.length;
+  const estimatedNativeModels = simulation.mode === 'fishing' ? navigationModels : (() => {
+    const { ecology } = simulation.plan.nativeRequest;
+    const biological = ecology.cells.length * (simulation.plan.growthPerDay > 0 ? 13 : 3) +
+      5 * ecology.edges.length + 7 * ecology.shares.length;
+    const recovery = ecology.recovery ? ecology.recovery.boatCount + 5 * program.nets.length + 2 * ecology.shares.length : 0;
+    return navigationModels + biological + recovery;
+  })();
   const resources = { boats: boats.length, activeBoats: boats.filter(boat => boat.cycles.length).length, actors: actors.length,
     equipment: boats.reduce((sum, boat) => sum + boat.equipment.length, 0), nets: program.nets.length,
     cycles: assignments.length, deploy: assignments.length, remove: assignments.length,
@@ -308,6 +318,9 @@ export function prepareCampaign(value: unknown): PreparedCampaign {
     contributions: simulation.mode === 'fishing' ? 0 : simulation.plan.nativeRequest.ecology.shares.length,
     nativeBytes: Buffer.byteLength(serialized), configurationBytes: Buffer.byteLength(JSON.stringify(document)),
     estimatedObservationValues: simulation.mode === 'fishing' ? 0 : simulation.plan.estimatedObservationValues,
+    maximumObservationDates: simulation.mode === 'fishing' ? 0 : simulation.plan.maximumObservationDates,
+    plannedObservationDates: simulation.mode === 'fishing' ? 0 : simulation.plan.plannedObservationDates,
+    estimatedNativeModels,
     plannedEffortKmHours: assignments.reduce((sum, row) => sum + row.plannedEffortKmHours, 0),
     routingMs, planningMs: performance.now() - began };
   const assignmentAlgorithm = strategy.mode === 'random' ? campaignRandomAlgorithm : quotas ? 'largest-remainder-v1' : strategy.mode;

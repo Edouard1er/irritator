@@ -40,6 +40,7 @@ set_property(SOURCE graph6d.cpp graph-generic.cpp APPEND PROPERTY OBJECT_DEPENDS
 set_property(SOURCE graph-generic.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-probe.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-flux-witness.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/dated-qss-observation.hpp")
 set_property(SOURCE guiers-mobility.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-coupled.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-recovery.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-economy-native.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-departure.hpp")
 set_property(SOURCE guiers-mobility.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-spatial-choice.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-anticipation.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-model-selection.hpp")
+set_property(SOURCE guiers-mobility.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-budget.hpp")
 add_executable(guiers-selection-fixtures guiers-selection-fixtures.cpp)
 target_include_directories(guiers-selection-fixtures PRIVATE "${IRRITATOR_ROOT}/external/rapidjson/include")
 target_link_libraries(guiers-selection-fixtures PRIVATE irritator-native-wrapper)
@@ -90,6 +91,7 @@ endforeach()
 # MSVC's localized /showIncludes prefix can omit header dependencies on Windows.
 # Keep the scientific compiler and embedded contracts explicit in the build DAG.
 set_source_files_properties(main.cpp PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/json_wrapper.hpp;${CMAKE_CURRENT_SOURCE_DIR}/hierarchy.hpp;${CMAKE_CURRENT_SOURCE_DIR}/native_wrapper.hpp;${CMAKE_CURRENT_SOURCE_DIR}/native_graph.hpp;${CMAKE_CURRENT_BINARY_DIR}/contracts.hpp;${IRRITATOR_ROOT}/lib/include/irritator/core.hpp;${IRRITATOR_ROOT}/lib/include/irritator/event.hpp")
+set_property(SOURCE main.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-memory.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-budget.hpp")
 set_source_files_properties(native_wrapper.cpp PROPERTIES OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/native_wrapper.hpp;${CMAKE_CURRENT_SOURCE_DIR}/native_graph.hpp;${IRRITATOR_ROOT}/lib/include/irritator/core.hpp;${IRRITATOR_ROOT}/lib/include/irritator/event.hpp")
 target_include_directories(irritator-runner PRIVATE "${IRRITATOR_ROOT}/lib/include" "${IRRITATOR_ROOT}/external/rapidjson/include" "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(irritator-runner PRIVATE irritator-native-wrapper)

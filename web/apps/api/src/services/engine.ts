@@ -9,13 +9,14 @@ import { isGraph6dScenario, parseGraph6dConfiguration, parseGraph6dConfiguredRes
   type Graph6dConfiguration, type Graph6dConfiguredResult, type Graph6dResult, type Graph6dScenario } from '../../../../packages/contracts/graph6d.js';
 import { genericGraphLimits, parseGenericGraph, parseGenericGraphV2, parseGenericGraphResult,
   type GenericGraphConfiguration, type GenericGraphResult } from '../../../../packages/contracts/graph-generic.js';
-import { mobilityLimits, type MobilityRequest, type MobilityResult } from '../../../../packages/contracts/guiers-mobility.js';
+import type { MobilityRequest, MobilityResult } from '../../../../packages/contracts/guiers-mobility.js';
 import { planMobility, readMobilityResult } from './guiers-mobility.js';
-import { fishingLimits, type FishingRequest, type FishingResult } from '../../../../packages/contracts/guiers-fishing.js';
+import type { FishingRequest, FishingResult } from '../../../../packages/contracts/guiers-fishing.js';
 import { planFishing, readFishingResult } from './guiers-fishing.js';
 import type { CoupledRequest, CoupledResult } from '../../../../packages/contracts/guiers-coupled.js';
 import { planCoupled, readCoupledResult, readEcologyResult } from './guiers-coupled.js';
 import { planEcology } from './guiers-ecology.js';
+import { checkGuiersAvailableMemory, guiersBudget } from './guiers-budget.js';
 import type { PreparedCampaign } from './guiers-campaign.js';
 import type { CampaignRun } from '../../../../packages/contracts/guiers-campaign.js';
 import type { EcologyRequest, EcologyResult } from '../../../../packages/contracts/guiers-ecology.js';
@@ -267,48 +268,58 @@ export class ProcessEngine implements Engine {
   }
   async runGuiersMobility(configuration: MobilityRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void) {
+    checkGuiersAvailableMemory();
     const plan = planMobility(configuration);
-    return this.runNativeProject('--guiers-mobility', plan.nativeRequest, mobilityLimits.responseBytes, 'Guiers mobility',
-      value => readMobilityResult(value, plan), signal, reportFailure);
+    return this.runNativeProject('--guiers-mobility', plan.nativeRequest, guiersBudget.responseBytes, 'Guiers mobility',
+      value => readMobilityResult(value, plan), signal, reportFailure, this.guiersTimeout());
   }
   async runGuiersFishing(configuration: FishingRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void) {
+    checkGuiersAvailableMemory();
     const plan = planFishing(configuration);
-    return this.runNativeProject('--guiers-fishing', plan.nativeRequest, fishingLimits.responseBytes, 'Guiers fishing',
-      value => readFishingResult(value, plan), signal, reportFailure);
+    return this.runNativeProject('--guiers-fishing', plan.nativeRequest, guiersBudget.responseBytes, 'Guiers fishing',
+      value => readFishingResult(value, plan), signal, reportFailure, this.guiersTimeout());
   }
   async runGuiersCoupled(configuration: CoupledRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void) {
+    checkGuiersAvailableMemory();
     const plan = planCoupled(configuration);
-    return this.runNativeProject('--guiers-coupled', plan.nativeRequest, fishingLimits.responseBytes, 'Guiers coupled',
-      value => readCoupledResult(value, plan), signal, reportFailure);
+    return this.runNativeProject('--guiers-coupled', plan.nativeRequest, guiersBudget.responseBytes, 'Guiers coupled',
+      value => readCoupledResult(value, plan), signal, reportFailure, this.guiersTimeout());
   }
   async runGuiersEcology(configuration: EcologyRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void) {
+    checkGuiersAvailableMemory();
     const plan = planEcology(configuration);
-    return this.runNativeProject('--guiers-coupled', plan.nativeRequest, fishingLimits.responseBytes, 'Guiers 11C',
-      value => readEcologyResult(value, plan), signal, reportFailure);
+    return this.runNativeProject('--guiers-coupled', plan.nativeRequest, guiersBudget.responseBytes, 'Guiers 11C',
+      value => readEcologyResult(value, plan), signal, reportFailure, this.guiersTimeout());
+  }
+  private guiersTimeout() {
+    return guiersBudget.processMemoryBytes ? guiersBudget.timeoutMs : this.config.timeoutMs;
   }
   async runGuiersCampaign({ preview, simulation }: PreparedCampaign, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<CampaignRun> {
+    checkGuiersAvailableMemory();
     const runner = await this.guiersWorkshopRunner();
     const provenance = { runnerSha256: runner.sha256, nativeSha256: preview.native.sha256,
       campaignSha256: preview.document.sha256 };
     const runId = randomUUID();
     const { payload, command } = preview.native;
     const { mode, plan } = simulation;
+    const { responseBytes } = guiersBudget;
+    const timeout = this.guiersTimeout();
     if (mode === 'fishing') {
-      const result = await this.runNativeProject(command, payload, fishingLimits.responseBytes, 'Guiers campaign',
-        value => readFishingResult(value, plan), signal, reportFailure);
+      const result = await this.runNativeProject(command, payload, responseBytes, 'Guiers campaign',
+        value => readFishingResult(value, plan), signal, reportFailure, timeout);
       return { ...provenance, mode, result: { ...result, runId } };
     }
     if (mode === 'ecology') {
-      const result = await this.runNativeProject(command, payload, fishingLimits.responseBytes, 'Guiers campaign 11C',
-        value => readEcologyResult(value, plan), signal, reportFailure);
+      const result = await this.runNativeProject(command, payload, responseBytes, 'Guiers campaign 11C',
+        value => readEcologyResult(value, plan), signal, reportFailure, timeout);
       return { ...provenance, mode, result: { ...result, runId } };
     }
-    const result = await this.runNativeProject(command, payload, fishingLimits.responseBytes, 'Guiers coupled campaign',
-      value => readCoupledResult(value, plan), signal, reportFailure);
+    const result = await this.runNativeProject(command, payload, responseBytes, 'Guiers coupled campaign',
+      value => readCoupledResult(value, plan), signal, reportFailure, timeout);
     return { ...provenance, mode, result: { ...result, runId } };
   }
   guiersWorkshopRunner() {
@@ -350,6 +361,9 @@ export class ProcessEngine implements Engine {
       result = await this.invoke([command], JSON.stringify(effective), signal, stdoutLimit, timeoutMs);
       if (result.exitCode !== 0) {
         const failure = graph6dNativeError(result);
+        if (label.startsWith('Guiers') && failure?.nativeCode && failure.nativeMessage &&
+            ['COMPUTATION_LIMIT', 'OUTPUT_LIMIT', 'MEMORY_LIMIT'].includes(failure.nativeCode))
+          throw new ApiError(failure.nativeCode, failure.nativeMessage, 422);
         if (command === '--guiers-coupled' && failure?.nativeCode === 'NUMERICAL_DOMAIN')
           throw new ApiError(failure.nativeCode, failure.nativeMessage, 422);
         if (command === '--guiers-coupled' && failure?.nativeCode === 'OUTPUT_LIMIT')

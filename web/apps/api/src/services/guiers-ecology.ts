@@ -6,6 +6,7 @@ import { ecologyDistributions, ecologyProfiles, historicalInitialKg, prepareEcol
 import { fishingPresets, makeFishingPreset, type FishingPreset } from '../../../../packages/contracts/guiers-fishing.js';
 import { fishingCatalog, parseFishingRequest, type planFishing } from './guiers-fishing.js';
 import { planCoupled } from './guiers-coupled.js';
+import { guiersBudget } from './guiers-budget.js';
 
 const invalid = (message: string): never => { throw new ApiError('INVALID_MODEL', message, 400); };
 
@@ -53,7 +54,7 @@ export function parseEcologyRequest(value: unknown): EcologyRequest {
   const row = object(value, ['schemaVersion', 'ecology', 'endDay', 'sampleStepDay', 'betaKmPerDay', 'program', 'preset']);
   const sampleStepDay = coupledSampleSteps.find(step => step === row.sampleStepDay);
   if (row.schemaVersion !== 1 || sampleStepDay === undefined) return invalid('Version ou pas d’observation invalide.');
-  const endDay = number(row.endDay, 'Horizon (j)', 0.1, 7);
+  const endDay = number(row.endDay, 'Horizon écologique (j)', 0.1, Math.min(guiersBudget.ecologyEndDay, guiersBudget.endDay));
   const betaKmPerDay = number(row.betaKmPerDay, 'Capturabilité (km/j)', 0, 1);
   const draft = object(row.ecology, ['profile', 'biomassKg', 'distribution', 'capacity', 'growthPerDay',
     'diffusionFactor', 'mechanisms', 'minimumBiomassThresholdKg']);

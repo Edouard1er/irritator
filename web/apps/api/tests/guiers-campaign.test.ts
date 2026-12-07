@@ -55,7 +55,18 @@ test('Génération, répartition et imports vérifiables', () => {
   assert.throws(() => importCampaign({ ...preview.document, schemaVersion: 2 }), /version/);
   assert.throws(() => plan(configuration({ equipmentCount: 1, speedKmh: 0 })), /Vitesse/);
   assert.throws(() => plan(configuration({ haulHours: [24] })), /relèves/);
-  assert.throws(() => generateCampaignFleet({ ...defaultFleetTemplate, boatCount: 307 }), /limites/);
+  assert.throws(() => generateCampaignFleet({ ...defaultFleetTemplate, boatCount: 307 }), /Budget de préparation/);
+});
+
+test('Collecte de campagne · dates simultanées et dates distinctes', () => {
+  const draft = configuration({ boatCount: 10, activeCount: 10, count: 2 });
+  const common = plan(draft, ecology).resources;
+  assert.ok(common.plannedObservationDates < common.maximumObservationDates);
+  draft.boats[0]!.cycles[0]!.departure = { startHour: 6 + 1e-8 };
+  const staggered = plan(draft, ecology).resources;
+  assert.equal(staggered.maximumObservationDates, common.maximumObservationDates);
+  assert.equal(staggered.plannedObservationDates, common.plannedObservationDates + 3);
+  assert.ok(staggered.estimatedObservationValues > common.estimatedObservationValues);
 });
 
 test('Planification des heures, disponibilité et débarquement distinct', () => {
@@ -206,7 +217,7 @@ test('TCP D10 · montée en charge par parcours et limites propres', async t => 
       boats: draft.boats.map(boat => ({ id: boat.id, origin: boat.startSite, destination: fishingCatalog.geometries[0]!.siteId,
         startDay: 0.25, speedKmh: boat.speedKmh, waitDay: 0, roundTrip: true })) });
     if (count <= 50) assert.equal(mobility.status, 200, JSON.stringify(mobility.json.error));
-    if (count > 100) assert.ok([400, 413].includes(mobility.status));
+    if (count > 100) assert.equal(mobility.status, 422);
     metrics.push({ count, mode: 'mobility', ...mobility, json: mobility.json.diagnostics ?? mobility.json.error });
     for (const stayAtSite of count === 50 || count === 100 ? [false, true] : [false]) {
       for (const boat of draft.boats) for (const cycle of boat.cycles) cycle.stayAtSite = stayAtSite;
@@ -214,7 +225,7 @@ test('TCP D10 · montée en charge par parcours et limites propres', async t => 
         const preview = await call('guiers-campaign/preview', { configuration: draft, target });
         if (count > 100) {
           assert.equal(preview.status, 422);
-          assert.match(preview.json.error.message, /maximum 100/);
+          assert.match(preview.json.error.message, /100 disponibles/);
         }
         if (count <= 25) assert.equal(preview.status, 200, JSON.stringify(preview.json.error));
         const base = { count, cycles, stayAtSite, mode: target.mode, generationMs, ...preview, json: preview.json.resources ?? preview.json.error };

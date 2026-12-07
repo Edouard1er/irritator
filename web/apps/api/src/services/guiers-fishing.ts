@@ -9,6 +9,7 @@ import {
 } from '../../../../packages/contracts/guiers-fishing.js';
 import { mobilityRouter, navigationGraph, planMobility, readMobilityResult, type TripRoute } from './guiers-mobility.js';
 import { parseReserves, ReserveManager } from './guiers-reserves.js';
+import { checkGuiersBudget, guiersBudget } from './guiers-budget.js';
 
 export const fishingCatalog = asset as unknown as FishingCatalog;
 if (fishingCatalog.graphId !== navigationGraph.id || fishingCatalog.domainSha256 !== navigationGraph.domainSha256 ||
@@ -46,7 +47,7 @@ function number(value: unknown, label: string, min: number, max: number) {
 export function parseFishingRequest(value: unknown, graph = navigationGraph): FishingRequest {
   const request = object(value, ['schemaVersion', 'graphId', 'endDay', 'blockedEdges', 'boats', 'nets', 'reserves']);
   if (request.schemaVersion !== 1 || request.graphId !== graph.id) invalid('Version ou référentiel de pêche inconnu.');
-  const endDay = number(request.endDay, 'Horizon (j)', 1e-6, fishingLimits.days);
+  const endDay = number(request.endDay, 'Horizon (j)', 1e-6, guiersBudget.endDay);
   const knownEdges = new Set(graph.edges.map(edge => edge.id));
   const blocked = new Set<string>();
   for (const edge of array(request.blockedEdges, 'Passages bloqués', knownEdges.size)) {
@@ -63,10 +64,10 @@ export function parseFishingRequest(value: unknown, graph = navigationGraph): Fi
     return value;
   }
   let tripCount = 0;
-  const boats = array(request.boats, 'Pirogues', fishingLimits.boats).map((value): FishingBoat => {
+  const boats = array(request.boats, 'Pirogues', guiersBudget.boats).map((value): FishingBoat => {
     const boat = object(value, ['id', 'ownerId', 'initialSite', 'trips']);
     const boatId = id(boat.id, 'Pirogue', boatIds);
-    const trips = array(boat.trips, 'Sorties', fishingLimits.trips - tripCount).map((value): FishingTrip => {
+    const trips = array(boat.trips, 'Sorties', guiersBudget.operations - tripCount).map((value): FishingTrip => {
       const row = object(value, ['id', 'netId', 'operation', 'origin', 'destination', 'timing', 'speedKmh', 'roundTrip', 'returnSite']);
       const tripId = id(row.id, 'Sortie', tripIds);
       const operation = fishingOperations.find(operation => row.operation === operation);
@@ -85,13 +86,13 @@ export function parseFishingRequest(value: unknown, graph = navigationGraph): Fi
     return { id: boatId, ownerId: id(boat.ownerId, 'Unité de pêche'), initialSite: site(boat.initialSite), trips };
   });
   if (!boats.length) invalid('Au moins une pirogue est attendue.');
-  const nets = array(request.nets, 'Filets', fishingLimits.nets).map((value): FishingNet => {
+  const nets = array(request.nets, 'Filets', guiersBudget.nets).map((value): FishingNet => {
     const row = object(value, ['id', 'boatId', 'geometryId', 'declaredLengthKm', 'desiredImmersionHours', 'meshMm']);
     const boatId = id(row.boatId, 'Pirogue associée');
     if (!boatIds.has(boatId)) invalid('Pirogue associée au filet inconnue.');
     return { id: id(row.id, 'Filet', netIds), boatId, geometryId: id(row.geometryId, 'Géométrie'),
       declaredLengthKm: number(row.declaredLengthKm, 'Longueur déclarée (km)', 1e-9, 100),
-      desiredImmersionHours: number(row.desiredImmersionHours, 'Immersion souhaitée (h)', 1e-8, fishingLimits.days * 24),
+      desiredImmersionHours: number(row.desiredImmersionHours, 'Immersion souhaitée (h)', 1e-8, guiersBudget.endDay * 24),
       ...(Object.hasOwn(row, 'meshMm') ? { meshMm: number(row.meshMm, 'Maille (mm)', 1e-6, 10000) } : {}) };
   });
   boats.sort((a, b) => a.id < b.id ? -1 : 1);
@@ -121,7 +122,7 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = na
   const routes: TripRoute[] = [];
   const operations: { trip: FishingTrip; net: number; operation: number }[] = [];
   const schedule: { tripId: string; departureDay: number; operationDay: number; finishDay: number; distanceKm: number }[] = [];
-  const stageLimit = Math.min(fishingLimits.stages, fishingLimits.stages + fishingLimits.boats -
+  const stageLimit = Math.min(guiersBudget.navigationStages, guiersBudget.navigationModels -
     request.nets.length - request.boats.reduce((sum, boat) => sum + boat.trips.length, 0));
   let stages = 0;
   for (const boat of request.boats) {
@@ -210,8 +211,7 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = na
     trips: mobility.nativeRequest.boats.map((command, i) => ({ ...command, net: operations[i]!.net,
       operation: operations[i]!.operation, arrivalStage: mobility.trips[i]!.outboundCount })) };
   const bytes = Buffer.byteLength(JSON.stringify(nativeRequest));
-  if (bytes > fishingLimits.configurationBytes)
-    throw new ApiError('COMPUTATION_LIMIT', `Configuration native de pêche : ${bytes} octets, maximum ${fishingLimits.configurationBytes}.`, 422);
+  checkGuiersBudget('octets de configuration native de pêche', bytes, guiersBudget.nativeBytes, 'GUIERS_NATIVE_BYTES');
   return { request, nets, operations, mobility, nativeRequest, reserves, schedule, preparationMs: performance.now() - started };
 }
 
