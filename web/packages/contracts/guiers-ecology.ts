@@ -66,6 +66,18 @@ export interface InitialPopulation {
 }
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
+
+function compensatedSum(values: readonly number[]) {
+  let total = 0;
+  let correction = 0;
+  for (const value of values) {
+    const adjusted = value - correction;
+    const next = total + adjusted;
+    correction = (next - total) - adjusted;
+    total = next;
+  }
+  return total;
+}
 const amount = (value: number, min: number, max: number, label: string) => {
   if (!Number.isFinite(value) || value < min || value > max) throw new Error(`${label} hors limites.`);
   return value;
@@ -87,6 +99,19 @@ function randomWeights(seed: number, count: number) {
 
 export function prepareEcology(configuration: EcologyConfiguration, populations: readonly InitialPopulation[],
   identity = { geometrySha256: reference.partsSha256, graphSha256: reference.pureSha256 }) {
+  const prepared = calculateEcology(configuration, populations, identity, sum);
+  if (prepared) return prepared;
+  // Keep the arithmetic of already reproducible configurations. Large
+  // partitions can exhaust the initial balance tolerance just by summing cells.
+  if (identity.graphSha256 !== reference.pureSha256) {
+    const precise = calculateEcology(configuration, populations, identity, compensatedSum);
+    if (precise) return precise;
+  }
+  throw new Error('Bilan initial incohérent.');
+}
+
+function calculateEcology(configuration: EcologyConfiguration, populations: readonly InitialPopulation[],
+  identity: { geometrySha256: string; graphSha256: string }, accumulate: typeof sum) {
   const { biomassKg, capacity, distribution, growthPerDay, diffusionFactor, minimumBiomassThresholdKg } = configuration;
   amount(biomassKg, 0, 1e9, 'Biomasse initiale');
   amount(growthPerDay, 0, 10, 'Taux journalier');
@@ -94,10 +119,10 @@ export function prepareEcology(configuration: EcologyConfiguration, populations:
   if (minimumBiomassThresholdKg !== undefined)
     amount(minimumBiomassThresholdKg, 0, 1e9, 'Seuil indicatif');
   const canonical = [...populations].sort((a, b) => a.id < b.id ? -1 : Number(a.id > b.id));
-  const areaKm2 = sum(canonical.map(cell => cell.areaKm2));
+  const areaKm2 = accumulate(canonical.map(cell => cell.areaKm2));
   const kappa = amount(capacity.mode === 'total' ? capacity.value / areaKm2 : capacity.value,
     0.01, 1e5, 'Capacité surfacique (kg/km²)');
-  const historicalTotal = sum(canonical.map(cell => cell.initialBiomassKg));
+  const historicalTotal = accumulate(canonical.map(cell => cell.initialBiomassKg));
   let weights: number[];
   let group: boolean[] | undefined;
   switch (distribution.mode) {
@@ -129,10 +154,10 @@ export function prepareEcology(configuration: EcologyConfiguration, populations:
     }
   }
   const weightedAreas = canonical.map((cell, i) => weights[i]! * cell.areaKm2);
-  const weightedArea = sum(weightedAreas);
+  const weightedArea = accumulate(weightedAreas);
   if (!(weightedArea > 0) && biomassKg !== 0) throw new Error('Attribuez un poids positif à au moins une population.');
-  const inner = group ? sum(weightedAreas.filter((_, i) => group[i])) : 0;
-  const outer = group ? sum(weightedAreas.filter((_, i) => !group[i])) : 0;
+  const inner = group ? accumulate(weightedAreas.filter((_, i) => group[i])) : 0;
+  const outer = group ? accumulate(weightedAreas.filter((_, i) => !group[i])) : 0;
   if (group && (!(inner > 0) || !(outer > 0))) throw new Error('Partition géographique incomplète.');
   const fraction = 'fraction' in distribution ? distribution.fraction : 1;
   const exactHistorical = distribution.mode === 'historical' && Math.abs(biomassKg - historicalTotal) <= 1e-9;
@@ -143,11 +168,11 @@ export function prepareEcology(configuration: EcologyConfiguration, populations:
     return { id: cell.id, areaKm2: cell.areaKm2, initialBiomassKg: kg,
       capacityKg: kappa * cell.areaKm2, density: kg / cell.areaKm2 };
   });
-  const totalKg = sum(cells.map(cell => cell.initialBiomassKg));
-  const capacityKg = sum(cells.map(cell => cell.capacityKg));
+  const totalKg = accumulate(cells.map(cell => cell.initialBiomassKg));
+  const capacityKg = accumulate(cells.map(cell => cell.capacityKg));
   const closes = (actual: number, expected: number) =>
     Math.abs(actual - expected) <= 1e-9 + 1e-12 * Math.abs(expected);
-  if (!closes(totalKg, biomassKg) || !closes(capacityKg, areaKm2 * kappa)) throw new Error('Bilan initial incohérent.');
+  if (!closes(totalKg, biomassKg) || !closes(capacityKg, areaKm2 * kappa)) return;
   const canonicalState = JSON.stringify([1, identity.geometrySha256, identity.graphSha256,
     distribution.mode === 'random' ? [ecologyRandomAlgorithm, distribution.seed] : distribution.mode,
     cells.map(({ id, initialBiomassKg, capacityKg }) => [id, initialBiomassKg, capacityKg])]);

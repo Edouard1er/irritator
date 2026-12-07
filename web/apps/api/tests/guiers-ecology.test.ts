@@ -58,6 +58,17 @@ test('zones, deterministic order and manually weighted populations', () => {
     assert.throws(() => parseEcologyRequest({ ...historical, ecology: { ...h, biomassKg } }), /hors limites/);
 });
 
+test('large explicit meshes retain the initial mass and capacity tolerance', () => {
+  const areaKm2 = .00249992;
+  const cells = Array.from({ length: 50_000 }, (_, index) => ({
+    id: `wet-${index}`, areaKm2, initialBiomassKg: 0, position: { y: 200 },
+  }));
+  const initial = prepareEcology({ ...h, profile: 'custom', biomassKg: 2200, distribution: { mode: 'uniform' } },
+    cells, { geometrySha256: 'synthetic-geometry', graphSha256: 'synthetic-fine-graph' });
+  assert.ok(Math.abs(initial.totalKg - 2200) < 1e-9);
+  assert.ok(Math.abs(initial.capacityKg - areaKm2 * cells.length * 100) < 1e-9);
+});
+
 test('TCP 11C serves native biological production, preserves historical diffusion-fishing and rejects unsupported scale', async t => {
   const app = buildApp(readConfig());
   t.after(() => app.close());
