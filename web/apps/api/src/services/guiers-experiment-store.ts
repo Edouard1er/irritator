@@ -14,7 +14,7 @@ import { restoreBoat, type CompactBoat, type ExperimentEntry, type ExperimentMan
 export const sha256 = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 export const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const digest = /^[0-9a-f]{64}$/;
-const objectKey = /^(settings|preparation|native|nativeOutput|science|activity|navigation|fleet|routes|boat-[1-9][0-9]*)$/;
+const objectKey = /^(settings|preparation|native|nativeOutput|science|activity|navigation|fleet|routes|referenceMap|referenceMetric|referenceGraph|boat-[1-9][0-9]*)$/;
 const headerBytes = 4 * 1024 * 1024;
 const mib = 1024 * 1024;
 const settingsBudget = (name: string, fallback: number) => {
@@ -413,6 +413,14 @@ async function validateContents(manifest: ExperimentManifest, read: <T>(key: str
       !['fishing', 'coupled', 'ecology'].includes(target?.mode) ||
       provenance.command !== (target.mode === 'fishing' ? '--guiers-fishing' : '--guiers-coupled'))
     throw archiveError('Configuration, référentiel ou provenance incohérents.');
+  if (target.mode === 'ecology' && target.reference) {
+    const reference = provenance.ecologicalReference;
+    if (!reference || target.reference.id !== reference.id || target.reference.graphSha256 !== reference.graphSha256 ||
+        (reference.id !== 'H-1000' && (!manifest.objects.referenceMap ||
+          manifest.objects.referenceMetric?.sha256 !== reference.geometrySha256 ||
+          manifest.objects.referenceGraph?.sha256 !== reference.graphSha256)))
+      throw archiveError('Empreintes du référentiel écologique archivé incohérentes.');
+  }
   const native = await read<Record<string, unknown>>('native');
   if (native.schemaVersion !== 1 || native.endDay !== config.endDay) throw archiveError('Charge native incohérente.');
   const preparation = await read<{ program: { graphId: string; endDay: number }; resources: { boats: number; cycles: number } }>('preparation');

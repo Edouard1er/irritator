@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
 import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
 import { errorText, requestApiJson } from '@/lib/api/client';
@@ -264,6 +265,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
           <h1>{coupled ? 'Croissance – Diffusion – Pêcherie' : 'Diffusion dans le lac de Guiers'}</h1>
           <p>{coupled ? 'Biomasse, activités de pêche et captures dans une même simulation.' :
             'Biomasse et densité simulées sur le maillage historique du lac de Guiers.'}</p>
+          {!archivesOnly && <Link href="/guiers-natif?resolution=H-500">Résolution du modèle écologique</Link>}
         </div>
         {!coupled && !archivesOnly && <div className={styles.runControls} aria-label="Exécution native">
           <label>Horizon de simulation (jours)

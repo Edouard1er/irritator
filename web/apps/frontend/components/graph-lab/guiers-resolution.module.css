@@ -1,0 +1,34 @@
+.workspace { margin: 0 auto; padding: 1.4rem 2rem 2rem; max-width: 2300px; }
+.header, .selection, .toolbar, .switches { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.header { justify-content: space-between; border-bottom: 1px solid #c9dcd7; padding-bottom: 1rem; }
+.header h1 { font-size: 1.8rem; letter-spacing: -.04em; }
+.header nav { display: flex; gap: 1.5rem; }
+.header a { color: #145b62; }
+.selection { padding: 1rem 0; }
+.selection label { font-weight: 600; }
+.selection select { margin-left: .7rem; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(310px, 24rem); gap: 1rem; align-items: start; }
+.mapPanel, .sidebar, .comparison { background: white; border: 1px solid #c9dcd7; border-radius: .75rem; }
+.mapPanel { display: flex; flex-direction: column; height: max(410px, 65vh); overflow: hidden; }
+.mapPanel:fullscreen { height: 100%; border: 0; border-radius: 0; }
+.mapPanel :is(.toolbar, .legend) { padding: .55rem .85rem; gap: .55rem; }
+.mapPanel canvas { display: block; background: #edf4ef; width: 100%; min-height: 0; flex: 1; cursor: grab; }
+.mapPanel canvas:active { cursor: grabbing; }
+.mapPanel canvas:focus-visible { outline: 2px solid #246b65; outline-offset: -3px; }
+.legend { display: flex; align-items: center; }
+.legend span:nth-child(2) { display: inline-flex; }
+.legend i { height: .82rem; width: 1.5rem; }
+.sidebar { max-height: max(410px, 65vh); overflow-y: auto; }
+.form { display: grid; gap: .45rem; padding: .9rem; }
+.form + .form { border-top: 1px solid #c9dcd7; }
+.form h2, .comparison h2 { font-size: 1.18rem; margin-bottom: .3rem; }
+.form > label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: .45rem; }
+.form code { overflow-wrap: anywhere; }
+.form .switches { gap: .8rem; margin: .3rem 0; }
+.switches label { display: flex; gap: .3rem; align-items: center; }
+.comparison { margin-top: 1rem; padding: 1rem; overflow: auto; }
+.comparison table { border-collapse: collapse; width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+.comparison th, .comparison td { padding: .55rem .45rem; border-bottom: 1px solid #c9dcd7; }
+.comparison th:first-child { text-align: left; }
+.comparison details { margin-top: .8rem; overflow-wrap: anywhere; }
+.error { color: #8d2722; background: #fcece8; padding: .7rem; margin-bottom: 1rem; border-radius: .5rem; }

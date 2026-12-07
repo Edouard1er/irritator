@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import { canonicalCampaignJson, type CampaignTarget } from '../../../../packages/contracts/guiers-campaign.js';
@@ -143,6 +144,11 @@ export function guiersExperimentRoutes(app: FastifyInstance, engine: Engine, tok
   app.get<Id>(base + '/runs/:id', async ({ params }) => {
     const entry = jobs.entry(params.id);
     return { ...entry, metadata: store.getMetadata(params.id, entry.manifest.summary.campaignId), phase: jobs.progress(params.id) };
+  });
+  app.get<Id>(base + '/runs/:id/reference-map', async ({ params }, reply) => {
+    const reference = jobs.entry(params.id).manifest.objects.referenceMap;
+    if (!reference) throw archiveError('Carte écologique absente de cette archive.', 404);
+    return reply.type('application/geo+json').send(createReadStream(await store.checkedObjectPath(reference)));
   });
   app.post<Id>(base + '/runs/:id/cancel', async ({ params }) => jobs.cancel(params.id));
   app.post<Id>(base + '/runs/:id/replay', async ({ params, body }, reply) => {

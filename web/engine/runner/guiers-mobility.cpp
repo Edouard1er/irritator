@@ -224,10 +224,9 @@ guiers_coupled::configuration ecology_configuration(const Value& request, unsign
     const auto& cells = field(input, "cells");
     const auto& edges = field(input, "edges");
     const auto& shares = field(input, "shares");
-    if (!cells.IsArray() || cells.Empty() || cells.Size() > 449 ||
-        !edges.IsArray() || edges.Size() > 679 || !shares.IsArray())
+    if (!cells.IsArray() || cells.Empty() || !edges.IsArray() || !shares.IsArray())
         throw std::invalid_argument("Invalid coupled topology dimensions");
-    const auto share_budget = capacity("GUIERS_CONTRIBUTIONS", 1000, 12000);
+    const auto share_budget = capacity("GUIERS_CONTRIBUTIONS", 1000, 32 * 1024 * 1024 / 40);
     if (shares.Size() > share_budget)
         throw run_error("COMPUTATION_LIMIT", guiers_budget::exceeded("net contributions", shares.Size(), share_budget, "GUIERS_CONTRIBUTIONS"));
     if (input.HasMember("observationDays")) {
@@ -261,11 +260,15 @@ guiers_coupled::configuration ecology_configuration(const Value& request, unsign
         (4 + 6 * cells.Size() + edges.Size() + 3 * shares.Size() + recovery_columns +
          (reaction ? 1 + cells.Size() + edges.Size() : 0)) > config.observation_budget)
         throw run_error("OUTPUT_LIMIT", "Regular grid exceeds GUIERS_OBSERVATION_VALUES before collecting event dates");
-    for (const auto& cell : cells.GetArray())
-        config.cells.push_back({number(cell, "areaKm2", 4e-6, 1e4),
+    for (const auto& cell : cells.GetArray()) {
+        const auto area = number(cell, "areaKm2", std::numeric_limits<double>::min(), 1e4);
+        if (config.quantum * area == 0. || !std::isfinite(1. / area))
+            throw std::invalid_argument("Coupled area cannot represent its density gain or stock quantum");
+        config.cells.push_back({area,
                                 number(cell, "initialBiomassKg", 0., 1e9),
                                 reaction ? number(cell, "growthPerDay", 0., 10.) : 0.,
                                 reaction ? number(cell, "capacityDensityKgKm2", 0.01, 1e5) : 100.});
+    }
     std::set<std::pair<unsigned, unsigned>> seen;
     for (const auto& edge : edges.GetArray()) {
         const auto from = index(edge, "from", cells.Size());

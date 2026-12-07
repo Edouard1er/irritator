@@ -294,9 +294,10 @@ export function prepareCampaign(value: unknown): PreparedCampaign {
     settings = { mode, betaKmPerDay: request.betaKmPerDay, sampleStepDay: request.sampleStepDay };
     simulation = { mode, plan: planCoupled(request, undefined, fishing) };
   } else {
-    const { betaKmPerDay, sampleStepDay, ecology } = object(target, ['mode', 'betaKmPerDay', 'sampleStepDay', 'ecology']);
-    const request = parseEcologyRequest({ schemaVersion: 1, endDay: program.endDay, program, ecology, betaKmPerDay, sampleStepDay });
-    settings = { mode, betaKmPerDay: request.betaKmPerDay, sampleStepDay: request.sampleStepDay, ecology: request.ecology };
+    const { betaKmPerDay, sampleStepDay, ecology, reference } = object(target, ['mode', 'betaKmPerDay', 'sampleStepDay', 'ecology', 'reference']);
+    const request = parseEcologyRequest({ schemaVersion: 1, endDay: program.endDay, program, ecology, betaKmPerDay, sampleStepDay, reference });
+    settings = { mode, betaKmPerDay: request.betaKmPerDay, sampleStepDay: request.sampleStepDay, ecology: request.ecology,
+      ...(request.reference ? { reference: request.reference } : {}) };
     simulation = { mode, plan: planEcology(request, fishing) };
   }
   const payload = simulation.plan.nativeRequest;

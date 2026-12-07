@@ -1,5 +1,6 @@
 import type { CoupledResult, coupledSampleSteps } from './guiers-coupled.js';
 import type { FishingPreset, FishingRequest } from './guiers-fishing.js';
+import type { EcologicalSelection } from './guiers-resolution.js';
 import reference from './guiers-native-reference.json' with { type: 'json' };
 
 export const ecologyProfiles = {
@@ -49,6 +50,7 @@ export interface EcologyConfiguration {
 
 export type EcologyRequest = {
   schemaVersion: 1;
+  reference?: EcologicalSelection;
   ecology: EcologyConfiguration;
   endDay: number;
   sampleStepDay: typeof coupledSampleSteps[number];
@@ -83,7 +85,8 @@ function randomWeights(seed: number, count: number) {
   });
 }
 
-export function prepareEcology(configuration: EcologyConfiguration, populations: readonly InitialPopulation[]) {
+export function prepareEcology(configuration: EcologyConfiguration, populations: readonly InitialPopulation[],
+  identity = { geometrySha256: reference.partsSha256, graphSha256: reference.pureSha256 }) {
   const { biomassKg, capacity, distribution, growthPerDay, diffusionFactor, minimumBiomassThresholdKg } = configuration;
   amount(biomassKg, 0, 1e9, 'Biomasse initiale');
   amount(growthPerDay, 0, 10, 'Taux journalier');
@@ -145,12 +148,12 @@ export function prepareEcology(configuration: EcologyConfiguration, populations:
   const closes = (actual: number, expected: number) =>
     Math.abs(actual - expected) <= 1e-9 + 1e-12 * Math.abs(expected);
   if (!closes(totalKg, biomassKg) || !closes(capacityKg, areaKm2 * kappa)) throw new Error('Bilan initial incohérent.');
-  const canonicalState = JSON.stringify([1, reference.partsSha256, reference.pureSha256,
+  const canonicalState = JSON.stringify([1, identity.geometrySha256, identity.graphSha256,
     distribution.mode === 'random' ? [ecologyRandomAlgorithm, distribution.seed] : distribution.mode,
     cells.map(({ id, initialBiomassKg, capacityKg }) => [id, initialBiomassKg, capacityKg])]);
   return { cells, totalKg, capacityKg, areaKm2, kappa, canonicalState,
-    meanDensity: totalKg / areaKm2, minimumDensity: Math.min(...cells.map(cell => cell.density)),
-    maximumDensity: Math.max(...cells.map(cell => cell.density)),
+    meanDensity: totalKg / areaKm2, minimumDensity: cells.reduce((min, cell) => Math.min(min, cell.density), Infinity),
+    maximumDensity: cells.reduce((max, cell) => Math.max(max, cell.density), -Infinity),
     empty: cells.filter(cell => cell.initialBiomassKg === 0).length,
     overCapacity: cells.filter(cell => cell.initialBiomassKg > cell.capacityKg).length };
 }
@@ -162,6 +165,7 @@ export interface EcologyResult extends Omit<CoupledResult, 'kind' | 'configurati
   configuration: EcologyRequest;
   parameters: Omit<CoupledResult['parameters'], 'growthPerDay'> & {
     growthPerDay: number; diffusionFactor: number; capacityDensityKgKm2: number;
+    diffusion?: EcologicalSelection['diffusion'];
   };
   initialState: {
     sha256: string; referenceSha256: string; initialKg: number; capacityKg: number;

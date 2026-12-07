@@ -8,7 +8,7 @@ param(
     [string]$Runner,
     [string]$Node,
     [string]$SessionInterne,
-    [ValidateSet('11d1', '11e', '11f', '11g', '11g-1', '11g-2')][string]$Increment = '11d1'
+    [ValidateSet('11d1', '11e', '11f', '11g', '11g-1', '11g-2', '11h')][string]$Increment = '11d1'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,8 +20,9 @@ $verifyScript = "verifier-$suffix.mjs"
 $sessions = Join-Path $delivery 'sessions'
 $null = New-Item -ItemType Directory -Force -Path $sessions
 $reference = Join-Path $sessions "port-$PortWeb.json"
-$interactive = $Increment -in @('11g', '11g-1', '11g-2')
+$interactive = $Increment -in @('11g', '11g-1', '11g-2', '11h')
 $page = switch ($Increment) {
+    '11h' { '/guiers-natif?resolution=H-500' }
     '11g-2' { '/guiers-natif?interactive=1' }
     '11g' { '/guiers-natif?interactive=1' }
     '11g-1' { '/guiers-natif?interactive=1' }
@@ -101,6 +102,15 @@ function Set-AtelierBudget {
         $env:GUIERS_INTERACTIVE_LOCAL = '1'
         $env:GUIERS_INTERACTIVE_WEB_ORIGIN = "http://127.0.0.1:$PortWeb"
     }
+    if ($Increment -eq '11h') {
+        if (!$env:GUIERS_REFERENTIALS_DIR) { $env:GUIERS_REFERENTIALS_DIR = Join-Path $delivery 'referentiels' }
+        $env:GUIERS_HISTORICAL_MAP = Join-Path $root 'web/apps/frontend/public/geography/guiers-native-parts.geojson'
+        $settings.CONTRIBUTIONS = '120000'
+        $settings.OBSERVATION_VALUES = '8000000'
+        $settings.PHYSICAL_STEPS = '20000000'
+        $settings.END_DAY = '365'
+        $settings.ECOLOGY_END_DAY = '365'
+    }
     foreach ($name in $settings.Keys) {
         $variable = "GUIERS_$name"
         if (![Environment]::GetEnvironmentVariable($variable, 'Process')) {
@@ -177,9 +187,13 @@ if ($Increment -eq '11f') {
     Write-Host "Données : $data"
     Write-Host "Témoin : $($witness.id) · session d’atelier $($witness.sessionId)"
 }
-if ($interactive) {
+if ($interactive -and $Increment -ne '11h') {
     $witness = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
     Write-Host "Témoin interactif : $($witness.id) · runner SHA-256 $($witness.runnerSha256)"
+}
+if ($Increment -eq '11h') {
+    $witness = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
+    Write-Host "Témoins natifs : $($witness.runs.id -join ', ') · runner SHA-256 $($witness.runnerSha256)"
 }
 Write-Host "Arrêt : ./scripts/guiers/$entryPoint -Arreter -PortWeb $PortWeb"
 Write-Host "Redémarrage : ./scripts/guiers/$entryPoint -Redemarrer -PortWeb $PortWeb -PortApi $PortApi"

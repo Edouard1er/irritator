@@ -12,7 +12,7 @@ import { fishingCatalog, parseFishingRequest, planFishing, readFishingResult } f
 import { readNativeRecovery } from './guiers-recovery.js';
 import { ecologyProfileSources, ecologyRandomAlgorithm, type EcologyRequest, type EcologyResult,
   type PreparedEcology } from '../../../../packages/contracts/guiers-ecology.js';
-import nativeReference from '../../../../packages/contracts/guiers-native-reference.json' with { type: 'json' };
+import { ecologicalReference, historicalReference } from './guiers-resolution.js';
 import { checkGuiersBudget, guiersBudget } from './guiers-budget.js';
 import { isExperimentalReserve } from '../../../../packages/contracts/guiers-reserves.js';
 
@@ -58,11 +58,6 @@ function programFor(configuration: CoupledRequest): FishingRequest {
         timing: 'startDay' in trip.timing ? { startDay: trip.timing.startDay + duration * i } : trip.timing }))).flat() })) };
 }
 
-const referenceCells = pure.populations.map(({ id, areaKm2, initialBiomassKg }) => ({ id, areaKm2, initialBiomassKg }));
-const cellIndices = new Map(referenceCells.map((cell, i) => [cell.id, i]));
-const referenceEdges: CoupledEdge[] = pure.edges.map(({ id, sourceId, targetId, conductanceKm2PerDay }) => ({
-  id, from: cellIndices.get(sourceId)!, to: cellIndices.get(targetId)!, conductance: conductanceKm2PerDay,
-}));
 const cellWidth = coupledCellColumns.length;
 const shareWidth = coupledShareColumns.length;
 const balanceWidth = coupledBalanceColumns.length;
@@ -79,16 +74,22 @@ export function planCoupled(configuration: CoupledRequest,
   const started = performance.now();
   const fishing = preparedFishing ?? planFishing(programFor(configuration));
   const ecologyConfiguration = extension?.requested.ecology;
+  const selection = extension?.requested.reference;
+  const reference = selection ? ecologicalReference(selection.id) : historicalReference;
+  const referenceCells = reference.cells.map(({ id, areaKm2, initialBiomassKg }) => ({ id, areaKm2, initialBiomassKg }));
+  const cellIndices = new Map(referenceCells.map((cell, i) => [cell.id, i]));
+  const profile = selection?.diffusion;
   const growthPerDay = ecologyConfiguration?.mechanisms.growth ? ecologyConfiguration.growthPerDay : 0;
   const factor = !ecologyConfiguration ? 1 :
-    ecologyConfiguration.mechanisms.diffusion ? ecologyConfiguration.diffusionFactor : 0;
+    !ecologyConfiguration.mechanisms.diffusion ? 0 : profile?.kind === 'historical-length' ? profile.factor :
+      profile?.kind === 'fick-grid-normal' ? profile.diffusivityKm2PerDay : ecologyConfiguration.diffusionFactor;
   const cells = extension ? referenceCells.map((cell, i) => {
     const prepared = extension.initial.cells[i]!;
-    if (prepared.id !== cell.id) throw new Error('Ordre des populations H incohérent.');
+    if (prepared.id !== cell.id) throw new Error('Ordre des populations écologiques incohérent.');
     return { ...cell, initialBiomassKg: prepared.initialBiomassKg };
   }) : referenceCells;
-  const edges = factor === 1 ? referenceEdges :
-    factor === 0 ? [] : referenceEdges.map(edge => ({ ...edge, conductance: edge.conductance * factor }));
+  const edges: CoupledEdge[] = factor === 0 ? [] : reference.edges.map(({ id, from, to, conductance, conductancePerDiffusivity }) =>
+    ({ id, from, to, conductance: factor * (profile?.kind === 'fick-grid-normal' ? conductancePerDiffusivity : conductance) }));
   const shares: CoupledShare[] = [];
   for (const { index, geometry } of fishing.nets.values()) {
     const lengths = new Map<number, number>();
@@ -108,7 +109,7 @@ export function planCoupled(configuration: CoupledRequest,
     netBoats: fishing.request.nets.map(net => boats.get(net.boatId)!) } : undefined;
   const ecology = { cells: extension ? cells.map(cell => ({ ...cell, growthPerDay,
     capacityDensityKgKm2: extension.initial.kappa })) : cells,
-    edges, shares, quantumDensity: growthPerDay > 0 ? 0.00025 : pure.simulation.quantum.value,
+    edges, shares, quantumDensity: selection?.quantumDensityKgKm2 ?? (growthPerDay > 0 ? 0.00025 : pure.simulation.quantum.value),
     ...(extension ? { reactionVersion: 1 } : {}),
     sampleStepDay: configuration.sampleStepDay, ...(boundaryDays?.length ? { observationDays: boundaryDays } : {}),
     ...(reservePressure ? { reservePressure } : {}),
@@ -148,7 +149,7 @@ export function planCoupled(configuration: CoupledRequest,
   checkGuiersBudget('valeurs de collecte', estimatedObservationValues, guiersBudget.observationValues, 'GUIERS_OBSERVATION_VALUES');
   const bytes = Buffer.byteLength(JSON.stringify(nativeRequest));
   checkGuiersBudget('octets de configuration couplée', bytes, guiersBudget.nativeBytes, 'GUIERS_NATIVE_BYTES');
-  return { fishing, configuration, nativeRequest, cells, edges, extension, growthPerDay, factor, estimatedObservationValues,
+  return { fishing, configuration, nativeRequest, cells, edges, extension, reference: reference.manifest, growthPerDay, factor, estimatedObservationValues,
     maximumObservationDates, plannedObservationDates, pressureModels,
     preparationMs: performance.now() - started };
 }
@@ -292,10 +293,12 @@ export function readEcologyResult(value: unknown, plan: ReturnType<typeof planCo
     return duration;
   };
   return { schemaVersion: 1, kind: 'guiers-ecology', configuration: requested,
-    parameters: { growthPerDay: plan.growthPerDay, diffusionFactor: plan.factor, capacityDensityKgKm2: initial.kappa,
+    parameters: { growthPerDay: plan.growthPerDay,
+      diffusionFactor: requested.reference?.diffusion.kind === 'fick-grid-normal' ? requested.ecology.diffusionFactor : plan.factor,
+      ...(requested.reference ? { diffusion: requested.reference.diffusion } : {}), capacityDensityKgKm2: initial.kappa,
       quantumDensityKgKm2: quantumDensity, betaKmPerDay: requested.ecology.mechanisms.fishing ? requested.betaKmPerDay : 0 },
     initialState: { sha256: createHash('sha256').update(initial.canonicalState).digest('hex'),
-      referenceSha256: nativeReference.partsSha256, initialKg: initial.totalKg, capacityKg: initial.capacityKg,
+      referenceSha256: plan.reference.geometrySha256, initialKg: initial.totalKg, capacityKg: initial.capacityKg,
       populationOrder: 'ascending-population-id',
       ...(requested.ecology.distribution.mode === 'random' ? { randomAlgorithm: ecologyRandomAlgorithm } : {}) },
     cells, edges, shares, activity, series: { ...series, productionKg: productionKg!, productionTotalKg: productionTotalKg!,

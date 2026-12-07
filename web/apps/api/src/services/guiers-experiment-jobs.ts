@@ -10,6 +10,7 @@ import { guiersBudget } from './guiers-budget.js';
 import type { PreparedCampaign } from './guiers-campaign.js';
 import { archiveError, ExperimentStore, metadataDefaults } from './guiers-experiment-store.js';
 import { pressureSummary, scientificReplayEqual, storeResult, summarizeCampaign, summarizeResult } from './guiers-experiment-results.js';
+import { readEcologicalBundle } from './guiers-resolution.js';
 
 type ArchivedJob = {
   prepared: PreparedCampaign;
@@ -35,9 +36,13 @@ export class ExperimentJobs {
 
   start(job: ArchivedJob) {
     this.checkAvailable();
-    this.store.ensureDisk(guiersBudget.responseBytes + 2 * job.prepared.preview.resources.nativeBytes);
     const { preview } = job.prepared;
     const { token: _token, native, document, target, ...preparation } = preview;
+    const ecologicalReference = job.prepared.simulation.mode === 'ecology' && target.mode === 'ecology' && target.reference
+      ? job.prepared.simulation.plan.reference : undefined;
+    const referenceBundle = ecologicalReference ? readEcologicalBundle(ecologicalReference.id) : [];
+    const referenceBytes = referenceBundle.reduce((total, [, bytes]) => total + bytes.length, 0);
+    this.store.ensureDisk(guiersBudget.responseBytes + 2 * preview.resources.nativeBytes + referenceBytes);
     const id = randomUUID();
     const createdAt = new Date().toISOString();
     const settings = this.store.put({ document, target });
@@ -51,17 +56,19 @@ export class ExperimentJobs {
     const ref = this.store.putBytes(Buffer.from(job.exactInput ?? JSON.stringify(native.payload)));
     if (ref.sha256 !== native.sha256) throw archiveError('Empreinte de la charge native incohérente.');
     const { graphId, domainSha256, ecologicalGeometrySha256 } = document.configuration;
+    const referenceObjects = Object.fromEntries(referenceBundle.map(([key, bytes]) => [key, this.store.putBytes(bytes)]));
     const manifest: ExperimentManifest = { format: 'guiers-experiment', schemaVersion: 1, id, scenarioId,
       ...(job.session ? { sessionId: job.session.id } : {}), ...(job.lineage ? { lineage: job.lineage } : {}),
       ...(job.comparison ? { comparisonId: job.comparison.id } : {}), createdAt, status: 'prepared',
       qualification: 'not-evaluated', completeness: 'configuration', summary: summarizeCampaign(preview),
-      objects: { settings, preparation: this.store.put(preparation), native: ref },
+      objects: { settings, preparation: this.store.put(preparation), native: ref, ...referenceObjects },
       provenance: { runnerSha256: null, nativeSha256: ref.sha256, campaignSha256: document.sha256, command: native.command,
         engineVersion: null, contractsSha256: process.env.GUIERS_CONTRACTS_SHA256 ?? null,
         gitCommit: process.env.GUIERS_BUILD_COMMIT ?? null, gitDirty: process.env.GUIERS_BUILD_DIRTY === undefined ? null :
           process.env.GUIERS_BUILD_DIRTY === '1', build: process.env.GUIERS_BUILD_ENVIRONMENT ?? null,
         runtime: process.version, platform: `${process.platform}-${process.arch}`,
-        budgets: { ...guiersBudget, archiveBytes: this.store.archiveBytes }, reference: { graphId, domainSha256, ecologicalGeometrySha256 } } };
+        budgets: { ...guiersBudget, archiveBytes: this.store.archiveBytes }, reference: { graphId, domainSha256, ecologicalGeometrySha256 },
+        ...(ecologicalReference ? { ecologicalReference } : {}) } };
     this.store.save('metadata', id, metadataDefaults(title));
     const entry = this.store.saveRun(manifest);
     const abort = new AbortController();

@@ -25,7 +25,7 @@ export const guiersBudget = {
   boats: budget('BOATS', 100, 2_048),
   nets: budget('NETS', 100, 4_000),
   operations: budget('OPERATIONS', 300, 12_000),
-  contributions: budget('CONTRIBUTIONS', 1_000, 12_000),
+  contributions: budget('CONTRIBUTIONS', 1_000, Math.floor(32 * mib / 40)),
   campaignBoats: budget('PREPARED_BOATS', 306, 2_048),
   campaignCycles: budget('PREPARED_CYCLES', 306, 12_000),
   campaignEquipment: budget('PREPARED_EQUIPMENT', 1_000, 8_000),

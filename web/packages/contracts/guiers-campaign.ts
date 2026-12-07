@@ -3,6 +3,7 @@ import type { EcologyConfiguration, EcologyResult } from './guiers-ecology.js';
 import type { FishingOperation, FishingRequest, FishingResult } from './guiers-fishing.js';
 import type { ReserveConfiguration } from './guiers-reserves.js';
 import type { reserveScienceAt } from './guiers-reserve-observations.js';
+import type { EcologicalSelection } from './guiers-resolution.js';
 
 export const campaignLimits = { boats: 306, cycles: 306, equipment: 1000, bytes: 512 * 1024 };
 export type CampaignPreparationBudget = typeof campaignLimits;
@@ -54,7 +55,8 @@ export interface CampaignConfiguration {
 
 export type CampaignTarget = { mode: 'fishing' } |
   { mode: 'coupled'; betaKmPerDay: number; sampleStepDay: CoupledRequest['sampleStepDay'] } |
-  { mode: 'ecology'; betaKmPerDay: number; sampleStepDay: CoupledRequest['sampleStepDay']; ecology: EcologyConfiguration };
+  { mode: 'ecology'; betaKmPerDay: number; sampleStepDay: CoupledRequest['sampleStepDay']; ecology: EcologyConfiguration;
+    reference?: EcologicalSelection };
 
 export interface CampaignAssignment {
   boatId: string;

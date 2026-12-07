@@ -30,18 +30,18 @@ type Village = { name: string; coordinates: Position };
 const xy = ([longitude, latitude]: Position): Position => [(longitude + 16.18) * 1390, (16.481 - latitude) * 1390];
 const pathFor = (line: Position[]) => line.map(point => xy(point).join(',')).join(' ');
 
-async function geography(sha256: string, signal: AbortSignal) {
-  const response = await fetch('/geography/guiers-native-parts.geojson', { signal });
+async function geography(url: string, sha256: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal });
   const bytes = await response.arrayBuffer();
   const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), byte => byte.toString(16).padStart(2, '0')).join('');
   if (!response.ok || digest !== sha256) throw new Error('Fond des populations indisponible pour le référentiel archivé.');
   const collection = JSON.parse(new TextDecoder().decode(bytes)) as { features: {
-    properties: { node_id: string }; geometry: { type: 'Polygon'; coordinates: Position[][] } |
+    id?: string; properties: { node_id?: string }; geometry: { type: 'Polygon'; coordinates: Position[][] } |
       { type: 'MultiPolygon'; coordinates: Position[][][] };
   }[] };
-  return collection.features.map(({ properties, geometry }) => {
+  return collection.features.map(({ id, properties, geometry }) => {
     const rings = geometry.type === 'Polygon' ? geometry.coordinates : geometry.coordinates.flat();
-    return { id: properties.node_id, path: rings.map(ring => 'M' + pathFor(ring) + 'Z').join('') };
+    return { id: id ?? properties.node_id ?? '', path: rings.map(ring => 'M' + pathFor(ring) + 'Z').join('') };
   });
 }
 
@@ -101,6 +101,9 @@ export function GuiersExperimentReader({ manifest }: { manifest: ExperimentManif
   const boat = useArchivePart<BoatReading>(path + '/boats/' + boatIndex, boatIndex >= 0);
   const selected = map.value?.fleet.boats[boatIndex];
   const horizon = manifest.summary.horizonDays;
+  const referenceMap = manifest.objects.referenceMap;
+  const geographyUrl = referenceMap ? '/api/v2/guiers-experiments' + path + '/reference-map' : '/geography/guiers-native-parts.geojson';
+  const geographyHash = referenceMap?.sha256 ?? manifest.provenance.reference.ecologicalGeometrySha256;
   const net = boat.value?.nets.find(net => net.id === selectedNet);
   const population = frame.value?.populations.find(cell => cell.id === selectedCell);
   const sites = useMemo(() => new Map(map.value?.navigation.sites.map(site => [site.id, site.coordinates])), [map.value]);
@@ -108,7 +111,7 @@ export function GuiersExperimentReader({ manifest }: { manifest: ExperimentManif
 
   useEffect(() => {
     const controller = new AbortController();
-    void geography(manifest.provenance.reference.ecologicalGeometrySha256, controller.signal).then(setCells)
+    void geography(geographyUrl, geographyHash, controller.signal).then(setCells)
       .catch(error => { if (!controller.signal.aborted) setGeoError(errorText(error)); });
     void fetch('/geography/guiers-sig-villages-presentation-corrige.json', { signal: controller.signal })
       .then(response => response.json()).then(({ payload }) => {
@@ -116,7 +119,7 @@ export function GuiersExperimentReader({ manifest }: { manifest: ExperimentManif
         setVillages(rows.map(row => ({ name: row.properties.name, coordinates: row.geometry.coordinates })));
       }).catch(() => {});
     return () => controller.abort();
-  }, [manifest.provenance.reference.ecologicalGeometrySha256]);
+  }, [geographyUrl, geographyHash]);
   useEffect(() => {
     if (!playing || !dates || index >= dates.length - 1 || !frame.value) return;
     const timer = setTimeout(() => setIndex(index + 1), 220);
@@ -124,7 +127,7 @@ export function GuiersExperimentReader({ manifest }: { manifest: ExperimentManif
   }, [playing, dates, index, frame.value]);
 
   const colors = useMemo(() => new Map(frame.value?.populations.map(cell => [cell.id, cell.values[metric === 'density' ? 1 : 0]!])), [frame.value, metric]);
-  const maximum = Math.max(0, ...colors.values());
+  const maximum = [...colors.values()].reduce((max, value) => Math.max(max, value), 0);
   const reserves = map.value?.reserves?.configuration.reserves ?? [];
   const reserveCells = new Set(reserves.filter(reserve => reserveState(reserve, day) === 'active').flatMap(reserve => reserve.cellIds));
   const visible = map.value?.fleet.boats.flatMap((row, index) =>

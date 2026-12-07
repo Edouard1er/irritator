@@ -1,6 +1,7 @@
 import type { CampaignDocument, CampaignPressureComparison, CampaignTarget } from './guiers-campaign.js';
 import type { FishingResult } from './guiers-fishing.js';
 import type { MobilityEvent, MobilitySegment, NavigationGraph } from './guiers-mobility.js';
+import type { EcologicalReferenceIdentity } from './guiers-resolution.js';
 
 export const experimentApi = '/api/v2/guiers-experiments' as const;
 export const experimentMediaType = 'application/vnd.guiers.experiment';
@@ -79,6 +80,7 @@ export interface ExperimentProvenance {
   platform: string;
   budgets: Record<string, number>;
   reference: { graphId: string; domainSha256: string; ecologicalGeometrySha256: string };
+  ecologicalReference?: EcologicalReferenceIdentity;
 }
 
 export interface ExperimentManifest {
