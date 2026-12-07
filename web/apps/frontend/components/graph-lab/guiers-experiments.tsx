@@ -7,6 +7,7 @@ import { errorText, requestApiJson } from '@/lib/api/client';
 import { experiments, libraryUrl, workshopSessionKey, type RunDetail } from '@/lib/api/guiers-experiments';
 import { GuiersExperimentReader } from './guiers-experiment-reader';
 import styles from './guiers-experiments.module.css';
+import { interactiveUrl } from '@/lib/api/guiers-interactive';
 
 type Catalog = { sessions: WorkshopSession[]; scenarios: CatalogItem[]; executions: CatalogExecution[]; comparisons: ExperimentComparison[]; archiveBytes: number };
 type ScenarioDetail = ScenarioInput & { metadata: ExperimentMetadata };
@@ -155,6 +156,7 @@ export function GuiersExperiments({ initialRun }: { initialRun: string }) {
 
   return <main className={styles.workspace}>
     <a href="/guiers-natif?pression=1">Atelier du lac de Guiers</a>
+    <p><a href={interactiveUrl}>Simulation interactive et archives des interventions</a></p>
     <h1>Bibliothèque des expériences</h1>
     {error && <p role="alert" className={styles.alert}>{error}</p>}
     {message && <p role="status">{message}</p>}
@@ -292,6 +294,7 @@ export function GuiersExperiments({ initialRun }: { initialRun: string }) {
     {scenario && <article className={styles.panel}>
       <h2 ref={detail} tabIndex={-1}>{scenario.detail.metadata.title} · Brouillon</h2>
       <p>Empreinte de la configuration {scenario.detail.document.sha256}</p>
+      <p><a href={`/guiers-natif?campagne=1&scenario=${scenario.id}`}>Rouvrir dans le formulaire de campagne</a></p>
       <form onSubmit={event => {
         event.preventDefault();
         void action(async () => {

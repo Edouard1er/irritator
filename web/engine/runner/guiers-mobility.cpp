@@ -79,6 +79,7 @@ struct itinerary {
     unsigned net = 0;
     unsigned operation = 0;
     std::vector<irt::model_id> stages;
+    irt::model_id departure{};
 };
 
 struct emission {
@@ -852,9 +853,12 @@ bool has_persistent_actor(const Value& choice)
     }
     return false;
 }
+
+#include "guiers-interactive.hpp"
 }
 
-int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
+int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
+                       guiers_interactive::channel* interactive)
 {
     const auto started = clock_type::now();
     const auto day_budget = capacity("GUIERS_END_DAY", 100, 365);
@@ -915,6 +919,10 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
             max_stages, "GUIERS_NAVIGATION_STAGES"));
 
     auto config = coupled ? ecology_configuration(request, nets, end) : guiers_coupled::configuration{};
+    config.interactive = interactive != nullptr;
+    if (interactive && (!config.recovery || request.HasMember("economy") ||
+        request.HasMember("departurePolicy") || request.HasMember("spatialChoice")))
+        throw std::invalid_argument("Interactive sessions require native recovery and a fixed initial programme");
     if (request.HasMember("reservePressure")) {
         if (!fishing || coupled) throw std::invalid_argument("Native reserve calendar has an invalid scope");
         constexpr unsigned guiers_populations = 449;
@@ -967,7 +975,8 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     if (!sim.grow_models_to(count + nets + added_models + recovery_models + economic_models + decision_models) ||
         !sim.grow_connections_to(count + nets + 3 * added_models + recovery_links + economic_links + decision_links))
         throw run_error("MEMORY_LIMIT", "Reserve mobility models and links");
-    sim.limits.set_bound(0., std::nextafter(end, std::numeric_limits<double>::infinity()));
+    const auto engine_end = interactive ? static_cast<double>(day_budget) : end;
+    sim.limits.set_bound(0., std::nextafter(engine_end, std::numeric_limits<double>::infinity()));
     std::map<irt::model_id, std::pair<unsigned, unsigned>> watches;
     std::map<irt::model_id, unsigned> net_watches;
     std::vector<irt::model_id> net_ids;
@@ -984,6 +993,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         auto& trip = fleet[boat_index];
         auto previous = conditional ? sim.get_id(sim.alloc<irt::event_operator>()) :
             sim.get_id(sim.alloc<irt::constant>());
+        trip.departure = previous;
         if (economic) trip.stages.push_back(previous);
         if (!conditional) sim.parameters[previous].set_constant(boat_index + 1., trip.start);
         watches.emplace(previous, std::pair{boat_index, 0U});
@@ -1012,7 +1022,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     const bool model_selection = spatial && spatial->selection.has_value();
     const bool trace_phases = interactions || model_selection;
     const auto before_graph = trace_phases ? clock_type::now() : clock_type::time_point{};
-    if (coupled) ecology.emplace(sim, config, end, net_ids);
+    if (coupled) ecology.emplace(sim, config, engine_end, net_ids);
     const auto graph_construction_ms = trace_phases ? milliseconds(clock_type::now() - before_graph) : 0.;
     std::optional<guiers_departure::decisions> decisions;
     std::optional<guiers_spatial::choices> choices;
@@ -1111,11 +1121,16 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     const auto max_steps = capacity("GUIERS_PHYSICAL_STEPS", 500'000, 2'000'000);
     std::vector<unsigned> emitted_stages(fleet.size(), 0);
     std::vector<bool> authorized(openings.size(), false);
+    std::optional<double> last_native_day;
     auto resolve = [&](unsigned branch, bool allowed) {
         authorized[branch] = allowed;
         accounts->verdict(branch, allowed);
     };
-    while (sim.next_time() <= end || (ecology && ecology->next_sample() <= end)) {
+    const auto advance = [&](double target, unsigned bag_budget) {
+    unsigned bags = 0;
+    while (sim.next_time() <= target || (ecology && ecology->next_sample() <= target)) {
+        if (bags >= bag_budget && last_native_day && sim.next_time() > *last_native_day)
+            return *last_native_day;
         if (ecology && ecology->next_sample() < sim.next_time()) {
             ecology->sample(ecology->next_sample());
             continue;
@@ -1135,6 +1150,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         }
         const auto before_run = conditional ? clock_type::now() : clock_type::time_point{};
         require_native(sim.run(), "EXECUTION_ERROR", "Advance mobility fleet");
+        if (interactive) { last_native_day = sim.current_time(); ++bags; }
         const auto before_collection = clock_type::now();
         if (conditional) execution += before_collection - before_run;
         if (ecology && !sim.watched_events().empty()) ++steps;
@@ -1142,7 +1158,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
             if (const auto net = net_watches.find(event.mdl); net != net_watches.end()) {
                 if (event.port < 0 || event.port >= 3 ||
                     event.value != (coupled && event.port == 2 ? 0. : 1.) ||
-                    net_emissions.size() >= fleet.size())
+                    (!interactive && net_emissions.size() >= fleet.size()))
                     throw run_error("OBSERVATION_ERROR", "Invalid fishing net output");
                 net_emissions.push_back({event.t, net->second, static_cast<unsigned>(event.port), event.mdl});
                 if (ecology) ecology->operation(net->second, static_cast<unsigned>(event.port), event.t);
@@ -1150,7 +1166,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
                 continue;
             }
             const auto [boat, stage] = watches.at(event.mdl);
-            if (event.port != 0 || event.value != boat + 1. || emissions.size() >= count)
+            if (event.port != 0 || event.value != boat + 1. || (!interactive && emissions.size() >= count))
                 throw run_error("OBSERVATION_ERROR", "Invalid mobility output");
             if (conditional && (!authorized[(*trip_branches)[boat]] || emitted_stages[boat]++ != stage))
                 throw run_error("DEPARTURE_PROTOCOL", "Mobility emission without a prior unique activation");
@@ -1185,6 +1201,13 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
             }
         }
     }
+    return target;
+    };
+    if (interactive) {
+        return run_interactive_session(*interactive, sim, *ecology, config, fleet, emissions,
+            net_emissions, last_native_day, engine_end, advance, started);
+    }
+    advance(end, std::numeric_limits<unsigned>::max());
     const auto loop_ms = milliseconds(clock_type::now() - loop_start);
     auto expected_emissions = count;
     auto expected_net_emissions = fleet.size();
@@ -1304,4 +1327,20 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     output.Put('\n');
     output.Flush();
     return 0;
+}
+
+int run_guiers_interactive(std::size_t input_limit)
+{
+    guiers_interactive::channel channel(input_limit);
+    if (!channel.receive()) throw std::invalid_argument("Missing interactive initialization");
+    if (guiers_interactive::text(channel.command, "type") != "initialize")
+        throw std::invalid_argument("The first interactive command must initialize");
+    const auto& parameters = field(channel.command, "parameters");
+    guiers_interactive::fields(parameters, {"native", "horizonDay", "manualHorizon"});
+    return run_guiers_mobility(field(parameters, "native"), true, true, &channel);
+}
+
+int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
+{
+    return run_guiers_mobility(request, fishing, coupled, nullptr);
 }

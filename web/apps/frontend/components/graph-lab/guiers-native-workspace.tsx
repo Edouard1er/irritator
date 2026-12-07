@@ -5,6 +5,8 @@ import dynamic from 'next/dynamic';
 import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
 import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
 import { errorText, requestApiJson } from '@/lib/api/client';
+import { experiments } from '@/lib/api/guiers-experiments';
+import { interactiveUrl } from '@/lib/api/guiers-interactive';
 import { validHorizon } from '@/lib/graph-lab/atelier-time';
 import { guiersColor } from '@/lib/graph-lab/guiers-display';
 import {
@@ -15,6 +17,7 @@ import { fluxStyle, prepareGuiersLinks, type GuiersLink } from '@/lib/graph-lab/
 import { usePlayback, type PlaybackSpeed } from '@/lib/graph-lab/use-playback';
 import type { GeoAtlasFeature } from '../../../../packages/contracts/geo-atlas';
 import type { CampaignConfiguration } from '../../../../packages/contracts/guiers-campaign';
+import type { ScenarioInput } from '../../../../packages/contracts/guiers-experiments';
 import nativeTarget from '../../../../packages/contracts/guiers-native-reference.json';
 import { PlaybackPanel } from './simulation-view';
 import { GuiersMobilityControls, GuiersMobilityOverlay, GuiersMobilityReading, useGuiersMobility } from './guiers-mobility';
@@ -50,8 +53,9 @@ function sha256Integrity(hex: string) {
 
 const GuiersWorkshop = dynamic(() => import('./guiers-workshop').then(module => module.GuiersWorkshop));
 
-export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = false, autoPresentation = true, campaignOpen = false, pressureOpen = false }: {
-  workshopOpen?: boolean; archivesOnly?: boolean; autoPresentation?: boolean; campaignOpen?: boolean; pressureOpen?: boolean;
+export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = false, autoPresentation = true, campaignOpen = false, pressureOpen = false,
+  initialScenario = '' }: {
+  workshopOpen?: boolean; archivesOnly?: boolean; autoPresentation?: boolean; campaignOpen?: boolean; pressureOpen?: boolean; initialScenario?: string;
 }) {
   const reserves = useGuiersReserves();
   const [portsOpen, setPortsOpen] = useState(false);
@@ -62,6 +66,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
   const sigView = guiersSigView(sig);
   const fishing = useGuiersFishing(reference?.cells, !archivesOnly, reserves.configuration);
   const [configuration, setConfiguration] = useState<CampaignConfiguration>();
+  const [scenarioError, setScenarioError] = useState('');
   const campaign = { configuration, setConfiguration };
   const observedActivity = (fishing.visible ? fishing.result : undefined) ?? (mobility.visible ? mobility.result : undefined);
   const reserveView = useReserveView(reserves, observedActivity?.reserves?.configuration, Boolean(observedActivity));
@@ -106,6 +111,18 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
   const horizonValid = validHorizon(horizon, 1, guiersReferenceHorizon, true);
   const stale = run && (!horizonValid || run.result.endDay !== Number(horizon) ||
     run.result.sampleStepDay !== requestedStep || Boolean(run.flux) !== collectFlux);
+
+  useEffect(() => {
+    if (!initialScenario || archivesOnly) return;
+    const controller = new AbortController();
+    void experiments<ScenarioInput>(`/scenarios/${initialScenario}`, undefined, 'GET', controller.signal)
+      .then(row => {
+        setConfiguration(row.document.configuration);
+        if (row.target.mode === 'coupled') setCoupled(true);
+        if (row.target.mode === 'ecology') setShowEcology(true);
+      }).catch(error => { if (!controller.signal.aborted) setScenarioError(errorText(error)); });
+    return () => controller.abort();
+  }, [initialScenario, archivesOnly]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -191,6 +208,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
     <div className={`${graph.workspace} ${styles.workspace}`}>
       <div className={archiveStyles.access}>
         {!archivesOnly && <a href="/guiers-natif/experiences">Bibliothèque des expériences</a>}
+        {!archivesOnly && <a href={interactiveUrl}>Simulation interactive</a>}
         <button type="button" aria-pressed={showEcology} disabled={!reference || archivesOnly || ports.placing || Boolean(reserves.draft)}
           onClick={() => {
             clock.pause();
@@ -274,6 +292,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
       </div>}
       {!referenceError && !reference && <p role="status">Chargement de la géographie de référence…</p>}
       {linksError && <p className={graph.notice} role="alert">Interfaces géographiques indisponibles. {linksError}</p>}
+      {scenarioError && <p role="alert">{scenarioError}</p>}
       <label className={styles.boundaries}>
         <input type="checkbox" checked={coupled} disabled={!reference || archivesOnly} onChange={event => {
           clock.pause();

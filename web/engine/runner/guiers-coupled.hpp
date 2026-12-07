@@ -1,5 +1,6 @@
 #pragma once
 
+#include <bit>
 #include "guiers-recovery.hpp"
 #include "guiers-budget.hpp"
 
@@ -9,6 +10,19 @@ namespace guiers_coupled {
 using irt::model_id;
 using graph_native::run_error;
 using graph_native::require_native;
+
+// The caller has closed the current date. Only connected constant sources
+// are scheduled here, so they emit through the ordinary DEVS routing path.
+inline void schedule_constant(irt::simulation& sim, irt::model& source, double day)
+{
+    if (source.handle == irt::invalid_heap_handle)
+        sim.sched.alloc(source, sim.models.get_id(source), day);
+    else if (sim.sched.is_in_tree(source.handle))
+        sim.sched.update(source, day);
+    else
+        sim.sched.reintegrate(source, day);
+    source.tn = day;
+}
 
 struct cell_input { double area, initial, growth = 0., kappa = 100.; };
 struct edge_input { unsigned from, to; double conductance; };
@@ -26,6 +40,7 @@ struct configuration {
     std::size_t observation_budget = 1'000'000;
     bool pressure_version = false;
     std::vector<pressure_schedule> pressure;
+    bool interactive = false;
 
     unsigned model_budget() const
     {
@@ -35,6 +50,7 @@ struct configuration {
             if (schedule.size() > 1) pressure_models += static_cast<unsigned>(schedule.size()) + 1;
         for (const auto& share : shares)
             if (!pressure.empty() && pressure[share.cell].size() > 1) ++pressure_models;
+        if (interactive) pressure_models += static_cast<unsigned>(4 * cells.size() + shares.size());
         return static_cast<unsigned>(3 * cells.size() + 5 * edges.size() + 7 * shares.size() + 10 * growing) + pressure_models;
     }
 };
@@ -117,10 +133,34 @@ public:
             m_edges.push_back({flux});
         }
         std::map<pressure_schedule, model_id> signals;
+        if (config.interactive) m_controls.resize(config.cells.size());
         for (const auto& input : config.shares) {
             const auto effort = alloc<irt::qss3_gain>();
             const auto* schedule = config.pressure.empty() ? nullptr : &config.pressure[input.cell];
-            if (schedule && schedule->size() > 1) {
+            if (config.interactive) {
+                auto& control = m_controls[input.cell];
+                if (!irt::is_defined(control.source)) {
+                    const auto base = alloc<irt::qss3_gain>();
+                    sim.parameters[base].set_gain(1.);
+                    const pressure_schedule nominal{{0., 1.}};
+                    for (const auto& [day, coefficient] : schedule && !schedule->empty() ? *schedule : nominal) {
+                        const auto source = alloc<irt::constant>();
+                        sim.parameters[source].set_constant(coefficient, day);
+                        connect(source, base);
+                    }
+                    control.source = alloc<irt::constant>();
+                    control.signal = alloc<irt::qss3_minimum>();
+                    sim.parameters[control.source].set_constant(1., 0.);
+                    connect(base, control.signal, 0);
+                    connect(control.source, control.signal, 1);
+                }
+                const auto effective = alloc<irt::qss3_multiplier>();
+                connect(nets[input.net], effective, 0, 0);
+                connect(nets[input.net], effective, 0, 2);
+                connect(control.signal, effective, 1);
+                connect(effective, effort);
+                sim.parameters[effort].set_gain(input.length);
+            } else if (schedule && schedule->size() > 1) {
                 const auto [entry, inserted] = signals.try_emplace(*schedule);
                 if (inserted) {
                     entry->second = alloc<irt::qss3_gain>();
@@ -162,7 +202,7 @@ public:
             auto& target = m_cells[i];
             auto diffusion = sum(target.incoming);
             if (config.cells[i].growth != 0.) {
-                const auto reaction = add_growth(target.stock, config.cells[i]);
+                const auto reaction = add_growth(target.stock, config.cells[i], static_cast<unsigned>(i));
                 const auto derivative = alloc<irt::qss3_sum_2>();
                 connect(reaction, derivative, 0);
                 if (irt::is_defined(diffusion)) connect(diffusion, derivative, 1);
@@ -210,7 +250,12 @@ public:
             track(m_shares[i].rate, "catch rate of share index " + std::to_string(i));
             if (m_config.reaction_observation)
                 track(m_shares[i].cumulative, "cumulative catch of share index " + std::to_string(i), nullptr, true);
+            if (m_config.interactive) {
+                const auto& gain = irt::get_dyn<irt::qss3_gain>(m_sim.models.get(m_shares[i].effort));
+                m_effort_ports.emplace(gain.y[0], i);
+            }
         }
+        if (m_config.interactive) m_efforts.resize(m_shares.size());
         for (unsigned i = 0; i < m_edges.size(); ++i) {
             const auto& gain = irt::get_dyn<irt::qss3_gain>(m_sim.models.get(m_edges[i].flux));
             // An unconnected port would never appear in active_output_ports.
@@ -228,9 +273,16 @@ public:
     void step()
     {
         ++steps;
-        for (const auto type : m_sim.transitions.types())
-            transitions += m_sim.transitions.models(type).size();
         const auto date = m_sim.current_time();
+        if (m_config.interactive) trace(std::bit_cast<std::uint64_t>(date));
+        for (const auto type : m_sim.transitions.types()) {
+            const auto models = m_sim.transitions.models(type);
+            transitions += models.size();
+            if (m_config.interactive) {
+                trace(irt::ordinal(type)); trace(models.size());
+                for (const auto id : models) trace(irt::ordinal(id));
+            }
+        }
         for (const auto type : {irt::dynamics_type::qss3_integrator, irt::dynamics_type::qss3_gain})
             for (const auto id : m_sim.transitions.models(type))
                 if (const auto found = m_checked.find(id); found != m_checked.end()) {
@@ -241,8 +293,15 @@ public:
         for (std::size_t i = 0; i < m_sim.active_output_ports.size(); ++i) {
             const auto port = m_sim.active_output_ports[i];
             const auto& message = m_sim.active_output_messages[i];
+            if (m_config.interactive) {
+                trace(irt::ordinal(port));
+                for (const auto value : message) trace(std::bit_cast<std::uint64_t>(value));
+            }
             if (const auto found = m_flux_ports.find(port); found != m_flux_ports.end())
                 m_edges[found->second].transfer.replace(date, message);
+            if (m_config.interactive)
+                if (const auto found = m_effort_ports.find(port); found != m_effort_ports.end())
+                    m_efforts[found->second].replace(date, message);
             if (m_config.reaction_observation)
                 if (const auto found = m_reaction_ports.find(port); found != m_reaction_ports.end())
                     m_reactions[found->second].replace(date, message);
@@ -257,11 +316,69 @@ public:
 
     model_id transfer_source(unsigned net) const { return m_recovery.value().transfer_source(net); }
 
+    void set_pressure(unsigned cell, double date, double coefficient)
+    {
+        const auto id = m_controls.at(cell).source;
+        if (!irt::is_defined(id)) return;
+        auto& model = m_sim.models.get(id);
+        irt::get_dyn<irt::constant>(model).value = coefficient;
+        schedule_constant(m_sim, model, date);
+    }
+
+    void set_reaction(unsigned cell, bool capacity, double date, double value)
+    {
+        auto& models = m_reaction_controls.at(cell);
+        auto& model = m_sim.models.get(capacity ? models.second : models.first);
+        irt::get_dyn<irt::constant>(model).value = value;
+        schedule_constant(m_sim, model, date);
+    }
+
     void finish()
     {
-        for (const auto& [id, check] : m_checked)
-            validate_segment(check, m_end);
+        validate_until(m_end);
     }
+
+    void validate_until(double date)
+    {
+        for (const auto& [id, check] : m_checked)
+            validate_segment(check, date);
+    }
+
+    template<class Writer>
+    void write_frame(Writer& writer) const
+    {
+        const auto day = m_dates.back();
+        writer.StartObject();
+        writer.Key("day"); writer.Double(day);
+        writer.Key("physicalSteps"); writer.Uint64(steps);
+        writer.Key("transitions"); writer.Uint64(transitions);
+        writer.Key("messages"); writer.Uint64(messages);
+        writer.Key("physicalTrace"); writer.String(std::to_string(m_trace).c_str());
+        const auto tail = [&](const char* key, const std::vector<double>& data, std::size_t width) {
+            writer.Key(key); writer.StartArray();
+            for (const auto value : std::span(data).last(width)) writer.Double(value);
+            writer.EndArray();
+        };
+        tail("cells", m_values, 6 * m_cells.size());
+        tail("fluxKgDay", m_flux, m_edges.size());
+        tail("shares", m_captures, 3 * m_shares.size());
+        tail("mass", m_mass, 3);
+        if (m_config.reaction_observation) {
+            tail("productionKg", m_total_production, 1);
+            tail("edgeIntegralsKg", m_edge_integrals, m_edges.size());
+        }
+        writer.Key("effectiveKmHours");
+        double effort = 0.;
+        for (const auto& jet : m_efforts) effort += 24. * jet.integrated(day);
+        writer.Double(effort);
+        if (m_recovery) m_recovery->write_frame(writer, day);
+        writer.EndObject();
+    }
+
+    double last_sample_day() const { return m_dates.empty() ? -1. : m_dates.back(); }
+
+    template<class Writer>
+    void write_transfers(Writer& writer, std::size_t& offset) const { m_recovery->write_transfers(writer, offset); }
 
     void sample(double date)
     {
@@ -367,6 +484,12 @@ public:
     unsigned model_count = 0, connection_count = 0;
 
 private:
+    void trace(std::uint64_t word)
+    {
+        m_trace ^= word;
+        m_trace *= 1099511628211ULL;
+    }
+
     struct checked_segment {
         std::string label;
         polynomial segment;
@@ -437,7 +560,7 @@ private:
     }
 
     // Same operator graph as the qualified Cell registry and the 7D.2 bench.
-    model_id add_growth(model_id stock, const cell_input& input)
+    model_id add_growth(model_id stock, const cell_input& input, unsigned cell)
     {
         const auto reaction = alloc<irt::qss3_wsum_2>();
         m_sim.parameters[reaction].set_wsum2(1., -1.);
@@ -454,6 +577,7 @@ private:
         connect(rate, rate_over_kappa);
         const auto kappa = alloc<irt::constant>();
         m_sim.parameters[kappa].set_constant(input.kappa, 0.);
+        if (m_config.interactive) m_reaction_controls.emplace(cell, std::pair{rate, kappa});
         connect(kappa, rate_over_kappa, 1);
         connect(rate_over_kappa, rate_over_capacity);
         const auto area = alloc<irt::constant>();
@@ -537,6 +661,7 @@ private:
     unsigned m_grid_count, m_grid = 0;
     std::size_t m_extra = 0;
     std::uint64_t transitions = 0, messages = 0;
+    std::uint64_t m_trace = 14695981039346656037ULL;
     graph_native::clock_type::duration collection{};
     std::vector<cell> m_cells;
     std::vector<edge> m_edges;
@@ -544,6 +669,11 @@ private:
     std::vector<share> m_shares;
     std::optional<recovery> m_recovery;
     std::unordered_map<irt::output_port_id, unsigned> m_flux_ports;
+    struct pressure_control { model_id source{}, signal{}; };
+    std::vector<pressure_control> m_controls;
+    std::map<unsigned, std::pair<model_id, model_id>> m_reaction_controls;
+    std::unordered_map<irt::output_port_id, unsigned> m_effort_ports;
+    std::vector<integrated_jet> m_efforts;
     std::unordered_map<irt::output_port_id, std::size_t> m_reaction_ports;
     std::unordered_map<model_id, checked_segment> m_checked;
     std::vector<double> m_dates, m_values, m_flux, m_captures, m_mass;

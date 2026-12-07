@@ -5,6 +5,7 @@ import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
 import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
 import { errorText, requestApiJson } from '@/lib/api/client';
 import { experiments, libraryUrl, selectedWorkshop, waitForArchivedRun } from '@/lib/api/guiers-experiments';
+import { interactiveUrl } from '@/lib/api/guiers-interactive';
 import type { ExperimentComparison, ExperimentEntry } from '../../../../packages/contracts/guiers-experiments';
 import type { GuiersReference } from '@/lib/graph-lab/guiers-native';
 import {
@@ -664,6 +665,8 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
         <button type="button" disabled={busy} onClick={() => void saveDraft()}>Sauvegarder le brouillon</button>
         <button type="button" disabled={busy || !preview || scopeInvalid || Boolean(reserves.draft) || ports.placing}
           onClick={() => void send('archive', { token: preview!.token })}>Exécuter et archiver</button>
+        {preview && preview.target.mode !== 'fishing' && <a href={`${interactiveUrl}&token=${encodeURIComponent(preview.token)}`}>
+          Ouvrir en simulation interactive</a>}
         {busy && <button type="button" onClick={() => {
           request.current?.abort();
           if (archiveJob) void experiments(`/runs/${archiveJob}/cancel`, {}).catch(failure => setError(errorText(failure)));

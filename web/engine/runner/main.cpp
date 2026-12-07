@@ -360,6 +360,7 @@ int run_graph6d(std::string_view scenario, std::string_view variant = "graph-6d-
 int run_configured_graph6d(const rapidjson::Value& request);
 int run_generic_graph(const rapidjson::Value& request, bool export_files);
 int run_guiers_mobility(const rapidjson::Value& request, bool fishing, bool coupled);
+int run_guiers_interactive(std::size_t input_limit);
 #endif
 
 int main(int argc,char** argv) {
@@ -376,16 +377,32 @@ int main(int argc,char** argv) {
     try {
 #ifdef IRRITATOR_RUNNER_NATIVE_PROJECTS
         const auto command = argc == 2 ? std::string_view(argv[1]) : std::string_view{};
+        if (command == "--guiers-interactive-version") {
+            std::cout << "{\"schemaVersion\":1,\"protocol\":\"guiers-interactive\"}\n";
+            return 0;
+        }
         const bool generic = command == "--graph-generic" || command == "--graph-generic-export";
         const bool coupled = command == "--guiers-coupled";
         const bool fishing = command == "--guiers-fishing" || coupled;
-        const bool mobility = command == "--guiers-mobility" || fishing;
+        const bool interactive = command == "--guiers-interactive";
+        const bool mobility = command == "--guiers-mobility" || fishing || interactive;
         if (generic || mobility || command == "--graph6d-configured") {
             const bool guarded = mobility && std::getenv("GUIERS_PROCESS_MEMORY_BYTES");
             if (guarded && !limit_guiers_process_memory(guiers_budget::read("GUIERS_PROCESS_MEMORY_BYTES", 0, 1536 * 1024 * 1024)))
                 fail("MEMORY_LIMIT", "Cannot establish the requested Guiers process memory budget");
             const auto input_limit = mobility ? (guarded ? guiers_budget::read("GUIERS_NATIVE_BYTES", 512 * 1024, 32 * 1024 * 1024) : 512 * 1024) :
                 generic ? 192 * 1024 : 4096;
+            if (interactive) {
+                try {
+                    return run_guiers_interactive(input_limit);
+                } catch (const std::invalid_argument& error) {
+                    fail("INVALID_MODEL", error.what());
+                } catch (const graph6d::run_error& error) {
+                    fail(error.code, error.what());
+                } catch (const std::bad_alloc&) {
+                    fail("MEMORY_LIMIT", "Native Guiers memory allocation failed");
+                }
+            }
             std::string input;
             char buffer[4096];
             while (std::cin.read(buffer, sizeof buffer) || std::cin.gcount()) {

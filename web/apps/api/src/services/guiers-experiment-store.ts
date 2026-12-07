@@ -86,7 +86,7 @@ export function validateLineage(value: unknown) {
   }
 }
 
-type Collection = 'sessions' | 'scenarios' | 'runs' | 'comparisons' | 'metadata';
+type Collection = 'sessions' | 'scenarios' | 'runs' | 'comparisons' | 'metadata' | 'interactive';
 interface PackageHeader extends ExperimentEntry { metadata: ExperimentMetadata }
 
 export class ExperimentStore {
@@ -102,7 +102,7 @@ export class ExperimentStore {
 
   private ensure() {
     if (this.initialized) return;
-    for (const folder of ['objects', 'sessions', 'scenarios', 'runs', 'comparisons', 'metadata', 'staging'])
+    for (const folder of ['objects', 'sessions', 'scenarios', 'runs', 'comparisons', 'metadata', 'staging', 'interactive'])
       mkdirSync(join(this.directory, folder), { recursive: true });
     const path = join(this.directory, 'writer.lock');
     const owner = JSON.stringify({ pid: process.pid, token: randomUUID() });

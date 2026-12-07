@@ -8,7 +8,7 @@ param(
     [string]$Runner,
     [string]$Node,
     [string]$SessionInterne,
-    [ValidateSet('11d1', '11e', '11f')][string]$Increment = '11d1'
+    [ValidateSet('11d1', '11e', '11f', '11g')][string]$Increment = '11d1'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,6 +21,7 @@ $sessions = Join-Path $delivery 'sessions'
 $null = New-Item -ItemType Directory -Force -Path $sessions
 $reference = Join-Path $sessions "port-$PortWeb.json"
 $page = switch ($Increment) {
+    '11g' { '/guiers-natif?interactive=1' }
     '11f' { '/guiers-natif/experiences' }
     '11e' { '/guiers-natif?pression=1' }
     '11d1' { '/guiers-natif?campagne=1' }
@@ -70,7 +71,7 @@ function Set-AtelierBudget {
         NETS = '4000'; OPERATIONS = '12000'; CONTRIBUTIONS = '12000'; PREPARED_BOATS = '1500'
         PREPARED_CYCLES = '12000'; PREPARED_EQUIPMENT = '4000'; PREVIEW_COUNT = '4'; ECOLOGY_END_DAY = '30'
     }
-    if ($Increment -eq '11f') {
+    if ($Increment -in @('11f', '11g')) {
         $settings.PROCESS_MEMORY_BYTES = '1610612736'
         $settings.NATIVE_BYTES = '33554432'
         $settings.NAVIGATION_MODELS = '900000'
@@ -92,6 +93,10 @@ function Set-AtelierBudget {
                 $env:GUIERS_BUILD_ENVIRONMENT = "CMake $buildType / C++ $compiler"
             }
         }
+    }
+    if ($Increment -eq '11g') {
+        $env:GUIERS_INTERACTIVE_LOCAL = '1'
+        $env:GUIERS_INTERACTIVE_WEB_ORIGIN = "http://127.0.0.1:$PortWeb"
     }
     foreach ($name in $settings.Keys) {
         $variable = "GUIERS_$name"
@@ -117,7 +122,7 @@ if ($SessionInterne) {
     & "$PSScriptRoot/atelier-stable.ps1" -Production -SansNavigateur -PortWeb $PortWeb -PortApi $PortApi `
         -Runner $Runner -Node $Node -Page $page -RepertoireSessions $sessions `
         -SignalArret (Join-Path $sessions "$SessionInterne.stop") -FichierPret (Join-Path $sessions "$SessionInterne.ready.json") `
-        -ArretApiPropre:($Increment -eq '11f')
+        -ArretApiPropre:($Increment -in @('11f', '11g'))
     return
 }
 
@@ -166,6 +171,10 @@ if ($Increment -eq '11f') {
     $data = if ($env:GUIERS_EXPERIMENTS_DIR) { $env:GUIERS_EXPERIMENTS_DIR } else { Join-Path $root '.guiers-experiments' }
     Write-Host "Données : $data"
     Write-Host "Témoin : $($witness.id) · session d’atelier $($witness.sessionId)"
+}
+if ($Increment -eq '11g') {
+    $witness = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
+    Write-Host "Témoin interactif : $($witness.id) · runner SHA-256 $($witness.runnerSha256)"
 }
 Write-Host "Arrêt : ./scripts/guiers/$entryPoint -Arreter -PortWeb $PortWeb"
 Write-Host "Redémarrage : ./scripts/guiers/$entryPoint -Redemarrer -PortWeb $PortWeb -PortApi $PortApi"

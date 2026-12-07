@@ -1,0 +1,73 @@
+.workspace {
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 1rem clamp(1rem, 3vw, 3rem) 2rem;
+}
+
+.workspace h1 { margin: .45rem 0 1rem; }
+.workspace h2 { margin: 0 0 .75rem; }
+.workspace p { margin: .5rem 0; }
+.workspace button, .workspace input, .workspace select, .workspace textarea { font: inherit; }
+.workspace button, .workspace select, .workspace input:not([type=checkbox]), .workspace textarea {
+  border: 1px solid #798f95;
+  border-radius: .35rem;
+  padding: .38rem .55rem;
+  min-height: 2.15rem;
+}
+.workspace button { background: #ecf4f4; color: #123a42; cursor: pointer; }
+.workspace button:disabled { opacity: .55; cursor: default; }
+.workspace :focus-visible { outline: 3px solid #267b8a; outline-offset: 2px; }
+.workspace input[type=number] { width: 7.5rem; }
+.workspace textarea { width: 100%; min-height: 3.25rem; resize: vertical; }
+.workspace label { font-weight: 550; }
+.toolbar {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: .55rem .8rem;
+  margin-block: .5rem;
+}
+.toolbar label:not(.inline) { display: grid; gap: .2rem; }
+.toolbar select { max-width: min(31rem, 80vw); }
+.panel {
+  background: #fff;
+  border: 1px solid #a8bdc2;
+  color: #1b3238;
+  border-radius: .65rem;
+  padding: .9rem 1rem;
+  margin-block: .7rem;
+  min-width: 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(32rem, 1.3fr) minmax(28rem, 1fr);
+  gap: .8rem;
+  align-items: start;
+}
+.reading {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.2rem, 1fr));
+  gap: .45rem .9rem;
+  margin: .55rem 0;
+}
+.reading dt { color: #365960; font-size: .9rem; }
+.reading dd { margin: .15rem 0; font-variant-numeric: tabular-nums; font-weight: 650; }
+.map :global(svg[aria-label='Carte des cellules aquatiques du lac de Guiers']) {
+  max-height: min(53vh, 660px);
+}
+.map:fullscreen {
+  background: white;
+  color: #1b3238;
+  overflow: auto;
+  padding: 1rem;
+}
+.map:fullscreen :global(svg[aria-label='Carte des cellules aquatiques du lac de Guiers']) { max-height: 79vh; }
+.alert { border-left: 4px solid #a22827; padding: .35rem .65rem; color: #841c1c; background: #fff2ec; }
+.timeline { max-height: 20rem; overflow: auto; }
+.table { width: 100%; border-collapse: collapse; text-align: left; }
+.table th, .table td { border-bottom: 1px solid #d1e1e3; padding: .45rem .35rem; }
+.table th { background: #edf4f4; }
+.plot { width: 100%; height: auto; display: block; }
+.swatches { display: flex; flex-wrap: wrap; gap: .65rem 1rem; }
+.swatches i { display: inline-block; width: .85rem; height: .85rem; border: 1px solid #597078; vertical-align: middle; }
+.digest { overflow-wrap: anywhere; }

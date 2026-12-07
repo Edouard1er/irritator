@@ -156,6 +156,43 @@ public:
     }
 
     template<class Writer>
+    void write_frame(Writer& writer, double day) const
+    {
+        const auto tail = [&](const char* key, const std::vector<double>& rows, std::size_t width) {
+            writer.Key(key); writer.StartArray();
+            for (const auto value : std::span(rows).last(width)) writer.Double(value);
+            writer.EndArray();
+        };
+        tail("netStockKg", m_net_stock, m_nets.size());
+        tail("boatStockKg", m_boat_stock, m_boats.size());
+        tail("recovery", m_mass, 3);
+        writer.Key("immersedNets");
+        writer.StartArray();
+        for (unsigned i = 0; i < m_nets.size(); ++i)
+            if (m_nets[i].active) writer.Uint(i);
+        writer.EndArray();
+        writer.Key("transfersAtDate");
+        writer.StartArray();
+        auto first = m_transfers.size();
+        while (first && m_transfers[first - 1].day == day) --first;
+        for (const auto& row : std::span(m_transfers).subspan(first)) {
+            writer.StartArray(); writer.Uint(row.net); writer.Double(row.kg); writer.EndArray();
+        }
+        writer.EndArray();
+    }
+
+    template<class Writer>
+    void write_transfers(Writer& writer, std::size_t& offset) const
+    {
+        writer.StartArray();
+        for (const auto& row : std::span(m_transfers).subspan(offset)) {
+            writer.StartArray(); writer.Double(row.day); writer.Uint(row.net); writer.Double(row.kg); writer.EndArray();
+        }
+        writer.EndArray();
+        offset = m_transfers.size();
+    }
+
+    template<class Writer>
     void write(Writer& writer) const
     {
         writer.Key("recovery"); writer.StartObject();

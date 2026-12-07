@@ -35,7 +35,7 @@ export interface WorkshopSession extends ExperimentMetadata {
 }
 
 export interface ExperimentLineage {
-  kind: 'duplicate' | 'variant' | 'exact-replay' | 'current-replay' | 'intervention';
+  kind: 'duplicate' | 'variant' | 'exact-replay' | 'current-replay' | 'intervention' | 'interactive-replay';
   scenarioId?: string;
   executionId?: string;
   branchDay?: number;

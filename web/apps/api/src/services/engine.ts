@@ -14,6 +14,7 @@ import { genericGraphLimits, parseGenericGraph, parseGenericGraphV2, parseGeneri
   type GenericGraphConfiguration, type GenericGraphResult } from '../../../../packages/contracts/graph-generic.js';
 import type { MobilityRequest, MobilityResult } from '../../../../packages/contracts/guiers-mobility.js';
 import { planMobility, readMobilityResult } from './guiers-mobility.js';
+import { InteractiveProcess } from './guiers-interactive-process.js';
 import type { FishingRequest, FishingResult } from '../../../../packages/contracts/guiers-fishing.js';
 import { planFishing, readFishingResult } from './guiers-fishing.js';
 import type { CoupledRequest, CoupledResult } from '../../../../packages/contracts/guiers-coupled.js';
@@ -110,6 +111,7 @@ export interface Engine {
   runGuiersCampaign?(prepared: PreparedCampaign, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void, options?: CampaignExecutionOptions): Promise<CampaignRun>;
   guiersWorkshopRunner?(): Promise<{ sha256: string }>;
+  openGuiersInteractive?(): Promise<{ process: InteractiveProcess; runnerSha256: string }>;
   runGuiersWorkshop?(configuration: WorkshopRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<WorkshopResult, 'source' | 'physical'> &
       { physical: Omit<CoupledResult, 'runId'> }>;
@@ -123,6 +125,24 @@ export class ProcessEngine implements Engine {
   private workshopHandshake?: Promise<{ sha256: string }>;
   private closed = false;
   constructor(private readonly config: Config, private readonly launch: LaunchProcess = launchRunner) {}
+  async openGuiersInteractive() {
+    const { sha256: runnerSha256 } = await this.guiersWorkshopRunner();
+    if (createHash('sha256').update(await readFile(this.config.runnerPath)).digest('hex') !== runnerSha256)
+      throw new ApiError('RUNNER_INCOMPATIBLE', 'Le binaire du runner a changé. Redémarrer l’atelier.', 503);
+    const { value, exitCode } = await this.invoke(['--guiers-interactive-version'], '');
+    if (exitCode !== 0 || !isDeepStrictEqual(value, { schemaVersion: 1, protocol: 'guiers-interactive' }))
+      throw new ApiError('RUNNER_INCOMPATIBLE', 'Le runner ne prend pas en charge le protocole interactif 11G.', 503);
+    checkGuiersAvailableMemory();
+    if (this.closed || this.children.size >= this.config.maxConcurrent)
+      throw new ApiError('ENGINE_BUSY', 'Aucun emplacement de calcul natif disponible.', 503);
+    const child = this.launch(this.config.runnerPath, ['--guiers-interactive']);
+    this.children.add(child);
+    const process = new InteractiveProcess(child, this.config.maxStderrBytes);
+    const closed = process.closed.then(() => { this.children.delete(child); this.pending.delete(closed); });
+    this.pending.add(closed);
+    return { process, runnerSha256 };
+  }
+
   private async invoke(args: string[], input: string, signal?: AbortSignal,
     maxStdoutBytes = this.config.maxStdoutBytes, timeoutMs = this.config.timeoutMs,
     nativeOutputPath?: string): Promise<RunnerResult> {

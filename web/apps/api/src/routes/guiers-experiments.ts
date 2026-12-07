@@ -11,6 +11,8 @@ import { ExperimentJobs } from '../services/guiers-experiment-jobs.js';
 import { archiveError, ExperimentStore, metadata, metadataDefaults, record, sha256, uuid } from '../services/guiers-experiment-store.js';
 import { observationFrame, readActivity, readBoat, readScience, selectionDay } from '../services/guiers-experiment-results.js';
 import { experimentCsv } from '../services/guiers-experiment-csv.js';
+import { InteractiveSessions } from '../services/guiers-interactive-sessions.js';
+import { guiersInteractiveRoutes } from './guiers-interactive.js';
 
 type Id = { Params: { id: string } };
 type TokenLookup = (value: unknown) => PreparedCampaign;
@@ -33,6 +35,8 @@ function optionalText(value: unknown, label: string) {
 export function guiersExperimentRoutes(app: FastifyInstance, engine: Engine, tokenLookup: TokenLookup) {
   const store = new ExperimentStore();
   const jobs = new ExperimentJobs(store, engine, error => app.log.error({ err: error }, 'Guiers experiment job'));
+  const interactive = new InteractiveSessions(store, engine);
+  guiersInteractiveRoutes(app, interactive, tokenLookup, store.archiveBytes);
   let imported = false;
   let exports = 0;
   const base = experimentApi;
@@ -57,7 +61,7 @@ export function guiersExperimentRoutes(app: FastifyInstance, engine: Engine, tok
     if (imported || exports) throw archiveError('Un transfert d’archive est en cours.', 409);
   };
   const recent = <T extends { createdAt: string }>(rows: T[]) => rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  app.addHook('preClose', () => jobs.close());
+  app.addHook('preClose', async () => { await Promise.all([jobs.close(), interactive.close()]); });
   app.addHook('onClose', () => store.close());
   app.addContentTypeParser(experimentMediaType, (_request, payload, done) => done(null, payload));
 
