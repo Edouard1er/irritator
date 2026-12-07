@@ -216,7 +216,10 @@ export function guiersExperimentRoutes(app: FastifyInstance, engine: Engine, tok
   app.get<Id>(base + '/runs/:id/map', async ({ params }) => {
     const { objects } = loaded(params.id);
     const activity = readActivity(store, objects);
+    const { document } = store.read<ScenarioInput>(objects.settings);
     return { navigation: store.read(objects.navigation), fleet: store.read(objects.fleet), routes: store.read(objects.routes),
+      equipment: document.configuration.boats, ports: document.configuration.ports, zones: document.configuration.zones,
+      nets: activity.nets.map(({ id, boatId, geometryId, events }) => ({ id, boatId, geometryId, events })),
       geometries: activity.geometries, reserves: activity.reserves, effort: activity.effort.lake, pressure: activity.pressure?.lake };
   });
   app.get<{ Params: { id: string; index: string } }>(base + '/runs/:id/boats/:index', async ({ params }) => {

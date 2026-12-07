@@ -1,5 +1,15 @@
-import type { CampaignDocument, CampaignTarget } from './guiers-campaign.js';
+import type { CampaignBoat, CampaignDocument, CampaignTarget } from './guiers-campaign.js';
 import type { Annotation, ExperimentLineage, ObjectReference } from './guiers-experiments.js';
+import type { Position } from './geo-atlas.js';
+import type { FishingOperation, NetPhase } from './guiers-fishing.js';
+
+export interface InteractiveFleetFrame {
+  configuration: CampaignBoat[];
+  boats: { id: string; position: Position | null; location: 'navigation' | 'port' | 'site' | 'unknown';
+    active: boolean; operation?: FishingOperation; returning?: boolean }[];
+  nets: { id: string; boatId: string; equipmentId: string; geometryId: string; geometry?: Position[];
+    phase: NetPhase | 'hauling'; day: number | null }[];
+}
 
 export const interactiveApi = '/api/v2/guiers-experiments/interactive' as const;
 export type InteractiveState = 'initialized' | 'running' | 'suspended' | 'finished' | 'cancelled' | 'failed' | 'interrupted';

@@ -1,5 +1,21 @@
 # Index des captures
 
+## Correctif de visualisation des flottes
+
+La [campagne de démonstration](http://127.0.0.1:4420/guiers-natif/experiences?run=fe25b0be-fe89-4b11-a4cd-5b7a3d55c08e) archive dix pirogues au départ de X1 vers G1. Les captures ci-dessous ont été prises sous Chromium Desktop pendant des simulations réelles.
+
+| Parcours | Captures |
+| --- | --- |
+| Avant correction | [Dix pirogues superposées au port](captures/S10-concentration/S10-flotte-superposee-avant.png) · [Navigation](captures/S10-concentration/S10-navigation-avant.png) |
+| Dix pirogues séparées en projection | [1366 × 768](captures/S10-concentration/S10-dix-pirogues-1366x768.png) · [1920 × 1080](captures/S10-concentration/S10-dix-pirogues-1920x1080.png) · [2560 × 1440](captures/S10-concentration/S10-dix-pirogues-2560x1440.png) |
+| Navigation et équipements | [Dix pirogues en navigation](captures/S10-concentration/S10-navigation-apres.png) · [Dix filets superposés, F010 en relève](captures/S10-concentration/S10-dix-filets-apres.png) · [Filets dans le lecteur d’archives](captures/S10-concentration/S10-archive-dix-filets.png) |
+| Flotte active et répartition | [Cinq pirogues actives et cinq au repos](captures/S11-flotte-active/S11-cinq-actives-et-cinq-au-repos.png) · [Cinq vers G1 et cinq vers G2](captures/S12-redistribution/S12-deux-groupes-de-cinq.png) |
+| Flottes regroupées | [100 pirogues](captures/S13-efforts/S13-flotte-100-regroupee.png) · [306 pirogues](captures/S13-efforts/S13-flotte-306-regroupee.png) · [Archive de 1 000 pirogues](captures/S27-grandes-archives/S27-mille-pirogues-regroupees.png) |
+| Simulation interactive | [Navigation des dix pirogues](captures/S20-suspendre/S20-navigation-interactive.png) |
+| Campagne écologique archivée en projection | [1366 × 768](captures/S10-concentration/S10-archive-rejouee-1366x768.png) · [1920 × 1080](captures/S10-concentration/S10-archive-rejouee-1920x1080.png) · [2560 × 1440](captures/S10-concentration/S10-archive-rejouee-2560x1440.png) |
+
+## Captures du parcours initial
+
 | Parcours | Image | Étape ou contenu | Page observée |
 | --- | --- | --- | --- |
 | Inventaire | [PAGE-01-accueil-niveau1.png](captures/pages/PAGE-01-accueil-niveau1.png) | Vue générale · 01-accueil-niveau1 | [Page](http://127.0.0.1:4430/) |

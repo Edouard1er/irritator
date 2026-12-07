@@ -4,15 +4,43 @@ import type { FishingOperation, FishingRequest, FishingResult } from './guiers-f
 import type { ReserveConfiguration } from './guiers-reserves.js';
 import type { reserveScienceAt } from './guiers-reserve-observations.js';
 import type { EcologicalSelection } from './guiers-resolution.js';
+import type { GuiersPort } from './guiers-ports.js';
+import type { Position } from './geo-atlas.js';
 
 export const campaignLimits = { boats: 306, cycles: 306, equipment: 1000, bytes: 512 * 1024 };
 export type CampaignPreparationBudget = typeof campaignLimits;
 export const campaignRandomAlgorithm = 'mulberry32-v1';
+export const spatialCampaignAlgorithm = 'guiers-placement-v1';
+
+export function campaignRandom(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let value = Math.imul(seed ^ seed >>> 15, seed | 1);
+    value ^= value + Math.imul(value ^ value >>> 7, value | 61);
+    return ((value ^ value >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+export interface CampaignZone {
+  id: string;
+  name: string;
+  placementIds?: string[];
+  cellIds?: string[];
+  polygon?: Position[];
+}
+
+export type SpatialStrategy = {
+  mode: 'spatial';
+  seed: number;
+  distribution: 'random' | 'balanced' | 'weighted';
+  weights: Record<string, number>;
+  unit: 'percent' | 'count';
+};
 
 export type CampaignStrategy = { mode: 'fixed'; geometryId: string } | { mode: 'manual' } |
   { mode: 'random'; candidates: string[]; seed: number } |
   { mode: 'balanced'; candidates: string[] } |
-  { mode: 'weighted'; unit: 'percent' | 'count'; weights: Record<string, number> };
+  { mode: 'weighted'; unit: 'percent' | 'count'; weights: Record<string, number> } | SpatialStrategy;
 
 export interface CampaignEquipment { id: string; lengthKm: number; meshMm?: number }
 
@@ -24,10 +52,19 @@ export interface CampaignCycle {
   haulHours: number[];
   stayAtSite: boolean;
   geometryId?: string;
+  zoneId?: string;
+  boardingSite?: string;
+  waitingSite?: string;
+  landingSite?: string;
 }
 
 export interface CampaignBoat {
   id: string;
+  name?: string;
+  active?: boolean;
+  locked?: boolean;
+  zoneId?: string;
+  generation?: number;
   ownerId: string;
   startSite: string;
   returnSite: string;
@@ -47,6 +84,8 @@ export interface CampaignConfiguration {
   ecologicalGeometrySha256: string;
   domainSha256: string;
   blockedEdges: string[];
+  zones?: CampaignZone[];
+  ports?: GuiersPort[];
   reserves?: ReserveConfiguration;
   actors: string[];
   boats: CampaignBoat[];
@@ -70,7 +109,7 @@ export interface CampaignAssignment {
   plannedEffortKmHours: number;
   compliance?: { regulatory: 'compliant' | 'incompatible'; experimentalReserveIds: string[] };
   operations: { tripId: string; kind: FishingOperation; departureDay: number; operationDay: number;
-    finishDay: number; distanceKm: number }[];
+    finishDay: number; distanceKm: number; route?: { edgeId: string; reversed: boolean }[] }[];
 }
 
 export interface CampaignDocument {
@@ -146,6 +185,15 @@ export interface FleetTemplate {
   haulHours: number[];
   stayAtSite: boolean;
   geometryId?: string;
+  keepInactiveCycles?: boolean;
+  variation?: {
+    seed: number;
+    departureSpreadHours: number;
+    maximumSpeedKmh: number;
+    maximumImmersionHours: number;
+    boardingWeights: Record<string, number>;
+    landingWeights: Record<string, number>;
+  };
 }
 
 export const defaultFleetTemplate: FleetTemplate = { boatCount: 1, ownerCount: 1, activeCount: 1,
@@ -154,31 +202,53 @@ export const defaultFleetTemplate: FleetTemplate = { boatCount: 1, ownerCount: 1
   immersionHours: 24, haulHours: [12], stayAtSite: false };
 
 export function generateCampaignFleet(template: FleetTemplate, budget: CampaignPreparationBudget = campaignLimits) {
-  const { boatCount, ownerCount, activeCount, equipmentCount, startSites, frequency, calendar } = template;
+  const { boatCount, ownerCount, activeCount, equipmentCount, startSites, frequency, calendar, keepInactiveCycles } = template;
   const count = frequency === 'calendar' ? calendar.length : template.count;
   const limits = [[boatCount, 1, budget.boats], [ownerCount, 1, budget.boats],
     [activeCount, 0, boatCount], [equipmentCount, 1, budget.equipment], [count, 0, budget.cycles]];
   if (limits.some(([value, min, max]) => !Number.isSafeInteger(value) || value! < min! || value! > max!) ||
-      !startSites.length || boatCount * equipmentCount > budget.equipment || activeCount * count > budget.cycles)
+      !startSites.length || boatCount * equipmentCount > budget.equipment || (keepInactiveCycles ? boatCount : activeCount) * count > budget.cycles)
     throw new Error(`Budget de préparation : ${budget.boats} pirogues, ${budget.cycles} cycles et ${budget.equipment} équipements disponibles.`);
+  const variation = template.variation;
+  const random = campaignRandom(variation?.seed ?? 0);
+  if (variation && (!Number.isFinite(variation.departureSpreadHours) || variation.departureSpreadHours < 0 ||
+      !Number.isFinite(variation.maximumSpeedKmh) || variation.maximumSpeedKmh < template.speedKmh || variation.maximumSpeedKmh > 100 ||
+      !Number.isFinite(variation.maximumImmersionHours) || variation.maximumImmersionHours < template.immersionHours ||
+      [...Object.values(variation.boardingWeights), ...Object.values(variation.landingWeights)].some(weight => !Number.isFinite(weight) || weight < 0)))
+    throw new Error('Vérifiez les plages de variation et les poids de tirage des ports.');
+  function port(weights: Record<string, number> | undefined, fallback: string, sites?: string[]) {
+    const candidates = Object.entries(weights ?? {}).filter(([id, weight]) => weight > 0 && (!sites || sites.includes(id)))
+      .sort(([a], [b]) => a < b ? -1 : 1);
+    let draw = random() * candidates.reduce((sum, [, weight]) => sum + weight, 0);
+    for (const [id, weight] of candidates) {
+      draw -= weight;
+      if (draw < 0) return id;
+    }
+    return fallback;
+  }
   const actors = Array.from({ length: ownerCount }, (_, index) => campaignIdentifier('U', index));
   const boats: CampaignBoat[] = Array.from({ length: boatCount }, (_, index) => {
-    const startSite = startSites[index % startSites.length]!;
+    const startSite = port(variation?.boardingWeights, startSites[index % startSites.length]!, startSites);
+    const returnSite = port(variation?.landingWeights, template.returnSite || startSite);
+    const speedKmh = template.speedKmh + random() * ((variation?.maximumSpeedKmh ?? template.speedKmh) - template.speedKmh);
+    const offset = random() * (variation?.departureSpreadHours ?? 0);
     const equipment = Array.from({ length: equipmentCount }, (_, gear) => ({
       id: campaignIdentifier('F', index * equipmentCount + gear), lengthKm: template.lengthKm,
       ...(template.meshMm !== undefined ? { meshMm: template.meshMm } : {}),
     }));
-    const cycles: CampaignCycle[] = Array.from({ length: index < activeCount ? count : 0 }, (_, cycle) => ({
+    const cycles: CampaignCycle[] = Array.from({ length: keepInactiveCycles || index < activeCount ? count : 0 }, (_, cycle) => ({
       id: campaignIdentifier('C', cycle), equipmentId: equipment[cycle % equipment.length]!.id,
       departure: (frequency === 'rest' || frequency === 'fixed') && cycle > 0
         ? { restHours: frequency === 'rest' ? template.restHours : 0 } : {
-        startHour: frequency === 'calendar' ? calendar[cycle]! : template.firstHour + cycle * template.intervalHours,
-      }, immersionHours: template.immersionHours, haulHours: [...template.haulHours], stayAtSite: template.stayAtSite,
+        startHour: (frequency === 'calendar' ? calendar[cycle]! : template.firstHour + cycle * template.intervalHours) + offset,
+      }, immersionHours: template.immersionHours + random() * ((variation?.maximumImmersionHours ?? template.immersionHours) - template.immersionHours),
+      haulHours: [...template.haulHours], stayAtSite: template.stayAtSite,
       ...(template.geometryId !== undefined ? { geometryId: template.geometryId } : {}),
     }));
     const owner = template.ownerAllocation === 'grouped' ? Math.floor(index * ownerCount / boatCount) : index % ownerCount;
-    return { id: campaignIdentifier('P', index), ownerId: actors[owner]!, speedKmh: template.speedKmh,
-      startSite, returnSite: template.returnSite || startSite, equipment, cycles };
+    return { id: campaignIdentifier('P', index), ownerId: actors[owner]!, speedKmh,
+      startSite, returnSite, equipment, cycles,
+      ...(keepInactiveCycles ? { active: index < activeCount } : {}) };
   });
   return { actors, boats };
 }

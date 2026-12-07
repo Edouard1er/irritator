@@ -1,21 +1,26 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
-  campaignIdentifier, campaignQuotas, campaignRandomAlgorithm, canonicalCampaignJson,
+  campaignIdentifier, campaignQuotas, campaignRandom, campaignRandomAlgorithm, canonicalCampaignJson, spatialCampaignAlgorithm,
   type CampaignAssignment, type CampaignBoat, type CampaignConfiguration, type CampaignCycle, type CampaignDocument,
-  type CampaignPreview, type CampaignStrategy, type CampaignTarget,
+  type CampaignPreview, type CampaignStrategy, type CampaignTarget, type CampaignZone,
 } from '../../../../packages/contracts/guiers-campaign.js';
+import { inCampaignZone } from '../../../../packages/contracts/guiers-campaign-placements.js';
+import { guiersPortOption, portLimits, validateGuiersPort } from '../../../../packages/contracts/guiers-ports.js';
+import { validateAtlasGeometry } from '../../../../packages/contracts/geo-atlas.js';
+import pure from '../../../frontend/public/geography/guiers-native-pure.json' with { type: 'json' };
 import { fishingLimits, type FishingBoat, type FishingNet, type FishingTrip } from '../../../../packages/contracts/guiers-fishing.js';
 import { ApiError } from '../../../../packages/contracts/index.js';
 import { parseCoupledRequest, planCoupled } from './guiers-coupled.js';
 import { parseEcologyRequest, planEcology } from './guiers-ecology.js';
-import { fishingCatalog, parseFishingRequest, planFishing } from './guiers-fishing.js';
+import { campaignFishingCatalog, campaignNavigationGraph, fishingCatalog, parseFishingRequest, planFishing } from './guiers-fishing.js';
 import { mobilityRouter, navigationGraph } from './guiers-mobility.js';
 import { parseReserves, ReserveManager, ReservePlanError } from './guiers-reserves.js';
 import { checkGuiersBudget, guiersBudget } from './guiers-budget.js';
 import { isExperimentalReserve } from '../../../../packages/contracts/guiers-reserves.js';
 
-const geometries = new Map(fishingCatalog.geometries.map(geometry => [geometry.id, geometry]));
+const geometries = new Map(campaignFishingCatalog.geometries.map(geometry => [geometry.id, geometry]));
 const sites = new Set(fishingCatalog.sites.map(site => site.id));
+const cells = new Set(pure.populations.map(cell => cell.id));
 const edges = new Set(navigationGraph.edges.map(edge => edge.id));
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -60,8 +65,20 @@ function label(value: unknown, name: string) {
   return value.trim();
 }
 
-function strategyFrom(value: unknown): CampaignStrategy {
+function strategyFrom(value: unknown, zones: ReadonlySet<string>): CampaignStrategy {
   const { mode } = object(value);
+  if (mode === 'spatial') {
+    const { seed, distribution, unit, weights } = object(value, ['mode', 'seed', 'distribution', 'unit', 'weights']);
+    if ((distribution !== 'weighted' && distribution !== 'random' && distribution !== 'balanced') ||
+        (unit !== 'percent' && unit !== 'count') || !zones.size)
+      return invalid('Choisissez les zones et le mode de distribution spatiale.');
+    const entries = Object.entries(object(weights));
+    if (entries.length > zones.size || (distribution !== 'weighted' && entries.length))
+      return invalid('Poids incompatibles avec les zones ou le mode de distribution.');
+    return { mode, seed: number(seed, 0, 0xffffffff, 'Graine', true), distribution, unit,
+      weights: Object.fromEntries(entries.map(([id, weight]) => [known(id, zones, 'Zone'),
+        number(weight, 0, unit === 'percent' ? 100 : guiersBudget.campaignBoats, 'Quota des pirogues', unit === 'count')])) };
+  }
   if (mode === 'manual') { object(value, ['mode']); return { mode }; }
   if (mode === 'fixed') return { mode, geometryId: known(object(value, ['mode', 'geometryId']).geometryId, geometries, 'Géométrie') };
   if (mode === 'random' || mode === 'balanced') {
@@ -84,7 +101,7 @@ function strategyFrom(value: unknown): CampaignStrategy {
 
 export function parseCampaignConfiguration(value: unknown): CampaignConfiguration {
   const row = object(value, ['schemaVersion', 'id', 'name', 'provenance', 'epoch', 'endDay', 'graphId',
-    'ecologicalGeometrySha256', 'domainSha256', 'blockedEdges', 'reserves', 'actors', 'boats', 'strategy']);
+    'ecologicalGeometrySha256', 'domainSha256', 'blockedEdges', 'reserves', 'actors', 'boats', 'strategy', 'zones', 'ports']);
   const { graphId, ecologicalGeometrySha256, domainSha256, epoch } = row;
   if (row.schemaVersion !== 1 || graphId !== fishingCatalog.graphId ||
       ecologicalGeometrySha256 !== fishingCatalog.ecologicalGeometrySha256 || domainSha256 !== fishingCatalog.domainSha256)
@@ -92,14 +109,49 @@ export function parseCampaignConfiguration(value: unknown): CampaignConfiguratio
   if (typeof epoch !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(epoch) || !Number.isFinite(Date.parse(epoch)) ||
       new Date(epoch).toISOString().slice(0, 10) !== epoch) return invalid('Date de référence invalide.');
   const endDay = number(row.endDay, 1e-6, guiersBudget.endDay, 'Horizon (j)');
+  const zones = row.zones === undefined ? undefined : array(row.zones, 64, 'Zones').map((value): CampaignZone => {
+    const zone = object(value, ['id', 'name', 'cellIds', 'placementIds', 'polygon']);
+    const id = identifier(zone.id, 'Zone');
+    if ([zone.cellIds, zone.placementIds, zone.polygon].filter(item => item !== undefined).length !== 1)
+      return invalid(`${id} · choisissez des mailles, un polygone ou des placements qualifiés.`);
+    if (zone.polygon !== undefined) {
+      const polygon = { type: 'Polygon', coordinates: [array(zone.polygon, 129, 'Sommets du secteur')] };
+      try { validateAtlasGeometry(polygon); }
+      catch (error) { return invalid(`${id} · ${(error as Error).message}`); }
+      if (polygon.type === 'Polygon') return { id, name: label(zone.name, 'Zone'), polygon: polygon.coordinates[0]! };
+    }
+    const source = zone.cellIds === undefined ? geometries : cells;
+    const ids = unique(array(zone.cellIds ?? zone.placementIds, source.size, 'Membres de zone')
+      .map(item => known(item, source, id)), id).sort(compare);
+    if (!ids.length) return invalid(`${id} · zone vide.`);
+    return { id, name: label(zone.name, 'Zone'), ...(zone.cellIds === undefined ? { placementIds: ids } : { cellIds: ids }) };
+  }).sort((a, b) => compare(a.id, b.id));
+  const zoneIds = new Set(unique(zones?.map(zone => zone.id) ?? [], 'Zones'));
+  const ports = row.ports === undefined ? undefined : array(row.ports, portLimits.count, 'Ports atelier').map(value => {
+    try { return validateGuiersPort(value); }
+    catch (error) { return invalid((error as Error).message); }
+  }).sort((a, b) => compare(a.id, b.id));
+  const portsById = new Map(ports?.map(port => [port.id, port]));
+  unique(ports?.map(port => port.id) ?? [], 'Ports atelier');
+  function port(value: unknown, usage: 'boarding' | 'landing' | 'both', context: string) {
+    if (typeof value === 'string' && sites.has(value)) return value;
+    const entry = typeof value === 'string' ? portsById.get(value) : undefined;
+    if (!entry) return invalid(`${context} · port absent du catalogue de campagne.`);
+    const option = guiersPortOption(entry, usage, navigationGraph, fishingCatalog.sites);
+    if (option.reason) return invalid(`${context} · ${entry.name} · ${option.reason}.`);
+    return entry.id;
+  }
   const actors = unique(array(row.actors, guiersBudget.campaignBoats, 'Pêcheurs').map(id => identifier(id, 'Pêcheur')), 'Pêcheurs').sort(compare);
   const owners = new Set(actors);
   let cycleCount = 0;
   let equipmentCount = 0;
   const equipmentIds: string[] = [];
   const boats = array(row.boats, guiersBudget.campaignBoats, 'Pirogues').map((value): CampaignBoat => {
-    const row = object(value, ['id', 'ownerId', 'startSite', 'returnSite', 'speedKmh', 'equipment', 'cycles']);
+    const row = object(value, ['id', 'ownerId', 'startSite', 'returnSite', 'speedKmh', 'equipment', 'cycles',
+      'name', 'locked', 'active', 'zoneId', 'generation']);
     const id = identifier(row.id, 'Pirogue');
+    if ((row.active !== undefined && typeof row.active !== 'boolean') ||
+        (row.locked !== undefined && typeof row.locked !== 'boolean')) return invalid(`${id} · état de pirogue invalide.`);
     const equipment = array(row.equipment, guiersBudget.campaignEquipment - equipmentCount, 'Équipements').map(value => {
       const item = object(value, ['id', 'lengthKm', 'meshMm']);
       const equipmentId = identifier(item.id, 'Filet physique');
@@ -110,7 +162,8 @@ export function parseCampaignConfiguration(value: unknown): CampaignConfiguratio
     equipmentCount += equipment.length;
     const gears = new Set(equipment.map(item => item.id));
     const cycles = array(row.cycles, guiersBudget.campaignCycles - cycleCount, 'Cycles').map((value, index): CampaignCycle => {
-      const item = object(value, ['id', 'equipmentId', 'departure', 'immersionHours', 'haulHours', 'stayAtSite', 'geometryId']);
+      const item = object(value, ['id', 'equipmentId', 'departure', 'immersionHours', 'haulHours', 'stayAtSite', 'geometryId',
+        'zoneId', 'boardingSite', 'waitingSite', 'landingSite']);
       const cycleId = identifier(item.id, 'Cycle');
       const timing = object(item.departure, ['startHour', 'restHours']);
       if (Object.keys(timing).length !== 1 || typeof item.stayAtSite !== 'boolean')
@@ -124,12 +177,21 @@ export function parseCampaignConfiguration(value: unknown): CampaignConfiguratio
         stayAtSite: item.stayAtSite, departure: Object.hasOwn(timing, 'startHour')
           ? { startHour: number(timing.startHour, 0, guiersBudget.endDay * 24, 'Heure de départ') }
           : { restHours: number(timing.restHours, 0, guiersBudget.endDay * 24, 'Repos (h)') },
-        ...(item.geometryId !== undefined ? { geometryId: known(item.geometryId, geometries, 'Géométrie') } : {}) };
+        ...(item.geometryId !== undefined ? { geometryId: known(item.geometryId, geometries, 'Géométrie') } : {}),
+        ...(item.zoneId !== undefined ? { zoneId: known(item.zoneId, zoneIds, 'Zone du cycle') } : {}),
+        ...(item.boardingSite !== undefined ? { boardingSite: port(item.boardingSite, 'boarding', `${id} · ${cycleId}`) } : {}),
+        ...(item.waitingSite !== undefined ? { waitingSite: port(item.waitingSite, 'both', `${id} · ${cycleId}`) } : {}),
+        ...(item.landingSite !== undefined ? { landingSite: port(item.landingSite, 'landing', `${id} · ${cycleId}`) } : {}) };
     });
     cycleCount += cycles.length;
     unique(cycles.map(cycle => cycle.id), `Cycles de ${id}`);
     return { id, ownerId: known(row.ownerId, owners, 'Pêcheur propriétaire'), equipment, cycles,
-      startSite: known(row.startSite, sites, 'Port de départ'), returnSite: known(row.returnSite, sites, 'Port de retour'),
+      startSite: port(row.startSite, 'boarding', id), returnSite: port(row.returnSite, 'landing', id),
+      ...(row.name !== undefined ? { name: label(row.name, 'Nom de pirogue') } : {}),
+      ...(row.active !== undefined ? { active: row.active } : {}),
+      ...(row.locked !== undefined ? { locked: row.locked } : {}),
+      ...(row.zoneId !== undefined ? { zoneId: known(row.zoneId, zoneIds, 'Zone de la pirogue') } : {}),
+      ...(row.generation !== undefined ? { generation: number(row.generation, 0, 0xffffffff, 'Révision individuelle', true) } : {}),
       speedKmh: number(row.speedKmh, 0.01, 100, 'Vitesse (km/h)') };
   }).sort((a, b) => compare(a.id, b.id));
   unique(equipmentIds, 'Filets physiques');
@@ -141,7 +203,8 @@ export function parseCampaignConfiguration(value: unknown): CampaignConfiguratio
     blockedEdges: unique(array(row.blockedEdges, edges.size, 'Passages bloqués')
       .map(edge => known(edge, edges, 'Passage bloqué')), 'Passages bloqués').sort(compare),
     ...(reserves ? { reserves: { ...reserves, reserves: [...reserves.reserves].sort((a, b) => compare(a.id, b.id)) } } : {}),
-    actors, boats, strategy: strategyFrom(row.strategy) };
+    ...(zones ? { zones } : {}), ...(ports ? { ports } : {}),
+    actors, boats, strategy: strategyFrom(row.strategy, zoneIds) };
 }
 
 function documentFor(configuration: CampaignConfiguration): CampaignDocument {
@@ -160,17 +223,37 @@ export function importCampaign(value: unknown) {
   return document;
 }
 
-function seeded(seed: number) {
-  return () => {
-    seed = (seed + 0x6d2b79f5) >>> 0;
-    let value = Math.imul(seed ^ seed >>> 15, seed | 1);
-    value ^= value + Math.imul(value ^ value >>> 7, value | 61);
-    return ((value ^ value >>> 14) >>> 0) / 4294967296;
-  };
+function spatialAllocation(configuration: CampaignConfiguration, boats: CampaignBoat[]) {
+  const { strategy, zones = [] } = configuration;
+  if (strategy.mode !== 'spatial') return undefined;
+  const ids = zones.map(zone => zone.id);
+  const active = boats.filter(boat => boat.cycles.length);
+  const distribution = strategy.distribution === 'random' ? undefined :
+    strategy.distribution === 'balanced' ? { mode: 'balanced' as const, candidates: ids } :
+      { mode: 'weighted' as const, unit: strategy.unit, weights: strategy.weights };
+  const quotas = distribution && campaignQuotas(distribution, active.length);
+  const remaining = quotas && { ...quotas };
+  const byBoat = new Map<string, string>();
+  const random = campaignRandom(strategy.seed);
+  for (const boat of active) {
+    if (!boat.zoneId) continue;
+    byBoat.set(boat.id, boat.zoneId);
+    if (remaining && (remaining[boat.zoneId] ?? 0) <= 0)
+      impossible(`${boat.id} · le quota de la zone ${boat.zoneId} est épuisé.`);
+    if (remaining) remaining[boat.zoneId]!--;
+  }
+  for (const boat of active) {
+    if (byBoat.has(boat.id)) continue;
+    const zone = remaining ? ids.find(id => (remaining[id] ?? 0) > 0)! : ids[Math.floor(random() * ids.length)]!;
+    byBoat.set(boat.id, zone);
+    if (remaining) remaining[zone]!--;
+  }
+  return { byBoat, quotas };
 }
 
 function buildProgram(configuration: CampaignConfiguration) {
-  const { endDay, graphId, boats, blockedEdges, strategy, reserves } = configuration;
+  const { endDay, graphId, blockedEdges, strategy, reserves } = configuration;
+  const boats = configuration.boats.map(boat => boat.active === false ? { ...boat, cycles: [] } : boat);
   const cycles = boats.flatMap(boat => boat.cycles);
   const tripsCount = cycles.reduce((sum, cycle) => sum + 2 + cycle.haulHours.length, 0);
   checkGuiersBudget('pirogues', boats.length, guiersBudget.boats, 'GUIERS_BOATS');
@@ -178,23 +261,34 @@ function buildProgram(configuration: CampaignConfiguration) {
   checkGuiersBudget('trajets', tripsCount, guiersBudget.operations, 'GUIERS_OPERATIONS');
   checkGuiersBudget('départs et instances de filet', tripsCount + cycles.length, guiersBudget.navigationModels, 'GUIERS_NAVIGATION_MODELS');
   const base = { schemaVersion: 1 as const, graphId, endDay, blockedEdges, ...(reserves ? { reserves } : {}) };
-  const router = mobilityRouter(navigationGraph, blockedEdges);
-  const restrictions = reserves && new ReserveManager(reserves, navigationGraph, endDay);
-  const options = strategy.mode === 'fixed' ? [strategy.geometryId] : strategy.mode === 'manual' ? [] :
+  const router = mobilityRouter(campaignNavigationGraph, blockedEdges);
+  const restrictions = reserves && new ReserveManager(reserves, campaignNavigationGraph, endDay);
+  const options = strategy.mode === 'fixed' ? [strategy.geometryId] : strategy.mode === 'manual' || strategy.mode === 'spatial' ? [] :
     strategy.mode === 'weighted' ? Object.keys(strategy.weights).filter(id => strategy.weights[id]! > 0).sort(compare) : strategy.candidates;
+  const address = new Map(configuration.ports?.map(port => [port.id, port.accessSiteId!]));
+  const resolve = (id: string) => address.get(id) ?? id;
+  const zones = new Map(configuration.zones?.map(zone => [zone.id, zone]));
+  const zonePlacements = new Map([...zones].map(([id, zone]) => [id,
+    [...geometries.values()].filter(geometry => inCampaignZone(zone, geometry)).map(geometry => geometry.id)]));
+  let allocation: ReturnType<typeof spatialAllocation>;
   let quotas: Record<string, number> | undefined;
-  try { quotas = campaignQuotas(strategy, cycles.filter(cycle => !cycle.geometryId).length); }
-  catch (error) { invalid((error as Error).message); }
+  try {
+    allocation = spatialAllocation(configuration, boats);
+    quotas = campaignQuotas(strategy, cycles.filter(cycle => !cycle.geometryId && !cycle.zoneId).length);
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    return invalid((error as Error).message);
+  }
   const remaining = quotas && { ...quotas };
-  const random = seeded(strategy.mode === 'random' ? strategy.seed : 0);
+  const random = campaignRandom(strategy.mode === 'random' ? strategy.seed : 0);
   const nets: FishingNet[] = [];
   const assignments: CampaignAssignment[] = [];
   const programs: FishingBoat[] = [];
   let routingMs = 0;
   for (const boat of boats) {
     const trips: FishingTrip[] = [];
-    const program = { id: boat.id, ownerId: boat.ownerId, initialSite: boat.startSite, trips };
-    let site = boat.startSite;
+    const program = { id: boat.id, ownerId: boat.ownerId, initialSite: resolve(boat.startSite), trips };
+    let site = program.initialSite;
     let availableDay = 0;
     for (const [cycleIndex, cycle] of boat.cycles.entries()) {
       const context = `${boat.id} · ${cycle.id}`;
@@ -203,21 +297,41 @@ function buildProgram(configuration: CampaignConfiguration) {
       const startDay = 'startHour' in departure ? departure.startHour / 24 : availableDay + departure.restHours / 24;
       if (startDay < availableDay) impossible(`${context} · départ avant le retrait et le retour du cycle précédent (pirogue et filet indisponibles).`);
       if (startDay >= endDay) impossible(`${context} · départ hors horizon.`);
-      const ids = cycle.geometryId ? [cycle.geometryId] : options;
-      if (!ids.length) invalid(`${context} · choisissez une géométrie manuelle.`);
+      const zoneId = cycle.zoneId ?? boat.zoneId ?? allocation?.byBoat.get(boat.id);
+      const zone = zoneId && zones.get(zoneId);
+      const zoneIds = zone ? zonePlacements.get(zone.id)! : undefined;
+      if (cycle.geometryId && zoneIds && !zoneIds.includes(cycle.geometryId))
+        impossible(`${context} · le filet ${cycle.geometryId} sort de la zone ${zone && zone.name}.`);
+      const ids = cycle.geometryId ? [cycle.geometryId] : zoneIds ?? options;
+      if (!ids.length) {
+        if (zone) impossible(`${context} · la zone ${zone.name} ne contient aucun filet qualifié.`);
+        invalid(`${context} · choisissez une géométrie manuelle.`);
+      }
+      const boarding = cycle.boardingSite ? resolve(cycle.boardingSite) : site;
+      const waiting = cycle.waitingSite ? resolve(cycle.waitingSite) : site;
+      const landing = resolve(cycle.landingSite ?? boat.returnSite);
+      const placementOrder = zone ? (() => {
+        const seed = strategy.mode === 'spatial' ? strategy.seed : 0;
+        const rng = campaignRandom(parseInt(hash(JSON.stringify([seed, boat.id, boat.generation ?? 0, cycle.id])).slice(0, 8), 16));
+        return ids.map(id => ({ id, order: rng() })).sort((a, b) => a.order - b.order).map(row => row.id);
+      })() : ids;
       const failures: ApiError[] = [];
-      const candidates = ids.flatMap(geometryId => {
+      const candidates: { geometry: (typeof campaignFishingCatalog.geometries)[number]; net: FishingNet; operations: FishingTrip[];
+        plan: ReturnType<typeof planFishing> }[] = [];
+      for (const geometryId of placementOrder) {
         const geometry = geometries.get(geometryId)!;
-        if (!geometry.portions.some(portion => portion.cellId && portion.lengthKm > 0)) return [];
-        if (Math.abs(geometry.lengthKm - gear.lengthKm) * 1000 > fishingLimits.lengthToleranceM) return [];
+        if (!geometry.portions.some(portion => portion.cellId && portion.lengthKm > 0)) continue;
+        if (Math.abs(geometry.lengthKm - gear.lengthKm) * 1000 > fishingLimits.lengthToleranceM) continue;
         const net: FishingNet = { id: campaignIdentifier('N', nets.length), boatId: boat.id, geometryId,
           declaredLengthKm: gear.lengthKm, desiredImmersionHours: cycle.immersionHours,
           ...(gear.meshMm !== undefined ? { meshMm: gear.meshMm } : {}) };
         const makeTrip = (operation: FishingTrip['operation'], timing: FishingTrip['timing'], index: number): FishingTrip => ({
           id: `${net.id}-O${index + 1}`, netId: net.id, operation, timing, speedKmh: boat.speedKmh,
-          destination: geometry.siteId, origin: operation !== 'deploy' && cycle.stayAtSite ? geometry.siteId : site,
+          destination: geometry.siteId, origin: operation === 'deploy' ? site : cycle.stayAtSite ? geometry.siteId : waiting,
           roundTrip: !cycle.stayAtSite || operation === 'remove',
-          ...(operation === 'remove' ? { returnSite: boat.returnSite } : {}),
+          ...(operation === 'remove' ? { returnSite: landing } : {}),
+          ...(operation === 'deploy' && !cycle.stayAtSite && waiting !== site ? { returnSite: waiting } : {}),
+          ...(operation === 'deploy' && boarding !== site ? { boardingSite: boarding } : {}),
         });
         const operations = [makeTrip('deploy', { startDay }, 0), ...cycle.haulHours.map((hour, index) =>
           makeTrip('haul', { afterDeployHours: hour }, index + 1)),
@@ -225,45 +339,48 @@ function buildProgram(configuration: CampaignConfiguration) {
         const began = performance.now();
         try {
           const plan = planFishing({ ...base, boats: [{ ...program, initialSite: site, trips: operations }], nets: [net] },
-            navigationGraph, fishingCatalog, { router, ...(restrictions ? { reserves: restrictions } : {}),
+            campaignNavigationGraph, campaignFishingCatalog, { router, ...(restrictions ? { reserves: restrictions } : {}),
               availableDay, finalCycle: cycleIndex === boat.cycles.length - 1 });
-          return [{ geometry, net, operations, schedule: plan.schedule, compliance: plan.compliance }];
+          candidates.push({ geometry, net, operations, plan });
+          if (zone) break;
         } catch (error) {
           if (!(error instanceof ApiError)) throw error;
           failures.push(error);
-          return [];
         } finally { routingMs += performance.now() - began; }
-      });
+      }
       if (!candidates.length) {
         const error = failures[0];
         if (ids.length === 1 && error instanceof ReservePlanError) throw error;
         return impossible(`${context} · aucune destination admissible pour ce cycle. ${error?.message ?? 'Longueur ou intersection écologique incompatible avec le catalogue.'}`);
       }
       let selected = candidates[0]!;
-      if (!cycle.geometryId && strategy.mode === 'random') selected = candidates[Math.floor(random() * candidates.length)]!;
-      if (!cycle.geometryId && remaining) {
+      if (!cycle.geometryId && !zone && strategy.mode === 'random') selected = candidates[Math.floor(random() * candidates.length)]!;
+      if (!cycle.geometryId && !zone && remaining) {
         const ranked = candidates.filter(candidate => remaining[candidate.geometry.id]! > 0).sort((a, b) =>
           remaining[b.geometry.id]! - remaining[a.geometry.id]! || compare(a.geometry.id, b.geometry.id));
         if (!ranked.length) return impossible(`${context} · aucun quota restant parmi les destinations admissibles. Modifiez la répartition ou les cycles.`);
         selected = ranked[0]!;
         remaining[selected.geometry.id] = remaining[selected.geometry.id]! - 1;
       }
-      const { net, geometry, operations, schedule, compliance } = selected;
+      const { net, geometry, operations, plan: { schedule, compliance, routes } } = selected;
       availableDay = schedule.at(-1)!.finishDay;
-      site = boat.returnSite;
+      site = landing;
       nets.push(net);
       trips.push(...operations);
       assignments.push({ boatId: boat.id, cycleId: cycle.id, equipmentId: cycle.equipmentId, nativeNetId: net.id,
-        geometryId: geometry.id, zoneId: geometry.zoneId, candidates: candidates.map(candidate => candidate.geometry.id),
+        geometryId: geometry.id, zoneId: zone ? zone.id : geometry.zoneId, candidates: candidates.map(candidate => candidate.geometry.id),
         requestedDeparture: departure, plannedEffortKmHours: gear.lengthKm * cycle.immersionHours,
         ...(compliance ? { compliance } : {}),
-        operations: schedule.map((row, index) => ({ ...row, kind: operations[index]!.operation })) });
+        operations: schedule.map((row, index) => ({ ...row, kind: operations[index]!.operation,
+          ...(zone || cycle.boardingSite || cycle.waitingSite || cycle.landingSite ? {
+            route: [...routes[index]!.outbound, ...routes[index]!.returning].map(({ edge, reversed }) => ({ edgeId: edge.id, reversed })),
+          } : {}) })) });
     }
     programs.push(program);
   }
   const program = parseFishingRequest({ ...base, boats: programs, nets });
   const fishing = planFishing(program);
-  return { program, fishing, assignments, quotas, routingMs: routingMs + fishing.preparationMs };
+  return { program, fishing, assignments, quotas: allocation?.quotas ?? quotas, routingMs: routingMs + fishing.preparationMs };
 }
 
 export type PreparedCampaign = {
@@ -310,7 +427,7 @@ export function prepareCampaign(value: unknown): PreparedCampaign {
     const recovery = ecology.recovery ? ecology.recovery.boatCount + 5 * program.nets.length + 2 * ecology.shares.length : 0;
     return navigationModels + simulation.plan.biologicalModels + recovery + simulation.plan.pressureModels;
   })();
-  const resources = { boats: boats.length, activeBoats: boats.filter(boat => boat.cycles.length).length, actors: actors.length,
+  const resources = { boats: boats.length, activeBoats: boats.filter(boat => boat.active !== false && boat.cycles.length).length, actors: actors.length,
     equipment: boats.reduce((sum, boat) => sum + boat.equipment.length, 0), nets: program.nets.length,
     cycles: assignments.length, deploy: assignments.length, remove: assignments.length,
     haul: fishing.operations.length - 2 * assignments.length, trips: fishing.operations.length,
@@ -324,7 +441,8 @@ export function prepareCampaign(value: unknown): PreparedCampaign {
     estimatedNativeModels,
     plannedEffortKmHours: assignments.reduce((sum, row) => sum + row.plannedEffortKmHours, 0),
     routingMs, planningMs: performance.now() - began };
-  const assignmentAlgorithm = strategy.mode === 'random' ? campaignRandomAlgorithm : quotas ? 'largest-remainder-v1' : strategy.mode;
+  const assignmentAlgorithm = strategy.mode === 'spatial' ? spatialCampaignAlgorithm :
+    strategy.mode === 'random' ? campaignRandomAlgorithm : quotas ? 'largest-remainder-v1' : strategy.mode;
   return { simulation, preview: { token: randomUUID(), document, target: settings, program,
     native: { command, payload, sha256: hash(serialized) }, assignmentAlgorithm, assignments, ...(quotas ? { quotas } : {}), resources } };
 }

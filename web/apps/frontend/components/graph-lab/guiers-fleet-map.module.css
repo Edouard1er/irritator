@@ -1,0 +1,24 @@
+.panel { margin-block: .5rem; }
+.panel label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; }
+.panel select { max-width: 100%; }
+.panel .totals { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: .6rem 0; }
+.totals div { display: flex; align-items: baseline; gap: .35rem; }
+.totals dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.group { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .75rem; margin-block: .5rem; }
+.layer { pointer-events: none; }
+.layer [role=button] { pointer-events: all; cursor: pointer; }
+.layer [role=button]:focus-visible { outline: 2px solid #d58920; }
+.layer .boat circle, .layer .cluster circle { fill: #16607b; stroke: white; stroke-width: 1.6px; }
+.layer .boat circle[data-active=false] { fill: #4b5562; }
+.layer .boat[aria-pressed=true] circle { fill: #995415; }
+.layer .boat path { fill: white; }
+.layer .boat text, .layer .cluster text, .layer .netBadge text {
+  font: bold 12px system-ui, sans-serif; fill: white; stroke: #12262e; stroke-width: 3px;
+  stroke-linejoin: round; paint-order: stroke; pointer-events: none;
+}
+.layer .cluster text { font-size: 15px; }
+.layer .leader { stroke: #345663; stroke-width: 1px; stroke-opacity: .8; }
+.layer .netHit { fill: none; stroke: transparent; stroke-width: 16px; }
+.layer .net { fill: none; stroke: #a75318; stroke-width: 3px; }
+.layer .netBadge rect { fill: #894716; stroke: white; stroke-width: 1px; }
+.layer [aria-pressed=true] .net { stroke: #efb23f; stroke-width: 5px; }

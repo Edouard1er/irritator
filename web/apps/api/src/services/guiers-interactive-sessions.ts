@@ -2,13 +2,15 @@ import { randomUUID } from 'node:crypto';
 import { open, rm, stat } from 'node:fs/promises';
 import { ApiError } from '../../../../packages/contracts/index.js';
 import type { Annotation } from '../../../../packages/contracts/guiers-experiments.js';
-import type { InteractiveAction, InteractiveArchive, InteractiveCommand, InteractiveInput, InteractiveReply,
+import type { InteractiveAction, InteractiveArchive, InteractiveCommand, InteractiveFleetFrame, InteractiveInput, InteractiveReply,
   InteractiveSnapshot, InteractiveStep, InteractiveView } from '../../../../packages/contracts/guiers-interactive.js';
 import type { Engine } from './engine.js';
 import { guiersBudget } from './guiers-budget.js';
 import { archiveError, ExperimentStore, metadata, record, sha256, uuid } from './guiers-experiment-store.js';
 import { prepareCampaign, type PreparedCampaign } from './guiers-campaign.js';
 import type { InteractiveProcess } from './guiers-interactive-process.js';
+import { campaignNavigationGraph } from './guiers-fishing.js';
+import { segmentDays, segmentGeometry } from '../../../../packages/contracts/guiers-mobility.js';
 
 const liveStates = new Set(['initialized', 'running', 'suspended']);
 const now = () => new Date().toISOString();
@@ -54,6 +56,7 @@ type LiveSession = {
   busy: boolean;
   pause: boolean;
   cancelling: boolean;
+  campaign?: PreparedCampaign;
 };
 
 export function readInteractiveActions(value: unknown): InteractiveAction[] {
@@ -116,6 +119,10 @@ export function readInteractiveActions(value: unknown): InteractiveAction[] {
 export class InteractiveSessions {
   private readonly live = new Map<string, LiveSession>();
   private closing = false;
+  private fleetPlan?: PreparedCampaign;
+  private fleetTrace?: { id: string; sequence: number;
+    moves: Map<number, InteractiveReply['mobility'][number]>;
+    operations: Map<number, InteractiveReply['operations'][number]> };
 
   constructor(private readonly store: ExperimentStore, private readonly engine: Engine) {}
 
@@ -153,6 +160,7 @@ export class InteractiveSessions {
   async initialize(prepared: PreparedCampaign, data: Record<string, unknown>) {
     if (prepared.simulation.mode === 'fishing') throw archiveError('Choisir un parcours couplé ou écologique.', 400);
     const { preview, simulation } = prepared;
+    this.fleetPlan = prepared;
     if (data.manualHorizon !== undefined && typeof data.manualHorizon !== 'boolean')
       throw archiveError('Mode d’horizon invalide.', 400);
     const input: InteractiveInput = { document: preview.document, target: preview.target, native: preview.native.payload,
@@ -161,6 +169,7 @@ export class InteractiveSessions {
       boatIds: preview.program.boats.map(boat => boat.id), netIds: preview.program.nets.map(net => net.id) };
     const title = metadata({ title: data.title ?? input.document.configuration.name }).title;
     const session = await this.open(input, title);
+    session.campaign = prepared;
     try { await this.send(session, this.initializeCommand(input)); }
     finally { session.busy = false; }
     return this.view(session.archive.id);
@@ -217,6 +226,44 @@ export class InteractiveSessions {
     finally { await session.process.closed; }
   }
 
+  private validateNauticalIntervention(session: LiveSession, actions: InteractiveAction[]) {
+    const changes = actions.filter(action => action.kind === 'moveCycle' || action.kind === 'extendCycle' ||
+      action.kind === 'redistributeCycle' || action.kind === 'repeatCycle' || action.kind === 'resumeBoat');
+    if (!changes.length) return;
+    const { configuration } = session.input.document;
+    const prepared = session.campaign ??= prepareCampaign({ configuration, target: session.input.target });
+    const { program } = prepared.preview;
+    const reserves = program.reserves;
+    if (reserves?.reserves.some(reserve => reserve.policy === 'fishing-and-navigation') ||
+        (reserves?.schemaVersion === 1 && reserves.reserves.length))
+      throw archiveError('Modifier ces calendriers exige de revalider les passages et les réserves datées dans une nouvelle campagne.', 422);
+    const boats = new Map(program.boats.map(boat => [boat.id, boat]));
+    const land = (trip: typeof program.boats[number]['trips'][number]) => trip.roundTrip ? trip.returnSite ?? trip.origin : trip.destination;
+    function ports(netIndex: number) {
+      const net = program.nets[netIndex];
+      if (!net) return undefined;
+      const boat = boats.get(net.boatId);
+      const first = boat?.trips.find(trip => trip.netId === net.id && trip.operation === 'deploy');
+      const last = boat?.trips.findLast(trip => trip.netId === net.id && trip.operation === 'remove');
+      return first && last ? [first.origin, land(last)] as const : undefined;
+    }
+    for (const action of changes) {
+      const boat = 'boat' in action ? program.boats[action.boat] :
+        'net' in action ? boats.get(program.nets[action.net]?.boatId ?? '') : undefined;
+      if (!boat) continue; // Native index validation remains authoritative.
+      const stablePort = boat.trips.filter(trip => trip.operation !== 'haul').every(trip =>
+        trip.operation === 'deploy' ? trip.origin === boat.initialSite : land(trip) === boat.initialSite);
+      if (stablePort) continue;
+      if (action.kind === 'extendCycle') continue;
+      if (action.kind === 'redistributeCycle') {
+        const source = ports(action.net);
+        const destination = ports(action.destinationNet);
+        if (source && destination && source[0] === destination[0] && source[1] === destination[1]) continue;
+      }
+      throw archiveError(`${boat.id} · la décision nécessite un nouveau raccordement entre les ports des cycles.`, 422);
+    }
+  }
+
   async command(id: string, value: unknown) {
     const data = record(value);
     const session = this.live.get(id);
@@ -249,6 +296,7 @@ export class InteractiveSessions {
     } else if (type === 'validateIntervention' || type === 'applyIntervention') {
       fields(data, ['type', 'expectedSequence', 'actions', 'annotation', 'provenance']);
       command = { type, parameters: { actions: readInteractiveActions(data.actions) } };
+      this.validateNauticalIntervention(session, command.parameters.actions);
       if (type === 'applyIntervention') {
         const annotation = metadata({ title: 'Intervention', annotations: [data.annotation] }).annotations[0]!;
         if (typeof data.provenance !== 'string' || !data.provenance.trim() || data.provenance.length > 200)
@@ -316,6 +364,78 @@ export class InteractiveSessions {
     if (!Number.isSafeInteger(sequence) || sequence < 1 || sequence > entries.length)
       throw archiveError('Séquence d’observation introuvable.', 404);
     return this.store.read<InteractiveStep>(entries[sequence - 1]);
+  }
+
+  fleet(id: string, sequence: number): InteractiveFleetFrame {
+    const archive = this.row(id);
+    const { reply } = this.observation(id, sequence);
+    const input = this.live.get(id)?.input ?? this.store.read<InteractiveInput>(archive.input);
+    const prepared = this.fleetPlan?.preview.native.sha256 === archive.nativeSha256 &&
+      this.fleetPlan.preview.document.sha256 === input.document.sha256 ? this.fleetPlan
+      : prepareCampaign({ configuration: input.document.configuration, target: input.target });
+    if (prepared.simulation.mode === 'fishing' || prepared.preview.native.sha256 !== archive.nativeSha256)
+      throw archiveError('La géométrie de navigation de cette session ne peut pas être vérifiée.', 409);
+    this.fleetPlan = prepared;
+    const { fishing } = prepared.simulation.plan;
+    const configuration = input.document.configuration.boats;
+    const indices = new Map(input.boatIds.map((boat, index) => [boat, index]));
+    let trace = this.fleetTrace;
+    if (!trace || trace.id !== id || trace.sequence > sequence) {
+      trace = { id, sequence: 0, moves: new Map(), operations: new Map() };
+      if (archive.lineage?.kind === 'native-snapshot') {
+        const snapshot = this.snapshot(archive.lineage.snapshotId);
+        for (const ref of snapshot.entries) collect(this.store.read<InteractiveStep>(ref).reply);
+      }
+    }
+    function collect(observation: InteractiveReply) {
+      for (const move of observation.mobility) {
+        const [day, trip] = move;
+        const owner = fishing.operations[trip]?.trip;
+        if (!owner) continue;
+        const boat = fishing.mobility.trips[trip]!.boat.id;
+        const index = indices.get(boat)!;
+        const previous = trace!.moves.get(index);
+        if (!previous || day > previous[0] || (day === previous[0] && trip >= previous[1])) trace!.moves.set(index, move);
+      }
+      for (const operation of observation.operations) trace!.operations.set(operation[1], operation);
+    }
+    for (const ref of archive.entries.slice(trace.sequence, sequence)) collect(this.store.read<InteractiveStep>(ref).reply);
+    trace.sequence = sequence;
+    this.fleetTrace = trace;
+    const immersed = new Set(reply.frame.immersedNets);
+    const atSite = new Map(campaignNavigationGraph.sites.map(site => [site.id, site.coordinates]));
+    const equipment = new Map(prepared.preview.assignments.map(row => [row.nativeNetId, row.equipmentId]));
+    const owners = new Set<string>();
+    const nets: InteractiveFleetFrame['nets'] = fishing.request.nets.map((net, index) => {
+      const operation = trace.operations.get(index);
+      const active = immersed.has(index);
+      if (active) owners.add(net.boatId);
+      const phase = active ? operation?.[2] === 1 ? operation[0] === reply.simulatedDay ? 'hauling' : 'retained' : 'active'
+        : operation?.[2] === 2 ? 'removed' : 'undeployed';
+      return { id: net.id, boatId: net.boatId, equipmentId: equipment.get(net.id) ?? net.id,
+        geometryId: net.geometryId, geometry: fishing.nets.get(net.id)!.geometry.coordinates,
+        phase, day: operation?.[0] ?? null };
+    });
+    const boats: InteractiveFleetFrame['boats'] = fishing.request.boats.map((boat, index) => {
+      const move = trace.moves.get(index);
+      const active = owners.has(boat.id);
+      if (!move) return { id: boat.id, position: atSite.get(boat.initialSite) ?? null, location: 'port', active };
+      const [day, tripIndex, stageIndex] = move;
+      const trip = fishing.operations[tripIndex]!.trip;
+      const motion = fishing.mobility.trips[tripIndex]!;
+      const stage = motion.stages[stageIndex];
+      if (stage && 'step' in stage) {
+        const { step, returning } = stage;
+        const part = (reply.simulatedDay - day) / segmentDays(step.edge.lengthM, motion.boat.speedKmh);
+        return { id: boat.id, position: segmentGeometry(step.edge, step, part).at(-1) ?? null,
+          location: 'navigation', active: true, operation: trip.operation, returning };
+      }
+      const site = trip.roundTrip && !stage ? trip.returnSite ?? trip.origin : trip.destination;
+      return { id: boat.id, position: atSite.get(site) ?? null,
+        location: trip.roundTrip && !stage ? 'port' : 'site', active: Boolean(stage) || active,
+        ...(day === reply.simulatedDay ? { operation: trip.operation } : {}) };
+    });
+    return { configuration, boats, nets };
   }
 
   async replay(id: string, requestedSequence: unknown) {

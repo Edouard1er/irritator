@@ -86,6 +86,28 @@ export interface MobilitySegment {
   toM: number;
 }
 
+export function segmentGeometry(edge: Pick<NavigationEdge, 'coordinates' | 'legLengthsM' | 'lengthM'>,
+  segment: Pick<MobilitySegment, 'reversed'>, part = 1): Position[] {
+  const coordinates = segment.reversed ? [...edge.coordinates].reverse() : edge.coordinates;
+  const lengths = segment.reversed ? [...edge.legLengthsM].reverse() : edge.legLengthsM;
+  if (part >= 1) return coordinates;
+  let remaining = edge.lengthM * Math.max(0, part);
+  const points = [coordinates[0]!];
+  for (let i = 0; i < lengths.length; i++) {
+    const length = lengths[i]!;
+    const end = coordinates[i + 1]!;
+    if (remaining <= length) {
+      const start = coordinates[i]!;
+      const fraction = remaining / length;
+      points.push([start[0] + (end[0] - start[0]) * fraction, start[1] + (end[1] - start[1]) * fraction]);
+      break;
+    }
+    remaining -= length;
+    points.push(end);
+  }
+  return points;
+}
+
 export interface BoatResult extends BoatCommand {
   returnSite?: string;
   finishDay: number;

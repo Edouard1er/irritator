@@ -39,6 +39,8 @@ export function guiersInteractiveRoutes(app: FastifyInstance, sessions: Interact
     local.get<Id>(interactiveApi + '/:id', async ({ params }) => sessions.view(params.id));
     local.get<{ Params: { id: string; sequence: string } }>(interactiveApi + '/:id/observations/:sequence',
       async ({ params }) => sessions.observation(params.id, Number(params.sequence)));
+    local.get<{ Params: { id: string; sequence: string } }>(interactiveApi + '/:id/fleet/:sequence',
+      async ({ params }) => sessions.fleet(params.id, Number(params.sequence)));
     local.post<Id>(interactiveApi + '/:id/commands', { bodyLimit: guiersBudget.requestBytes },
       async ({ params, body }) => sessions.command(params.id, body));
     local.post<Id>(interactiveApi + '/:id/replay', async ({ params, body }, reply) =>

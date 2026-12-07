@@ -11,16 +11,21 @@ import type { GuiersReference } from '@/lib/graph-lab/guiers-native';
 import {
   campaignIdentifier, campaignLimits, defaultFleetTemplate, generateCampaignFleet,
   type CampaignBoat, type CampaignConfiguration, type CampaignCycle, type CampaignDocument,
-  type CampaignPreparationBudget, type CampaignPreview, type CampaignPressureComparison, type CampaignRun, type CampaignStrategy, type CampaignTarget, type FleetTemplate,
+  type CampaignPreparationBudget, type CampaignPreview, type CampaignPressureComparison, type CampaignRun, type CampaignStrategy,
+  type CampaignTarget, type CampaignZone, type FleetTemplate,
 } from '../../../../packages/contracts/guiers-campaign';
+import { campaignPlacements, illustrativeCampaignZones, inCampaignZone } from '../../../../packages/contracts/guiers-campaign-placements';
 import { coupledFrameAt } from '../../../../packages/contracts/guiers-coupled';
-import { effortAt, fishingLimits, netAt, type FishingCatalog } from '../../../../packages/contracts/guiers-fishing';
+import { effortAt, fishingLimits, type FishingCatalog } from '../../../../packages/contracts/guiers-fishing';
 import type { NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
-import { guiersPortOption } from '../../../../packages/contracts/guiers-ports';
+import { guiersPortOption, type GuiersPort } from '../../../../packages/contracts/guiers-ports';
+import { CampaignZones, PlacementLines } from './guiers-campaign-zones';
 import { effectivePressureAt, residualPressurePresets } from '../../../../packages/contracts/guiers-reserves';
-import { portMapLayer, type PortsState } from './guiers-ports';
+import { GuiersPortLayers, GuiersPortLegend, portMapLayer, type PortsState } from './guiers-ports';
 import { reserveMapLayer, useReserveView, type Reserves } from './guiers-reserves';
 import { guiersSigView, type SigState } from './guiers-native-sig';
+import { FleetMapLayer, FleetMapPanel, fleetNetPhase, useFleetMap } from './guiers-fleet-map';
+import { activeNetOwners, fleetBoatAt, netPhaseAt, physicalFleetNets } from './guiers-fleet-reading';
 import styles from './guiers-campaign.module.css';
 
 export type CampaignDraft = { configuration: CampaignConfiguration | undefined;
@@ -30,7 +35,7 @@ const routeLabels = { fishing: 'Activités de pêche et filets', coupled: 'Diffu
   ecology: 'Configuration écologique du lac' };
 const operationLabels = { deploy: 'Pose', haul: 'Relève', remove: 'Retrait' };
 const strategyLabels = { fixed: 'Destination fixe', manual: 'Destination manuelle', random: 'Tirage reproductible',
-  balanced: 'Répartition équilibrée', weighted: 'Répartition personnalisée' };
+  balanced: 'Répartition équilibrée', weighted: 'Répartition personnalisée', spatial: 'Flotte individualisée par zones' };
 const frequencyLabels = { fixed: 'Nombre fixe · enchaînement dès le retour', regular: 'Intervalle régulier',
   calendar: 'Calendrier explicite', rest: 'Après retour et repos' };
 const displayNumber = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 5 });
@@ -81,13 +86,13 @@ function initialCampaign({ catalog }: Assets): CampaignConfiguration {
     ...generateCampaignFleet(defaultFleetTemplate) };
 }
 
-function PortOptions({ assets, ports, usage }: { assets: Assets; ports: PortsState; usage: 'boarding' | 'landing' }) {
+function PortOptions({ assets, ports, usage }: { assets: Assets; ports: PortsState; usage: GuiersPort['type'] }) {
   const confirmed = ports.items.flatMap(port => {
     const { site, reason } = guiersPortOption(port, usage, assets.network, assets.catalog.sites);
-    return site && !reason ? [{ name: port.name, id: site.id }] : [];
+    return site && !reason ? [port] : [];
   });
-  return <>{assets.catalog.sites.map(site => <option key={site.id} value={site.id}>{site.id} · {
-    confirmed.filter(port => port.id === site.id).map(port => port.name).join(' / ') || site.name}</option>)}</>;
+  return <>{assets.catalog.sites.map(site => <option key={site.id} value={site.id}>{site.id} · {site.name}</option>)}
+    {confirmed.map(port => <option key={port.id} value={port.id}>{port.name}</option>)}</>;
 }
 
 function GeometryOptions({ catalog }: { catalog: FishingCatalog }) {
@@ -95,15 +100,16 @@ function GeometryOptions({ catalog }: { catalog: FishingCatalog }) {
     {item.id} · {item.zoneName} · {displayNumber.format(item.lengthKm)} km</option>)}</>;
 }
 
-function StrategyEditor({ strategy, change, catalog, cycleBudget }: { strategy: CampaignStrategy;
-  change: (strategy: CampaignStrategy) => void; catalog: FishingCatalog; cycleBudget: number }) {
+function StrategyEditor({ strategy, change, catalog, cycleBudget, zones }: { strategy: CampaignStrategy;
+  change: (strategy: CampaignStrategy) => void; catalog: FishingCatalog; cycleBudget: number; zones: CampaignZone[] }) {
   function select(mode: CampaignStrategy['mode']) {
     const candidates = catalog.geometries.filter(geometry => geometry.lengthKm === 2).map(geometry => geometry.id);
     if (mode === 'fixed') change({ mode, geometryId: candidates[0]! });
     else if (mode === 'manual') change({ mode });
     else if (mode === 'random') change({ mode, candidates, seed: 42 });
     else if (mode === 'balanced') change({ mode, candidates });
-    else change({ mode, unit: 'percent', weights: Object.fromEntries(candidates.map(id => [id, 100 / candidates.length])) });
+    else if (mode === 'weighted') change({ mode, unit: 'percent', weights: Object.fromEntries(candidates.map(id => [id, 100 / candidates.length])) });
+    else change({ mode, seed: 2026, distribution: 'balanced', unit: 'count', weights: {} });
   }
   return <fieldset><legend>Stratégie spatiale</legend>
     <div className={styles.fields}>
@@ -113,6 +119,22 @@ function StrategyEditor({ strategy, change, catalog, cycleBudget }: { strategy: 
         onChange={event => change({ ...strategy, geometryId: event.currentTarget.value })}><GeometryOptions catalog={catalog} /></select></label>}
       {strategy.mode === 'random' && <Field label="Graine spatiale" value={strategy.seed} step={1} max={0xffffffff}
         onChange={seed => change({ ...strategy, seed })} />}
+      {strategy.mode === 'spatial' && <>
+        <Field label="Graine de génération" value={strategy.seed} step={1} max={0xffffffff} onChange={seed => change({ ...strategy, seed })} />
+        <label>Répartition des pirogues<select value={strategy.distribution} onChange={event => change({ ...strategy,
+          distribution: event.currentTarget.value as typeof strategy.distribution, weights: {} })}>
+          <option value="balanced">Équilibrée</option><option value="random">Tirage uniforme</option><option value="weighted">Quotas pondérés</option>
+        </select></label>
+        {strategy.distribution === 'weighted' && <>
+          <label>Unité des quotas<select value={strategy.unit} onChange={event => change({ ...strategy,
+            unit: event.currentTarget.value as typeof strategy.unit, weights: {} })}>
+            <option value="count">Pirogues actives</option><option value="percent">Pourcentages</option>
+          </select></label>
+          {zones.map(zone => <Field key={zone.id} label={zone.name} value={strategy.weights[zone.id] ?? 0}
+            max={strategy.unit === 'percent' ? 100 : undefined} step={strategy.unit === 'count' ? 1 : 'any'}
+            onChange={weight => change({ ...strategy, weights: { ...strategy.weights, [zone.id]: weight } })} />)}
+        </>}
+      </>}
       {strategy.mode === 'weighted' && <>
         <label>Unité de répartition<select value={strategy.unit} onChange={event => change({ ...strategy,
           unit: event.currentTarget.value as 'percent' | 'count' })}><option value="percent">Pourcentages</option>
@@ -127,13 +149,17 @@ function StrategyEditor({ strategy, change, catalog, cycleBudget }: { strategy: 
         onChange={event => change({ ...strategy, candidates: event.currentTarget.checked ? [...strategy.candidates, item.id] :
           strategy.candidates.filter(id => id !== item.id) })} />{item.id} · {item.zoneName} · {item.lengthKm} km</label>)}
     </div>}
-    <small>Catalogue nautique historique G1–G3. Les choix automatiques portent sur ces géométries et les restrictions du cycle.</small>
+    <small>{strategy.mode === 'spatial' ? 'Les quotas comptent les pirogues actives. Les placements de 1 et 2 km sont des hypothèses expérimentales.' :
+      'Les choix de destination utilisent le catalogue historique G1–G3.'}</small>
   </fieldset>;
 }
 
-function FleetEditor({ template, setTemplate, assets, ports, generate }: { template: FleetTemplate;
-  setTemplate: (settings: FleetTemplate) => void; assets: Assets; ports: PortsState; generate: () => void }) {
+function FleetEditor({ template, setTemplate, assets, ports, generate, seed }: { template: FleetTemplate;
+  setTemplate: (settings: FleetTemplate) => void; assets: Assets; ports: PortsState; generate: () => void; seed?: number }) {
   const edit = (changes: Partial<FleetTemplate>) => setTemplate({ ...template, ...changes });
+  const variation = template.variation;
+  const validPorts = (usage: 'boarding' | 'landing') => [...assets.catalog.sites,
+    ...ports.items.filter(port => !guiersPortOption(port, usage, assets.network, assets.catalog.sites).reason)];
   return <fieldset><legend>Modèle collectif</legend>
     <div className={styles.fields}>
       <Field label="Nombre de pirogues" value={template.boatCount} min={1} step={1}
@@ -168,6 +194,33 @@ function FleetEditor({ template, setTemplate, assets, ports, generate }: { templ
       <label><span>Rester sur le site jusqu’au retrait</span><input type="checkbox" checked={template.stayAtSite}
         onChange={event => edit({ stayAtSite: event.currentTarget.checked })} /></label>
     </div>
+    {seed !== undefined && <details>
+      <summary>Plages et probabilités de génération</summary>
+      <label><input type="checkbox" checked={Boolean(variation)} onChange={event => edit({ variation: event.currentTarget.checked ? {
+        seed, departureSpreadHours: 0, maximumSpeedKmh: template.speedKmh, maximumImmersionHours: template.immersionHours,
+        boardingWeights: {}, landingWeights: {},
+      } : undefined })} /> Tirer les paramètres dans des plages</label>
+      {variation && <><div className={styles.fields}>
+        <Field label="Fenêtre des départs (h)" value={variation.departureSpreadHours}
+          onChange={departureSpreadHours => edit({ variation: { ...variation, departureSpreadHours } })} />
+        <Field label="Vitesse maximale (km/h)" value={variation.maximumSpeedKmh} min={template.speedKmh} max={100}
+          onChange={maximumSpeedKmh => edit({ variation: { ...variation, maximumSpeedKmh } })} />
+        <Field label="Immersion maximale (h)" value={variation.maximumImmersionHours} min={template.immersionHours}
+          onChange={maximumImmersionHours => edit({ variation: { ...variation, maximumImmersionHours } })} />
+        </div>
+        <fieldset><legend>Poids de tirage des ports d’embarquement</legend><div className={styles.fields}>
+          {validPorts('boarding').filter(port => template.startSites.includes(port.id)).map(port => <Field key={port.id}
+            label={port.name} value={variation.boardingWeights[port.id] ?? 0}
+            onChange={weight => edit({ variation: { ...variation, boardingWeights: { ...variation.boardingWeights, [port.id]: weight } } })} />)}
+        </div></fieldset>
+        <fieldset><legend>Poids de tirage des ports de débarquement</legend><div className={styles.fields}>
+          {validPorts('landing').map(port => <Field key={port.id}
+            label={port.name} value={variation.landingWeights[port.id] ?? 0}
+            onChange={weight => edit({ variation: { ...variation, landingWeights: { ...variation.landingWeights, [port.id]: weight } } })} />)}
+        </div></fieldset>
+        <small>Poids relatifs du tirage des ports. Quand tous les poids sont nuls, le modèle collectif fixe les ports.</small>
+      </>}
+    </details>}
     <button type="button" onClick={generate}>Générer la flotte</button>
   </fieldset>;
 }
@@ -179,12 +232,18 @@ function newCycleId(boat: CampaignBoat) {
   return campaignIdentifier('C', index);
 }
 
-function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, update }: { boat: CampaignBoat; actors: string[]; assets: Assets;
-  ports: PortsState; epoch: string; equipmentIds: Set<string>; update: (boat: CampaignBoat) => void }) {
+function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, zones, reference, update }: {
+  boat: CampaignBoat; actors: string[]; assets: Assets; ports: PortsState; epoch: string; equipmentIds: Set<string>;
+  zones: CampaignZone[]; reference: GuiersReference; update: (boat: CampaignBoat) => void;
+}) {
   const [cycleIndex, setCycleIndex] = useState(0);
   const [gearIndex, setGearIndex] = useState(0);
   const cycle = boat.cycles[cycleIndex];
   const gear = boat.equipment[gearIndex];
+  const zone = zones.find(row => row.id === (cycle?.zoneId ?? boat.zoneId));
+  const length = boat.equipment.find(item => item.id === cycle?.equipmentId)?.lengthKm;
+  const placements = campaignPlacements.geometries.filter(geometry => (!zone || inCampaignZone(zone, geometry)) &&
+    Math.abs(geometry.lengthKm - (length ?? 0)) * 1000 <= fishingLimits.lengthToleranceM);
   const editCycle = (changes: Partial<CampaignCycle>) => update({ ...boat,
     cycles: boat.cycles.map((item, index) => index === cycleIndex ? { ...item, ...changes } : item) });
   const editGear = (changes: Partial<CampaignBoat['equipment'][number]>) => update({ ...boat,
@@ -201,6 +260,16 @@ function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, update }
     <div className={styles.fields}>
       <label>Identifiant de la pirogue<input value={boat.id} maxLength={32}
         onChange={event => update({ ...boat, id: event.currentTarget.value })} /></label>
+      <label>Nom de la pirogue<input value={boat.name ?? ''} maxLength={100}
+        onChange={event => update({ ...boat, name: event.currentTarget.value || undefined })} /></label>
+      <label><input type="checkbox" checked={boat.active ?? Boolean(boat.cycles.length)}
+        onChange={event => update({ ...boat, active: event.currentTarget.checked })} /> Pirogue active</label>
+      <label><input type="checkbox" checked={Boolean(boat.locked)}
+        onChange={event => update({ ...boat, locked: event.currentTarget.checked })} /> Verrouiller le programme</label>
+      {!!zones.length && <label>Zone de la pirogue<select value={boat.zoneId ?? ''}
+        onChange={event => update({ ...boat, zoneId: event.currentTarget.value || undefined })}>
+        <option value="">Utiliser la répartition</option>{zones.map(zone => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
+      </select></label>}
       <label>Propriétaire<select value={boat.ownerId} onChange={event => update({ ...boat, ownerId: event.currentTarget.value })}>
         {actors.map(id => <option key={id}>{id}</option>)}</select></label>
       <label>Port de départ<select value={boat.startSite} onChange={event => update({ ...boat, startSite: event.currentTarget.value })}>
@@ -252,7 +321,24 @@ function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, update }
           const { geometryId: _geometryId, ...automatic } = item;
           return automatic;
         }) });
-      }}><option value="">Utiliser la stratégie</option><GeometryOptions catalog={assets.catalog} /></select></label>
+      }}><option value="">Utiliser la stratégie</option><GeometryOptions catalog={assets.catalog} />
+        <GeometryOptions catalog={{ ...assets.catalog, geometries: placements }} /></select></label>
+      {!!zones.length && <label>Zone du cycle<select value={cycle.zoneId ?? ''} onChange={event =>
+        editCycle({ zoneId: event.currentTarget.value || undefined, geometryId: undefined })}>
+        <option value="">Zone de la pirogue</option>{zones.map(zone => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
+      </select></label>}
+      <label>Port d’embarquement du cycle<select value={cycle.boardingSite ?? ''}
+        onChange={event => editCycle({ boardingSite: event.currentTarget.value || undefined })}>
+        <option value="">Port où se trouve la pirogue</option><PortOptions assets={assets} ports={ports} usage="boarding" />
+      </select></label>
+      {!cycle.stayAtSite && <label>Port d’attente après la pose<select value={cycle.waitingSite ?? ''}
+        onChange={event => editCycle({ waitingSite: event.currentTarget.value || undefined })}>
+        <option value="">Port d’origine du cycle</option><PortOptions assets={assets} ports={ports} usage="both" />
+      </select></label>}
+      <label>Port de débarquement du cycle<select value={cycle.landingSite ?? ''}
+        onChange={event => editCycle({ landingSite: event.currentTarget.value || undefined })}>
+        <option value="">Port de retour de la pirogue</option><PortOptions assets={assets} ports={ports} usage="landing" />
+      </select></label>
       <label>Déclenchement du cycle<select value={'startHour' in cycle.departure ? 'start' : 'rest'} onChange={event =>
         editCycle({ departure: event.currentTarget.value === 'start' ? { startHour: 6 } : { restHours: 24 } })}>
         <option value="start">Date et heure explicites</option>{cycleIndex > 0 && <option value="rest">Après retour et repos</option>}</select></label>
@@ -267,6 +353,13 @@ function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, update }
       <label><span>Rester sur le lieu de pêche</span><input type="checkbox" checked={cycle.stayAtSite}
         onChange={event => editCycle({ stayAtSite: event.currentTarget.checked })} /></label>
     </div>}
+    {cycle && placements.length > 0 && <details>
+      <summary>Choisir le filet du cycle sur la carte</summary>
+      <div className={styles.map}><GeoAtlasMap features={[]} onSelect={() => {}} simulation={{ cells: reference.cells,
+        fill: () => '#c4e1e9', showBoundaries: false,
+        overlay: (project, zoom) => <PlacementLines geometries={placements} project={project} zoom={zoom}
+          selected={cycle.geometryId ? [cycle.geometryId] : []} choose={geometryId => editCycle({ geometryId })} /> }} /></div>
+    </details>}
   </fieldset>;
 }
 
@@ -274,9 +367,35 @@ function Metrics({ entries }: { entries: [string, ReactNode][] }) {
   return <dl className={styles.metrics}>{entries.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>;
 }
 
-function CampaignResults({ run, preview }: { run: CampaignRun; preview: CampaignPreview }) {
+function CampaignResults({ run, preview, assets, reference, sig, ports, reserves, onlyBoat }: {
+  run: CampaignRun; preview: CampaignPreview; assets: Assets; reference: GuiersReference;
+  sig: SigState; ports: PortsState; reserves: Reserves; onlyBoat: string;
+}) {
   const activity = run.mode === 'fishing' ? run.result : run.result.activity;
-  const [day, setDay] = useState(activity.endDay);
+  const [day, setDay] = useState(0);
+  const [selectedBoat, setBoat] = useState<string>();
+  const [selectedNet, setNet] = useState<string>();
+  const [cell, setCell] = useState<string>();
+  const fleetMap = useFleetMap();
+  const geography = guiersSigView(sig);
+  const reserveView = useReserveView(reserves, preview.program.reserves, true);
+  const edges = useMemo(() => new Map(assets.network.edges.map(edge => [edge.id, edge])), [assets]);
+  const sites = useMemo(() => new Map(assets.network.sites.map(site => [site.id, site])), [assets]);
+  const nodes = useMemo(() => new Map(assets.network.nodes.map(node => [node.id, node.coordinates])), [assets]);
+  const geometries = useMemo(() => new Map(activity.geometries.map(geometry => [geometry.id, geometry.coordinates])), [activity]);
+  const equipment = useMemo(() => new Map(preview.assignments.map(row => [row.nativeNetId, row.equipmentId])), [preview]);
+  const nets = physicalFleetNets(preview.document.configuration.boats, activity.nets, row => ({
+    phase: netPhaseAt(row, day), day: row.events.findLast(event => event.day <= day)?.day ?? -Infinity,
+    geometry: geometries.get(row.geometryId),
+  }), equipment);
+  const owners = activeNetOwners(nets);
+  const boats = activity.boats.map(boat => fleetBoatAt(boat, day, edges, nodes, sites, owners));
+  const vessel = boats.find(boat => boat.id === selectedBoat && (!onlyBoat || boat.id === onlyBoat));
+  const program = preview.document.configuration.boats.find(boat => boat.id === selectedBoat);
+  const dates = useMemo(() => [...new Set([0, activity.endDay, ...activity.events.map(event => event.day),
+    ...activity.boats.flatMap(boat => boat.trips.flatMap(trip => [trip.startDay, trip.finishDay,
+      ...trip.segments.map(segment => (segment.fromDay + segment.toDay) / 2)]))])].sort((a, b) => a - b), [activity]);
+  const selectNet = (id: string) => { setNet(id); setBoat(nets.find(net => net.id === id)?.boatId); };
   const ecology = run.mode !== 'fishing' ? run.result : undefined;
   const frame = ecology ? coupledFrameAt(ecology.series.dates, day) : 0;
   const effort = effortAt(activity.effort.lake, day);
@@ -303,10 +422,6 @@ function CampaignResults({ run, preview }: { run: CampaignRun; preview: Campaign
     return index;
   }, [activity]);
   const display = (value: number | undefined, unit: string) => value === undefined ? '—' : `${displayNumber.format(value)} ${unit}`;
-  const phases = preview.assignments.map(item => {
-    const net = activity.nets[netIndex.get(item.nativeNetId)!]!;
-    return netAt(net, day, net.declaredLengthKm).phase;
-  });
   const tripsByNet = new Map<string, typeof activity.boats[number]['trips']>();
   for (const { trips } of activity.boats) for (const trip of trips) {
     const sequence = tripsByNet.get(trip.netId) ?? [];
@@ -321,19 +436,47 @@ function CampaignResults({ run, preview }: { run: CampaignRun; preview: Campaign
   });
   const navigated = activity.boats.flatMap(boat => boat.trips).flatMap(trip => trip.segments).reduce((sum, segment) =>
     sum + (segment.toM - segment.fromM) * Math.min(1, Math.max(0, (day - segment.fromDay) / (segment.toDay - segment.fromDay))), 0) / 1000;
-  const active = activity.boats.filter(boat => boat.trips.some(trip => trip.startDay <= day && trip.finishDay > day)
-    || netsByBoat.get(boat.id)?.some(net => netAt(net, day, net.declaredLengthKm).active)).length;
   return <section aria-label="Résultats de la campagne">
     <h3>Résultats de la campagne</h3>
     <p>{routeLabels[run.mode]} · moteur Irritator<br /><small className={styles.hash}>SHA-256 du moteur {run.runnerSha256}</small></p>
-    <label>Jour de lecture de la campagne <input type="range" min={0} max={activity.endDay} step="any" value={day}
-      onChange={event => setDay(Number(event.currentTarget.value))} /> {dateAt(preview.document.configuration.epoch, day)}</label>
+    <SpatialFullscreen exclusive active label="Carte des résultats de la campagne" className={styles.map}>
+      <label>Jour de lecture de la campagne <input type="range" min={0} max={activity.endDay} step="any" value={day}
+        onChange={event => setDay(Number(event.currentTarget.value))} /> {dateAt(preview.document.configuration.epoch, day)}</label>
+      <div className={styles.actions}>
+        <button type="button" disabled={day === 0} onClick={() => setDay(dates.findLast(date => date < day) ?? 0)}>Date précédente</button>
+        <button type="button" disabled={day === activity.endDay}
+          onClick={() => setDay(dates.find(date => date > day) ?? activity.endDay)}>Date suivante</button>
+      </div>
+      <FleetMapPanel boats={boats} nets={nets} controller={fleetMap} onBoat={setBoat} onNet={selectNet} onlyBoat={onlyBoat} />
+      <GuiersPortLayers ports={ports} />
+      <GeoAtlasMap features={[]} selected={cell} onSelect={setCell} simulation={{ cells: reference.cells, showBoundaries: false,
+        fill: () => '#aed9e5', geography: geography.geography, geographyRestricted: geography.restricted,
+        ports: portMapLayer(ports), reserves: reserveMapLayer(reserves, reserveView, day),
+        overlay: (project, _zoom, unit) => <FleetMapLayer boats={boats} nets={nets} project={project} unit={unit}
+          controller={fleetMap} selectedBoat={selectedBoat} selectedNet={selectedNet} onlyBoat={onlyBoat}
+          onBoat={setBoat} onNet={selectNet} />,
+      }} />
+      <GuiersPortLegend ports={ports} />
+      <div className={styles.actions}>
+        <label>Pirogue à examiner <select value={selectedBoat ?? ''} onChange={event => { setBoat(event.currentTarget.value); setNet(undefined); }}>
+          <option value="">Choisir</option>{boats.filter(boat => !onlyBoat || boat.id === onlyBoat)
+            .map(boat => <option key={boat.id}>{boat.id}</option>)}
+        </select></label>
+        <label>Filet à examiner <select value={selectedNet ?? ''} onChange={event => selectNet(event.currentTarget.value)}>
+          <option value="">Choisir</option>{nets.filter(net => !onlyBoat || net.boatId === onlyBoat)
+            .map(net => <option key={net.id} value={net.id}>{net.id} · {fleetNetPhase[net.phase]}</option>)}
+        </select></label>
+      </div>
+      {vessel && program && <p aria-label="Pirogue sélectionnée">{vessel.id} · {vessel.phase} ·
+        {' '}{program.startSite} → {preview.assignments.filter(row => row.boatId === vessel.id).map(row => row.geometryId).join(', ') || 'repos'}
+        {' '}· {program.speedKmh} km/h · Captures {display(ecology ? (netsByBoat.get(vessel.id) ?? [])
+          .reduce((sum, net) => sum + (capture(net.id) ?? 0), 0) : undefined, 'kg')}</p>}
+    </SpatialFullscreen>
     {ecology && <p>Stocks et captures à la dernière observation disponible, jour {displayNumber.format(ecology.series.dates[frame]!)}.</p>}
     <Metrics entries={[
       ['Biomasse libre', display(mass?.[0], 'kg')], ['Production nette cumulée', display(production, 'kg')],
       ['Poissons dans les filets', display(recovery?.[0], 'kg')], ['Poissons récupérés', display(recovery?.[1], 'kg')],
-      ['Captures cumulées', display(mass?.[1], 'kg')], ['Pirogues actives à la date', active],
-      ['Filets actifs à la date', phases.filter(phase => phase === 'active' || phase === 'retained').length],
+      ['Captures cumulées', display(mass?.[1], 'kg')],
       ['Longueur nominale active', display(effort.activeKm, 'km')], ['Effort nominal cumulé', display(effort.cumulativeKmHours, 'km·h')],
       ...(effective ? [['Longueur effective équivalente', display(effective.activeKm, 'km')],
         ['Effort effectif cumulé', display(effective.cumulativeKmHours, 'km·h')],
@@ -403,26 +546,64 @@ function CampaignCalendar({ preview, run, boat }: { preview: CampaignPreview; ru
   </table></div></>;
 }
 
-function CampaignMap({ preview, assets, reference, sig, ports, reserves, boat }: { preview: CampaignPreview; assets: Assets;
-  reference: GuiersReference; sig: SigState; ports: PortsState; reserves: Reserves; boat: string }) {
+function CampaignMap({ preview, assets, reference, sig, ports, reserves, boat, group, chooseBoat }: {
+  preview: CampaignPreview; assets: Assets; reference: GuiersReference; sig: SigState; ports: PortsState;
+  reserves: Reserves; boat: string; group: string[]; chooseBoat: (id: string) => void;
+}) {
   const view = guiersSigView(sig);
   const reserveView = useReserveView(reserves, preview.program.reserves, true);
-  const used = new Set(preview.assignments.filter(item => !boat || item.boatId === boat).map(item => item.geometryId));
+  const [filter, setFilter] = useState('all');
+  const [cycle, setCycle] = useState('');
+  const [zone, setZone] = useState('');
+  const [showRoutes, setShowRoutes] = useState(true);
+  const routes = useMemo(() => new Map(assets.network.edges.map(edge => [edge.id, edge])), [assets.network]);
+  const assignments = preview.assignments.filter(item => (!boat || item.boatId === boat) &&
+    (filter !== 'group' || group.includes(item.boatId)) && (!cycle || item.cycleId === cycle) && (!zone || item.zoneId === zone));
+  const used = new Set(assignments.map(item => item.geometryId));
+  const sites = new Map(assets.network.sites.map(site => [site.id, site]));
+  const plannedBoats = preview.program.boats.filter(item => assignments.some(row => row.boatId === item.id));
+  const visibleRoutes = new Map<string, string>();
+  if (showRoutes) for (const row of assignments) for (const trip of row.operations)
+    for (const edge of trip.route ?? []) visibleRoutes.set(edge.edgeId, row.zoneId);
   const [cell, setCell] = useState<string>();
   return <SpatialFullscreen exclusive active label="Carte de la campagne" className={styles.map}>
+    <div className={styles.fields}>
+      <label><input type="checkbox" checked={showRoutes} onChange={event => setShowRoutes(event.currentTarget.checked)} /> Trajets prévus</label>
+      <label>Pirogues sur la carte<select value={filter} onChange={event => setFilter(event.currentTarget.value)}>
+        <option value="all">Toutes</option><option value="group">Groupe sélectionné</option></select></label>
+      <label>Zone sur la carte<select value={zone} onChange={event => setZone(event.currentTarget.value)}>
+        <option value="">Toutes</option>{[...new Set(preview.assignments.map(row => row.zoneId))].map(id =>
+          <option key={id} value={id}>{preview.document.configuration.zones?.find(item => item.id === id)?.name ?? id}</option>)}
+      </select></label>
+      <label>Cycle sur la carte<select value={cycle} onChange={event => setCycle(event.currentTarget.value)}>
+        <option value="">Tous</option>{[...new Set(preview.assignments.map(row => row.cycleId))].map(id => <option key={id}>{id}</option>)}
+      </select></label>
+      <label>Pirogue à inspecter<select value={boat} onChange={event => chooseBoat(event.currentTarget.value)}>
+        <option value="">Toutes</option>{preview.program.boats.map(row => <option key={row.id}>{row.id}</option>)}
+      </select></label>
+    </div>
     <GeoAtlasMap features={[]} selected={cell} onSelect={setCell} simulation={{ cells: reference.cells, showBoundaries: false,
       fill: () => '#aed9e5', geography: view.geography, geographyRestricted: view.restricted, ports: portMapLayer(ports),
-      reserves: reserveMapLayer(reserves, reserveView, 0), overlay: (project, zoom) => assets.catalog.geometries
-        .filter(geometry => used.has(geometry.id)).map(geometry => {
-          const [x, y] = project(geometry.coordinates[0]!);
-          return <g key={geometry.id}><title>{geometry.id} · {geometry.zoneName}</title>
-            <polyline points={geometry.coordinates.map(point => project(point).join(',')).join(' ')}
-              stroke="#973224" strokeWidth="4" vectorEffect="non-scaling-stroke" fill="none" />
-            <text x={x + 7 / zoom} y={y - 6 / zoom} fontSize={15 / zoom} fill="#1a2427"
-              stroke="white" strokeWidth={3 / zoom} paintOrder="stroke">{geometry.id} · {geometry.zoneName}</text>
+      reserves: reserveMapLayer(reserves, reserveView, 0), overlay: (project, zoom) => <>
+        {[...visibleRoutes].map(([edgeId, zoneId]) => <polyline key={edgeId} data-planned-route={edgeId}
+          points={routes.get(edgeId)?.coordinates.map(point => project(point).join(',')).join(' ')}
+          vectorEffect="non-scaling-stroke" strokeWidth="1.8" strokeDasharray="4 3" fill="none" pointerEvents="none"
+          stroke={zoneId === 'sud' ? '#a15a12' : zoneId === 'centre' ? '#13735b' : '#1d4986'} />)}
+        <PlacementLines geometries={[...assets.catalog.geometries, ...campaignPlacements.geometries].filter(item => used.has(item.id))}
+          project={project} zoom={zoom} selected={[...used]} />
+        {[...new Set(plannedBoats.map(row => row.initialSite))].map(id => {
+          const site = sites.get(id);
+          if (!site) return null;
+          const group = plannedBoats.filter(row => row.initialSite === id);
+          const [x, y] = project(site.coordinates);
+          return <g key={id} aria-label={`${id} · ${group.length} pirogues au départ`}>
+            <circle cx={x} cy={y} r={5 / zoom} fill="#174e66" stroke="white" strokeWidth={1 / zoom} />
+            <text x={x + 7 / zoom} y={y - 5 / zoom} fontSize={13 / zoom} fill="#163543"
+              stroke="white" strokeWidth={3 / zoom} paintOrder="stroke">{id} · {group.length}</text>
           </g>;
-        }) }} />
-    <p>Filets prévus en rouge. La carte des réserves indique leur état au jour 0. La validation examine toutes les dates du programme.</p>
+        })}
+      </> }} />
+    <p>Trajets prévus en pointillés. Filets prévus en brun. Réserves affichées à J0 et vérifiées à chaque date du programme.</p>
   </SpatialFullscreen>;
 }
 
@@ -443,6 +624,7 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
   const [saved, setSaved] = useState<{ id: string; title: string }>();
   const [archiveJob, setArchiveJob] = useState('');
   const [validated, setValidated] = useState<{ preview: CampaignPreview; key: string }>();
+  const [proposed, setProposed] = useState<{ preview: CampaignPreview; key: string; ids: string[] }>();
   const [observed, setObserved] = useState<{ run: CampaignRun; preview: CampaignPreview }>();
   const [comparison, setComparison] = useState<{ campaignSha256: string; nativeSha256: string; rows: CampaignPressureComparison[] }>();
   const request = useRef<AbortController | undefined>(undefined);
@@ -457,8 +639,17 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
     preview?.target.mode !== 'fishing' ? comparisonReserve.application.coefficient : undefined;
   const selected = configuration?.boats[boatIndex];
   const visible = configuration?.boats.map((boat, index) => ({ boat, index })).filter(({ boat }) =>
-    `${boat.id} ${boat.ownerId} ${boat.startSite} ${boat.returnSite}`.toLowerCase().includes(query.toLowerCase())) ?? [];
-  const update = (change: Partial<CampaignConfiguration>) => configuration && draft.setConfiguration({ ...configuration, ...change });
+    `${boat.id} ${boat.name ?? ''} ${boat.ownerId} ${boat.startSite} ${boat.returnSite}`.toLowerCase().includes(query.toLowerCase())) ?? [];
+  const referencedPorts = (rows: CampaignBoat[]) => new Set(rows.flatMap(boat => [boat.startSite, boat.returnSite,
+    ...boat.cycles.flatMap(cycle => [cycle.boardingSite, cycle.waitingSite, cycle.landingSite])]).filter(id => id?.startsWith('P-')));
+  function withPorts(next: CampaignConfiguration) {
+    const ids = referencedPorts(next.boats);
+    const archive = new Map(next.ports?.map(port => [port.id, port]));
+    for (const port of ports.items) if (ids.has(port.id) && !archive.has(port.id)) archive.set(port.id, port);
+    const snapshot = [...archive.values()].filter(port => ids.has(port.id));
+    return { ...next, ports: snapshot.length ? snapshot : undefined };
+  }
+  const update = (change: Partial<CampaignConfiguration>) => configuration && draft.setConfiguration(withPorts({ ...configuration, ...change }));
   useEffect(() => () => request.current?.abort(), []);
 
   function applyReserves() {
@@ -473,18 +664,72 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
     setError('');
     try {
       if (!toSelection) {
-        update(generateCampaignFleet(template, budgets?.preparation));
+        const spatial = configuration.strategy.mode === 'spatial' ? configuration.strategy : undefined;
+        const generated = generateCampaignFleet({ ...template, keepInactiveCycles: Boolean(spatial),
+          variation: spatial && template.variation ? { ...template.variation, seed: spatial.seed } : undefined }, budgets?.preparation);
+        const locked = new Map(configuration.boats.filter(boat => boat.locked).map(boat => [boat.id, boat]));
+        const boats = generated.boats.map(boat => locked.get(boat.id) ?? boat);
+        for (const boat of locked.values()) if (!boats.some(row => row.id === boat.id)) boats.push(boat);
+        const actors = [...new Set([...generated.actors, ...[...locked.values()].map(boat => boat.ownerId)])];
+        const next = withPorts({ ...configuration, actors, boats });
+        if (locked.size) {
+          void propose(next, boats.filter(boat => !boat.locked).map(boat => boat.id));
+          return;
+        }
+        draft.setConfiguration(next);
         setBoatIndex(0); setActorIndex(0); setSelection([]); setQuery('');
         return;
       }
       if (!selection.length) return;
       const model = generateCampaignFleet({ ...template, boatCount: 1, activeCount: 1, ownerCount: 1 }).boats[0]!;
       update({ boats: configuration.boats.map(boat => {
-        if (!selection.includes(boat.id) || !boat.equipment.length) return boat;
+        if (!selection.includes(boat.id) || !boat.equipment.length || boat.locked) return boat;
         return { ...boat, speedKmh: model.speedKmh, cycles: model.cycles.map((cycle, index) => ({ ...cycle,
           equipmentId: boat.equipment[index % boat.equipment.length]!.id })) };
       }) });
     } catch (failure) { setError(errorText(failure)); }
+  }
+
+  async function propose(next: CampaignConfiguration, ids: string[]) {
+    if (request.current || !ids.length) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    setError('');
+    setProposed(undefined);
+    try {
+      const response = await requestApiJson('/api/v2/guiers-campaign/preview', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ configuration: next, target }),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(65000)]),
+      });
+      if (!controller.signal.aborted) setProposed({ preview: response as CampaignPreview, key, ids });
+    } catch (failure) {
+      if (!controller.signal.aborted) setError(errorText(failure));
+    } finally { request.current = undefined; setBusy(false); }
+  }
+
+  function regenerate(ids: string[]) {
+    if (!configuration) return;
+    const eligible = new Set(configuration.boats.filter(boat => ids.includes(boat.id) && boat.cycles.length && !boat.locked).map(boat => boat.id));
+    const boats = configuration.boats.map(boat => !eligible.has(boat.id) ? boat : { ...boat,
+      generation: ((boat.generation ?? 0) + 1) >>> 0, cycles: boat.cycles.map(cycle => ({ ...cycle, geometryId: undefined })) });
+    void propose(withPorts({ ...configuration, boats }), [...eligible]);
+  }
+
+  function editBoat(boat: CampaignBoat) {
+    if (!configuration || !selected) return;
+    if (boat.locked && !selected.locked) {
+      const rows = validated?.preview.assignments.filter(row => row.boatId === boat.id) ?? [];
+      if (rows.length && configuration.strategy.mode === 'spatial') {
+        boat = { ...boat, zoneId: boat.zoneId ?? rows[0]!.zoneId, cycles: boat.cycles.map(cycle => {
+          const assigned = rows.find(row => row.cycleId === cycle.id);
+          return assigned && !cycle.geometryId && (!cycle.zoneId || cycle.zoneId === assigned.zoneId) ? {
+            ...cycle, geometryId: assigned.geometryId,
+          } : cycle;
+        }) };
+      }
+    }
+    update({ boats: configuration.boats.map((item, index) => index === boatIndex ? boat : item) });
   }
 
   async function send(action: 'preview' | 'run' | 'import' | 'export' | 'archive', body: unknown) {
@@ -594,6 +839,12 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
   const campaignHorizon = budgets?.execution.endDay ?? fishingLimits.days;
   const scopeInvalid = target.mode === 'ecology' && (!target.ecology.mechanisms.fishing || configuration?.endDay === undefined ||
     configuration.endDay < 0.1 || configuration.endDay > ecologyHorizon || target.ecology.profile === 'viablab');
+  const zones = configuration?.zones ?? [];
+  const usedZones = new Set(configuration?.boats.flatMap(boat => [boat.zoneId, ...boat.cycles.map(cycle => cycle.zoneId)])
+    .filter((id): id is string => Boolean(id)));
+  const changedPorts = configuration?.ports?.filter(port => ports.ready &&
+    !ports.items.some(current => current.id === port.id && current.updatedAt === port.updatedAt)) ?? [];
+  const proposal = proposed?.key === key ? proposed : undefined;
   return <details className={styles.panel} open={initiallyOpen || undefined}>
     <summary>Campagne de pêche personnalisée</summary>
     {!assets || !configuration ? <p>Chargement du catalogue qualifié…</p> : <>
@@ -620,28 +871,45 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
         <button type="button" disabled={Boolean(reserves.draft) || busy} onClick={applyReserves}>Appliquer les réserves de l’atelier</button>
         <small>Une configuration de réserve active dans l’atelier a priorité. Ports X1 à X4 et ports d’atelier dont le raccordement a été validé.</small>
       </div>
+      {changedPorts.length > 0 && <p role="status">Ports modifiés ou supprimés dans le catalogue courant. La campagne conserve son instantané.
+        {' '}{changedPorts.map(port => `${port.name} (${configuration.boats.filter(boat => referencedPorts([boat]).has(port.id)).map(boat => boat.id).join(', ')})`).join(' · ')}</p>}
       <p>Après le premier cycle, la pirogue repart du port où elle a débarqué.</p>
-      <StrategyEditor strategy={configuration.strategy} change={strategy => update({ strategy })} catalog={assets.catalog}
-        cycleBudget={budgets?.preparation.cycles ?? campaignLimits.cycles} />
+      <StrategyEditor strategy={configuration.strategy} change={strategy => update({ strategy,
+        ...(strategy.mode === 'spatial' && configuration.zones === undefined ? { zones: illustrativeCampaignZones } : {}) })}
+        catalog={assets.catalog} zones={zones} cycleBudget={budgets?.preparation.cycles ?? campaignLimits.cycles} />
+      {configuration.strategy.mode === 'spatial' && <CampaignZones zones={zones} reference={reference} used={usedZones}
+        change={next => {
+          const strategy = configuration.strategy;
+          if (strategy.mode === 'spatial') update({ zones: next, strategy: { ...strategy,
+            weights: Object.fromEntries(Object.entries(strategy.weights).filter(([id]) => next.some(zone => zone.id === id))) } });
+        }} />}
       <div className={styles.actions}>
         <label><input type="radio" name={radioName} checked={mode === 'collective'} onChange={() => setMode('collective')} />Génération collective</label>
         <label><input type="radio" name={radioName} checked={mode === 'individual'} onChange={() => setMode('individual')} />Configuration individuelle</label>
       </div>
       <div hidden={mode !== 'collective'}><FleetEditor template={template} setTemplate={setTemplate} assets={assets} ports={ports}
-        generate={() => generate()} /></div>
+        seed={configuration.strategy.mode === 'spatial' ? configuration.strategy.seed : undefined} generate={() => generate()} /></div>
       <h3>Flotte enregistrée</h3>
+      <p>{configuration.boats.length} pirogues configurées · {configuration.boats.filter(boat => boat.active !== false && boat.cycles.length).length} actives</p>
       <div className={styles.actions}>
         <label>Rechercher une pirogue<input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} /></label>
         <button type="button" onClick={() => setSelection(visible.map(({ boat }) => boat.id))}>Sélectionner les pirogues affichées</button>
         <button type="button" disabled={!selection.length} onClick={() => generate(true)}>Appliquer le modèle de cycles à la sélection ({selection.length})</button>
+        {configuration.strategy.mode === 'spatial' && <>
+          <button type="button" disabled={busy || !selected || selected.locked} onClick={() => regenerate([selected!.id])}>Régénérer la pirogue choisie</button>
+          <button type="button" disabled={busy || !selection.length} onClick={() => regenerate(selection)}>Régénérer la sélection</button>
+          <button type="button" disabled={busy} onClick={() => regenerate(configuration.boats.map(boat => boat.id))}>Régénérer la flotte</button>
+        </>}
       </div>
       <div className={styles.table} tabIndex={0} aria-label="Pirogues et programmes"><table>
-        <thead><tr><th>Sélection</th><th>Pirogue</th><th>Pêcheur</th><th>Départ</th><th>Retour</th><th>Vitesse (km/h)</th><th>Filets physiques</th><th>Cycles</th></tr></thead>
+        <thead><tr><th>Sélection</th><th>Pirogue</th><th>Pêcheur</th><th>Départ</th><th>Retour</th><th>Vitesse (km/h)</th><th>Filets physiques</th><th>Cycles</th><th>État</th></tr></thead>
         <tbody>{visible.map(({ boat, index }) => <tr key={index}><td><input type="checkbox" aria-label={`Sélectionner ${boat.id}`}
           checked={selection.includes(boat.id)} onChange={event => setSelection(event.currentTarget.checked ? [...selection, boat.id] : selection.filter(id => id !== boat.id))} /></td>
-          <th scope="row"><button type="button" onClick={() => { setBoatIndex(index); setMode('individual'); }}>{boat.id}</button></th>
-          <td>{boat.ownerId}</td><td>{boat.startSite}</td><td>{boat.returnSite}</td><td>{boat.speedKmh}</td>
-          <td>{boat.equipment.length}</td><td>{boat.cycles.length}</td></tr>)}</tbody>
+          <th scope="row"><button type="button" onClick={() => { setBoatIndex(index); setMode('individual'); }}>{boat.id}</button>{boat.name && ` · ${boat.name}`}</th>
+          <td>{boat.ownerId}</td><td>{configuration.ports?.find(port => port.id === boat.startSite)?.name ?? boat.startSite}</td>
+          <td>{configuration.ports?.find(port => port.id === boat.returnSite)?.name ?? boat.returnSite}</td><td>{boat.speedKmh}</td>
+          <td>{boat.equipment.length}</td><td>{boat.cycles.length}</td><td>{boat.active === false || !boat.cycles.length ? 'Au repos' : 'Active'}
+            {boat.locked && ' · verrouillée'}</td></tr>)}</tbody>
       </table></div>
       {mode === 'individual' && selected && <>
         <div className={styles.fields}>
@@ -653,10 +921,24 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
               boats: configuration.boats.map(boat => boat.ownerId === configuration.actors[actorIndex] ? { ...boat, ownerId } : boat) });
           }} /></label>
         </div>
-        <BoatEditor key={boatIndex} boat={selected} actors={configuration.actors} assets={assets} ports={ports}
+        <BoatEditor key={boatIndex} boat={selected} actors={configuration.actors} assets={assets} ports={ports} zones={zones} reference={reference}
           epoch={configuration.epoch} equipmentIds={new Set(configuration.boats.flatMap(boat => boat.equipment.map(item => item.id)))}
-          update={boat => update({ boats: configuration.boats.map((item, index) => index === boatIndex ? boat : item) })} />
+          update={editBoat} />
       </>}
+      {proposal && <section aria-label="Proposition de régénération">
+        <h3>Régénération proposée</h3>
+        <p>{proposal.ids.length} pirogues sélectionnées · {proposal.preview.resources.plannedEffortKmHours} km·h d’effort prévu.</p>
+        <CampaignCalendar preview={{ ...proposal.preview,
+          assignments: proposal.preview.assignments.filter(row => proposal.ids.includes(row.boatId)) }} run={undefined} boat="" />
+        <div className={styles.actions}>
+          <button type="button" onClick={() => {
+            draft.setConfiguration(proposal.preview.document.configuration);
+            setValidated({ key: JSON.stringify([proposal.preview.document.configuration, target]), preview: proposal.preview });
+            setProposed(undefined);
+          }}>Accepter la régénération</button>
+          <button type="button" onClick={() => setProposed(undefined)}>Annuler la régénération</button>
+        </div>
+      </section>}
       <div className={styles.actions}>
         <button type="button" disabled={busy || scopeInvalid || Boolean(reserves.draft) || ports.placing}
           onClick={() => void send('preview', { configuration, target })}>Valider et afficher l’aperçu</button>
@@ -715,8 +997,13 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
         <label><input type="checkbox" checked={calendarFilter} onChange={event => setCalendarFilter(event.currentTarget.checked)} />
           Limiter le calendrier et la carte à {selected?.id}</label>
         <CampaignCalendar preview={preview} run={run} boat={calendarFilter ? selected?.id ?? '' : ''} />
-        <CampaignMap preview={preview} assets={assets} reference={reference} sig={sig} ports={ports} reserves={reserves}
-          boat={calendarFilter ? selected?.id ?? '' : ''} />
+        {preview.quotas && configuration.strategy.mode === 'spatial' && <p>Quotas de pirogues · {Object.entries(preview.quotas)
+          .map(([id, count]) => `${zones.find(zone => zone.id === id)?.name ?? id} ${count}`).join(' · ')}</p>}
+        <CampaignMap preview={preview} assets={assets} reference={reference} sig={sig} ports={ports} reserves={reserves} group={selection}
+          boat={calendarFilter ? selected?.id ?? '' : ''} chooseBoat={id => {
+            setCalendarFilter(Boolean(id));
+            if (id) setBoatIndex(configuration.boats.findIndex(boat => boat.id === id));
+          }} />
         <details><summary>Empreintes et ressources</summary>
           <p className={styles.hash}>Campagne SHA-256 {preview.document.sha256}<br />Programme de calcul SHA-256 {preview.native.sha256}</p>
           <p>Algorithme {preview.assignmentAlgorithm} · {displayNumber.format(preview.resources.estimatedObservationValues)} valeurs estimées sur {preview.resources.plannedObservationDates} dates distinctes.
@@ -741,7 +1028,9 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
       </section>}
       {observed && <>
         {observed.run !== run && <p>Dernier résultat valide · {observed.preview.document.configuration.name}.</p>}
-        <CampaignResults key={observed.run.result.runId} run={observed.run} preview={observed.preview} />
+        <CampaignResults key={observed.run.result.runId} run={observed.run} preview={observed.preview} assets={assets}
+          reference={reference} sig={sig} ports={ports} reserves={reserves}
+          onlyBoat={observed.run === run && calendarFilter ? selected?.id ?? '' : ''} />
       </>}
     </>}
   </details>;

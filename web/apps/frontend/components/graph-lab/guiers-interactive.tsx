@@ -8,11 +8,14 @@ import { interactiveRequest, interactiveUrl } from '@/lib/api/guiers-interactive
 import { guiersColor, guiersPalettes, includeGuiersValue, type GuiersScale } from '@/lib/graph-lab/guiers-display';
 import { prepareGuiersReference, type GuiersReference } from '@/lib/graph-lab/guiers-native';
 import { defaultFleetTemplate, generateCampaignFleet } from '../../../../packages/contracts/guiers-campaign';
-import type { InteractiveAction, InteractiveFrame, InteractiveHistory, InteractiveSnapshot, InteractiveState, InteractiveStep, InteractiveView } from '../../../../packages/contracts/guiers-interactive';
+import type { InteractiveAction, InteractiveFleetFrame, InteractiveFrame, InteractiveHistory, InteractiveSnapshot, InteractiveState, InteractiveStep, InteractiveView } from '../../../../packages/contracts/guiers-interactive';
+import type { Position } from '../../../../packages/contracts/geo-atlas';
 import geometries from '../../../../packages/contracts/guiers-fishing-geometries.json';
 import nativeTarget from '../../../../packages/contracts/guiers-native-reference.json';
 import { guiersSigView, useGuiersNativeSig } from './guiers-native-sig';
 import { GuiersPortLayers, GuiersPortLegend, portMapLayer, useGuiersPorts } from './guiers-ports';
+import { FleetMapLayer, FleetMapPanel, fleetNetPhase, useFleetMap, type FleetBoat } from './guiers-fleet-map';
+import { operationName, physicalFleetNets } from './guiers-fleet-reading';
 import styles from './guiers-interactive.module.css';
 
 const names: Record<InteractiveState, string> = { initialized: 'Initialisée', running: 'Calcul en cours',
@@ -152,6 +155,7 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
   const [cycleEdit, setCycleEdit] = useState<'moveCycle' | 'extendCycle' | 'redistributeCycle'>('moveCycle');
   const [cycleValue, setCycleValue] = useState(0);
   const [destinationNet, setDestinationNet] = useState('');
+  const [redistributions, setRedistributions] = useState<Extract<InteractiveAction, { kind: 'redistributeCycle' }>[]>([]);
   const [rateKind, setRateKind] = useState<'' | 'diffusionFactor' | 'catchability'>('');
   const [rateIndex, setRateIndex] = useState('');
   const [rateValue, setRateValue] = useState(1);
@@ -163,6 +167,10 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
   const [branchSequence, setBranchSequence] = useState('');
   const [reading, setReading] = useState<InteractiveStep>();
   const [showDensity, setShowDensity] = useState(false);
+  const [fleetReading, setFleetReading] = useState<{ path: string; value?: InteractiveFleetFrame; error?: string }>();
+  const [fleetBoat, setFleetBoat] = useState<string>();
+  const [fleetNet, setFleetNet] = useState<string>();
+  const fleetMap = useFleetMap();
   const sig = useGuiersNativeSig(reference, true);
   const ports = useGuiersPorts();
   const geography = guiersSigView(sig);
@@ -180,6 +188,9 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
     setView(next);
     setArchiveId(next.archive.id);
     setReading(undefined);
+    setFleetBoat(undefined);
+    setFleetNet(undefined);
+    fleetMap.setGroup(undefined);
     setBranchSequence('');
     setCells([]);
     setVessels('');
@@ -220,6 +231,28 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
   const isAdvancing = busy === 'advanceUntil' || busy === 'advanceNextEvent';
   const actual = reading?.reply ?? last;
   const frame = actual?.frame;
+  const fleetPath = view && actual ? `/${view.archive.id}/fleet/${actual.sequence}` : '';
+  useEffect(() => {
+    if (!fleetPath) return;
+    let current = true;
+    void interactiveRequest<InteractiveFleetFrame>(fleetPath).then(value => {
+      if (current) setFleetReading({ path: fleetPath, value });
+    }).catch(failure => { if (current) setFleetReading({ path: fleetPath, error: errorText(failure) }); });
+    return () => { current = false; };
+  }, [fleetPath]);
+  const fleet = fleetReading?.path === fleetPath ? fleetReading : undefined;
+  const fleetBoats: FleetBoat[] = fleet?.value?.boats.map(boat => ({ ...boat, position: boat.position ?? undefined,
+    phase: boat.operation ? `${boat.location === 'navigation' ? boat.returning ? 'Retour' : 'Navigation aller' : 'Sur place'} · ${operationName[boat.operation]}`
+      : boat.active ? 'Filet immergé' : 'Au repos',
+  })) ?? [];
+  const fleetNets = physicalFleetNets(fleet?.value?.configuration, fleet?.value?.nets ?? [], net => ({
+    phase: net.phase, day: net.day ?? -Infinity,
+    geometry: net.geometry ?? geometries.geometries.find(row => row.id === net.geometryId)?.coordinates as Position[] | undefined,
+  }));
+  function selectFleetNet(id: string) {
+    setFleetNet(id || undefined);
+    if (id) setFleetBoat(fleetNets.find(net => net.id === id)?.boatId);
+  }
   const snapshot = snapshots.find(item => item.id === snapshotId);
   const selectedIndex = view?.configuration.cellIds.indexOf(selected) ?? -1;
   const densityByCell = new Map<string, number>();
@@ -231,7 +264,7 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
   });
   const densityLayer = showDensity && densityByCell.size > 0;
   const livePolicy = new Map(actual?.policy.map(([cell, coefficient, strict]) => [view?.configuration.cellIds[cell], { coefficient, strict }]));
-  const actions: InteractiveAction[] = [];
+  const actions: InteractiveAction[] = [...redistributions];
   const selectedIndices = cells.map(id => view?.configuration.cellIds.indexOf(id) ?? -1).filter(index => index >= 0);
   if (selectedIndices.length) actions.push(rule === 'pressure'
     ? { kind: rule, cells: selectedIndices, coefficient: pressure / 100 } : { kind: rule, cells: selectedIndices });
@@ -249,9 +282,12 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
   const netBoatIndices = view?.configuration.netBoatIndices;
   const destinationOptions = !future || !netBoatIndices ? [] : netBoatIndices.flatMap((owner, index) =>
     index !== future[0] && owner === netBoatIndices[future[0]] ? [index] : []);
-  if (future && cycleEdit === 'redistributeCycle' && destinationNet !== '' &&
-      destinationOptions.includes(Number(destinationNet)))
-    actions.push({ kind: cycleEdit, net: future[0], fromDay: future[1], destinationNet: Number(destinationNet) });
+  const redistribution = future && cycleEdit === 'redistributeCycle' && destinationNet !== '' &&
+    destinationOptions.includes(Number(destinationNet)) ? {
+      kind: 'redistributeCycle' as const, net: future[0], fromDay: future[1], destinationNet: Number(destinationNet),
+    } : undefined;
+  if (redistribution && !redistributions.some(row => netBoatIndices?.[row.net] === netBoatIndices?.[redistribution.net]))
+    actions.push(redistribution);
   if (parameter && selectedIndex >= 0) actions.push({ kind: parameter, cell: selectedIndex, value: parameterValue });
   const rateOptions = !view || !selected ? [] : rateKind === 'diffusionFactor'
     ? (reference?.request.edges ?? []).flatMap(({ id, sourceId, targetId }, index) => sourceId === selected || targetId === selected
@@ -271,7 +307,7 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
       if (next.last?.status === 'rejected') setError(displayDiagnostic(next.last.diagnostic ?? 'Commande rejetée.'));
       else if (type === 'validateIntervention') { setValidated(decisionKey); setMessage('Décision compatible à cette date.'); }
       else if (type === 'applyIntervention') {
-        setValidated(''); setCycleChoice(''); setRateKind(''); setRateIndex('');
+        setValidated(''); setCycleChoice(''); setRedistributions([]); setRateKind(''); setRateIndex('');
         setMessage('Intervention appliquée et archivée.');
       }
       if (!next.live) await refresh();
@@ -452,6 +488,9 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
         {mapError && <p role="alert">{mapError}</p>}
         {reference && <SpatialFullscreen className={styles.map} exclusive active label="Carte interactive">
           <GuiersPortLayers ports={ports} />
+          {fleet?.error && <p role="alert">{fleet.error}</p>}
+          {fleet?.value && <FleetMapPanel boats={fleetBoats} nets={fleetNets} controller={fleetMap}
+            onBoat={setFleetBoat} onNet={selectFleetNet} />}
           {densityByCell.size > 0 && <label><input type="checkbox" checked={showDensity}
             onChange={event => setShowDensity(event.currentTarget.checked)} /> Densité issue du stock</label>}
           <GeoAtlasMap features={[]} selected={selected} onSelect={chooseCell} simulation={{
@@ -463,8 +502,20 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
               if (active?.strict) return '#aa3726';
               if (active) return '#8761a0';
               return '#add6e2';
-            },
+            }, overlay: (project, _zoom, unit) => <FleetMapLayer boats={fleetBoats} nets={fleetNets} project={project}
+              unit={unit} controller={fleetMap} selectedBoat={fleetBoat} selectedNet={fleetNet}
+              onBoat={setFleetBoat} onNet={selectFleetNet} />,
           }} />
+          {fleet?.value && <div className={styles.toolbar}>
+            <label>Pirogue à examiner <select value={fleetBoat ?? ''} onChange={event => setFleetBoat(event.currentTarget.value)}>
+              <option value="">Choisir</option>{fleetBoats.map(boat => <option key={boat.id} value={boat.id}>
+                {boat.id} · {boat.phase}</option>)}
+            </select></label>
+            <label>Filet à examiner <select value={fleetNet ?? ''} onChange={event => selectFleetNet(event.currentTarget.value)}>
+              <option value="">Choisir</option>{fleetNets.map(net => <option key={net.id} value={net.id}>
+                {net.id} · {fleetNetPhase[net.phase]}</option>)}
+            </select></label>
+          </div>}
           {densityLayer ? <div className={styles.swatches} aria-label="Légende de densité">
             <span><i style={{ background: '#f7fbfa' }} /> 0 kg/km²</span>
             <span><i style={{ background: guiersPalettes.density[0] }} /> {quantity(densityScale.minPositive ?? 0, 'kg/km²')}</span>
@@ -540,16 +591,25 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
                   <option value="extendCycle">Prolonger l’immersion</option>
                   <option value="redistributeCycle" disabled={!destinationOptions.length}>Changer de secteur</option>
                 </select></label>
-                {cycleEdit === 'redistributeCycle' ? <label>Filet de destination <select value={destinationNet}
+                {cycleEdit === 'redistributeCycle' ? <><label>Filet de destination <select value={destinationNet}
                   onChange={event => setDestinationNet(event.currentTarget.value)}>
                   <option value="">Choisir</option>
                   {destinationOptions.map(index => <option key={index} value={index}>{view.configuration.netIds[index]}</option>)}
-                </select></label> : <label>{cycleEdit === 'moveCycle' ? 'Nouveau départ (j)' : 'Durée ajoutée (j)'}
+                </select></label>
+                  <button type="button" disabled={!redistribution} onClick={() => {
+                    if (!redistribution) return;
+                    setRedistributions(rows => [...rows.filter(row => netBoatIndices?.[row.net] !== netBoatIndices?.[redistribution.net]), redistribution]);
+                    setCycleChoice(''); setDestinationNet('');
+                  }}>Ajouter à la redistribution collective</button></> : <label>{cycleEdit === 'moveCycle' ? 'Nouveau départ (j)' : 'Durée ajoutée (j)'}
                   <input type="number" min={cycleEdit === 'moveCycle' ? last?.simulatedDay : 0} max={last?.horizonDay}
                     step="any" value={cycleValue} onChange={event => setCycleValue(event.currentTarget.valueAsNumber)} />
                 </label>}
               </>}
             </div>
+            {!!redistributions.length && <ul>{redistributions.map(row => <li key={row.net}>
+              {view.configuration.netIds[row.net]} → {view.configuration.netIds[row.destinationNet]}
+              {' '}<button type="button" onClick={() => setRedistributions(rows => rows.filter(item => item !== row))}>Retirer</button>
+            </li>)}</ul>}
           </details>}
           <details>
             <summary>Programmer un cycle supplémentaire</summary>

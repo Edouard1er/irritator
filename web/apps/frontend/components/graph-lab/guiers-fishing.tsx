@@ -14,6 +14,8 @@ import type { NavigationGraph } from '../../../../packages/contracts/guiers-mobi
 import { resolveGuiersPortChoice, type GuiersPort } from '../../../../packages/contracts/guiers-ports';
 import { GuiersPortOptions } from './guiers-ports';
 import type { CatchTransfer, CoupledRecovery } from '../../../../packages/contracts/guiers-coupled';
+import type { CampaignPreview } from '../../../../packages/contracts/guiers-campaign';
+import { campaignPlacements } from '../../../../packages/contracts/guiers-campaign-placements';
 import {
   effortAt, fishingLimits, fishingPresets, makeFishingPreset, netAt,
   type FishingCatalog, type FishingPreset, type FishingRequest, type FishingResult, type NetPhase, type NetResult,
@@ -22,6 +24,8 @@ import graph from './graph-lab.module.css';
 import { GuiersMassChart, GuiersRecoveryHistory } from './guiers-recovery';
 import { GuiersValue } from './guiers-value';
 import { PlaybackControls } from './playback-controls';
+import { FleetMapLayer, FleetMapPanel, useFleetMap, type FleetController } from './guiers-fleet-map';
+import { activeNetOwners, fleetBoatAt, netPhaseAt, physicalFleetNets } from './guiers-fleet-reading';
 import styles from './guiers-fishing.module.css';
 
 const endpoint = '/api/v2/guiers-fishing';
@@ -58,11 +62,14 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
   const [horizon, setHorizon] = useState('7');
   const [revision, setRevision] = useState(0);
   const [calculatedRevision, setCalculatedRevision] = useState(0);
+  const [campaignGear, setCampaignGear] = useState<{ runId: string; preview: CampaignPreview }>();
+  const fleetMap = useFleetMap();
   const pending = useRef<AbortController | undefined>(undefined);
   const clock = usePlayback(0, result?.endDay ?? 0, speed / 1440);
   const edges = useMemo(() => new Map(assets?.network.edges.map(edge => [edge.id, edge])), [assets]);
   const nodes = useMemo(() => new Map(assets?.network.nodes.map(node => [node.id, node.coordinates])), [assets]);
-  const sites = useMemo(() => new Map(assets?.network.sites.map(site => [site.id, site])), [assets]);
+  const sites = useMemo(() => new Map([...(assets?.network.sites ?? []), ...campaignPlacements.sites]
+    .map(site => [site.id, site])), [assets]);
   const geometries = useMemo(() => new Map(result?.geometries.map(item => [item.id, item])), [result]);
   const dates = useMemo(() => result ? [...new Set([0, result.endDay, ...result.events.map(event => event.day),
     ...(result.reserves?.boundaryDays ?? []),
@@ -166,13 +173,17 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
     JSON.stringify(reserves) !== JSON.stringify(result.reserves?.configuration));
   return { visible, show, assets, result, comparison, selectedNetId, selectNet, selectedBoatId, selectBoat,
     clock, speed, setSpeed, edges, nodes, sites, geometries, mode, setMode, scales, dates, loading, error,
-    simulate, display, displayCampaign, conflict, horizon, setHorizon, stale, edit: () => setRevision(current => current + 1),
+    simulate, display, displayCampaign, conflict, horizon, setHorizon, stale, fleetMap, campaignGear, setCampaignGear,
+    edit: () => setRevision(current => current + 1),
     cancel: () => pending.current?.abort() };
 }
 
 type Fishing = ReturnType<typeof useGuiersFishing>;
 type FishingObservation = Pick<Fishing, 'clock' | 'selectedNetId' | 'selectedBoatId' | 'selectNet' |
-  'selectBoat' | 'geometries' | 'sites' | 'nodes' | 'edges'> & { result: Omit<FishingResult, 'diagnostics'> | undefined };
+  'selectBoat' | 'geometries' | 'sites' | 'nodes' | 'edges'> & {
+  result: Omit<FishingResult, 'diagnostics'> | undefined; fleetMap?: FleetController;
+  campaignGear?: Fishing['campaignGear'];
+};
 
 export function GuiersFishingControls({ fishing, ecologicalDay, alignEcology, ports }: {
   fishing: Fishing; ecologicalDay?: number | undefined; alignEcology?: (() => void) | undefined;
@@ -356,8 +367,34 @@ function keyboard(event: KeyboardEvent, select: () => void) {
   select();
 }
 
-export function GuiersFishingOverlay({ fishing, project, zoom, layers, technical = true, elapsedOnly = false }: {
+function fishingFleet(fishing: FishingObservation) {
+  const day = fishing.clock.day;
+  const preview = fishing.campaignGear?.runId === fishing.result?.runId ? fishing.campaignGear?.preview : undefined;
+  const gear = preview && new Map(preview.assignments.map(row => [row.nativeNetId, row.equipmentId]));
+  const nets = physicalFleetNets(preview?.document.configuration.boats, fishing.result?.nets ?? [], net => ({
+    phase: netPhaseAt(net, day), day: net.events.findLast(event => event.day <= day)?.day ?? -Infinity,
+    geometry: fishing.geometries.get(net.geometryId)?.coordinates,
+  }), gear);
+  const owners = activeNetOwners(nets);
+  const boats = fishing.result?.boats.map(boat => fleetBoatAt(boat, day, fishing.edges, fishing.nodes, fishing.sites, owners)) ?? [];
+  const selectNet = (id: string) => {
+    const net = nets.find(net => net.id === id);
+    fishing.selectNet(net?.instanceId);
+    fishing.selectBoat(net?.boatId);
+  };
+  return { boats, nets, selectNet, selectedGear: gear?.get(fishing.selectedNetId ?? '') ?? fishing.selectedNetId };
+}
+
+export function FishingFleetControls({ fishing }: { fishing: FishingObservation }) {
+  if (!fishing.result || !fishing.fleetMap || (fishing.result.boats.length < 2 && fishing.campaignGear?.runId !== fishing.result.runId))
+    return null;
+  const { boats, nets, selectNet } = fishingFleet(fishing);
+  return <FleetMapPanel boats={boats} nets={nets} controller={fishing.fleetMap} onBoat={fishing.selectBoat} onNet={selectNet} />;
+}
+
+export function GuiersFishingOverlay({ fishing, project, zoom, unit = 1 / zoom, layers, technical = true, elapsedOnly = false }: {
   fishing: FishingObservation; project: (coordinates: Position) => Position; zoom: number; technical?: boolean; elapsedOnly?: boolean;
+  unit?: number;
   layers?: { network: boolean; routes: boolean; nets: boolean; boats: boolean };
 }) {
   const { result, geometries, clock } = fishing;
@@ -366,6 +403,8 @@ export function GuiersFishingOverlay({ fishing, project, zoom, layers, technical
     boat.trips.flatMap(trip => trip.segments.filter(segment => segment.toDay <= routeDay)
       .map(segment => segment.edgeId)))), [result, routeDay]);
   if (!result) return null;
+  const multiple = result.boats.length > 1 || fishing.campaignGear?.runId === result.runId;
+  const fleet = multiple ? fishingFleet(fishing) : undefined;
   const line = (coordinates: Position[]) => coordinates.map(point => project(point).join(',')).join(' ');
   return <g aria-label="Filets et sorties de pêche" className={styles.overlay}>
     {layers?.network && <g aria-label="Graphe de navigation" className={styles.network}>
@@ -381,7 +420,10 @@ export function GuiersFishingOverlay({ fishing, project, zoom, layers, technical
         <rect width={8} height={8} x={-4} y={-4} className={styles.site} />
       </g>;
     })}
-    {(layers?.nets ?? true) && result.nets.map(net => {
+    {fleet && <FleetMapLayer boats={fleet.boats} nets={fleet.nets} unit={unit} project={project} controller={fishing.fleetMap}
+      selectedBoat={fishing.selectedBoatId} selectedNet={fleet.selectedGear} showNets={layers?.nets} showBoats={layers?.boats}
+      onBoat={fishing.selectBoat} onNet={fleet.selectNet} />}
+    {!multiple && (layers?.nets ?? true) && result.nets.map(net => {
       const geometry = geometries.get(net.geometryId)!;
       const state = netAt(net, clock.day, geometry.lengthKm);
       const selected = fishing.selectedNetId === net.id;
@@ -395,7 +437,7 @@ export function GuiersFishingOverlay({ fishing, project, zoom, layers, technical
           vectorEffect="non-scaling-stroke" />
       </g>;
     })}
-    {(layers?.boats ?? true) && [...result.boats].sort((a, b) => Number(a.id === fishing.selectedBoatId) - Number(b.id === fishing.selectedBoatId))
+    {!multiple && (layers?.boats ?? true) && [...result.boats].sort((a, b) => Number(a.id === fishing.selectedBoatId) - Number(b.id === fishing.selectedBoatId))
       .map(boat => {
         const { position, state } = boatPosition(fishing, boat);
         const [x, y] = project(position);

@@ -25,7 +25,7 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [2560, 1440]] as const
     await expect(page.getByRole('heading', { name: 'Bibliothèque des expériences' })).toBeVisible();
     await expect(page.getByText('Résultat archivé', { exact: true })).toBeVisible();
     const reader = page.getByRole('region', { name: 'Lecteur de résultats archivés' });
-    const map = reader.getByRole('img', { name: 'Carte du lac de Guiers et pirogues archivées' });
+    const map = reader.getByRole('group', { name: 'Carte du lac de Guiers et pirogues archivées' });
     await expect(map.locator('path').first()).toBeVisible();
     await expect(map.getByText('Témèye Toucouleur', { exact: true })).toBeVisible();
     await expect(map.getByText(/\(X1\)/)).toBeVisible();

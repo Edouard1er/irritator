@@ -22,7 +22,7 @@ import { effectivePressureAt, type ReserveConflict } from '../../../../packages/
 import {
   GuiersReserveConflict, GuiersReserveControls, GuiersReserveReadings, reserveMapLayer, useReserveView, type Reserves,
 } from './guiers-reserves';
-import { GuiersFishingOverlay, GuiersFishingReading, useGuiersFishing } from './guiers-fishing';
+import { FishingFleetControls, GuiersFishingOverlay, GuiersFishingReading, useGuiersFishing } from './guiers-fishing';
 import { GuiersCampaignPanel, type CampaignDraft } from './guiers-campaign';
 import { GuiersReserveComparison } from './guiers-reserve-comparison';
 import { GuiersCatchCharts } from './guiers-recovery';
@@ -265,8 +265,9 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports,
   return <SpatialFullscreen exclusive active={Boolean(result)} label="Espace de simulation" className={styles.fullWorkspace}
     toolbarClassName={styles.fullscreenToolbar}>
     <GuiersCampaignPanel draft={campaign} assets={fishing.assets} reference={reference} ports={ports} reserves={reserves} sig={sig}
-      target={{ mode: 'coupled', betaKmPerDay: Number(beta), sampleStepDay }} onResult={run => {
+      target={{ mode: 'coupled', betaKmPerDay: Number(beta), sampleStepDay }} onResult={(run, preview) => {
         if (run.mode !== 'coupled') return;
+        fishing.setCampaignGear({ runId: run.result.runId, preview });
         const next = indexGuiersCoupledResult(reference, run.result);
         clock.pause(); clock.seek(0);
         setResults([['campaign', next]]);
@@ -416,6 +417,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports,
           </div>
           <GuiersSigControls sig={sig} view={sigView} ready />
           <GuiersPortLayers ports={ports} />
+          <FishingFleetControls fishing={overlay} />
           <GuiersReserveControls editor={reserves} view={reserveView} reference={reference} hasResult={Boolean(result)} />
           <GeoAtlasMap features={features} selected={selected} onSelect={id => {
             setSelected(id);
@@ -431,7 +433,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports,
                 ? guiersColor(metric === 'capture' ? captures?.[i] : coupledCellValue(result, frame, i, metricIndex[metric]), scales[metric], metric)
                 : undefined;
             },
-            overlay: (project, zoom) => <GuiersFishingOverlay fishing={overlay} project={project} zoom={zoom} layers={visible} />,
+            overlay: (project, zoom, unit) => <GuiersFishingOverlay fishing={overlay} project={project} zoom={zoom} unit={unit} layers={visible} />,
             exchanges: result && links && visible.flux ? { links, selected: selectedExchange, onSelect: setSelectedExchange, style: id => {
               const i = edgeIndex.get(id);
               const value = i === undefined ? undefined : result.series.flux[frame * result.edges.length + i];

@@ -19,7 +19,7 @@ type SimulationLayer = {
     draft?: Position;
   };
   reserves?: readonly ReserveMapRow[] | undefined;
-  overlay?: ((project: (position: Position) => Position, zoom: number) => ReactNode) | undefined;
+  overlay?: ((project: (position: Position) => Position, zoom: number, unit: number) => ReactNode) | undefined;
   exchanges?: {
     links: readonly { id: string; coordinates: [Position, Position] }[];
     style: (id: string) => ExchangeStyle | undefined;
@@ -195,9 +195,9 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
             </path>;
           })}
         </g>}
-        {simulation.overlay?.(projection.project, zoom)}
         {!!placePoints?.length && <SimulationPoints points={placePoints} zoom={zoom} pan={pan} unit={1 / (zoom * mapScale)}
           onSelect={(kind, id) => kind === 'port' ? ports?.onSelect(id) : geography?.onSelect(id)} />}
+        {simulation.overlay?.(projection.project, zoom, 1 / (zoom * mapScale))}
         {ports?.draft && <circle className="geo-port-draft" cx={projection.project(ports.draft)[0]}
           cy={projection.project(ports.draft)[1]} r={8 / zoom} vectorEffect="non-scaling-stroke" />}
       </>}

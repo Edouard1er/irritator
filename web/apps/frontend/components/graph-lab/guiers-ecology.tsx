@@ -15,7 +15,7 @@ import { biomassInKg, ecologyDistributions, ecologyProfiles, historicalInitialKg
 import { effortAt, fishingPresets, makeFishingPreset, type FishingPreset } from '../../../../packages/contracts/guiers-fishing';
 import { effectivePressureAt, type ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
 import { cellPressureEffort } from '../../../../packages/contracts/guiers-reserve-observations';
-import { GuiersFishingOverlay, GuiersFishingReading, useGuiersFishing } from './guiers-fishing';
+import { FishingFleetControls, GuiersFishingOverlay, GuiersFishingReading, useGuiersFishing } from './guiers-fishing';
 import { GuiersCampaignPanel, useGuiersCampaignBudgets, type CampaignDraft } from './guiers-campaign';
 import { GuiersLegend } from './guiers-native-readings';
 import { GuiersCellTypha, GuiersSigControls, GuiersSigInspection, GuiersSigLegend, guiersSigView, type SigState } from './guiers-native-sig';
@@ -247,8 +247,9 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
   return <section aria-labelledby="guiers-ecology-title">
     <header className={styles.header}><h1 id="guiers-ecology-title">Configuration écologique du lac</h1></header>
     <GuiersCampaignPanel draft={campaign} assets={fishing.assets} reference={reference} ports={ports} reserves={reserves} sig={sig} initiallyOpen={pressureOpen}
-      target={{ mode: 'ecology', ecology, betaKmPerDay, sampleStepDay }} onResult={run => {
+      target={{ mode: 'ecology', ecology, betaKmPerDay, sampleStepDay }} onResult={(run, preview) => {
         if (run.mode !== 'ecology') return;
+        fishing.setCampaignGear({ runId: run.result.runId, preview });
         clock.pause(); clock.seek(0);
         setResult(run.result);
         setCalculated(current);
@@ -382,6 +383,7 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
             <GuiersPortLayers ports={ports} />
             {!editing && <GuiersReserveControls editor={reserves} view={reserveView} reference={reference} hasResult={Boolean(result)} />}
           </div>
+          {!preview && <FishingFleetControls fishing={overlay} />}
           <GeoAtlasMap features={featureList} selected={selected} onSelect={select} simulation={{
             cells: reference.cells, showBoundaries: true, focus: (sigView.active && sig.focus) || undefined,
             geography: sigView.geography, geographyRestricted: sigView.restricted, ports: portMapLayer(ports),
@@ -396,8 +398,8 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
               return i === undefined || !result ? undefined :
                 guiersColor(coupledCellValue(result, frame, i, metric === 'density' ? 1 : 0), scales.scales[metric], metric);
             },
-            ...(!preview && result && { overlay: (project, zoom) =>
-              <GuiersFishingOverlay fishing={overlay} project={project} zoom={zoom}
+            ...(!preview && result && { overlay: (project, zoom, unit) =>
+              <GuiersFishingOverlay fishing={overlay} project={project} zoom={zoom} unit={unit}
                 layers={{ network: false, routes: true, boats: true, nets: true }} /> }),
             exchanges: !preview && result && showFlux && links ? { links, selected: exchange, onSelect: setExchange,
               style: id => {

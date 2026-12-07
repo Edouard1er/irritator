@@ -25,7 +25,7 @@ import { GuiersMobilityControls, GuiersMobilityOverlay, GuiersMobilityReading, u
 import { GuiersCoupledWorkspace } from './guiers-coupled';
 import { GuiersCampaignPanel } from './guiers-campaign';
 import {
-  CellFishingReading, FishingLegend, FishingMapTools, fishingFill, GuiersFishingControls, GuiersFishingOverlay,
+  CellFishingReading, FishingFleetControls, FishingLegend, FishingMapTools, fishingFill, GuiersFishingControls, GuiersFishingOverlay,
   GuiersFishingReading, useGuiersFishing,
 } from './guiers-fishing';
 import { CellReading, ExchangeReading, GuiersFluxLegend, GuiersIndicators, GuiersLegend, GuiersProvenance } from './guiers-native-readings';
@@ -307,8 +307,11 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
       {!coupled && <>
       {reference && !archivesOnly && !showEcology && !showArchives && !showWorkshop &&
         <GuiersCampaignPanel draft={campaign} assets={fishing.assets} reference={reference} ports={ports} reserves={reserves} sig={sig}
-          target={{ mode: 'fishing' }} initiallyOpen={campaignOpen} onResult={run => {
-            if (run.mode === 'fishing') fishing.displayCampaign(run.result);
+          target={{ mode: 'fishing' }} initiallyOpen={campaignOpen} onResult={(run, preview) => {
+            if (run.mode === 'fishing') {
+              fishing.setCampaignGear({ runId: run.result.runId, preview });
+              fishing.displayCampaign(run.result);
+            }
           }} />}
       {!horizonValid && <p role="alert">Saisissez un horizon entier de 1 à {guiersReferenceHorizon} jours.</p>}
       {runError && <p className={graph.notice} role="alert">Simulation indisponible. {runError}
@@ -351,6 +354,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
               </label>}
               {fishing.visible && <FishingMapTools fishing={fishing} />}
             </div>
+            {fishing.visible && <FishingFleetControls fishing={fishing} />}
             <GuiersSigControls sig={sig} view={sigView} ready={Boolean(reference)} />
             <GuiersPortEditor ports={ports} sig={sigView.active} graph={mobility.network} open={portsOpen} setOpen={open => {
               setPortsOpen(open);
@@ -384,9 +388,9 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
               fill: id => fishing.visible && fishing.mode !== 'ecology'
                 ? fishingFill(fishing, reference.byId.get(id)!)
                 : guiersColor(run?.cells.get(id)?.[variable][index], run?.scales[variable], variable),
-              overlay: mobility.visible || fishing.visible ? (project, zoom) => <>
+              overlay: mobility.visible || fishing.visible ? (project, zoom, unit) => <>
                 {mobility.visible && <GuiersMobilityOverlay mobility={mobility} project={project} zoom={zoom} />}
-                {fishing.visible && <GuiersFishingOverlay fishing={fishing} project={project} zoom={zoom} />}
+                {fishing.visible && <GuiersFishingOverlay fishing={fishing} project={project} zoom={zoom} unit={unit} />}
               </> : undefined,
               exchanges: flux && {
                 links: flux.links, selected: selectedExchange, onSelect: setSelectedExchange,

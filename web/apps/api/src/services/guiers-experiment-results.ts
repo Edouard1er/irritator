@@ -8,6 +8,7 @@ import { restoreBoat, type ArchivedFleet, type CompactBoat, type ExperimentManif
   type RoutePattern } from '../../../../packages/contracts/guiers-experiments.js';
 import { archiveError, type ExperimentStore, sha256 } from './guiers-experiment-store.js';
 import { navigationGraph } from './guiers-mobility.js';
+import { campaignPlacements } from '../../../../packages/contracts/guiers-campaign-placements.js';
 
 type Science = { mode: 'fishing'; runId: string } |
   ({ mode: 'coupled' } & Omit<CoupledResult, 'activity'>) |
@@ -84,7 +85,9 @@ export function storeResult(store: ExperimentStore, run: CampaignRun, objects: E
   objects.activity = store.put(stationary);
   objects.routes = store.put(routes);
   objects.fleet = store.put(fleet);
-  objects.navigation = store.put(navigationGraph);
+  const usedSites = new Set(activity.geometries.map(geometry => geometry.siteId));
+  const addedSites = campaignPlacements.sites.filter(site => usedSites.has(site.id));
+  objects.navigation = store.put(addedSites.length ? { ...navigationGraph, sites: [...navigationGraph.sites, ...addedSites] } : navigationGraph);
 }
 
 export function readBoat(store: ExperimentStore, objects: ExperimentManifest['objects'], index: number) {

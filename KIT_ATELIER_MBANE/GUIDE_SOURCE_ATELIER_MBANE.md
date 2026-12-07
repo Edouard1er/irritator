@@ -31,6 +31,20 @@ Voir l’[inventaire des commandes](INVENTAIRE_INTERFACE.md), l’[index des ima
 
 ## Scénarios préparés
 
+### Campagne individualisée avec trois zones
+
+Ouvrir le [configurateur de la session de qualification](http://127.0.0.1:4520/guiers-natif?campagne=1), ou le [parcours avec croissance et pêche](http://127.0.0.1:4520/guiers-natif?pression=1). Les trois secteurs illustratifs servent à l’expérimentation.
+
+1. Dans « Gestion des ports », ajouter le port, choisir un point d’accès et utiliser le bouton de raccordement. Le catalogue rend utilisables les accès validés. Conserver la provenance et le statut réels du point. Dans « Gestion des réserves », choisir les mailles, le calendrier et le régime, puis enregistrer.
+2. Dans « Campagne de pêche personnalisée », sélectionner « Flotte individualisée par zones ». Dans « Définir les zones de pêche sur la carte », composer chaque zone par mailles, par placements de filets qualifiés ou en posant les sommets d’un polygone. Nommer et enregistrer les zones.
+3. Saisir 10 pirogues actives et choisir les ports de départ. Pour une répartition par effectifs, sélectionner « Quotas pondérés » puis « Pirogues actives ». Saisir 4, 3 et 3 pour les zones préparées. Les plages et poids de tirage des ports sont disponibles dans les paramètres avancés.
+4. Générer la flotte et valider l’aperçu. Examiner les itinéraires en pointillés et les filets en brun. Filtrer par zone, cycle, pirogue ou groupe. Si aucun placement ne satisfait les réglages, vérifier la longueur du filet, l’étendue de la zone et le calendrier des réserves.
+5. Dans le tableau, choisir P003. Régler son port de départ, son débarquement et son filet. Déplier la carte du programme individuel pour choisir un placement. Verrouiller le programme, puis régénérer la flotte. Vérifier la proposition avant de l’accepter.
+6. Lancer la campagne. Dans « Résultats de la campagne », utiliser le curseur de lecture ou les boutons de date. Sélectionner un symbole de pirogue ou de filet par clic ou par Entrée. Le plein écran conserve l’accès aux commandes de carte.
+7. Dans le parcours écologique, « Ouvrir en simulation interactive » permet d’avancer jusqu’à une date puis d’intervenir. Pour une redistribution, choisir un cycle futur et un secteur déjà desservi par cette pirogue. Ajouter les modifications au groupe, valider, appliquer et reprendre. La bibliothèque permet aussi de lire l’[expérience archivée](http://127.0.0.1:4520/guiers-natif/experiences?run=2cf8fd2d-90ca-4115-bbb1-e6a4e03ae15c).
+
+La [qualification des campagnes spatiales](../GRAPHE_CAMPAGNES_PECHE_SPATIALES.md) donne les conditions d’utilisation des ports, la portée de la redistribution et les résultats mesurés.
+
 ### S01 — Découvrir la carte du lac
 
 #### Question à poser aux pêcheurs

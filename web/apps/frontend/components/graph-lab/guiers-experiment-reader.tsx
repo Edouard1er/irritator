@@ -2,13 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Position } from '../../../../packages/contracts/geo-atlas';
+import type { CampaignBoat } from '../../../../packages/contracts/guiers-campaign';
 import type { CatchTransfer } from '../../../../packages/contracts/guiers-coupled';
 import type { ArchivedFleet, ArchivedNavigation, ExperimentManifest, RoutePattern } from '../../../../packages/contracts/guiers-experiments';
 import { effortAt, type FishingResult } from '../../../../packages/contracts/guiers-fishing';
 import { effectivePressureAt, reserveState, type FishingPressure, type PressureEffort, type ReserveResult } from '../../../../packages/contracts/guiers-reserves';
 import { experiments } from '@/lib/api/guiers-experiments';
 import { errorText } from '@/lib/api/client';
-import { segmentGeometry } from '@/lib/graph-lab/guiers-mobility';
+import { mobilityPhaseNames, segmentGeometry } from '@/lib/graph-lab/guiers-mobility';
+import { FleetMapLayer, FleetMapPanel, fleetNetPhase, useFleetMap, type FleetBoat } from './guiers-fleet-map';
+import { activeNetOwners, netPhaseAt, physicalFleetNets } from './guiers-fleet-reading';
 import styles from './guiers-experiments.module.css';
 
 const display = new Intl.NumberFormat('fr-FR', { maximumSignificantDigits: 9 });
@@ -18,8 +21,10 @@ const number = (value: number | undefined) => {
   return display.format(value);
 };
 type ArchiveMap = { navigation: ArchivedNavigation; fleet: ArchivedFleet; routes: Record<string, RoutePattern>;
+  ports?: import('../../../../packages/contracts/guiers-ports').GuiersPort[];
   geometries: FishingResult['geometries']; reserves?: ReserveResult; effort: FishingResult['effort']['lake'];
-  pressure?: FishingPressure['lake'] };
+  pressure?: FishingPressure['lake']; equipment?: CampaignBoat[];
+  nets?: Pick<FishingResult['nets'][number], 'id' | 'boatId' | 'geometryId' | 'events'>[] };
 type Population = { id: string; values: number[]; productionKg?: number };
 type Frame = { day: number; populations: Population[]; mass?: number[]; recovery?: number[]; productionKg?: number };
 type BoatReading = { boat: FishingResult['boats'][number]; nets: FishingResult['nets']; transfers?: CatchTransfer[];
@@ -58,26 +63,30 @@ function useArchivePart<T>(path: string, enabled = true) {
   return { value: data?.path === path ? data.value : undefined, error: failure?.path === path ? failure.text : '' };
 }
 
-function positionAt(map: ArchiveMap, boat: ArchivedFleet['boats'][number], day: number,
-  sites: Map<string, Position>, edges: Map<string, ArchivedNavigation['edges'][number]>) {
-  let site = boat.initialSite;
-  for (const trip of boat.trips) {
-    if (day < trip.startDay) break;
-    const route = map.routes[trip.route]!;
+function archivedBoatAt(map: ArchiveMap, boat: ArchivedFleet['boats'][number], day: number,
+  sites: Map<string, ArchivedNavigation['sites'][number]>, nodes: Map<string, Position>,
+  edges: Map<string, ArchivedNavigation['edges'][number]>, activeOwners: Set<string>): FleetBoat {
+  const trip = boat.trips.findLast(trip => trip.startDay <= day);
+  const route = trip && map.routes[trip.route];
+  const busy = Boolean(trip && day < trip.finishDay);
+  if (trip && route && busy) {
     const times = map.fleet.timings[trip.timing]!;
-    if (day < trip.finishDay) {
-      const index = times.findIndex(([from, to]) => from <= day && day < to);
-      if (index >= 0) {
-        const segment = route.segments[index]!;
-        const [from, to] = times[index]!;
-        const edge = edges.get(segment.edgeId);
-        if (edge) return segmentGeometry(edge, segment, (day - from) / (to - from)).at(-1);
-      }
-      return sites.get(trip.destination);
+    const index = times.findIndex(([from, to]) => from <= day && day < to);
+    const segment = route.segments[index];
+    const edge = segment && edges.get(segment.edgeId);
+    if (segment && edge) {
+      const [from, to] = times[index]!;
+      const phase = route.events.find(event => event.kind === 'enter' && event.segment === index)?.after ?? 'outbound';
+      return { id: boat.id, position: segmentGeometry(edge, segment, (day - from) / (to - from)).at(-1),
+        location: 'navigation', phase: mobilityPhaseNames[phase], active: true };
     }
-    site = trip.returnSite ?? (route.events.some(event => event.kind === 'return') ? site : trip.destination);
   }
-  return sites.get(site);
+  const site = sites.get(busy ? trip!.destination : trip?.returnSite ?? trip?.destination ?? boat.initialSite);
+  const position = (!busy && route ? nodes.get(route.events.at(-1)?.nodeId ?? '') : undefined) ?? site?.coordinates;
+  const atPort = !trip || (!busy && (Boolean(trip.returnSite) || route?.events.some(event => event.kind === 'return')));
+  const active = busy || activeOwners.has(boat.id);
+  return { id: boat.id, position, location: !position ? 'unknown' : atPort ? 'port' : 'site',
+    phase: active ? busy ? 'Sur le site de pêche' : 'Filet immergé' : 'Au repos', active };
 }
 
 export function GuiersExperimentReader({ manifest }: { manifest: ExperimentManifest }) {
@@ -95,19 +104,46 @@ export function GuiersExperimentReader({ manifest }: { manifest: ExperimentManif
   const [villages, setVillages] = useState<Village[]>([]);
   const [geoError, setGeoError] = useState('');
   const reader = useRef<HTMLElement>(null);
-  const dates = observations.value?.dates;
+  const svg = useRef<SVGSVGElement>(null);
+  const [unit, setUnit] = useState(1);
+  const fleetMap = useFleetMap();
+  const scienceDates = observations.value?.dates;
+  const dates = useMemo(() => {
+    if (!scienceDates || !map.value) return undefined;
+    const { fleet, nets } = map.value;
+    const values = new Set(scienceDates);
+    for (const net of nets ?? []) for (const event of net.events) values.add(event.day);
+    for (const boat of fleet.boats) for (const trip of boat.trips) {
+      values.add(trip.startDay);
+      values.add(trip.finishDay);
+    }
+    for (const times of Object.values(fleet.timings))
+      for (const [from, to] of times) values.add((from + to) / 2);
+    return [...values].sort((a, b) => a - b);
+  }, [map.value, scienceDates]);
   const day = dates?.[index] ?? 0;
   const frame = useArchivePart<Frame>(path + '/frame?day=' + day, Boolean(dates));
   const boat = useArchivePart<BoatReading>(path + '/boats/' + boatIndex, boatIndex >= 0);
-  const selected = map.value?.fleet.boats[boatIndex];
   const horizon = manifest.summary.horizonDays;
   const referenceMap = manifest.objects.referenceMap;
   const geographyUrl = referenceMap ? '/api/v2/guiers-experiments' + path + '/reference-map' : '/geography/guiers-native-parts.geojson';
   const geographyHash = referenceMap?.sha256 ?? manifest.provenance.reference.ecologicalGeometrySha256;
-  const net = boat.value?.nets.find(net => net.id === selectedNet);
   const population = frame.value?.populations.find(cell => cell.id === selectedCell);
-  const sites = useMemo(() => new Map(map.value?.navigation.sites.map(site => [site.id, site.coordinates])), [map.value]);
+  const sites = useMemo(() => new Map(map.value?.navigation.sites.map(site => [site.id, site])), [map.value]);
+  const nodes = useMemo(() => new Map(map.value?.navigation.nodes.map(node => [node.id, node.coordinates])), [map.value]);
   const edges = useMemo(() => new Map(map.value?.navigation.edges.map(edge => [edge.id, edge])), [map.value]);
+  const geometry = useMemo(() => new Map(map.value?.geometries.map(row => [row.id, row.coordinates])), [map.value]);
+
+  useEffect(() => {
+    if (!svg.current) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      const scale = Math.min(entry.contentRect.width / 720, entry.contentRect.height / 840);
+      if (scale > 0) setUnit(1 / scale);
+    });
+    observer.observe(svg.current);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -132,16 +168,23 @@ export function GuiersExperimentReader({ manifest }: { manifest: ExperimentManif
   const reserveCells = new Set(reserves.filter(reserve => reserveState(reserve, day) === 'active').flatMap(reserve => reserve.cellIds));
   const visible = map.value?.fleet.boats.flatMap((row, index) =>
     row.id.toLowerCase().includes(boatQuery.toLowerCase()) ? [{ id: row.id, index }] : []).slice(0, 50);
-  const points = new Map<string, { position: Position; count: number }>();
-  if (map.value) for (const row of map.value.fleet.boats) {
-    const position = positionAt(map.value, row, day, sites, edges);
-    if (!position) continue;
-    const key = position.join(',');
-    const point = points.get(key);
-    if (point) point.count++;
-    else points.set(key, { position, count: 1 });
-  }
-  const selectedPosition = selected && map.value ? positionAt(map.value, selected, day, sites, edges) : undefined;
+  const nets = physicalFleetNets(map.value?.equipment, map.value?.nets ?? [], row => ({
+    phase: netPhaseAt(row, day), day: row.events.findLast(event => event.day <= day)?.day ?? -Infinity,
+    geometry: geometry.get(row.geometryId),
+  }));
+  const activeOwners = activeNetOwners(nets);
+  const boats = map.value?.fleet.boats.map(row => archivedBoatAt(map.value!, row, day, sites, nodes, edges, activeOwners)) ?? [];
+  const selected = boats[boatIndex];
+  const gear = nets.find(net => net.id === selectedNet);
+  const equipped = map.value?.equipment?.find(row => row.id === boats[boatIndex]?.id);
+  const owned = nets.filter(net => net.boatId === boats[boatIndex]?.id);
+  const matchesNet = (id: string) => !selectedNet || (equipped && boat.value?.nets.length === equipped.cycles.length
+    ? equipped.cycles[boat.value.nets.findIndex(net => net.id === id)]?.equipmentId === selectedNet : id === selectedNet);
+  const selectBoat = (id: string) => { setBoat(boats.findIndex(boat => boat.id === id)); setSelectedNet(''); };
+  const selectNet = (id: string) => {
+    selectBoat(nets.find(net => net.id === id)?.boatId ?? '');
+    setSelectedNet(id);
+  };
   const nominal = map.value ? effortAt(map.value.effort, day).cumulativeKmHours : undefined;
   const effective = map.value?.pressure ? effectivePressureAt(map.value.pressure, day).cumulativeKmHours : nominal;
   const onLast = index === (dates?.length ?? 1) - 1;
@@ -168,15 +211,14 @@ export function GuiersExperimentReader({ manifest }: { manifest: ExperimentManif
     {[map.error, observations.error, frame.error, geoError].filter(Boolean).map(message => <p key={message} role="alert">{message}</p>)}
     <div className={styles.mapLayout}>
       <div>
-        <svg className={styles.map} viewBox="0 0 720 840" role="img" aria-label="Carte du lac de Guiers et pirogues archivées">
+        {map.value && <FleetMapPanel boats={boats} nets={nets} controller={fleetMap} onBoat={selectBoat} onNet={selectNet} />}
+        <svg ref={svg} className={styles.map} viewBox="0 0 720 840" role="group" aria-label="Carte du lac de Guiers et pirogues archivées">
           <title>Lac de Guiers · populations, réserves, filets et pirogues</title>
           {cells.map(cell => <path key={cell.id} d={cell.path} fillRule="evenodd"
             fill={`hsl(184 53% ${18 + 43 * Math.sqrt((colors.get(cell.id) ?? 0) / (maximum || 1))}%)`}
             stroke={reserveCells.has(cell.id) ? '#f0b76b' : '#325a57'} strokeWidth={reserveCells.has(cell.id) ? 2 : .5}>
             <title>{cell.id} · {number(colors.get(cell.id))} {metric === 'density' ? 'kg/km²' : 'kg'}</title>
           </path>)}
-          {map.value?.geometries.map(geometry => <polyline key={geometry.id} points={pathFor(geometry.coordinates)}
-            fill="none" stroke={geometry.id === net?.geometryId ? '#fff289' : '#e3ba89'} strokeWidth={geometry.id === net?.geometryId ? 4 : 2} />)}
           {villages.map(village => { const [x, y] = xy(village.coordinates); return <g key={village.name}>
             <circle cx={x} cy={y} r={2.8} fill="#e1e6d2" /><text x={x + 5} y={y - 5}>{village.name}</text>
           </g>; })}
@@ -184,9 +226,13 @@ export function GuiersExperimentReader({ manifest }: { manifest: ExperimentManif
             const [x, y] = xy(site.coordinates); return <g key={site.id}><circle cx={x} cy={y} r={4} fill="#fbd27a" />
               <text x={x - 8} y={y + 24} textAnchor="end">{site.name} ({site.id})</text></g>;
           })}
-          {[...points.entries()].map(([key, { position, count }]) => { const [x, y] = xy(position); return <circle key={key} cx={x} cy={y}
-            r={Math.min(11, 3 + Math.log2(count))} fill="#e8f7fb" stroke="#254e5a"><title>{count} pirogue(s)</title></circle>; })}
-          {selectedPosition && (() => { const [x, y] = xy(selectedPosition); return <circle cx={x} cy={y} r={9} fill="#ffbf49" stroke="#11272b" />; })()}
+          {map.value?.ports?.map(port => {
+            const [x, y] = xy(port.coordinates);
+            return <g key={port.id}><rect x={x - 3} y={y - 3} width={6} height={6} fill="#9fe1ff" />
+              <text x={x + 9} y={y + 16}>{port.name}</text></g>;
+          })}
+          <FleetMapLayer boats={boats} nets={nets} project={xy} unit={unit} controller={fleetMap}
+            selectedBoat={boats[boatIndex]?.id} selectedNet={selectedNet} onBoat={selectBoat} onNet={selectNet} />
         </svg>
         <p className={styles.muted}>Teintes bleu-vert · {metric === 'density' ? 'densité' : 'biomasse'} de 0 à {number(maximum)}
           {' '}{metric === 'density' ? 'kg/km²' : 'kg'} à la date observée.
@@ -223,20 +269,21 @@ export function GuiersExperimentReader({ manifest }: { manifest: ExperimentManif
         <p className={styles.muted}>{map.value?.fleet.boats.length ?? 0} pirogues archivées · jusqu’à 50 résultats par recherche.</p>
         {boat.error && <p role="alert">{boat.error}</p>}
         {boat.value && <div aria-label="Fiche de la pirogue">
-          <p>{boat.value.boat.id} · {boat.value.boat.ownerId} · {number(boat.value.boat.distanceKm)} km ·
+          <p>{boat.value.boat.id} · {boat.value.boat.ownerId} · {boats[boatIndex]?.phase} · {number(boat.value.boat.distanceKm)} km ·
             effort {number(boat.value.boat.cumulativeKmHours)} / {number(boat.value.pressure?.effectiveKmHours ?? boat.value.boat.cumulativeKmHours)} km·h ·
-            récupéré {number(boat.value.stockKg?.[index])} kg</p>
+            récupéré {number(boat.value.stockKg?.[scienceDates?.findLastIndex(date => date <= day) ?? 0])} kg</p>
+          {equipped && <p>{equipped.startSite} → {equipped.returnSite} · {number(equipped.speedKmh)} km/h</p>}
           <label>Filet <select value={selectedNet} onChange={event => setSelectedNet(event.currentTarget.value)}>
-            <option value="">Tous</option>{boat.value.nets.map(item => <option key={item.id}>{item.id}</option>)}</select></label>
-          {net && <p>{net.id} · {net.geometryId} · {number(net.immersionHours)} h d’immersion ·
-            état à la date {net.events.findLast(event => event.day <= day)?.after ?? 'undeployed'}</p>}
+            <option value="">Tous</option>{owned.map(item => <option key={item.id} value={item.id}>
+              {item.id} · {fleetNetPhase[item.phase]}</option>)}</select></label>
+          {gear && <p>{gear.id} · {fleetNetPhase[gear.phase]}</p>}
           <div className={styles.list}><table><thead><tr><th>Jour</th><th>Opération</th><th>Filet</th><th>Transfert (kg)</th></tr></thead>
-            <tbody>{boat.value.nets.filter(net => !selectedNet || net.id === selectedNet)
+            <tbody>{boat.value.nets.filter(net => matchesNet(net.id))
               .flatMap(net => net.events).sort((a, b) => a.day - b.day).map(event =>
                 <tr key={event.tripId}><td>{number(event.day)}</td><td>{event.kind}</td><td>{event.netId}</td>
                   <td>{number(boat.value?.transfers?.find(row => row.operationId === event.tripId)?.quantityKg)}</td></tr>)}</tbody></table></div>
           <details><summary>Dates de navigation et émissions du moteur</summary>
-            {boat.value.boat.trips.filter(trip => !selectedNet || selectedNet === trip.netId).map(trip =>
+            {boat.value.boat.trips.filter(trip => matchesNet(trip.netId)).map(trip =>
               <details key={trip.tripId}><summary>{trip.tripId} · {trip.operation} · j {number(trip.startDay)} → {number(trip.finishDay)}</summary>
                 <div className={styles.list}><table><thead><tr><th>Jour</th><th>Événement</th><th>Nœud</th><th>ID du moteur</th></tr></thead>
                   <tbody>{trip.events.map((event, i) => <tr key={i}><td>{number(event.day)}</td><td>{event.kind}</td><td>{event.nodeId}</td>

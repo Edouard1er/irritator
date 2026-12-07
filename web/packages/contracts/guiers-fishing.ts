@@ -44,6 +44,8 @@ export interface FishingTrip {
   roundTrip: boolean;
   /** Optional landing site of a returning trip. Historical trips return to origin. */
   returnSite?: string;
+  /** Optional embarkation waypoint on the outward leg of a deployment. */
+  boardingSite?: string;
 }
 
 export interface FishingBoat {
