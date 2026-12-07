@@ -1,5 +1,8 @@
 #pragma once
 
+#include <iomanip>
+#include <ostream>
+
 #include <bit>
 #include "guiers-recovery.hpp"
 #include "guiers-budget.hpp"
@@ -45,9 +48,24 @@ struct configuration {
     std::optional<unsigned> observation_probe_cell;
     bool band_diagnostics = false;
 
+    bool isolated_populations() const
+    {
+        return !interactive && edges.empty() && shares.empty();
+    }
+
+    std::size_t growing_populations() const
+    {
+        return static_cast<std::size_t>(std::ranges::count_if(cells, [](const auto& cell) { return cell.growth != 0.; }));
+    }
+
     unsigned model_budget() const
     {
-        const auto growing = std::ranges::count_if(cells, [](const auto& cell) { return cell.growth != 0.; });
+        const auto growing = growing_populations();
+        if (isolated_populations()) {
+            // A stock and its density gain, plus the nine logistic operators
+            // and its derivative sum for each growing population.
+            return static_cast<unsigned>(2 * cells.size() + 10 * growing);
+        }
         unsigned pressure_models = 0;
         for (const auto& schedule : pressure)
             if (schedule.size() > 1) pressure_models += static_cast<unsigned>(schedule.size()) + 1;
@@ -55,6 +73,16 @@ struct configuration {
             if (!pressure.empty() && pressure[share.cell].size() > 1) ++pressure_models;
         if (interactive) pressure_models += static_cast<unsigned>(4 * cells.size() + shares.size());
         return static_cast<unsigned>(3 * cells.size() + 5 * edges.size() + 7 * shares.size() + 10 * growing) + pressure_models;
+    }
+
+    std::size_t connection_budget(unsigned model_slots) const
+    {
+        if (isolated_populations()) {
+            // One stock-to-density link, eleven internal logistic links, and
+            // the two links carrying reaction through the derivative to stock.
+            return cells.size() + 13 * growing_populations();
+        }
+        return 3 * std::size_t(model_slots);
     }
 };
 
@@ -298,6 +326,13 @@ public:
         const auto extra = m_extra < m_config.observation_days.size()
             ? m_config.observation_days[m_extra] : std::numeric_limits<double>::infinity();
         return std::min(next_grid_sample(), extra);
+    }
+
+    void report_progress(std::ostream& out, double date, unsigned same_date_steps) const
+    {
+        out << "day=" << std::setprecision(std::numeric_limits<double>::max_digits10) << date
+            << " steps=" << steps << " transitions=" << transitions << " messages=" << messages
+            << " microsteps=" << same_date_steps;
     }
 
     void step()

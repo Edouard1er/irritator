@@ -23,3 +23,7 @@ export interface EcologicalSelection {
     { kind: 'fick-grid-normal'; diffusivityKm2PerDay: number };
   quantumDensityKgKm2: number;
 }
+
+export interface EcologicalCatalogEntry extends EcologicalReferenceIdentity {
+  minimumPopulationM2: number;
+}

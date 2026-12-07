@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { type EcologyRequest, type EcologyResult } from '../../../../packages/contracts/guiers-ecology';
 import { coupledCellColumns } from '../../../../packages/contracts/guiers-coupled';
-import type { EcologicalReferenceIdentity } from '../../../../packages/contracts/guiers-resolution';
+import type { EcologicalCatalogEntry, EcologicalReferenceIdentity } from '../../../../packages/contracts/guiers-resolution';
 import type { ExperimentEntry, ScenarioInput } from '../../../../packages/contracts/guiers-experiments';
 import sites from '../../../../packages/contracts/guiers-navigation.json';
 import styles from './guiers-resolution.module.css';
@@ -50,7 +50,34 @@ function prepareMap(features: Feature[]) {
     south = Math.min(south, minY); north = Math.max(north, maxY);
     return { id: feature.id ?? feature.properties.node_id ?? '', path, minX, maxX, minY, maxY };
   });
-  return { cells, west, east, south, north };
+  const divisions = Math.ceil(Math.sqrt(cells.length));
+  const grid = new Map<number, number[]>();
+  const bin = (value: number, min: number, max: number) =>
+    Math.min(divisions - 1, Math.max(0, Math.floor((value - min) / (max - min) * divisions)));
+  const xBin = (x: number) => bin(x, west, east);
+  const yBin = (y: number) => bin(y, south, north);
+  cells.forEach((cell, index) => {
+    for (let y = yBin(cell.minY); y <= yBin(cell.maxY); y++) {
+      for (let x = xBin(cell.minX); x <= xBin(cell.maxX); x++) {
+        const bucket = y * divisions + x;
+        const indices = grid.get(bucket);
+        if (indices) indices.push(index);
+        else grid.set(bucket, [index]);
+      }
+    }
+  });
+  function inBounds(minX: number, minY: number, maxX: number, maxY: number) {
+    if (minX <= west && minY <= south && maxX >= east && maxY >= north) return cells;
+    if (maxX < west || minX > east || maxY < south || minY > north) return [];
+    const candidates = new Set<number>();
+    for (let y = yBin(minY); y <= yBin(maxY); y++) {
+      for (let x = xBin(minX); x <= xBin(maxX); x++) {
+        for (const index of grid.get(y * divisions + x) ?? []) candidates.add(index);
+      }
+    }
+    return [...candidates].sort((a, b) => a - b).map(index => cells[index]!);
+  }
+  return { inBounds, west, east, south, north };
 }
 
 function MapView({ features, densities, ceiling, selected, onSelect, markers }: {
@@ -78,14 +105,18 @@ function MapView({ features, densities, ceiling, selected, onSelect, markers }: 
     const target = canvas.current;
     if (!target || !geometry || !scale) return;
     const pixelRatio = window.devicePixelRatio;
-    target.width = Math.round(size.width * pixelRatio);
-    target.height = Math.round(size.height * pixelRatio);
+    const width = Math.round(size.width * pixelRatio), height = Math.round(size.height * pixelRatio);
+    if (target.width !== width) target.width = width;
+    if (target.height !== height) target.height = height;
     const ctx = target.getContext('2d');
     if (!ctx) return;
+    ctx.resetTransform();
+    ctx.clearRect(0, 0, width, height);
     ctx.setTransform(scale * pixelRatio, 0, 0, scale * pixelRatio, tx * pixelRatio, ty * pixelRatio);
     ctx.lineWidth = .65 / scale;
     ctx.strokeStyle = '#204f552d';
-    for (const cell of geometry.cells) {
+    const visible = geometry.inBounds(-tx / scale, -ty / scale, (size.width - tx) / scale, (size.height - ty) / scale);
+    for (const cell of visible) {
       if (cell.maxX * scale + tx < 0 || cell.minX * scale + tx > size.width ||
           cell.maxY * scale + ty < 0 || cell.minY * scale + ty > size.height) continue;
       const bin = Math.floor((densities.get(cell.id) ?? 0) / ceiling * colors.length);
@@ -151,7 +182,7 @@ function MapView({ features, densities, ceiling, selected, onSelect, markers }: 
         if (!ctx) return;
         ctx.save();
         ctx.resetTransform();
-        const hit = geometry.cells.find(cell => x >= cell.minX && x <= cell.maxX && y >= cell.minY && y <= cell.maxY &&
+        const hit = geometry.inBounds(x, y, x, y).find(cell => x >= cell.minX && x <= cell.maxX && y >= cell.minY && y <= cell.maxY &&
           ctx.isPointInPath(cell.path, x, y, 'evenodd'));
         ctx.restore();
         if (hit) onSelect(hit.id);
@@ -164,7 +195,7 @@ function MapView({ features, densities, ceiling, selected, onSelect, markers }: 
 type Run = { reference: EcologicalReferenceIdentity; result: EcologyResult };
 type ArchivedRun = { manifest: ExperimentEntry['manifest']; input: ScenarioInput };
 export function GuiersResolution({ initialReference, initialArchives }: { initialReference: string; initialArchives: string }) {
-  const [catalog, setCatalog] = useState<EcologicalReferenceIdentity[]>([]);
+  const [catalog, setCatalog] = useState<EcologicalCatalogEntry[]>([]);
   const [id, setId] = useState(initialReference);
   const [map, setMap] = useState<{ id: string; features: Feature[] }>();
   const [runs, setRuns] = useState<Run[]>([]);
@@ -187,7 +218,7 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
   const run = runs.find(row => row.reference.id === reference?.id);
   const features = map?.id === reference?.id ? map?.features ?? [] : [];
   useEffect(() => {
-    void getJson<EcologicalReferenceIdentity[]>(prefix + '/references').then(setCatalog).catch(e => setError(e.message));
+    void getJson<EcologicalCatalogEntry[]>(prefix + '/references').then(setCatalog).catch(e => setError(e.message));
   }, []);
   useEffect(() => {
     if (!archiveQuery.trim()) { setArchives([]); return; }
@@ -282,7 +313,7 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
         {catalog.map(row => <option key={row.id} value={row.id}>{row.id} · {number.format(row.resolutionM)} m</option>)}
       </select></label>
       {reference && <p>{number.format(reference.areaKm2)} km² · {number.format(reference.populationCount)} populations · {
-        number.format(reference.interfaceCount)} interfaces · {number.format(reference.components)} composantes</p>}
+        number.format(reference.interfaceCount)} interfaces · plus petite population {number.format(reference.minimumPopulationM2)} m²</p>}
       <label><input type="checkbox" checked={showPorts} onChange={e => setShowPorts(e.target.checked)} /> Ports d’atelier</label>
       <label><input type="checkbox" checked={showVillages} onChange={e => setShowVillages(e.target.checked)} /> Villages indicatifs</label>
     </div>
@@ -358,18 +389,27 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
         <button>Comparer les archives</button>
       </form>
       {!!archives.length && <table aria-label="Résultats archivés"><thead><tr>
-        {['Référentiel', 'Pirogues', 'Horizon (j)', 'Initial (kg)', 'Libre (kg)', 'Capturé (kg)', 'Effort (km·h)',
-          'Résidu max. (kg)'].map(title => <th key={title}>{title}</th>)}</tr></thead>
+        {['Référentiel', 'Diffusion', 'Quantum (kg/km²)', 'Pirogues', 'Horizon (j)', 'Initial (kg)', 'Libre (kg)', 'Densité (kg/km²)',
+          'Capturé (kg)', 'Effort effectif (km·h)', 'CPUE (kg/km·h)', 'Résidu max. (kg)'].map(title => <th key={title}>{title}</th>)}</tr></thead>
         <tbody>{archives.map(({ manifest, input }) => {
           const { summary } = manifest;
-          const values = [summary.boats, summary.horizonDays,
+          const selection = input.target.mode === 'ecology' ? input.target.reference : undefined;
+          const diffusion = selection?.diffusion;
+          const diffusionLabel = diffusion?.kind === 'fick-grid-normal' ? `Fick ${number.format(diffusion.diffusivityKm2PerDay)} km²/j` :
+            diffusion?.kind === 'historical-length' ? `Historique × ${number.format(diffusion.factor)}` : '—';
+          const area = manifest.provenance.ecologicalReference?.areaKm2 ?? catalog.find(row => row.id === 'H-1000')?.areaKm2;
+          const values = [selection?.quantumDensityKgKm2, summary.boats, summary.horizonDays,
             input.target.mode === 'ecology' ? input.target.ecology.biomassKg : undefined,
-            summary.biomassKg, summary.catchesKg, summary.nominalKmHours, summary.maxResidualKg];
-          return <tr key={manifest.id}><th>{manifest.provenance.ecologicalReference?.id ?? 'H historique'}</th>
+            summary.biomassKg, summary.biomassKg !== undefined && area ? summary.biomassKg / area : undefined,
+            summary.catchesKg, summary.effectiveKmHours,
+            summary.catchesKg !== undefined && summary.effectiveKmHours ? summary.catchesKg / summary.effectiveKmHours : undefined,
+            summary.maxResidualKg];
+          return <tr key={manifest.id}><th>{manifest.provenance.ecologicalReference?.id ?? 'H historique'}</th><td>{diffusionLabel}</td>
             {values.map((value, index) => <td key={index}>{value === undefined ? '—' : number.format(value)}</td>)}</tr>;
         })}</tbody></table>}
       {reference && <details><summary>Provenance du référentiel</summary>
         <p>{reference.source} · {reference.metricCrs} · Version {reference.version}</p>
+        <p>{number.format(reference.components)} composantes · populations intégrales · prélèvement par longueur de filet.</p>
         <p>Géométrie <code>{reference.geometrySha256}</code></p><p>Graphe <code>{reference.graphSha256}</code></p>
         <p>Diffusion <code>{reference.diffusionSha256}</code></p><p>Navigation <code>{reference.navigationId}</code></p>
       </details>}

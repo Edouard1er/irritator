@@ -8,7 +8,7 @@ param(
     [string]$Runner,
     [string]$Node,
     [string]$SessionInterne,
-    [ValidateSet('11d1', '11e', '11f', '11g', '11g-1', '11g-2', '11h')][string]$Increment = '11d1'
+    [ValidateSet('11d1', '11e', '11f', '11g', '11g-1', '11g-2', '11h', '11h-1')][string]$Increment = '11d1'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,8 +20,10 @@ $verifyScript = "verifier-$suffix.mjs"
 $sessions = Join-Path $delivery 'sessions'
 $null = New-Item -ItemType Directory -Force -Path $sessions
 $reference = Join-Path $sessions "port-$PortWeb.json"
-$interactive = $Increment -in @('11g', '11g-1', '11g-2', '11h')
+$multiresolution = $Increment -in @('11h', '11h-1')
+$interactive = $multiresolution -or $Increment -in @('11g', '11g-1', '11g-2')
 $page = switch ($Increment) {
+    '11h-1' { '/guiers-natif?resolution=H-250#comparaison' }
     '11h' { '/guiers-natif?resolution=H-500' }
     '11g-2' { '/guiers-natif?interactive=1' }
     '11g' { '/guiers-natif?interactive=1' }
@@ -52,7 +54,10 @@ function Stop-Session {
 
 if ($Arreter -or $Redemarrer) { Stop-Session }
 if ($Arreter) { return }
-if (!$Runner) { $Runner = Join-Path $delivery 'runner-livraison/irritator-runner.exe' }
+if (!$Runner) {
+    $folder = if ($Increment -eq '11h-1') { 'runner-final' } else { 'runner-livraison' }
+    $Runner = Join-Path $delivery "$folder/irritator-runner.exe"
+}
 $Runner = (Resolve-Path -LiteralPath $Runner).Path
 if (!$Node) {
     $candidate = (Get-Command node.exe -ErrorAction SilentlyContinue).Source
@@ -102,14 +107,20 @@ function Set-AtelierBudget {
         $env:GUIERS_INTERACTIVE_LOCAL = '1'
         $env:GUIERS_INTERACTIVE_WEB_ORIGIN = "http://127.0.0.1:$PortWeb"
     }
-    if ($Increment -eq '11h') {
-        if (!$env:GUIERS_REFERENTIALS_DIR) { $env:GUIERS_REFERENTIALS_DIR = Join-Path $delivery 'referentiels' }
+    if ($multiresolution) {
+        if (!$env:GUIERS_REFERENTIALS_DIR) {
+            $env:GUIERS_REFERENTIALS_DIR = Join-Path $root 'build-atelier-11h/referentiels'
+        }
         $env:GUIERS_HISTORICAL_MAP = Join-Path $root 'web/apps/frontend/public/geography/guiers-native-parts.geojson'
         $settings.CONTRIBUTIONS = '120000'
         $settings.OBSERVATION_VALUES = '8000000'
         $settings.PHYSICAL_STEPS = '20000000'
         $settings.END_DAY = '365'
         $settings.ECOLOGY_END_DAY = '365'
+    }
+    if ($Increment -eq '11h-1') {
+        $env:GUIERS_11H1_FINE_ARCHIVE = '1'
+        $settings.PHYSICAL_STEPS = '100000000'
     }
     foreach ($name in $settings.Keys) {
         $variable = "GUIERS_$name"
@@ -187,17 +198,19 @@ if ($Increment -eq '11f') {
     Write-Host "Données : $data"
     Write-Host "Témoin : $($witness.id) · session d’atelier $($witness.sessionId)"
 }
-if ($interactive -and $Increment -ne '11h') {
+if ($interactive -and !$multiresolution) {
     $witness = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
     Write-Host "Témoin interactif : $($witness.id) · runner SHA-256 $($witness.runnerSha256)"
 }
-if ($Increment -eq '11h') {
+if ($multiresolution) {
     $witness = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
     Write-Host "Témoins natifs : $($witness.runs.id -join ', ') · runner SHA-256 $($witness.runnerSha256)"
 }
 Write-Host "Arrêt : ./scripts/guiers/$entryPoint -Arreter -PortWeb $PortWeb"
 Write-Host "Redémarrage : ./scripts/guiers/$entryPoint -Redemarrer -PortWeb $PortWeb -PortApi $PortApi"
 if (!$SansNavigateur) {
-    $destination = if ($Increment -in @('11g-1', '11g-2')) { "$($ready.web)&session=$($witness.id)" } else { $ready.web }
+    $destination = if ($Increment -in @('11g-1', '11g-2')) { "$($ready.web)&session=$($witness.id)" }
+        elseif ($Increment -eq '11h-1') { $ready.web.Replace('#comparaison', "&archives=$($witness.runs[0].id)#comparaison") }
+        else { $ready.web }
     Start-Process $destination
 }

@@ -388,8 +388,21 @@ int main(int argc,char** argv) {
         const bool mobility = command == "--guiers-mobility" || fishing || interactive;
         if (generic || mobility || command == "--graph6d-configured") {
             const bool guarded = mobility && std::getenv("GUIERS_PROCESS_MEMORY_BYTES");
-            if (guarded && !limit_guiers_process_memory(guiers_budget::read("GUIERS_PROCESS_MEMORY_BYTES", 0, 1536 * 1024 * 1024)))
-                fail("MEMORY_LIMIT", "Cannot establish the requested Guiers process memory budget");
+            if (guarded) {
+                const auto* experiment = std::getenv("GUIERS_MEMORY_EXPERIMENT");
+                const bool h50 = coupled && experiment && std::string_view(experiment) == "H1-06";
+                const auto historic = 1536U * 1024 * 1024;
+                const auto experimental = 2048U * 1024 * 1024;
+                const auto budget = guiers_budget::read("GUIERS_PROCESS_MEMORY_BYTES", 0, h50 ? experimental : historic);
+                if (budget > historic) {
+                    const auto available = guiers_h50_memory_available();
+                    if (budget != experimental || budget > available)
+                        fail("MEMORY_LIMIT", guiers_budget::exceeded("available memory and commit for H1-06", budget,
+                            available, "GUIERS_PROCESS_MEMORY_BYTES"));
+                }
+                if (!limit_guiers_process_memory(budget))
+                    fail("MEMORY_LIMIT", "Cannot establish the requested Guiers process memory budget");
+            }
             const auto input_limit = mobility ? (guarded ? guiers_budget::read("GUIERS_NATIVE_BYTES", 512 * 1024, 32 * 1024 * 1024) : 512 * 1024) :
                 generic ? 192 * 1024 : 4096;
             if (interactive) {

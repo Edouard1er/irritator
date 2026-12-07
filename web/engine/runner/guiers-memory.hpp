@@ -34,3 +34,20 @@ inline bool limit_guiers_process_memory(unsigned bytes)
     return setrlimit(RLIMIT_AS, &limit) == 0;
 #endif
 }
+
+// H1-06 reproduces the original H-50 load at the explicitly requested 2 GiB
+// experimental level. Keep a separate 2 GiB margin for the rest of the host.
+inline std::size_t guiers_h50_memory_available()
+{
+#ifdef _WIN32
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    if (GlobalMemoryStatusEx(&memory)) {
+        constexpr std::size_t reserve = 2ULL * 1024 * 1024 * 1024;
+        const auto free = memory.ullAvailPhys < memory.ullAvailPageFile
+            ? memory.ullAvailPhys : memory.ullAvailPageFile;
+        if (free > reserve) return static_cast<std::size_t>(free - reserve);
+    }
+#endif
+    return 0;
+}

@@ -7,7 +7,7 @@ import { ApiError } from '../../../../packages/contracts/index.js';
 import type { CoupledEdge } from '../../../../packages/contracts/guiers-coupled.js';
 import type { InitialPopulation } from '../../../../packages/contracts/guiers-ecology.js';
 import type { NetGeometry } from '../../../../packages/contracts/guiers-fishing.js';
-import type { EcologicalReferenceIdentity, EcologicalSelection } from '../../../../packages/contracts/guiers-resolution.js';
+import type { EcologicalCatalogEntry, EcologicalReferenceIdentity, EcologicalSelection } from '../../../../packages/contracts/guiers-resolution.js';
 import { fishingCatalog } from './guiers-fishing.js';
 
 type ProfileEdge = CoupledEdge & { conductancePerDiffusivity: number };
@@ -85,9 +85,11 @@ if (bundleRoot) for (const entry of readdirSync(bundleRoot, { withFileTypes: tru
   references.set(manifest.id, { manifest, cells, edges, nets, map: join(folder, 'map.geojson') });
 }
 
-export function listEcologicalReferences() {
-  return [...references.values()].map(({ manifest }) => manifest).sort((a, b) => b.resolutionM - a.resolutionM);
-}
+const catalog: EcologicalCatalogEntry[] = [...references.values()].map(({ manifest, cells }) => ({
+  ...manifest, minimumPopulationM2: cells.reduce((min, cell) => Math.min(min, cell.areaKm2), Infinity) * 1e6,
+})).sort((a, b) => b.resolutionM - a.resolutionM);
+
+export function listEcologicalReferences() { return catalog; }
 
 export function ecologicalReference(id = 'H-1000') {
   const value = references.get(id);

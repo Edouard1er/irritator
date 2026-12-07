@@ -86,7 +86,7 @@ def integrate(ecology, dates, events, net_count, step_factor, *, unweighted_dens
     return result, area, a, b, conductance, net, cell, intensity
 
 
-def check(request, native, *, step_factor=.20):
+def check(request, native, *, step_factor=.20, integrator=integrate):
     data = native['coupled']
     dates = np.asarray(data['dates'])
     events = operations(request)
@@ -99,8 +99,8 @@ def check(request, native, *, step_factor=.20):
     if not boundaries.issubset(dates):
         raise ValueError('Date réglementaire absente de la collecte.')
     args = request['ecology'], dates, events, request['netCount']
-    fine, area, a, b, g, net, cell, intensity = integrate(*args, step_factor)
-    coarse = integrate(*args, 2 * step_factor)[0]
+    fine, area, a, b, g, net, cell, intensity = integrator(*args, step_factor)
+    coarse = integrator(*args, 2 * step_factor)[0]
     density, production, integral = fine.transpose(1, 0, 2)
     flux = g * (density[:, a] - density[:, b])
     cells = np.asarray(data['cells']).reshape(len(dates), len(area), 6)
@@ -138,10 +138,11 @@ def check(request, native, *, step_factor=.20):
             postings[index] = expected
     errors = dict(density=maximum(cells[:, :, 1] - density), stock=maximum(cells[:, :, 0] - density * area),
                   rms=maximum(np.sqrt(np.average((cells[:, :, 1] - density) ** 2, weights=area, axis=1))),
+                  rmsUnweighted=maximum(np.sqrt(np.mean((cells[:, :, 1] - density) ** 2, axis=1))),
                   flux=maximum(np.asarray(data['flux']).reshape(flux.shape) - flux),
                   capture_rate=maximum_rate, captures=maximum_capture, totalCaptures=maximum_total, transfers=maximum_transfer,
                   oracleConvergence=maximum(coarse - fine))
-    limits = dict(density=.01, stock=.01, rms=.003, flux=.001, capture_rate=.001, captures=.01,
+    limits = dict(density=.01, stock=.01, rms=.003, rmsUnweighted=.003, flux=.001, capture_rate=.001, captures=.01,
                   totalCaptures=.01, transfers=.01, oracleConvergence=1e-4)
     if 'productionKg' in data:
         errors['production'] = maximum(np.asarray(data['productionKg']).reshape(production.shape) - production)

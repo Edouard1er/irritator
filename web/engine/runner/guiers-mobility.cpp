@@ -4,6 +4,7 @@
 #include <rapidjson/writer.h>
 
 #include <chrono>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <optional>
@@ -869,6 +870,13 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
                        guiers_interactive::channel* interactive)
 {
     const auto started = clock_type::now();
+    const auto progress_interval = coupled && !interactive
+        ? guiers_budget::read("GUIERS_PROGRESS_STEPS", 0, std::numeric_limits<unsigned>::max()) : 0;
+    const auto report_phase = [&](const char* name) {
+        if (progress_interval)
+            std::cerr << "guiers phase=" << name << " elapsedMs=" << milliseconds(clock_type::now() - started) << '\n';
+    };
+    report_phase("configuration");
     const auto day_budget = capacity("GUIERS_END_DAY", 100, 365);
     const double end = number(request, "endDay", 1e-6, day_budget);
     const bool adaptive = request.HasMember("spatialChoice") && adaptive_mode(request["spatialChoice"]);
@@ -989,9 +997,17 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
     irt::simulation_reserve_definition reserve;
     if (fishing) reserve.hsms = static_cast<int>(nets);
     irt::simulation sim{reserve};
-    if (!sim.grow_models_to(count + nets + added_models + recovery_models + economic_models + decision_models) ||
-        !sim.grow_connections_to(count + nets + 3 * added_models + recovery_links + economic_links + decision_links))
-        throw run_error("MEMORY_LIMIT", "Reserve mobility models and links");
+    const auto model_slots = count + nets + added_models + recovery_models + economic_models + decision_models;
+    const auto connection_slots = count + nets + config.connection_budget(added_models) + recovery_links + economic_links + decision_links;
+    if (progress_interval)
+        std::cerr << "guiers modelSlots=" << model_slots << " connectionSlots=" << connection_slots << '\n';
+    report_phase("reserve-models");
+    if (!sim.grow_models_to(model_slots))
+        throw run_error("MEMORY_LIMIT", "Reserve " + std::to_string(model_slots) + " mobility model slots");
+    report_phase("reserve-connections");
+    if (!sim.grow_connections_to(connection_slots))
+        throw run_error("MEMORY_LIMIT", "Reserve " + std::to_string(connection_slots) + " mobility connection slots");
+    report_phase("navigation-graph");
     const auto engine_end = interactive ? static_cast<double>(day_budget) : end;
     sim.limits.set_bound(0., std::nextafter(engine_end, std::numeric_limits<double>::infinity()));
     std::map<irt::model_id, std::pair<unsigned, unsigned>> watches;
@@ -1039,6 +1055,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
     const bool model_selection = spatial && spatial->selection.has_value();
     const bool trace_phases = interactions || model_selection;
     const auto before_graph = trace_phases ? clock_type::now() : clock_type::time_point{};
+    report_phase("ecological-graph");
     if (coupled) ecology.emplace(sim, config, engine_end, net_ids);
     const auto graph_construction_ms = trace_phases ? milliseconds(clock_type::now() - before_graph) : 0.;
     std::optional<guiers_departure::decisions> decisions;
@@ -1112,6 +1129,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
         accounts->reserve_runtime(static_cast<unsigned>(recovery_models + decision_models));
     }
     const auto construction_ms = milliseconds(clock_type::now() - started);
+    report_phase("initialize");
     const auto before_initialization = clock_type::now();
     std::optional<guiers_checkpoint::dump> checkpoint;
     if (interactive && guiers_interactive::text(interactive->command, "type") == "restoreSnapshot") {
@@ -1121,6 +1139,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
         require_native(sim.initialize(), "INITIALIZATION_ERROR", "Initialize mobility fleet");
     }
     const auto initialization_ms = milliseconds(clock_type::now() - before_initialization);
+    report_phase("observers");
     if (ecology) ecology->start();
     if (accounts) accounts->start();
     if (decisions) decisions->start();
@@ -1138,6 +1157,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
     clock_type::duration collection{};
     clock_type::duration execution{}, protocol_collection{};
     const auto loop_start = clock_type::now();
+    report_phase("advance");
     const auto max_steps = capacity("GUIERS_PHYSICAL_STEPS", 500'000,
                                     std::numeric_limits<unsigned>::max());
     std::vector<unsigned> emitted_stages(fleet.size(), 0);
@@ -1199,6 +1219,11 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
         if (ecology) {
             const auto before_protocol = conditional ? clock_type::now() : clock_type::time_point{};
             ecology->step();
+            if (progress_interval && ecology->steps % progress_interval == 0) {
+                std::cerr << "guiers elapsedMs=" << milliseconds(clock_type::now() - started) << ' ';
+                ecology->report_progress(std::cerr, sim.current_time(), same_date_steps);
+                std::cerr << '\n';
+            }
             if (accounts) {
                 if (decisions) decisions->step(same_date_steps, resolve);
                 if (choices)
@@ -1228,6 +1253,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
             net_emissions, native_clock, engine_end, advance, started, checkpoint ? &*checkpoint : nullptr);
     }
     advance(end, std::numeric_limits<unsigned>::max());
+    report_phase("finalize");
     const auto loop_ms = milliseconds(clock_type::now() - loop_start);
     auto expected_emissions = count;
     auto expected_net_emissions = fleet.size();
@@ -1283,6 +1309,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
     });
 
     const auto serialization_start = clock_type::now();
+    report_phase("serialize");
     guiers_output_stream output;
     rapidjson::Writer<guiers_output_stream> writer(output);
     writer.StartObject();
@@ -1346,6 +1373,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
     writer.EndObject();
     output.Put('\n');
     output.Flush();
+    report_phase("release");
     return 0;
 }
 
