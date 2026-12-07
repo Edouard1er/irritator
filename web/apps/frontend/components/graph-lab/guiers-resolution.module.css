@@ -32,3 +32,7 @@
 .comparison th:first-child { text-align: left; }
 .comparison details { margin-top: .8rem; overflow-wrap: anywhere; }
 .error { color: #8d2722; background: #fcece8; padding: .7rem; margin-bottom: 1rem; border-radius: .5rem; }
+.engine { display: flex; align-items: baseline; flex-wrap: wrap; gap: .35rem 1rem; margin-bottom: .8rem; }
+.engine summary { cursor: pointer; color: #145b62; }
+.engine a { text-decoration: underline; }
+.engine ul { list-style: none; margin: .4rem 0; }

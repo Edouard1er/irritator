@@ -1,0 +1,32 @@
+{
+  "kind": "irritator.guiers.ports",
+  "version": 1,
+  "target": {
+    "hydroSha256": "787f3c25e836c2dc773ab92d6e352fad71db01b0d77e1f2b16736f3e6a4f50ce",
+    "partsSha256": "cb78bf45ff3d7d483679581a6f550ea2d91c329a7b00a94f748c67311d0f70c9",
+    "pureSha256": "af5451267ef4ec8b83a89b3d3e5fc1a7b081f347883c0fa4342aaf7201331f42"
+  },
+  "displayCrs": "EPSG:4326",
+  "ports": [
+    {
+      "id": "P-e9604a1e-ee38-4132-9dec-53ee8f80bf9b",
+      "name": "Port candidat · démo Mbane",
+      "type": "landing",
+      "status": "candidate",
+      "source": "workshop",
+      "evidence": "",
+      "village": {
+        "id": "villages:fixture-8b-sig-v1:004",
+        "packageSha256": "061fc7c1393d96f385834cc08bb3d9788a4bdd0921e87b3dbd3da0b261e66895"
+      },
+      "coordinates": [
+        -15.851855211045743,
+        16.097029874737842
+      ],
+      "precisionM": null,
+      "accessSiteId": null,
+      "createdAt": "2026-12-07T19:59:38.090Z",
+      "updatedAt": "2026-12-07T19:59:38.594Z"
+    }
+  ]
+}

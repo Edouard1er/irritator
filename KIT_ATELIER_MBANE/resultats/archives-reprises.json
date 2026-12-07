@@ -1,0 +1,99 @@
+[
+  {
+    "sourceId": "c4713bfe-82d7-4520-8f53-4300c315e146",
+    "id": "c4713bfe-82d7-4520-8f53-4300c315e146",
+    "title": "11H · H-100 · 100 pirogues · 3 cycles",
+    "summary": {
+      "campaignId": "b100-c3",
+      "horizonDays": 7,
+      "boats": 100,
+      "cycles": 300,
+      "mechanisms": [
+        "growth",
+        "diffusion",
+        "fishing"
+      ],
+      "reserves": [],
+      "nominalKmHours": 14400,
+      "effectiveKmHours": 14400,
+      "observations": 17,
+      "biomassKg": 6013.473421857163,
+      "catchesKg": 32.501022297585315,
+      "maxResidualKg": 9.517862054053694e-10
+    },
+    "reference": "H-100",
+    "verification": {
+      "status": "verified",
+      "manifestSha256": "da9af0c08f5951320034189e037484f51e3f81e728ece43691230155348f6f35",
+      "objects": 112
+    }
+  },
+  {
+    "sourceId": "5470ab65-87e8-4683-b387-dc722a46e7a1",
+    "id": "5470ab65-87e8-4683-b387-dc722a46e7a1",
+    "title": "11F · 306 pirogues, trois cycles, navettes et relèves",
+    "summary": {
+      "campaignId": "b306-c3",
+      "horizonDays": 7,
+      "boats": 306,
+      "cycles": 918,
+      "mechanisms": [
+        "growth",
+        "diffusion",
+        "fishing"
+      ],
+      "reserves": [
+        {
+          "id": "R1",
+          "policy": "fishing",
+          "coefficient": 0.25
+        }
+      ],
+      "nominalKmHours": 44064,
+      "effectiveKmHours": 15666.510876597971,
+      "observations": 19,
+      "biomassKg": 5896.167585982595,
+      "catchesKg": 16.25012365396956,
+      "maxResidualKg": 7.275957614183426e-12
+    },
+    "verification": {
+      "status": "verified",
+      "manifestSha256": "6784b63d07b24f1f569109c02aeaab20ae99cec2fefb493ca29bc0e199c07ef7",
+      "objects": 315
+    }
+  },
+  {
+    "sourceId": "7e62dbab-e436-4805-a1f3-fbd66e15d6ff",
+    "id": "7e62dbab-e436-4805-a1f3-fbd66e15d6ff",
+    "title": "11F · 1000 pirogues, trois cycles, navettes et relèves",
+    "summary": {
+      "campaignId": "b1000-c3",
+      "horizonDays": 7,
+      "boats": 1000,
+      "cycles": 3000,
+      "mechanisms": [
+        "growth",
+        "diffusion",
+        "fishing"
+      ],
+      "reserves": [
+        {
+          "id": "R1",
+          "policy": "fishing",
+          "coefficient": 0.25
+        }
+      ],
+      "nominalKmHours": 144000,
+      "effectiveKmHours": 51197.74796273849,
+      "observations": 19,
+      "biomassKg": 5895.506677921984,
+      "catchesKg": 16.545390137635316,
+      "maxResidualKg": 6.366462912410498e-12
+    },
+    "verification": {
+      "status": "verified",
+      "manifestSha256": "fc60421c417958463a713e354fdde9dbaf06d9fb90f455203b3c8ea0c2706938",
+      "objects": 1009
+    }
+  }
+]

@@ -1,0 +1,5112 @@
+{
+  "base": "http://127.0.0.1:4430",
+  "engine": "http://127.0.0.1:4431",
+  "external": [],
+  "errors": [],
+  "scenarios": {
+    "S01": {
+      "id": "S01",
+      "folder": "S01-carte",
+      "steps": [
+        "Donner le focus à la carte, utiliser + et Flèche gauche. Recentrer avec « Recentrer le lac ».",
+        "Décochez puis cochez « Noms des villages » et « Zones de Typha »."
+      ],
+      "captures": [
+        {
+          "file": "captures/S01-carte/S01-01-carte-et-legende.png",
+          "description": "Carte de diffusion, couches et légende",
+          "url": "http://127.0.0.1:4430/guiers-natif"
+        },
+        {
+          "file": "captures/S01-carte/S01-02-deplacement.png",
+          "description": "Déplacement de la carte au clavier",
+          "url": "http://127.0.0.1:4430/guiers-natif"
+        },
+        {
+          "file": "captures/S01-carte/S01-03-mbane.png",
+          "description": "Sélection du village indicatif de Mbane",
+          "url": "http://127.0.0.1:4430/guiers-natif"
+        },
+        {
+          "file": "captures/S01-carte/S01-incident.png",
+          "description": "État affiché à l’arrêt du parcours",
+          "url": "http://127.0.0.1:4430/guiers-natif"
+        }
+      ],
+      "results": [
+        {
+          "villages": [
+            "Témèye Toucouleur",
+            "Thiago",
+            "Nder",
+            "Mbane",
+            "Ndiakhaye",
+            "Saneinte",
+            "Ngnith",
+            "Keur Samba Dia",
+            "Ganket Balla",
+            "Keur Momar Sarr"
+          ],
+          "populationPaths": 449
+        }
+      ],
+      "state": "partiel",
+      "error": "locator.click: Timeout 7500ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('region', { name: 'Restitution cartographique', exact: true }).first().getByRole('button', { name: 'Plein écran · Carte', exact: true }).first()\u001b[22m\n",
+      "totalMs": 9217
+    },
+    "S02": {
+      "id": "S02",
+      "folder": "S02-resolutions",
+      "steps": [],
+      "captures": [
+        {
+          "file": "captures/S02-resolutions/S02-incident.png",
+          "description": "État affiché à l’arrêt du parcours",
+          "url": "http://127.0.0.1:4430/guiers-natif?resolution=H-1000"
+        }
+      ],
+      "results": [],
+      "state": "bloqué",
+      "error": "expect(locator).toHaveValue(expected) failed\n\nLocator: getByLabel('Résolution du modèle écologique', { exact: true }).first()\nExpected: \"H-1000\"\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toHaveValue\" getByLabel('Résolution du modèle écologique', { exact: true }).first() with timeout 5000ms\n  - waiting for getByLabel('Résolution du modèle écologique', { exact: true }).first()\n",
+      "totalMs": 5576
+    },
+    "S03": {
+      "id": "S03",
+      "folder": "S03-villages-ports",
+      "steps": [],
+      "captures": [
+        {
+          "file": "captures/S03-villages-ports/S03-01-ports.png",
+          "description": "Panneau des ports avant ajout",
+          "url": "http://127.0.0.1:4430/guiers-natif"
+        },
+        {
+          "file": "captures/S03-villages-ports/S03-incident.png",
+          "description": "État affiché à l’arrêt du parcours",
+          "url": "http://127.0.0.1:4430/guiers-natif"
+        }
+      ],
+      "results": [],
+      "state": "partiel",
+      "error": "locator.selectOption: Timeout 7500ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('region', { name: 'Ports d’embarquement et de débarquement', exact: true }).first().getByLabel('Village associé', { exact: true }).first()\u001b[22m\n",
+      "totalMs": 8544
+    },
+    "S04": {
+      "id": "S04",
+      "folder": "S04-distributions",
+      "steps": [],
+      "captures": [
+        {
+          "file": "captures/S04-distributions/S04-incident.png",
+          "description": "État affiché à l’arrêt du parcours",
+          "url": "http://127.0.0.1:4430/guiers-natif"
+        }
+      ],
+      "results": [
+        {
+          "options": [],
+          "biomass": "3493.759238072793"
+        }
+      ],
+      "state": "partiel",
+      "error": "locator.evaluate: Timeout 7500ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('region', { name: 'Configuration écologique du lac', exact: true }).first().getByLabel('Distribution spatiale', { exact: true }).first()\u001b[22m\n",
+      "totalMs": 8462
+    },
+    "S05": {
+      "id": "S05",
+      "folder": "S05-ecologie",
+      "steps": [
+        "H-1000 · « Horizon (j) » 7 · « Croissance » cochée · « Diffusion » décochée · « Pêche témoin » décochée · « Lancer la simulation ».",
+        "H-1000 · « Horizon (j) » 7 · « Croissance » décochée · « Diffusion » cochée · « Pêche témoin » décochée · « Lancer la simulation ».",
+        "H-1000 · « Horizon (j) » 7 · « Croissance » cochée · « Diffusion » cochée · « Pêche témoin » décochée · « Lancer la simulation »."
+      ],
+      "captures": [
+        {
+          "file": "captures/S05-ecologie/S05-croissance-configuration.png",
+          "description": "Configuration prête avant calcul",
+          "url": "http://127.0.0.1:4430/guiers-natif?resolution=H-1000"
+        },
+        {
+          "file": "captures/S05-ecologie/S05-croissance-resultat.png",
+          "description": "Résultat natif et comparateur",
+          "url": "http://127.0.0.1:4430/guiers-natif?resolution=H-1000"
+        },
+        {
+          "file": "captures/S05-ecologie/S05-diffusion-configuration.png",
+          "description": "Configuration prête avant calcul",
+          "url": "http://127.0.0.1:4430/guiers-natif?resolution=H-1000"
+        },
+        {
+          "file": "captures/S05-ecologie/S05-diffusion-resultat.png",
+          "description": "Résultat natif et comparateur",
+          "url": "http://127.0.0.1:4430/guiers-natif?resolution=H-1000"
+        },
+        {
+          "file": "captures/S05-ecologie/S05-couple-configuration.png",
+          "description": "Configuration prête avant calcul",
+          "url": "http://127.0.0.1:4430/guiers-natif?resolution=H-1000"
+        },
+        {
+          "file": "captures/S05-ecologie/S05-couple-resultat.png",
+          "description": "Résultat natif et comparateur",
+          "url": "http://127.0.0.1:4430/guiers-natif?resolution=H-1000"
+        }
+      ],
+      "results": [
+        {
+          "reference": "H-1000",
+          "tag": "croissance",
+          "elapsedMs": 464,
+          "setupMs": 731,
+          "displayMs": 18,
+          "table": "H-1000\tD = 0,05 km²/j\t7\t0,00025\t3 493,759\t6 060,434\t0\t2 566,675\t0,00000000001955414\t38,7019",
+          "resultKeys": [
+            "schemaVersion",
+            "kind",
+            "configuration",
+            "parameters",
+            "initialState",
+            "cells",
+            "edges",
+            "shares",
+            "activity",
+            "series",
+            "provenance",
+            "diagnostics",
+            "runId"
+          ]
+        },
+        {
+          "reference": "H-1000",
+          "tag": "diffusion",
+          "elapsedMs": 480,
+          "setupMs": 715,
+          "displayMs": 17,
+          "table": "H-1000\tD = 0,05 km²/j\t7\t0,00025\t3 493,759\t3 493,759\t0\t0\t0\t1,8377",
+          "resultKeys": [
+            "schemaVersion",
+            "kind",
+            "configuration",
+            "parameters",
+            "initialState",
+            "cells",
+            "edges",
+            "shares",
+            "activity",
+            "series",
+            "provenance",
+            "diagnostics",
+            "runId"
+          ]
+        },
+        {
+          "reference": "H-1000",
+          "tag": "couple",
+          "elapsedMs": 631,
+          "setupMs": 756,
+          "displayMs": 18,
+          "table": "H-1000\tD = 0,05 km²/j\t7\t0,00025\t3 493,759\t6 060,436\t0\t2 566,677\t0,000000000005002221\t111,1209",
+          "resultKeys": [
+            "schemaVersion",
+            "kind",
+            "configuration",
+            "parameters",
+            "initialState",
+            "cells",
+            "edges",
+            "shares",
+            "activity",
+            "series",
+            "provenance",
+            "diagnostics",
+            "runId"
+          ]
+        }
+      ],
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Guiers · Résolutions écologiques",
+            "type": "h1",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Atelier historique",
+            "type": "a",
+            "place": "Parcours Guiers",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Expériences archivées",
+            "type": "a",
+            "place": "Parcours Guiers",
+            "value": "/guiers-natif/experiences",
+            "disabled": false
+          },
+          {
+            "label": "Comparateur",
+            "type": "a",
+            "place": "Parcours Guiers",
+            "value": "#comparaison",
+            "disabled": false
+          },
+          {
+            "label": "Résolution du modèle écologique",
+            "type": "select",
+            "place": "Page",
+            "value": [
+              "H-1000 · 1 000 m",
+              "H-500 · 500 m",
+              "H-250 · 250 m",
+              "H-100 · 100 m",
+              "H-50 · 50 m"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Ports d’atelier",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Villages indicatifs",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Gérer les sessions interactives",
+            "type": "summary",
+            "place": "État des simulations",
+            "disabled": false
+          },
+          {
+            "label": "Ouvrir l’atelier interactif et les instantanés",
+            "type": "a",
+            "place": "État des simulations",
+            "value": "/guiers-natif?interactive=1",
+            "disabled": false
+          },
+          {
+            "label": "Agrandir la carte",
+            "type": "button",
+            "place": "Carte écologique",
+            "disabled": false
+          },
+          {
+            "label": "Réduire la carte",
+            "type": "button",
+            "place": "Carte écologique",
+            "disabled": false
+          },
+          {
+            "label": "Recentrer",
+            "type": "button",
+            "place": "Carte écologique",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran",
+            "type": "button",
+            "place": "Carte écologique",
+            "disabled": false
+          },
+          {
+            "label": "Expérience",
+            "type": "h2",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Biomasse initiale (kg)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Distribution",
+            "type": "select",
+            "place": "Page",
+            "value": [
+              "Densité uniforme",
+              "65 % dans le tiers nord",
+              "Stock historique projeté"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Capacité (kg/km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Croissance (j⁻¹)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Profil diffusif",
+            "type": "select",
+            "place": "Page",
+            "value": [
+              "Fick à distance nominale",
+              "Conductance historique linéique"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "D (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Facteur historique",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Quantum (kg/km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Horizon (j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Croissance",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Diffusion",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Pêche témoin",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Lancer la simulation",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Inspection de la population",
+            "type": "h2",
+            "place": "Inspection de la population",
+            "disabled": false
+          },
+          {
+            "label": "Identifiant",
+            "type": "input / text",
+            "place": "Inspection de la population",
+            "disabled": false
+          },
+          {
+            "label": "Sélectionner",
+            "type": "button",
+            "place": "Inspection de la population",
+            "disabled": false
+          },
+          {
+            "label": "Maximum commun (kg/km²)",
+            "type": "input / number",
+            "place": "Inspection de la population",
+            "disabled": false
+          },
+          {
+            "label": "Date (j)",
+            "type": "select",
+            "place": "Inspection de la population",
+            "value": [
+              "0",
+              "1",
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "7"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Comparateur multirésolution",
+            "type": "h2",
+            "place": "Comparateur multirésolution",
+            "disabled": false
+          },
+          {
+            "label": "Identifiants d’archives",
+            "type": "input / text",
+            "place": "Comparateur multirésolution",
+            "disabled": false
+          },
+          {
+            "label": "Comparer les archives",
+            "type": "button",
+            "place": "Comparateur multirésolution",
+            "disabled": false
+          },
+          {
+            "label": "Provenance du référentiel",
+            "type": "summary",
+            "place": "Comparateur multirésolution",
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "state": "exécuté",
+      "totalMs": 4227
+    },
+    "S26": {
+      "id": "S26",
+      "folder": "S26-comparaison-resolutions",
+      "steps": [],
+      "captures": [
+        {
+          "file": "captures/S26-comparaison-resolutions/S26-incident.png",
+          "description": "État affiché à l’arrêt du parcours",
+          "url": "http://127.0.0.1:4430/guiers-natif?resolution=H-1000#comparaison"
+        }
+      ],
+      "results": [],
+      "state": "bloqué",
+      "error": "locator.selectOption: Timeout 7500ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByLabel('Résolution du modèle écologique', { exact: true }).first()\u001b[22m\n",
+      "totalMs": 7660
+    }
+  },
+  "pages": {
+    "01-accueil-niveau1": {
+      "url": "http://127.0.0.1:4430/",
+      "shot": {
+        "file": "captures/pages/PAGE-01-accueil-niveau1.png",
+        "description": "Vue générale · 01-accueil-niveau1",
+        "url": "http://127.0.0.1:4430/"
+      },
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Irritator",
+            "type": "a",
+            "place": "Page",
+            "value": "/",
+            "disabled": false
+          },
+          {
+            "label": "Nom du modèle",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Nouveau",
+            "type": "button",
+            "place": "Fichier",
+            "disabled": false
+          },
+          {
+            "label": "Ouvrir",
+            "type": "button",
+            "place": "Fichier",
+            "disabled": false
+          },
+          {
+            "label": "Enregistrer",
+            "type": "button",
+            "place": "Fichier",
+            "disabled": false
+          },
+          {
+            "label": "Handshake du runner vérifié ; les tests numériques vérifient les calculs.",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Simuler",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Aide",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Modélisation",
+            "type": "button",
+            "place": "Espaces de travail",
+            "disabled": false
+          },
+          {
+            "label": "Simulation",
+            "type": "button",
+            "place": "Espaces de travail",
+            "disabled": false
+          },
+          {
+            "label": "Ouvrir un modèle JSON",
+            "type": "input / file",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Valider le modèle",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Relier des ports",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Ajuster la vue",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Rechercher un composant",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Expérimental · JSON v3",
+            "type": "h3",
+            "place": "Expérimental · JSON v3",
+            "disabled": false
+          },
+          {
+            "label": "Mes composants",
+            "type": "h3",
+            "place": "Mes composants",
+            "disabled": false
+          },
+          {
+            "label": "Identifiant de définition",
+            "type": "input / text",
+            "place": "Mes composants",
+            "disabled": false
+          },
+          {
+            "label": "Nom de définition",
+            "type": "input / text",
+            "place": "Mes composants",
+            "disabled": false
+          },
+          {
+            "label": "Créer le composant couplé",
+            "type": "button",
+            "place": "Mes composants",
+            "disabled": false
+          },
+          {
+            "label": "Zoom In",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Zoom Out",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Fit View",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "React Flow attribution",
+            "type": "a",
+            "place": "Page",
+            "value": "https://reactflow.dev?utm_source=attribution",
+            "disabled": false
+          },
+          {
+            "label": "Explorez votre modèle",
+            "type": "h3",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Début",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Fin",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Exécuter la simulation",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "loadMs": 634
+    },
+    "02-accueil-niveau2": {
+      "url": "http://127.0.0.1:4430/",
+      "shot": {
+        "file": "captures/pages/PAGE-02-accueil-niveau2.png",
+        "description": "Vue générale · 02-accueil-niveau2",
+        "url": "http://127.0.0.1:4430/"
+      },
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Ouvrir un modèle JSON",
+            "type": "input / file",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Expérience logistique spatiale",
+            "type": "button",
+            "place": "Vues de modélisation du niveau 2",
+            "disabled": false
+          },
+          {
+            "label": "Observer, choisir, en parler",
+            "type": "h1",
+            "place": "Parcours de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Pêcheur",
+            "type": "button",
+            "place": "Parcours de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Scientifique",
+            "type": "button",
+            "place": "Parcours de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "1Notre lacNon renseigné",
+            "type": "button",
+            "place": "Étapes de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "2Nos sortiesNon renseigné",
+            "type": "button",
+            "place": "Étapes de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "3Votre premier choixNon renseigné",
+            "type": "button",
+            "place": "Étapes de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "4Voyons ce qui se passeNon renseigné",
+            "type": "button",
+            "place": "Étapes de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "5Votre choix maintenantNon renseigné",
+            "type": "button",
+            "place": "Étapes de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "6Ce qu'on en retientNon renseigné",
+            "type": "button",
+            "place": "Étapes de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Notre lac",
+            "type": "h2",
+            "place": "Parcours de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Montrez-nous où vous pêchez",
+            "type": "h2",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Explorer le référentiel du lac",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Indiquer un endroit",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Dessiner un secteur avec l’animateur",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Je préfère le décrire",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Je ne sais pas",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Liste des lieux",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Agrandir le fond géographique",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Réduire le fond géographique",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": true
+          },
+          {
+            "label": "Recentrer le lac",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le nord",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’ouest",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’est",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le sud",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Un lieu pour en parler",
+            "type": "h3",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Lieux pour la discussion",
+            "type": "h3",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Mbane — repère de sensibilisation est",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Ngnith — repère de sensibilisation ouest",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Témeye-Toucouleur — étude de limite et balisage sollicités",
+            "type": "button",
+            "place": "Carte et lieux de pêche",
+            "disabled": false
+          },
+          {
+            "label": "Continuer",
+            "type": "button",
+            "place": "Parcours de l’atelier",
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "loadMs": 579
+    },
+    "03-graphe": {
+      "url": "http://127.0.0.1:4430/graphe",
+      "shot": {
+        "file": "captures/pages/PAGE-03-graphe.png",
+        "description": "Vue générale · 03-graphe",
+        "url": "http://127.0.0.1:4430/graphe"
+      },
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Expérience 6D",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Graphe personnalisé",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Expérience 6D · Diffusion pondérée",
+            "type": "h1",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "6D-1 · Diffusion pure",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "6D-2 · Croissance + diffusion",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Configuration",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Résultats",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Comparer à la référence ODE",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Simuler",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Paramètres de simulation",
+            "type": "h2",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Restaurer les paramètres du scénario",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Horizon (j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Quantum global (kg)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Pas de restitution (j)",
+            "type": "select",
+            "place": "Page",
+            "value": [
+              "0,1",
+              "0,5",
+              "1"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Réseau des populations",
+            "type": "h2",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Flux initiaux",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Paramètres de C0",
+            "type": "h2",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C0 B₀ (kg)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C0 A (km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C0 r (j⁻¹)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "C0 κ (kg/km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Édition tabulaire",
+            "type": "summary",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C1 B₀ (kg)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C1 A (km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C1 r (j⁻¹)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "C1 κ (kg/km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C2 B₀ (kg)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C2 A (km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C2 r (j⁻¹)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "C2 κ (kg/km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C3 B₀ (kg)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C3 A (km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C3 r (j⁻¹)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "C3 κ (kg/km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C4 B₀ (kg)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C4 A (km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C4 r (j⁻¹)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "C4 κ (kg/km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C5 B₀ (kg)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C5 A (km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C5 r (j⁻¹)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "C5 κ (kg/km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C6 B₀ (kg)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C6 A (km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C6 r (j⁻¹)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "C6 κ (kg/km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C7 B₀ (kg)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C7 A (km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "C7 r (j⁻¹)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "C7 κ (kg/km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "E0_1 G (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "E0_2 G (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "E0_3 G (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "E1_3 G (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "E1_4 G (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "E2_3 G (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "E2_5 G (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "E3_4 G (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "E3_5 G (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "E3_6 G (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "E4_7 G (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "E5_6 G (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "E6_7 G (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "loadMs": 533
+    },
+    "04-carte-historique": {
+      "url": "http://127.0.0.1:4430/guiers-natif",
+      "shot": {
+        "file": "captures/pages/PAGE-04-carte-historique.png",
+        "description": "Vue générale · 04-carte-historique",
+        "url": "http://127.0.0.1:4430/guiers-natif"
+      },
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Bibliothèque des expériences",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif/experiences",
+            "disabled": false
+          },
+          {
+            "label": "Simulation interactive",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?interactive=1",
+            "disabled": false
+          },
+          {
+            "label": "Configuration écologique du lac",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Atelier pêche et décisions",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Expériences avec renouvellement des poissons",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Économie de la pêche",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Diffusion dans le lac de Guiers",
+            "type": "h1",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Résolution du modèle écologique",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?resolution=H-500",
+            "disabled": false
+          },
+          {
+            "label": "Horizon de simulation (jours)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Pas d’observation écologique (jours)",
+            "type": "select",
+            "place": "Page",
+            "value": [
+              "1 · 101 dates",
+              "0,5 · 201 dates",
+              "0,1 · 1001 dates"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Collecter les flux de biomasse",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Simuler",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Diffusion et pêche couplées",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Campagne de pêche personnalisée",
+            "type": "summary",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Nom de la campagne",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Identifiant de campagne",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Provenance",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Date de référence du calendrier (UTC)",
+            "type": "input / date",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Horizon de la campagne (j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Appliquer les réserves de l’atelier",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Stratégie spatiale",
+            "type": "fieldset",
+            "place": "Stratégie spatiale",
+            "disabled": false
+          },
+          {
+            "label": "Choix des destinations",
+            "type": "select",
+            "place": "Stratégie spatiale",
+            "value": [
+              "Destination fixe",
+              "Destination manuelle",
+              "Tirage reproductible",
+              "Répartition équilibrée",
+              "Répartition personnalisée"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Géométrie commune",
+            "type": "select",
+            "place": "Stratégie spatiale",
+            "value": [
+              "G1 · Secteur central · 2 km",
+              "G2 · Secteur nord · 2 km",
+              "G3 · Secteur nord · 1 km"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Génération collective",
+            "type": "input / radio",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Configuration individuelle",
+            "type": "input / radio",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Modèle collectif",
+            "type": "fieldset",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Nombre de pirogues",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Pirogues actives",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Nombre de pêcheurs",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Affectation des propriétaires",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "Alternance",
+              "Par groupes"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Départs répartis entre les ports",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "X1 · Point expérimental 1",
+              "X2 · Point expérimental 2",
+              "X3 · Point expérimental 3",
+              "X4 · Point expérimental 4"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Port de retour commun",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "Même port que le départ",
+              "X1 · Point expérimental 1",
+              "X2 · Point expérimental 2",
+              "X3 · Point expérimental 3",
+              "X4 · Point expérimental 4"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Vitesse de navigation (km/h)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Filets physiques par pirogue",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Longueur du filet (km)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Maille descriptive (mm)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Fréquence",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "Nombre fixe · enchaînement dès le retour",
+              "Intervalle régulier",
+              "Calendrier explicite",
+              "Après retour et repos"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Cycles par pirogue active",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Premier départ (h depuis la date de référence)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Intervalle entre départs (h)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Immersion (h)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Relèves (h après pose, séparées par ;)",
+            "type": "input / text",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Rester sur le site jusqu’au retrait",
+            "type": "input / checkbox",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Générer la flotte",
+            "type": "button",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Flotte enregistrée",
+            "type": "h3",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Rechercher une pirogue",
+            "type": "input / search",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Sélectionner les pirogues affichées",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Appliquer le modèle de cycles à la sélection (0)",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Sélectionner P001",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "P001",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Valider et afficher l’aperçu",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Lancer la campagne",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Sauvegarder le brouillon",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Exécuter et archiver",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Exporter la configuration",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Exporter le programme",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Importer une campagne",
+            "type": "input / file",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran · Espace de simulation",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran · Carte",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Pirogues et déplacements",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Activités de pêche et filets",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Densité",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Biomasse",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Limites des cellules",
+            "type": "input / checkbox",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Flux de biomasse",
+            "type": "input / checkbox",
+            "place": "Restitution cartographique",
+            "disabled": true
+          },
+          {
+            "label": "Villages",
+            "type": "input / checkbox",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Noms des villages",
+            "type": "input / checkbox",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Zones de Typha",
+            "type": "input / checkbox",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Provenance de la végétation",
+            "type": "summary",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Provenance géographique",
+            "type": "summary",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Revenir aux couches de présentation par défaut",
+            "type": "button",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Importer les couches locales",
+            "type": "summary",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Paquet SIG pour le référentiel H",
+            "type": "input / file",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Retirer le paquet de la session",
+            "type": "button",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Ports d’embarquement et de débarquement",
+            "type": "summary",
+            "place": "Ports d’embarquement et de débarquement",
+            "disabled": false
+          },
+          {
+            "label": "Ports",
+            "type": "input / checkbox",
+            "place": "Ports d’embarquement et de débarquement",
+            "disabled": false
+          },
+          {
+            "label": "Noms des ports",
+            "type": "input / checkbox",
+            "place": "Ports d’embarquement et de débarquement",
+            "disabled": false
+          },
+          {
+            "label": "Ajouter un port",
+            "type": "button",
+            "place": "Ports d’embarquement et de débarquement",
+            "disabled": false
+          },
+          {
+            "label": "Exporter les ports",
+            "type": "button",
+            "place": "Ports d’embarquement et de débarquement",
+            "disabled": true
+          },
+          {
+            "label": "Importer un fichier de ports",
+            "type": "input / file",
+            "place": "Ports d’embarquement et de débarquement",
+            "disabled": false
+          },
+          {
+            "label": "Gestion des réserves",
+            "type": "summary",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Réserves",
+            "type": "input / checkbox",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Créer une réserve",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Agrandir le fond géographique",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Réduire le fond géographique",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": true
+          },
+          {
+            "label": "Recentrer le lac",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le nord",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’ouest",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’est",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le sud",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Rechercher un village",
+            "type": "input / search",
+            "place": "Inspection des couches géographiques",
+            "disabled": false
+          },
+          {
+            "label": "Village",
+            "type": "select",
+            "place": "Inspection des couches géographiques",
+            "value": [
+              "Choisir un village",
+              "Ganket Balla · 011",
+              "Guidick · 009",
+              "Keur Momar Sarr · 012",
+              "Keur Samba Dia · 008",
+              "Mbane · 004",
+              "Nder · 003",
+              "Ndiakhaye · 005",
+              "Ngnith · 007",
+              "Saneinte · 006"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Polygone de Typha",
+            "type": "select",
+            "place": "Inspection des couches géographiques",
+            "value": [
+              "Choisir un polygone",
+              "Zone 001",
+              "Zone 002",
+              "Zone 003"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Identifiant de cellule",
+            "type": "input / search",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Localiser",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Provenance et qualification scientifique",
+            "type": "summary",
+            "place": "Page",
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "loadMs": 780
+    },
+    "05-atelier-decisions": {
+      "url": "http://127.0.0.1:4430/guiers-natif?atelier=1",
+      "shot": {
+        "file": "captures/pages/PAGE-05-atelier-decisions.png",
+        "description": "Vue générale · 05-atelier-decisions",
+        "url": "http://127.0.0.1:4430/guiers-natif?atelier=1"
+      },
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Bibliothèque des expériences",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif/experiences",
+            "disabled": false
+          },
+          {
+            "label": "Simulation interactive",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?interactive=1",
+            "disabled": false
+          },
+          {
+            "label": "Configuration écologique du lac",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Revenir au parcours historique",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Expériences avec renouvellement des poissons",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Économie de la pêche",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "loadMs": 344
+    },
+    "06-resolution": {
+      "url": "http://127.0.0.1:4430/guiers-natif?resolution=H-500",
+      "shot": {
+        "file": "captures/pages/PAGE-06-resolution.png",
+        "description": "Vue générale · 06-resolution",
+        "url": "http://127.0.0.1:4430/guiers-natif?resolution=H-500"
+      },
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Guiers · Résolutions écologiques",
+            "type": "h1",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Atelier historique",
+            "type": "a",
+            "place": "Parcours Guiers",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Expériences archivées",
+            "type": "a",
+            "place": "Parcours Guiers",
+            "value": "/guiers-natif/experiences",
+            "disabled": false
+          },
+          {
+            "label": "Comparateur",
+            "type": "a",
+            "place": "Parcours Guiers",
+            "value": "#comparaison",
+            "disabled": false
+          },
+          {
+            "label": "Résolution du modèle écologique",
+            "type": "select",
+            "place": "Page",
+            "value": [
+              "H-1000 · 1 000 m",
+              "H-500 · 500 m",
+              "H-250 · 250 m",
+              "H-100 · 100 m",
+              "H-50 · 50 m"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Ports d’atelier",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Villages indicatifs",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Gérer les sessions interactives",
+            "type": "summary",
+            "place": "État des simulations",
+            "disabled": false
+          },
+          {
+            "label": "Ouvrir l’atelier interactif et les instantanés",
+            "type": "a",
+            "place": "État des simulations",
+            "value": "/guiers-natif?interactive=1",
+            "disabled": false
+          },
+          {
+            "label": "Agrandir la carte",
+            "type": "button",
+            "place": "Carte écologique",
+            "disabled": false
+          },
+          {
+            "label": "Réduire la carte",
+            "type": "button",
+            "place": "Carte écologique",
+            "disabled": false
+          },
+          {
+            "label": "Recentrer",
+            "type": "button",
+            "place": "Carte écologique",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran",
+            "type": "button",
+            "place": "Carte écologique",
+            "disabled": false
+          },
+          {
+            "label": "Expérience",
+            "type": "h2",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Biomasse initiale (kg)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Distribution",
+            "type": "select",
+            "place": "Page",
+            "value": [
+              "Densité uniforme",
+              "65 % dans le tiers nord",
+              "Stock historique projeté"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Capacité (kg/km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Croissance (j⁻¹)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Profil diffusif",
+            "type": "select",
+            "place": "Page",
+            "value": [
+              "Fick à distance nominale",
+              "Conductance historique linéique"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "D (km²/j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Facteur historique",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Quantum (kg/km²)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Horizon (j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Croissance",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Diffusion",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Pêche témoin",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Lancer la simulation",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Inspection de la population",
+            "type": "h2",
+            "place": "Inspection de la population",
+            "disabled": false
+          },
+          {
+            "label": "Identifiant",
+            "type": "input / text",
+            "place": "Inspection de la population",
+            "disabled": false
+          },
+          {
+            "label": "Sélectionner",
+            "type": "button",
+            "place": "Inspection de la population",
+            "disabled": false
+          },
+          {
+            "label": "Maximum commun (kg/km²)",
+            "type": "input / number",
+            "place": "Inspection de la population",
+            "disabled": false
+          },
+          {
+            "label": "Comparateur multirésolution",
+            "type": "h2",
+            "place": "Comparateur multirésolution",
+            "disabled": false
+          },
+          {
+            "label": "Identifiants d’archives",
+            "type": "input / text",
+            "place": "Comparateur multirésolution",
+            "disabled": false
+          },
+          {
+            "label": "Comparer les archives",
+            "type": "button",
+            "place": "Comparateur multirésolution",
+            "disabled": false
+          },
+          {
+            "label": "Provenance du référentiel",
+            "type": "summary",
+            "place": "Comparateur multirésolution",
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "loadMs": 514
+    },
+    "07-campagne": {
+      "url": "http://127.0.0.1:4430/guiers-natif?campagne=1",
+      "shot": {
+        "file": "captures/pages/PAGE-07-campagne.png",
+        "description": "Vue générale · 07-campagne",
+        "url": "http://127.0.0.1:4430/guiers-natif?campagne=1"
+      },
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Bibliothèque des expériences",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif/experiences",
+            "disabled": false
+          },
+          {
+            "label": "Simulation interactive",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?interactive=1",
+            "disabled": false
+          },
+          {
+            "label": "Configuration écologique du lac",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Atelier pêche et décisions",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Expériences avec renouvellement des poissons",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Économie de la pêche",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Diffusion dans le lac de Guiers",
+            "type": "h1",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Résolution du modèle écologique",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?resolution=H-500",
+            "disabled": false
+          },
+          {
+            "label": "Horizon de simulation (jours)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Pas d’observation écologique (jours)",
+            "type": "select",
+            "place": "Page",
+            "value": [
+              "1 · 101 dates",
+              "0,5 · 201 dates",
+              "0,1 · 1001 dates"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Collecter les flux de biomasse",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Simuler",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Diffusion et pêche couplées",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Campagne de pêche personnalisée",
+            "type": "summary",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Nom de la campagne",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Identifiant de campagne",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Provenance",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Date de référence du calendrier (UTC)",
+            "type": "input / date",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Horizon de la campagne (j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Appliquer les réserves de l’atelier",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Stratégie spatiale",
+            "type": "fieldset",
+            "place": "Stratégie spatiale",
+            "disabled": false
+          },
+          {
+            "label": "Choix des destinations",
+            "type": "select",
+            "place": "Stratégie spatiale",
+            "value": [
+              "Destination fixe",
+              "Destination manuelle",
+              "Tirage reproductible",
+              "Répartition équilibrée",
+              "Répartition personnalisée"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Géométrie commune",
+            "type": "select",
+            "place": "Stratégie spatiale",
+            "value": [
+              "G1 · Secteur central · 2 km",
+              "G2 · Secteur nord · 2 km",
+              "G3 · Secteur nord · 1 km"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Génération collective",
+            "type": "input / radio",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Configuration individuelle",
+            "type": "input / radio",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Modèle collectif",
+            "type": "fieldset",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Nombre de pirogues",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Pirogues actives",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Nombre de pêcheurs",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Affectation des propriétaires",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "Alternance",
+              "Par groupes"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Départs répartis entre les ports",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "X1 · Point expérimental 1",
+              "X2 · Point expérimental 2",
+              "X3 · Point expérimental 3",
+              "X4 · Point expérimental 4"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Port de retour commun",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "Même port que le départ",
+              "X1 · Point expérimental 1",
+              "X2 · Point expérimental 2",
+              "X3 · Point expérimental 3",
+              "X4 · Point expérimental 4"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Vitesse de navigation (km/h)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Filets physiques par pirogue",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Longueur du filet (km)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Maille descriptive (mm)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Fréquence",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "Nombre fixe · enchaînement dès le retour",
+              "Intervalle régulier",
+              "Calendrier explicite",
+              "Après retour et repos"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Cycles par pirogue active",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Premier départ (h depuis la date de référence)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Intervalle entre départs (h)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Immersion (h)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Relèves (h après pose, séparées par ;)",
+            "type": "input / text",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Rester sur le site jusqu’au retrait",
+            "type": "input / checkbox",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Générer la flotte",
+            "type": "button",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Flotte enregistrée",
+            "type": "h3",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Rechercher une pirogue",
+            "type": "input / search",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Sélectionner les pirogues affichées",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Appliquer le modèle de cycles à la sélection (0)",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Sélectionner P001",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "P001",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Valider et afficher l’aperçu",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Lancer la campagne",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Sauvegarder le brouillon",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Exécuter et archiver",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Exporter la configuration",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Exporter le programme",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Importer une campagne",
+            "type": "input / file",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran · Espace de simulation",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran · Carte",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Pirogues et déplacements",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Activités de pêche et filets",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Densité",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Biomasse",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Limites des cellules",
+            "type": "input / checkbox",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Flux de biomasse",
+            "type": "input / checkbox",
+            "place": "Restitution cartographique",
+            "disabled": true
+          },
+          {
+            "label": "Villages",
+            "type": "input / checkbox",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Noms des villages",
+            "type": "input / checkbox",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Zones de Typha",
+            "type": "input / checkbox",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Provenance de la végétation",
+            "type": "summary",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Provenance géographique",
+            "type": "summary",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Revenir aux couches de présentation par défaut",
+            "type": "button",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Importer les couches locales",
+            "type": "summary",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Paquet SIG pour le référentiel H",
+            "type": "input / file",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Retirer le paquet de la session",
+            "type": "button",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Ports d’embarquement et de débarquement",
+            "type": "summary",
+            "place": "Ports d’embarquement et de débarquement",
+            "disabled": false
+          },
+          {
+            "label": "Ports",
+            "type": "input / checkbox",
+            "place": "Ports d’embarquement et de débarquement",
+            "disabled": false
+          },
+          {
+            "label": "Noms des ports",
+            "type": "input / checkbox",
+            "place": "Ports d’embarquement et de débarquement",
+            "disabled": false
+          },
+          {
+            "label": "Ajouter un port",
+            "type": "button",
+            "place": "Ports d’embarquement et de débarquement",
+            "disabled": false
+          },
+          {
+            "label": "Exporter les ports",
+            "type": "button",
+            "place": "Ports d’embarquement et de débarquement",
+            "disabled": true
+          },
+          {
+            "label": "Importer un fichier de ports",
+            "type": "input / file",
+            "place": "Ports d’embarquement et de débarquement",
+            "disabled": false
+          },
+          {
+            "label": "Gestion des réserves",
+            "type": "summary",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Réserves",
+            "type": "input / checkbox",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Créer une réserve",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Agrandir le fond géographique",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Réduire le fond géographique",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": true
+          },
+          {
+            "label": "Recentrer le lac",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le nord",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’ouest",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’est",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le sud",
+            "type": "button",
+            "place": "Restitution cartographique",
+            "disabled": false
+          },
+          {
+            "label": "Rechercher un village",
+            "type": "input / search",
+            "place": "Inspection des couches géographiques",
+            "disabled": false
+          },
+          {
+            "label": "Village",
+            "type": "select",
+            "place": "Inspection des couches géographiques",
+            "value": [
+              "Choisir un village",
+              "Ganket Balla · 011",
+              "Guidick · 009",
+              "Keur Momar Sarr · 012",
+              "Keur Samba Dia · 008",
+              "Mbane · 004",
+              "Nder · 003",
+              "Ndiakhaye · 005",
+              "Ngnith · 007",
+              "Saneinte · 006"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Polygone de Typha",
+            "type": "select",
+            "place": "Inspection des couches géographiques",
+            "value": [
+              "Choisir un polygone",
+              "Zone 001",
+              "Zone 002",
+              "Zone 003"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Identifiant de cellule",
+            "type": "input / search",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Localiser",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Provenance et qualification scientifique",
+            "type": "summary",
+            "place": "Page",
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "loadMs": 863
+    },
+    "08-ecologie": {
+      "url": "http://127.0.0.1:4430/guiers-natif",
+      "shot": {
+        "file": "captures/pages/PAGE-08-ecologie.png",
+        "description": "Vue générale · 08-ecologie",
+        "url": "http://127.0.0.1:4430/guiers-natif"
+      },
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Bibliothèque des expériences",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif/experiences",
+            "disabled": false
+          },
+          {
+            "label": "Simulation interactive",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?interactive=1",
+            "disabled": false
+          },
+          {
+            "label": "Fermer la configuration écologique",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Atelier pêche et décisions",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Expériences avec renouvellement des poissons",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Économie de la pêche",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Configuration écologique du lac",
+            "type": "h1",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Campagne de pêche personnalisée",
+            "type": "summary",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Nom de la campagne",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Identifiant de campagne",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Provenance",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Date de référence du calendrier (UTC)",
+            "type": "input / date",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Horizon de la campagne (j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Appliquer les réserves de l’atelier",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Stratégie spatiale",
+            "type": "fieldset",
+            "place": "Stratégie spatiale",
+            "disabled": false
+          },
+          {
+            "label": "Choix des destinations",
+            "type": "select",
+            "place": "Stratégie spatiale",
+            "value": [
+              "Destination fixe",
+              "Destination manuelle",
+              "Tirage reproductible",
+              "Répartition équilibrée",
+              "Répartition personnalisée"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Géométrie commune",
+            "type": "select",
+            "place": "Stratégie spatiale",
+            "value": [
+              "G1 · Secteur central · 2 km",
+              "G2 · Secteur nord · 2 km",
+              "G3 · Secteur nord · 1 km"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Génération collective",
+            "type": "input / radio",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Configuration individuelle",
+            "type": "input / radio",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Modèle collectif",
+            "type": "fieldset",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Nombre de pirogues",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Pirogues actives",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Nombre de pêcheurs",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Affectation des propriétaires",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "Alternance",
+              "Par groupes"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Départs répartis entre les ports",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "X1 · Point expérimental 1",
+              "X2 · Point expérimental 2",
+              "X3 · Point expérimental 3",
+              "X4 · Point expérimental 4"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Port de retour commun",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "Même port que le départ",
+              "X1 · Point expérimental 1",
+              "X2 · Point expérimental 2",
+              "X3 · Point expérimental 3",
+              "X4 · Point expérimental 4"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Vitesse de navigation (km/h)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Filets physiques par pirogue",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Longueur du filet (km)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Maille descriptive (mm)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Fréquence",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "Nombre fixe · enchaînement dès le retour",
+              "Intervalle régulier",
+              "Calendrier explicite",
+              "Après retour et repos"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Cycles par pirogue active",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Premier départ (h depuis la date de référence)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Intervalle entre départs (h)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Immersion (h)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Relèves (h après pose, séparées par ;)",
+            "type": "input / text",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Rester sur le site jusqu’au retrait",
+            "type": "input / checkbox",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Générer la flotte",
+            "type": "button",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Flotte enregistrée",
+            "type": "h3",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Rechercher une pirogue",
+            "type": "input / search",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Sélectionner les pirogues affichées",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Appliquer le modèle de cycles à la sélection (0)",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Sélectionner P001",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "P001",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Valider et afficher l’aperçu",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Lancer la campagne",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Sauvegarder le brouillon",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Exécuter et archiver",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Exporter la configuration",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Exporter le programme",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Importer une campagne",
+            "type": "input / file",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Paramètres écologiques et temporels",
+            "type": "summary",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Mécanismes actifs",
+            "type": "fieldset",
+            "place": "Mécanismes actifs",
+            "disabled": false
+          },
+          {
+            "label": "Croissance biologique",
+            "type": "input / checkbox",
+            "place": "Mécanismes actifs",
+            "disabled": false
+          },
+          {
+            "label": "Diffusion",
+            "type": "input / checkbox",
+            "place": "Mécanismes actifs",
+            "disabled": false
+          },
+          {
+            "label": "Pêcherie",
+            "type": "input / checkbox",
+            "place": "Mécanismes actifs",
+            "disabled": false
+          },
+          {
+            "label": "État initial",
+            "type": "fieldset",
+            "place": "État initial",
+            "disabled": false
+          },
+          {
+            "label": "Profil écologique",
+            "type": "select",
+            "place": "État initial",
+            "value": [
+              "Référence historique H",
+              "Hypothèses documentaires Viablab",
+              "Paramètres personnalisés"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Biomasse initiale totale",
+            "type": "input / number",
+            "place": "État initial",
+            "disabled": false
+          },
+          {
+            "label": "Unité de biomasse",
+            "type": "select",
+            "place": "État initial",
+            "value": [
+              "kg",
+              "tonnes"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Distribution spatiale",
+            "type": "select",
+            "place": "État initial",
+            "value": [
+              "Distribution historique H",
+              "Densité uniforme",
+              "Concentration au nord",
+              "Concentration au centre",
+              "Concentration au sud",
+              "Répartition aléatoire reproductible",
+              "Poids définis manuellement"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Paramètres biologiques",
+            "type": "fieldset",
+            "place": "Paramètres biologiques",
+            "disabled": false
+          },
+          {
+            "label": "Mode de capacité",
+            "type": "select",
+            "place": "Paramètres biologiques",
+            "value": [
+              "Surfacique (kg/km²)",
+              "Totale (kg)"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Capacité de charge (kg/km²)",
+            "type": "input / number",
+            "place": "Paramètres biologiques",
+            "disabled": false
+          },
+          {
+            "label": "Taux de croissance",
+            "type": "input / number",
+            "place": "Paramètres biologiques",
+            "disabled": false
+          },
+          {
+            "label": "Unité de croissance",
+            "type": "select",
+            "place": "Paramètres biologiques",
+            "value": [
+              "j⁻¹",
+              "an⁻¹"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Seuil indicatif facultatif (kg)",
+            "type": "input / number",
+            "place": "Paramètres biologiques",
+            "disabled": false
+          },
+          {
+            "label": "Paramètres de diffusion",
+            "type": "fieldset",
+            "place": "Paramètres de diffusion",
+            "disabled": false
+          },
+          {
+            "label": "Facteur de diffusion",
+            "type": "input / number",
+            "place": "Paramètres de diffusion",
+            "disabled": false
+          },
+          {
+            "label": "Paramètres halieutiques",
+            "type": "fieldset",
+            "place": "Paramètres halieutiques",
+            "disabled": false
+          },
+          {
+            "label": "Capturabilité β (km/j)",
+            "type": "input / number",
+            "place": "Paramètres halieutiques",
+            "disabled": false
+          },
+          {
+            "label": "Programme de pêche",
+            "type": "select",
+            "place": "Paramètres halieutiques",
+            "value": [
+              "Pose, relève et retrait",
+              "S0 · Concentration",
+              "S1 · Réduction",
+              "S2 · Redistribution"
+            ],
+            "disabled": true
+          },
+          {
+            "label": "Paramètres temporels",
+            "type": "fieldset",
+            "place": "Paramètres temporels",
+            "disabled": false
+          },
+          {
+            "label": "Horizon écologique (jours)",
+            "type": "input / number",
+            "place": "Paramètres temporels",
+            "disabled": false
+          },
+          {
+            "label": "Pas d’observation écologique (jours)",
+            "type": "select",
+            "place": "Paramètres temporels",
+            "value": [
+              "0.1",
+              "0.25",
+              "0.5",
+              "1"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Intervalle de consultation",
+            "type": "select",
+            "place": "Paramètres temporels",
+            "value": [
+              "Toutes les observations",
+              "1 jour",
+              "2 jours"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Simuler l’écologie",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Revenir aux paramètres historiques",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Mode atelier",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran · Carte écologique",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Variable affichée",
+            "type": "select",
+            "place": "Restitution cartographique écologique",
+            "value": [
+              "Densité",
+              "Biomasse"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Villages",
+            "type": "input / checkbox",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Noms des villages",
+            "type": "input / checkbox",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Zones de Typha",
+            "type": "input / checkbox",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Provenance de la végétation",
+            "type": "summary",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Provenance géographique",
+            "type": "summary",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Revenir aux couches de présentation par défaut",
+            "type": "button",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Importer les couches locales",
+            "type": "summary",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Paquet SIG pour le référentiel H",
+            "type": "input / file",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Retirer le paquet de la session",
+            "type": "button",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Ports",
+            "type": "input / checkbox",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Noms des ports",
+            "type": "input / checkbox",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Gestion des réserves",
+            "type": "summary",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Réserves",
+            "type": "input / checkbox",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Créer une réserve",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Agrandir le fond géographique",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Réduire le fond géographique",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": true
+          },
+          {
+            "label": "Recentrer le lac",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le nord",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’ouest",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’est",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le sud",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Distribution historique H · empreinte SHA-256",
+            "type": "summary",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Population aquatique",
+            "type": "select",
+            "place": "Page",
+            "value": [
+              "Choisir une population",
+              "C0000",
+              "C0001",
+              "C0002",
+              "C0003",
+              "C0004",
+              "C0005",
+              "C0006",
+              "C0007",
+              "C0008"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Rechercher un village",
+            "type": "input / search",
+            "place": "Inspection des couches géographiques",
+            "disabled": false
+          },
+          {
+            "label": "Village",
+            "type": "select",
+            "place": "Inspection des couches géographiques",
+            "value": [
+              "Choisir un village",
+              "Ganket Balla · 011",
+              "Guidick · 009",
+              "Keur Momar Sarr · 012",
+              "Keur Samba Dia · 008",
+              "Mbane · 004",
+              "Nder · 003",
+              "Ndiakhaye · 005",
+              "Ngnith · 007",
+              "Saneinte · 006"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Polygone de Typha",
+            "type": "select",
+            "place": "Inspection des couches géographiques",
+            "value": [
+              "Choisir un polygone",
+              "Zone 001",
+              "Zone 002",
+              "Zone 003"
+            ],
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "loadMs": 935
+    },
+    "09-pression": {
+      "url": "http://127.0.0.1:4430/guiers-natif?pression=1",
+      "shot": {
+        "file": "captures/pages/PAGE-09-pression.png",
+        "description": "Vue générale · 09-pression",
+        "url": "http://127.0.0.1:4430/guiers-natif?pression=1"
+      },
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Bibliothèque des expériences",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif/experiences",
+            "disabled": false
+          },
+          {
+            "label": "Simulation interactive",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?interactive=1",
+            "disabled": false
+          },
+          {
+            "label": "Fermer la configuration écologique",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Atelier pêche et décisions",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Expériences avec renouvellement des poissons",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Économie de la pêche",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Configuration écologique du lac",
+            "type": "h1",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Campagne de pêche personnalisée",
+            "type": "summary",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Nom de la campagne",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Identifiant de campagne",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Provenance",
+            "type": "input / text",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Date de référence du calendrier (UTC)",
+            "type": "input / date",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Horizon de la campagne (j)",
+            "type": "input / number",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Appliquer les réserves de l’atelier",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Stratégie spatiale",
+            "type": "fieldset",
+            "place": "Stratégie spatiale",
+            "disabled": false
+          },
+          {
+            "label": "Choix des destinations",
+            "type": "select",
+            "place": "Stratégie spatiale",
+            "value": [
+              "Destination fixe",
+              "Destination manuelle",
+              "Tirage reproductible",
+              "Répartition équilibrée",
+              "Répartition personnalisée"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Géométrie commune",
+            "type": "select",
+            "place": "Stratégie spatiale",
+            "value": [
+              "G1 · Secteur central · 2 km",
+              "G2 · Secteur nord · 2 km",
+              "G3 · Secteur nord · 1 km"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Génération collective",
+            "type": "input / radio",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Configuration individuelle",
+            "type": "input / radio",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Modèle collectif",
+            "type": "fieldset",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Nombre de pirogues",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Pirogues actives",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Nombre de pêcheurs",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Affectation des propriétaires",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "Alternance",
+              "Par groupes"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Départs répartis entre les ports",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "X1 · Point expérimental 1",
+              "X2 · Point expérimental 2",
+              "X3 · Point expérimental 3",
+              "X4 · Point expérimental 4"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Port de retour commun",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "Même port que le départ",
+              "X1 · Point expérimental 1",
+              "X2 · Point expérimental 2",
+              "X3 · Point expérimental 3",
+              "X4 · Point expérimental 4"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Vitesse de navigation (km/h)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Filets physiques par pirogue",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Longueur du filet (km)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Maille descriptive (mm)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Fréquence",
+            "type": "select",
+            "place": "Modèle collectif",
+            "value": [
+              "Nombre fixe · enchaînement dès le retour",
+              "Intervalle régulier",
+              "Calendrier explicite",
+              "Après retour et repos"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Cycles par pirogue active",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Premier départ (h depuis la date de référence)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Intervalle entre départs (h)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Immersion (h)",
+            "type": "input / number",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Relèves (h après pose, séparées par ;)",
+            "type": "input / text",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Rester sur le site jusqu’au retrait",
+            "type": "input / checkbox",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Générer la flotte",
+            "type": "button",
+            "place": "Modèle collectif",
+            "disabled": false
+          },
+          {
+            "label": "Flotte enregistrée",
+            "type": "h3",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Rechercher une pirogue",
+            "type": "input / search",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Sélectionner les pirogues affichées",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Appliquer le modèle de cycles à la sélection (0)",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Sélectionner P001",
+            "type": "input / checkbox",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "P001",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Valider et afficher l’aperçu",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Lancer la campagne",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Sauvegarder le brouillon",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Exécuter et archiver",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Exporter la configuration",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Exporter le programme",
+            "type": "button",
+            "place": "Page",
+            "disabled": true
+          },
+          {
+            "label": "Importer une campagne",
+            "type": "input / file",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Paramètres écologiques et temporels",
+            "type": "summary",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Mécanismes actifs",
+            "type": "fieldset",
+            "place": "Mécanismes actifs",
+            "disabled": false
+          },
+          {
+            "label": "Croissance biologique",
+            "type": "input / checkbox",
+            "place": "Mécanismes actifs",
+            "disabled": false
+          },
+          {
+            "label": "Diffusion",
+            "type": "input / checkbox",
+            "place": "Mécanismes actifs",
+            "disabled": false
+          },
+          {
+            "label": "Pêcherie",
+            "type": "input / checkbox",
+            "place": "Mécanismes actifs",
+            "disabled": false
+          },
+          {
+            "label": "État initial",
+            "type": "fieldset",
+            "place": "État initial",
+            "disabled": false
+          },
+          {
+            "label": "Profil écologique",
+            "type": "select",
+            "place": "État initial",
+            "value": [
+              "Référence historique H",
+              "Hypothèses documentaires Viablab",
+              "Paramètres personnalisés"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Biomasse initiale totale",
+            "type": "input / number",
+            "place": "État initial",
+            "disabled": false
+          },
+          {
+            "label": "Unité de biomasse",
+            "type": "select",
+            "place": "État initial",
+            "value": [
+              "kg",
+              "tonnes"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Distribution spatiale",
+            "type": "select",
+            "place": "État initial",
+            "value": [
+              "Distribution historique H",
+              "Densité uniforme",
+              "Concentration au nord",
+              "Concentration au centre",
+              "Concentration au sud",
+              "Répartition aléatoire reproductible",
+              "Poids définis manuellement"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Paramètres biologiques",
+            "type": "fieldset",
+            "place": "Paramètres biologiques",
+            "disabled": false
+          },
+          {
+            "label": "Mode de capacité",
+            "type": "select",
+            "place": "Paramètres biologiques",
+            "value": [
+              "Surfacique (kg/km²)",
+              "Totale (kg)"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Capacité de charge (kg/km²)",
+            "type": "input / number",
+            "place": "Paramètres biologiques",
+            "disabled": false
+          },
+          {
+            "label": "Taux de croissance",
+            "type": "input / number",
+            "place": "Paramètres biologiques",
+            "disabled": false
+          },
+          {
+            "label": "Unité de croissance",
+            "type": "select",
+            "place": "Paramètres biologiques",
+            "value": [
+              "j⁻¹",
+              "an⁻¹"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Seuil indicatif facultatif (kg)",
+            "type": "input / number",
+            "place": "Paramètres biologiques",
+            "disabled": false
+          },
+          {
+            "label": "Paramètres de diffusion",
+            "type": "fieldset",
+            "place": "Paramètres de diffusion",
+            "disabled": false
+          },
+          {
+            "label": "Facteur de diffusion",
+            "type": "input / number",
+            "place": "Paramètres de diffusion",
+            "disabled": false
+          },
+          {
+            "label": "Paramètres halieutiques",
+            "type": "fieldset",
+            "place": "Paramètres halieutiques",
+            "disabled": false
+          },
+          {
+            "label": "Capturabilité β (km/j)",
+            "type": "input / number",
+            "place": "Paramètres halieutiques",
+            "disabled": false
+          },
+          {
+            "label": "Programme de pêche",
+            "type": "select",
+            "place": "Paramètres halieutiques",
+            "value": [
+              "Pose, relève et retrait",
+              "S0 · Concentration",
+              "S1 · Réduction",
+              "S2 · Redistribution"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Paramètres temporels",
+            "type": "fieldset",
+            "place": "Paramètres temporels",
+            "disabled": false
+          },
+          {
+            "label": "Horizon écologique (jours)",
+            "type": "input / number",
+            "place": "Paramètres temporels",
+            "disabled": false
+          },
+          {
+            "label": "Pas d’observation écologique (jours)",
+            "type": "select",
+            "place": "Paramètres temporels",
+            "value": [
+              "0.1",
+              "0.25",
+              "0.5",
+              "1"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Intervalle de consultation",
+            "type": "select",
+            "place": "Paramètres temporels",
+            "value": [
+              "Toutes les observations",
+              "1 jour",
+              "2 jours"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Simuler l’écologie",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Revenir aux paramètres historiques",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Mode atelier",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran · Carte écologique",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Variable affichée",
+            "type": "select",
+            "place": "Restitution cartographique écologique",
+            "value": [
+              "Densité",
+              "Biomasse"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Villages",
+            "type": "input / checkbox",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Noms des villages",
+            "type": "input / checkbox",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Zones de Typha",
+            "type": "input / checkbox",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Provenance de la végétation",
+            "type": "summary",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Provenance géographique",
+            "type": "summary",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Revenir aux couches de présentation par défaut",
+            "type": "button",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Importer les couches locales",
+            "type": "summary",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Paquet SIG pour le référentiel H",
+            "type": "input / file",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Retirer le paquet de la session",
+            "type": "button",
+            "place": "Référentiel SIG complémentaire",
+            "disabled": false
+          },
+          {
+            "label": "Ports",
+            "type": "input / checkbox",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Noms des ports",
+            "type": "input / checkbox",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Gestion des réserves",
+            "type": "summary",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Réserves",
+            "type": "input / checkbox",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Créer une réserve",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Agrandir le fond géographique",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Réduire le fond géographique",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": true
+          },
+          {
+            "label": "Recentrer le lac",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le nord",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’ouest",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’est",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le sud",
+            "type": "button",
+            "place": "Restitution cartographique écologique",
+            "disabled": false
+          },
+          {
+            "label": "Distribution historique H · empreinte SHA-256",
+            "type": "summary",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Population aquatique",
+            "type": "select",
+            "place": "Page",
+            "value": [
+              "Choisir une population",
+              "C0000",
+              "C0001",
+              "C0002",
+              "C0003",
+              "C0004",
+              "C0005",
+              "C0006",
+              "C0007",
+              "C0008"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Rechercher un village",
+            "type": "input / search",
+            "place": "Inspection des couches géographiques",
+            "disabled": false
+          },
+          {
+            "label": "Village",
+            "type": "select",
+            "place": "Inspection des couches géographiques",
+            "value": [
+              "Choisir un village",
+              "Ganket Balla · 011",
+              "Guidick · 009",
+              "Keur Momar Sarr · 012",
+              "Keur Samba Dia · 008",
+              "Mbane · 004",
+              "Nder · 003",
+              "Ndiakhaye · 005",
+              "Ngnith · 007",
+              "Saneinte · 006"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Polygone de Typha",
+            "type": "select",
+            "place": "Inspection des couches géographiques",
+            "value": [
+              "Choisir un polygone",
+              "Zone 001",
+              "Zone 002",
+              "Zone 003"
+            ],
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "loadMs": 935
+    },
+    "10-interactif": {
+      "url": "http://127.0.0.1:4430/guiers-natif?interactive=1",
+      "shot": {
+        "file": "captures/pages/PAGE-10-interactif.png",
+        "description": "Vue générale · 10-interactif",
+        "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+      },
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Atelier du lac de Guiers",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?pression=1",
+            "disabled": false
+          },
+          {
+            "label": "Bibliothèque des expériences",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif/experiences",
+            "disabled": false
+          },
+          {
+            "label": "Simulation interactive",
+            "type": "h1",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Pirogues de démonstration",
+            "type": "input / number",
+            "place": "Initialisation et archives",
+            "disabled": false
+          },
+          {
+            "label": "Horizon initial (j)",
+            "type": "input / number",
+            "place": "Initialisation et archives",
+            "disabled": false
+          },
+          {
+            "label": "Jusqu’à arrêt manuel",
+            "type": "input / checkbox",
+            "place": "Initialisation et archives",
+            "disabled": false
+          },
+          {
+            "label": "Initialiser",
+            "type": "button",
+            "place": "Initialisation et archives",
+            "disabled": false
+          },
+          {
+            "label": "Session ou archive",
+            "type": "select",
+            "place": "Initialisation et archives",
+            "value": [
+              "Choisir"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Ouvrir",
+            "type": "button",
+            "place": "Initialisation et archives",
+            "disabled": true
+          },
+          {
+            "label": "Importer une archive",
+            "type": "input / file",
+            "place": "Initialisation et archives",
+            "disabled": false
+          },
+          {
+            "label": "Instantanés",
+            "type": "h2",
+            "place": "Instantanés",
+            "disabled": false
+          },
+          {
+            "label": "Instantané disponible",
+            "type": "select",
+            "place": "Instantanés",
+            "value": [
+              "Choisir"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Restaurer un instantané",
+            "type": "button",
+            "place": "Instantanés",
+            "disabled": true
+          },
+          {
+            "label": "Créer une variante depuis cet instantané",
+            "type": "button",
+            "place": "Instantanés",
+            "disabled": true
+          },
+          {
+            "label": "Lac de Guiers",
+            "type": "h2",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran · Carte interactive",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Ports",
+            "type": "input / checkbox",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Noms des ports",
+            "type": "input / checkbox",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Agrandir le fond géographique",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Réduire le fond géographique",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": true
+          },
+          {
+            "label": "Recentrer le lac",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le nord",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’ouest",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’est",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le sud",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "loadMs": 542
+    },
+    "11-bibliotheque": {
+      "url": "http://127.0.0.1:4430/guiers-natif/experiences",
+      "shot": {
+        "file": "captures/pages/PAGE-11-bibliotheque.png",
+        "description": "Vue générale · 11-bibliotheque",
+        "url": "http://127.0.0.1:4430/guiers-natif/experiences"
+      },
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Atelier du lac de Guiers",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?pression=1",
+            "disabled": false
+          },
+          {
+            "label": "Simulation interactive et archives des interventions",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?interactive=1",
+            "disabled": false
+          },
+          {
+            "label": "Bibliothèque des expériences",
+            "type": "h1",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Sessions d’atelier",
+            "type": "h2",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Session courante",
+            "type": "select",
+            "place": "Sessions d’atelier",
+            "value": [
+              "Aucune"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Configurer une campagne",
+            "type": "a",
+            "place": "Sessions d’atelier",
+            "value": "/guiers-natif?pression=1",
+            "disabled": false
+          },
+          {
+            "label": "Créer une session",
+            "type": "summary",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Titre de la session",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Date",
+            "type": "input / date",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Lieu",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Objectif",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Titre par défaut",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Créer la session",
+            "type": "button",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Catalogue",
+            "type": "h2",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Rechercher",
+            "type": "input / search",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Filtrer par session",
+            "type": "select",
+            "place": "Catalogue",
+            "value": [
+              "Toutes"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Statut",
+            "type": "select",
+            "place": "Catalogue",
+            "value": [
+              "Tous",
+              "Préparée",
+              "En cours",
+              "Terminée",
+              "Échouée",
+              "Annulée"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Tri",
+            "type": "select",
+            "place": "Catalogue",
+            "value": [
+              "Plus récents",
+              "Plus anciens"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Actualiser",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Importer une archive",
+            "type": "input / file",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Exécutions",
+            "type": "h3",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer 11H.1 · H-250 · 100 pirogues · 3 cycles",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "11H.1 · H-250 · 100 pirogues · 3 cycles",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer la sélection (0)",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": true
+          },
+          {
+            "label": "Scénarios enregistrés",
+            "type": "summary",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparaisons enregistrées",
+            "type": "summary",
+            "place": "Catalogue",
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "loadMs": 476
+    }
+  },
+  "browser": "158.0.8127.108"
+}

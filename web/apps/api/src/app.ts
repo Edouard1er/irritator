@@ -33,6 +33,6 @@ export function buildApp(config: Config = readConfig(), engine: Engine = new Pro
   guiersFishingRoutes(app, engine);
   guiersWorkshopRoutes(app, engine);
   if (config.localGuiers || config.guiersPerimeter) localGuiersRoutes(app, engine, config);
-  app.addHook('onClose',async()=>engine.close());
+  app.addHook('preClose',async()=>engine.close());
   return app;
 }

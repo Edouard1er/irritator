@@ -1,0 +1,88 @@
+{
+  "tests": [
+    {
+      "title": "WEB0, WEB1, WEB2, WEB8, WEB9, WEB11 et WEB12 sur ordinateur",
+      "status": "unexpected",
+      "durationMs": 2049,
+      "diagnostic": "Error: {\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 4294967296 octets demandés (réservations et marge comprises), 2481098752 disponibles.\"}\n\nexpect(received).toBeTruthy()\n\nReceived: false"
+    },
+    {
+      "title": "WEB10 · archive et carte autonome sans API sur ordinateur",
+      "status": "expected",
+      "durationMs": 3745
+    },
+    {
+      "title": "11B bureau 1366 × 768 · carte, clavier et projection sans Internet",
+      "status": "expected",
+      "durationMs": 3137
+    },
+    {
+      "title": "11B bureau 1920 × 1080 · carte, clavier et projection sans Internet",
+      "status": "unexpected",
+      "durationMs": 17730,
+      "diagnostic": "Error: expect(locator).toBeVisible() failed\n\nLocator: getByRole('region', { name: 'Commandes de lecture', exact: true })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByRole('region', { name: 'Commandes de lecture', exact: true }) with timeout 15000ms\n  - waiting for getByRole('region', { name: 'Commandes de lecture', exact: true })\n"
+    },
+    {
+      "title": "11B bureau 2560 × 1440 · carte, clavier et projection sans Internet",
+      "status": "expected",
+      "durationMs": 2852
+    },
+    {
+      "title": "11B · collecte, réserve, déplacement, export et stockage des ports",
+      "status": "expected",
+      "durationMs": 4226
+    },
+    {
+      "title": "11C bureau 1366 × 768 · simulation et projection hors connexion",
+      "status": "expected",
+      "durationMs": 3132
+    },
+    {
+      "title": "11C bureau 1920 × 1080 · simulation et projection hors connexion",
+      "status": "expected",
+      "durationMs": 3470
+    },
+    {
+      "title": "11C bureau 2560 × 1440 · simulation et projection hors connexion",
+      "status": "expected",
+      "durationMs": 3656
+    },
+    {
+      "title": "compare les comptes hors API et conserve les poissons de l’archive",
+      "status": "unexpected",
+      "durationMs": 4046,
+      "diagnostic": "Error: expect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 5\n\n- Array []\n+ Array [\n+   \"http://127.0.0.1:4430/api/v2/guiers-fishing/catalog\",\n+   \"http://127.0.0.1:4430/api/v2/guiers-mobility/graph\",\n+   \"http://127.0.0.1:4430/api/v2/guiers-campaign/budgets\",\n+ ]"
+    },
+    {
+      "title": "restitue les opérations natives, l’effort par cellule et les scénarios de Mbane",
+      "status": "expected",
+      "durationMs": 5626
+    },
+    {
+      "title": "11B bureau 1920 × 1080 · carte, clavier et projection sans Internet",
+      "status": "expected",
+      "durationMs": 4322
+    },
+    {
+      "title": "11B · masquage, retrait et retour des couches, import manuel prioritaire",
+      "status": "expected",
+      "durationMs": 2363
+    },
+    {
+      "title": "11H · bureau 1366×768 · carte, projection et comparaison",
+      "status": "expected",
+      "durationMs": 3892
+    },
+    {
+      "title": "11H · bureau 1920×1080 · carte, projection et comparaison",
+      "status": "expected",
+      "durationMs": 2708
+    },
+    {
+      "title": "11H · bureau 2560×1440 · carte, projection et comparaison",
+      "status": "expected",
+      "durationMs": 3947
+    }
+  ],
+  "requestsExternesBloquees": []
+}

@@ -45,7 +45,7 @@ test('8C.2 montre les transferts instantanés et exporte la trace native', async
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Exporter les stocks et transferts (JSON)' }).click();
   const download = await downloading;
-  expect(download.suggestedFilename()).toBe('guiers-captures-natives.json');
+  expect(download.suggestedFilename()).toBe('guiers-transferts-captures.json');
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(chunk);

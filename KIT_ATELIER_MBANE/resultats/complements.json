@@ -1,0 +1,2194 @@
+{
+  "base": "http://127.0.0.1:4430",
+  "engine": "http://127.0.0.1:4431",
+  "external": [],
+  "errors": [],
+  "scenarios": {
+    "S10": {
+      "id": "S10",
+      "folder": "S10-concentration",
+      "steps": [
+        "S10 — Concentration de la pêche · « Nombre de pirogues » 10 · « Pirogues actives » 10 · « Cycles par pirogue active » 3 · « Immersion (h) » 24 · « Relèves (h après pose, séparées par ;) » 12 · départ X1 · vitesse 10 km/h · filet 2 km · G1 · horizon 7 j."
+      ],
+      "captures": [
+        {
+          "file": "captures/S10-concentration/S10-01-avant.png",
+          "description": "Panneau de campagne avant saisie",
+          "url": "http://127.0.0.1:4430/guiers-natif?campagne=1"
+        },
+        {
+          "file": "captures/S10-concentration/S10-10-G1-configuration.png",
+          "description": "Paramètres du modèle collectif et génération",
+          "url": "http://127.0.0.1:4430/guiers-natif?campagne=1"
+        },
+        {
+          "file": "captures/S10-concentration/S10-10-G1-apercu.png",
+          "description": "Programme validé, carte et calendrier",
+          "url": "http://127.0.0.1:4430/guiers-natif?campagne=1"
+        },
+        {
+          "file": "captures/S10-concentration/S10-10-G1-archive.png",
+          "description": "Résultat enregistré · dernière date du lecteur",
+          "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=23811555-105a-4434-be63-7e7fdf67fa2e"
+        }
+      ],
+      "results": [
+        {
+          "config": {
+            "title": "S10 — Concentration de la pêche",
+            "boats": 10,
+            "active": 10,
+            "cycles": 3,
+            "immersion": 24,
+            "haul": "12",
+            "stay": true,
+            "geometry": "G1",
+            "length": 2,
+            "end": 7,
+            "strategy": "fixed",
+            "departure": "X1",
+            "speed": 10
+          },
+          "configMs": 1240,
+          "validationMs": 104,
+          "target": {
+            "mode": "ecology",
+            "ecology": {
+              "profile": "historical",
+              "biomassKg": 3493.759238072793,
+              "distribution": {
+                "mode": "historical"
+              },
+              "capacity": {
+                "mode": "density",
+                "value": 100
+              },
+              "growthPerDay": 0.1,
+              "diffusionFactor": 1,
+              "mechanisms": {
+                "growth": true,
+                "diffusion": true,
+                "fishing": true
+              }
+            },
+            "betaKmPerDay": 0.05,
+            "sampleStepDay": 1
+          },
+          "id": "23811555-105a-4434-be63-7e7fdf67fa2e",
+          "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=23811555-105a-4434-be63-7e7fdf67fa2e",
+          "summary": {
+            "campaignId": "campagne-01",
+            "horizonDays": 7,
+            "boats": 10,
+            "cycles": 30,
+            "mechanisms": [
+              "growth",
+              "diffusion",
+              "fishing"
+            ],
+            "reserves": [],
+            "nominalKmHours": 1440,
+            "effectiveKmHours": 1440,
+            "observations": 17,
+            "biomassKg": 5907.111921455747,
+            "catchesKg": 11.778864257798897,
+            "maxResidualKg": 7.73070496506989e-12
+          },
+          "calculationAndArchiveMs": 877,
+          "nativeSha256": "745d6be125d2d62fa7529d80073fe4dd5ad9e0fa5065ff9e903b22c7d13d2ff1",
+          "runnerSha256": "7ca44f97eabd016b5e926e53c658fcaff145f40105d86763713685f78031c92c",
+          "reopened": true
+        }
+      ],
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Atelier du lac de Guiers",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?pression=1",
+            "disabled": false
+          },
+          {
+            "label": "Simulation interactive et archives des interventions",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?interactive=1",
+            "disabled": false
+          },
+          {
+            "label": "Bibliothèque des expériences",
+            "type": "h1",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Sessions d’atelier",
+            "type": "h2",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Session courante",
+            "type": "select",
+            "place": "Sessions d’atelier",
+            "value": [
+              "Aucune",
+              "Atelier Mbane — Démonstrations"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Sauvegarder automatiquement les campagnes",
+            "type": "input / checkbox",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Configurer une campagne",
+            "type": "a",
+            "place": "Sessions d’atelier",
+            "value": "/guiers-natif?pression=1",
+            "disabled": false
+          },
+          {
+            "label": "Notes, hypothèses et annotations (6)",
+            "type": "summary",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Titre",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Étiquettes",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Description",
+            "type": "textarea",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Hypothèse",
+            "type": "textarea",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Enregistrer les métadonnées",
+            "type": "button",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Retirer cette annotation",
+            "type": "button",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Nature",
+            "type": "select",
+            "place": "Sessions d’atelier",
+            "value": [
+              "Parole rapportée",
+              "Observation du chercheur",
+              "Interprétation scientifique"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Sujet",
+            "type": "select",
+            "place": "Sessions d’atelier",
+            "value": [
+              "Question",
+              "Hypothèse",
+              "Proposition",
+              "Raison invoquée",
+              "Observation du résultat",
+              "Désaccord",
+              "Décision",
+              "Question ouverte"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Jour simulé",
+            "type": "input / number",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Secteur",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Privée",
+            "type": "input / checkbox",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Texte de l’annotation",
+            "type": "textarea",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Ajouter l’annotation",
+            "type": "button",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Créer une session",
+            "type": "summary",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Titre de la session",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Date",
+            "type": "input / date",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Lieu",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Objectif",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Titre par défaut",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Créer la session",
+            "type": "button",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Catalogue",
+            "type": "h2",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Rechercher",
+            "type": "input / search",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Filtrer par session",
+            "type": "select",
+            "place": "Catalogue",
+            "value": [
+              "Toutes",
+              "Atelier Mbane — Démonstrations"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Statut",
+            "type": "select",
+            "place": "Catalogue",
+            "value": [
+              "Tous",
+              "Préparée",
+              "En cours",
+              "Terminée",
+              "Échouée",
+              "Annulée"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Tri",
+            "type": "select",
+            "place": "Catalogue",
+            "value": [
+              "Plus récents",
+              "Plus anciens"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Actualiser",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Importer une archive",
+            "type": "input / file",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Exécutions",
+            "type": "h3",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S12 — Redistribution des activités",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S12 — Redistribution des activités",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S11 — Réduction de la flotte active",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S11 — Réduction de la flotte active",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S10 — Concentration de la pêche",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S10 — Concentration de la pêche",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S13 — 100 pirogues",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S13 — 100 pirogues",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S13 — 50 pirogues",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S13 — 50 pirogues",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S13 — 25 pirogues",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S13 — 25 pirogues",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S13 — 10 pirogues",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S13 — 10 pirogues",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer 11H.1 · H-250 · 100 pirogues · 3 cycles",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "11H.1 · H-250 · 100 pirogues · 3 cycles",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer 11H · H-100 · 100 pirogues · 3 cycles",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "11H · H-100 · 100 pirogues · 3 cycles",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer 11F · 306 pirogues, trois cycles, navettes et relèves",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "11F · 306 pirogues, trois cycles, navettes et relèves",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer 11F · 1000 pirogues, trois cycles, navettes et relèves",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "11F · 1000 pirogues, trois cycles, navettes et relèves",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer la sélection (0)",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": true
+          },
+          {
+            "label": "Scénarios enregistrés",
+            "type": "summary",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S10 — Concentration de la pêche · copie",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparaisons enregistrées",
+            "type": "summary",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparaison des expériences",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S10 — Concentration de la pêche",
+            "type": "h2",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Exporter sans annotations privées",
+            "type": "a",
+            "place": "S10 — Concentration de la pêche",
+            "value": "/api/v2/guiers-experiments/runs/23811555-105a-4434-be63-7e7fdf67fa2e/export",
+            "disabled": false
+          },
+          {
+            "label": "Exporter avec les annotations privées",
+            "type": "a",
+            "place": "S10 — Concentration de la pêche",
+            "value": "/api/v2/guiers-experiments/runs/23811555-105a-4434-be63-7e7fdf67fa2e/export?private=1",
+            "disabled": false
+          },
+          {
+            "label": "Configuration",
+            "type": "a",
+            "place": "S10 — Concentration de la pêche",
+            "value": "/api/v2/guiers-experiments/runs/23811555-105a-4434-be63-7e7fdf67fa2e/settings",
+            "disabled": false
+          },
+          {
+            "label": "Résumé d’expérience",
+            "type": "a",
+            "place": "S10 — Concentration de la pêche",
+            "value": "/api/v2/guiers-experiments/runs/23811555-105a-4434-be63-7e7fdf67fa2e/summary",
+            "disabled": false
+          },
+          {
+            "label": "Vérifier l’intégrité",
+            "type": "button",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Rejouer à l’identique",
+            "type": "button",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Rejouer avec la version courante",
+            "type": "button",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Dupliquer la configuration",
+            "type": "button",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Supprimer l’exécution",
+            "type": "button",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Bilan global CSV",
+            "type": "a",
+            "place": "S10 — Concentration de la pêche",
+            "value": "/api/v2/guiers-experiments/runs/23811555-105a-4434-be63-7e7fdf67fa2e/csv?table=global",
+            "disabled": false
+          },
+          {
+            "label": "Populations CSV",
+            "type": "a",
+            "place": "S10 — Concentration de la pêche",
+            "value": "/api/v2/guiers-experiments/runs/23811555-105a-4434-be63-7e7fdf67fa2e/csv?table=populations",
+            "disabled": false
+          },
+          {
+            "label": "Pirogues CSV",
+            "type": "a",
+            "place": "S10 — Concentration de la pêche",
+            "value": "/api/v2/guiers-experiments/runs/23811555-105a-4434-be63-7e7fdf67fa2e/csv?table=boats",
+            "disabled": false
+          },
+          {
+            "label": "Opérations CSV",
+            "type": "a",
+            "place": "S10 — Concentration de la pêche",
+            "value": "/api/v2/guiers-experiments/runs/23811555-105a-4434-be63-7e7fdf67fa2e/csv?table=events",
+            "disabled": false
+          },
+          {
+            "label": "Transferts CSV",
+            "type": "a",
+            "place": "S10 — Concentration de la pêche",
+            "value": "/api/v2/guiers-experiments/runs/23811555-105a-4434-be63-7e7fdf67fa2e/csv?table=transfers",
+            "disabled": false
+          },
+          {
+            "label": "Notes, hypothèses et annotations (0)",
+            "type": "summary",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Titre",
+            "type": "input / text",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Étiquettes",
+            "type": "input / text",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Description",
+            "type": "textarea",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Hypothèse",
+            "type": "textarea",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Enregistrer les métadonnées",
+            "type": "button",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Nature",
+            "type": "select",
+            "place": "S10 — Concentration de la pêche",
+            "value": [
+              "Parole rapportée",
+              "Observation du chercheur",
+              "Interprétation scientifique"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Sujet",
+            "type": "select",
+            "place": "S10 — Concentration de la pêche",
+            "value": [
+              "Question",
+              "Hypothèse",
+              "Proposition",
+              "Raison invoquée",
+              "Observation du résultat",
+              "Désaccord",
+              "Décision",
+              "Question ouverte"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Jour simulé",
+            "type": "input / number",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Secteur",
+            "type": "input / text",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Privée",
+            "type": "input / checkbox",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Texte de l’annotation",
+            "type": "textarea",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Ajouter l’annotation",
+            "type": "button",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Provenance, limites et empreintes",
+            "type": "summary",
+            "place": "S10 — Concentration de la pêche",
+            "disabled": false
+          },
+          {
+            "label": "Lire",
+            "type": "button",
+            "place": "Lecteur de résultats archivés",
+            "disabled": false
+          },
+          {
+            "label": "Date simulée",
+            "type": "input / range",
+            "place": "Lecteur de résultats archivés",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran",
+            "type": "button",
+            "place": "Lecteur de résultats archivés",
+            "disabled": false
+          },
+          {
+            "label": "Indicateurs à la date observée",
+            "type": "h3",
+            "place": "Lecteur de résultats archivés",
+            "disabled": false
+          },
+          {
+            "label": "Variable de la carte",
+            "type": "select",
+            "place": "Lecteur de résultats archivés",
+            "value": [
+              "Densité (kg/km²)",
+              "Biomasse (kg)"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Population",
+            "type": "select",
+            "place": "Lecteur de résultats archivés",
+            "value": [
+              "Choisir",
+              "C0000",
+              "C0001",
+              "C0002",
+              "C0003",
+              "C0004",
+              "C0005",
+              "C0006",
+              "C0007",
+              "C0008"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Chronologie individuelle",
+            "type": "h3",
+            "place": "Lecteur de résultats archivés",
+            "disabled": false
+          },
+          {
+            "label": "Rechercher une pirogue",
+            "type": "input / search",
+            "place": "Lecteur de résultats archivés",
+            "disabled": false
+          },
+          {
+            "label": "Pirogue",
+            "type": "select",
+            "place": "Lecteur de résultats archivés",
+            "value": [
+              "Choisir",
+              "P001",
+              "P002",
+              "P003",
+              "P004",
+              "P005",
+              "P006",
+              "P007",
+              "P008",
+              "P009"
+            ],
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "state": "exécuté",
+      "totalMs": 2154
+    },
+    "S22": {
+      "id": "S22",
+      "folder": "S22-activites-futures",
+      "steps": [
+        "Dans « Activité future », sélectionner « Suspendre des pirogues », puis « Réactiver des pirogues ». Entrer P001 et valider chaque décision séparément. Déplier « Modifier le calendrier d’un cycle futur » et sélectionner un cycle pour décaler un départ."
+      ],
+      "captures": [
+        {
+          "file": "captures/S22-activites-futures/S22-01-initialisation.png",
+          "description": "Préparation de la simulation interactive",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+        },
+        {
+          "file": "captures/S22-activites-futures/S22-02-suspendre-P001.png",
+          "description": "Décision validée par le moteur et archivée",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1&session=847a051f-7c39-42d5-ac45-6c3d76f0e652"
+        },
+        {
+          "file": "captures/S22-activites-futures/S22-03-reactiver-P001.png",
+          "description": "Décision validée par le moteur et archivée",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1&session=847a051f-7c39-42d5-ac45-6c3d76f0e652"
+        },
+        {
+          "file": "captures/S22-activites-futures/S22-04-decaler-cycle.png",
+          "description": "Décision validée par le moteur et archivée",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1&session=847a051f-7c39-42d5-ac45-6c3d76f0e652"
+        },
+        {
+          "file": "captures/S22-activites-futures/S22-99-terminee.png",
+          "description": "Session terminée, observations conservées",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1&session=847a051f-7c39-42d5-ac45-6c3d76f0e652"
+        }
+      ],
+      "results": [
+        {
+          "action": "Initialiser",
+          "id": "847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1&session=847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "day": 0,
+          "horizon": 7,
+          "elapsedMs": 851,
+          "state": "initialized",
+          "live": true,
+          "biomassKg": 3493.759238072793,
+          "catchesKg": 0,
+          "recoveredKg": 0,
+          "nominalKmHours": 0,
+          "effectiveKmHours": 0,
+          "boats": 10,
+          "sequence": 1,
+          "calculationMs": 13.1432,
+          "replyStatus": "accepted"
+        },
+        {
+          "action": "Avancer jusqu’à la date",
+          "id": "847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1&session=847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "day": 0.75,
+          "horizon": 7,
+          "elapsedMs": 293,
+          "state": "suspended",
+          "live": true,
+          "biomassKg": 3709.7930416622717,
+          "catchesKg": 2.030553886257683,
+          "recoveredKg": 0,
+          "nominalKmHours": 202.6366395031767,
+          "effectiveKmHours": 202.6366395031767,
+          "boats": 10,
+          "sequence": 6,
+          "calculationMs": 61.0775,
+          "replyStatus": "accepted"
+        },
+        {
+          "action": "Examiner les conflits",
+          "id": "847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1&session=847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "day": 0.75,
+          "horizon": 7,
+          "elapsedMs": 109,
+          "state": "suspended",
+          "live": true,
+          "biomassKg": 3709.7930416622717,
+          "catchesKg": 2.030553886257683,
+          "recoveredKg": 0,
+          "nominalKmHours": 202.6366395031767,
+          "effectiveKmHours": 202.6366395031767,
+          "boats": 10,
+          "sequence": 7,
+          "calculationMs": 61.2211,
+          "replyStatus": "accepted"
+        },
+        {
+          "action": "Appliquer la décision",
+          "id": "847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1&session=847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "day": 0.75,
+          "horizon": 7,
+          "elapsedMs": 112,
+          "state": "suspended",
+          "live": true,
+          "biomassKg": 3709.7930416622717,
+          "catchesKg": 2.030553886257683,
+          "recoveredKg": 0,
+          "nominalKmHours": 202.6366395031767,
+          "effectiveKmHours": 202.6366395031767,
+          "boats": 10,
+          "sequence": 8,
+          "calculationMs": 61.3904,
+          "replyStatus": "accepted"
+        },
+        {
+          "action": "Examiner les conflits",
+          "id": "847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1&session=847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "day": 0.75,
+          "horizon": 7,
+          "elapsedMs": 115,
+          "state": "suspended",
+          "live": true,
+          "biomassKg": 3709.7930416622717,
+          "catchesKg": 2.030553886257683,
+          "recoveredKg": 0,
+          "nominalKmHours": 202.6366395031767,
+          "effectiveKmHours": 202.6366395031767,
+          "boats": 10,
+          "sequence": 9,
+          "calculationMs": 61.525,
+          "replyStatus": "accepted"
+        },
+        {
+          "action": "Appliquer la décision",
+          "id": "847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1&session=847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "day": 0.75,
+          "horizon": 7,
+          "elapsedMs": 120,
+          "state": "suspended",
+          "live": true,
+          "biomassKg": 3709.7930416622717,
+          "catchesKg": 2.030553886257683,
+          "recoveredKg": 0,
+          "nominalKmHours": 202.6366395031767,
+          "effectiveKmHours": 202.6366395031767,
+          "boats": 10,
+          "sequence": 10,
+          "calculationMs": 61.841699999999996,
+          "replyStatus": "accepted"
+        },
+        {
+          "action": "Examiner les conflits",
+          "id": "847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1&session=847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "day": 0.75,
+          "horizon": 7,
+          "elapsedMs": 111,
+          "state": "suspended",
+          "live": true,
+          "biomassKg": 3709.7930416622717,
+          "catchesKg": 2.030553886257683,
+          "recoveredKg": 0,
+          "nominalKmHours": 202.6366395031767,
+          "effectiveKmHours": 202.6366395031767,
+          "boats": 10,
+          "sequence": 11,
+          "calculationMs": 61.9237,
+          "replyStatus": "accepted"
+        },
+        {
+          "action": "Appliquer la décision",
+          "id": "847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1&session=847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "day": 0.75,
+          "horizon": 7,
+          "elapsedMs": 124,
+          "state": "suspended",
+          "live": true,
+          "biomassKg": 3709.7930416622717,
+          "catchesKg": 2.030553886257683,
+          "recoveredKg": 0,
+          "nominalKmHours": 202.6366395031767,
+          "effectiveKmHours": 202.6366395031767,
+          "boats": 10,
+          "sequence": 12,
+          "calculationMs": 62.1954,
+          "replyStatus": "accepted"
+        },
+        {
+          "action": "Terminer",
+          "id": "847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1&session=847a051f-7c39-42d5-ac45-6c3d76f0e652",
+          "day": 0.75,
+          "horizon": 7,
+          "elapsedMs": 106,
+          "state": "finished",
+          "live": false,
+          "biomassKg": 3709.7930416622717,
+          "catchesKg": 2.030553886257683,
+          "recoveredKg": 0,
+          "nominalKmHours": 202.6366395031767,
+          "effectiveKmHours": 202.6366395031767,
+          "boats": 10,
+          "sequence": 13,
+          "calculationMs": 63.5018,
+          "replyStatus": "accepted"
+        }
+      ],
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Atelier du lac de Guiers",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?pression=1",
+            "disabled": false
+          },
+          {
+            "label": "Bibliothèque des expériences",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif/experiences",
+            "disabled": false
+          },
+          {
+            "label": "Simulation interactive",
+            "type": "h1",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Pirogues de démonstration",
+            "type": "input / number",
+            "place": "Initialisation et archives",
+            "disabled": false
+          },
+          {
+            "label": "Horizon initial (j)",
+            "type": "input / number",
+            "place": "Initialisation et archives",
+            "disabled": false
+          },
+          {
+            "label": "Jusqu’à arrêt manuel",
+            "type": "input / checkbox",
+            "place": "Initialisation et archives",
+            "disabled": false
+          },
+          {
+            "label": "Initialiser",
+            "type": "button",
+            "place": "Initialisation et archives",
+            "disabled": false
+          },
+          {
+            "label": "Session ou archive",
+            "type": "select",
+            "place": "Initialisation et archives",
+            "value": [
+              "Choisir",
+              "Guiers · 10 pirogues · Terminée et archivée · 847a051f",
+              "Guiers · 1 pirogues · variante native · Terminée et archivée · 35186148",
+              "Guiers · 1 pirogues · variante native · Terminée et archivée · 5cfc7026",
+              "Guiers · 1 pirogues · variante native · Terminée et archivée · c6bc73e8",
+              "Guiers · 1 pirogues · Processus perdu · 6f36ee07",
+              "Guiers · 10 pirogues · Annulée · 6c6796a2",
+              "Guiers · 10 pirogues · Terminée et archivée · 9e5c1a00",
+              "Guiers · 1 pirogues · Annulée · cca7a442",
+              "Guiers · 1 pirogues · reprise native · Terminée et archivée · 628cfb6d"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Ouvrir",
+            "type": "button",
+            "place": "Initialisation et archives",
+            "disabled": false
+          },
+          {
+            "label": "Importer une archive",
+            "type": "input / file",
+            "place": "Initialisation et archives",
+            "disabled": false
+          },
+          {
+            "label": "Exporter le journal et les observations",
+            "type": "button",
+            "place": "Initialisation et archives",
+            "disabled": false
+          },
+          {
+            "label": "Instantanés",
+            "type": "h2",
+            "place": "Instantanés",
+            "disabled": false
+          },
+          {
+            "label": "Instantané disponible",
+            "type": "select",
+            "place": "Instantanés",
+            "value": [
+              "Choisir",
+              "Guiers · 1 pirogues · J 0,75 · 11c20c3a",
+              "Guiers · 1 pirogues · J 0,75 · 05ae9b03",
+              "Guiers · 1 pirogues · J 0,75 · 029e4546"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Restaurer un instantané",
+            "type": "button",
+            "place": "Instantanés",
+            "disabled": true
+          },
+          {
+            "label": "Créer une variante depuis cet instantané",
+            "type": "button",
+            "place": "Instantanés",
+            "disabled": true
+          },
+          {
+            "label": "Guiers · 10 pirogues",
+            "type": "h2",
+            "place": "Commandes du moteur",
+            "disabled": false
+          },
+          {
+            "label": "Séquence de branchement",
+            "type": "input / number",
+            "place": "Commandes du moteur",
+            "disabled": false
+          },
+          {
+            "label": "Créer une variante par rejeu",
+            "type": "button",
+            "place": "Commandes du moteur",
+            "disabled": false
+          },
+          {
+            "label": "Lac de Guiers",
+            "type": "h2",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran · Carte interactive",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Ports",
+            "type": "input / checkbox",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Noms des ports",
+            "type": "input / checkbox",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Densité issue du stock",
+            "type": "input / checkbox",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Agrandir le fond géographique",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Réduire le fond géographique",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": true
+          },
+          {
+            "label": "Recentrer le lac",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le nord",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’ouest",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’est",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le sud",
+            "type": "button",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Observations scientifiques",
+            "type": "summary",
+            "place": "Carte et lecture scientifique",
+            "disabled": false
+          },
+          {
+            "label": "Trajectoires de biomasse",
+            "type": "h2",
+            "place": "Trajectoires comparées",
+            "disabled": false
+          },
+          {
+            "label": "Comparer avec",
+            "type": "select",
+            "place": "Trajectoires comparées",
+            "value": [
+              "Choisir une archive",
+              "Guiers · 1 pirogues · variante native · 35186148",
+              "Guiers · 1 pirogues · variante native · 5cfc7026",
+              "Guiers · 1 pirogues · variante native · c6bc73e8",
+              "Guiers · 1 pirogues · 6f36ee07",
+              "Guiers · 10 pirogues · 6c6796a2",
+              "Guiers · 10 pirogues · 9e5c1a00",
+              "Guiers · 1 pirogues · cca7a442",
+              "Guiers · 1 pirogues · reprise native · 628cfb6d",
+              "Guiers · 1 pirogues · a090c6b7"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Chronologie",
+            "type": "h2",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Lire #13",
+            "type": "button",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Lire #12",
+            "type": "button",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Lire #11",
+            "type": "button",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Lire #10",
+            "type": "button",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Lire #9",
+            "type": "button",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Lire #8",
+            "type": "button",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Lire #7",
+            "type": "button",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Lire #6",
+            "type": "button",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Lire #5",
+            "type": "button",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Lire #4",
+            "type": "button",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Lire #3",
+            "type": "button",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Lire #2",
+            "type": "button",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Lire #1",
+            "type": "button",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Configuration et intégrité",
+            "type": "summary",
+            "place": "Chronologie et décisions",
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "state": "exécuté",
+      "totalMs": 3621
+    },
+    "S29": {
+      "id": "S29",
+      "folder": "S29-sauvegarder-partager",
+      "steps": [
+        "Dans la bibliothèque, ouvrir une exécution. Utiliser « Configuration », « Exporter sans annotations privées », puis « Importer une archive ». Utiliser « Dupliquer la configuration » pour obtenir un brouillon. Sur une exécution, déplier « Notes, hypothèses et annotations », renseigner « Titre » puis « Enregistrer les métadonnées »."
+      ],
+      "captures": [
+        {
+          "file": "captures/S29-sauvegarder-partager/S29-01-comparaison-enregistree.png",
+          "description": "Comparaison sauvegardée dans le catalogue",
+          "url": "http://127.0.0.1:4430/guiers-natif/experiences"
+        },
+        {
+          "file": "captures/S29-sauvegarder-partager/S29-02-liens-export.png",
+          "description": "Configuration, intégrité et exports",
+          "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=23811555-105a-4434-be63-7e7fdf67fa2e"
+        },
+        {
+          "file": "captures/S29-sauvegarder-partager/S29-03-archive-reimportee.png",
+          "description": "Archive réimportée et accessible après validation",
+          "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=23811555-105a-4434-be63-7e7fdf67fa2e"
+        },
+        {
+          "file": "captures/S29-sauvegarder-partager/S29-04-brouillon-duplique.png",
+          "description": "Brouillon dupliqué et accès au formulaire",
+          "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=23811555-105a-4434-be63-7e7fdf67fa2e"
+        },
+        {
+          "file": "captures/S29-sauvegarder-partager/S29-05-execution-renommee.png",
+          "description": "Exécution de démonstration renommée",
+          "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=391bd5fe-e918-4b17-92a2-25b8894c858a"
+        }
+      ],
+      "results": [
+        {
+          "comparisonId": "e1c87fd2-1a49-4e76-a20c-bf84b26eb7dc",
+          "executions": [
+            "23811555-105a-4434-be63-7e7fdf67fa2e",
+            "b96c04eb-5bfb-4916-8570-9980888ecdfb",
+            "88bc09c6-cf2e-4634-b3d5-526c29f148e8"
+          ]
+        },
+        {
+          "original": "23811555-105a-4434-be63-7e7fdf67fa2e",
+          "imported": "23811555-105a-4434-be63-7e7fdf67fa2e",
+          "configuration": "S29-configuration-exportee.json",
+          "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=23811555-105a-4434-be63-7e7fdf67fa2e"
+        },
+        {
+          "renamed": "391bd5fe-e918-4b17-92a2-25b8894c858a",
+          "title": "S29 — Démonstration de renommage · ancien essai S10 en navettes"
+        }
+      ],
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Atelier du lac de Guiers",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?pression=1",
+            "disabled": false
+          },
+          {
+            "label": "Simulation interactive et archives des interventions",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?interactive=1",
+            "disabled": false
+          },
+          {
+            "label": "Bibliothèque des expériences",
+            "type": "h1",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Sessions d’atelier",
+            "type": "h2",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Session courante",
+            "type": "select",
+            "place": "Sessions d’atelier",
+            "value": [
+              "Aucune",
+              "Atelier Mbane — Démonstrations"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Sauvegarder automatiquement les campagnes",
+            "type": "input / checkbox",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Configurer une campagne",
+            "type": "a",
+            "place": "Sessions d’atelier",
+            "value": "/guiers-natif?pression=1",
+            "disabled": false
+          },
+          {
+            "label": "Notes, hypothèses et annotations (6)",
+            "type": "summary",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Titre",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Étiquettes",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Description",
+            "type": "textarea",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Hypothèse",
+            "type": "textarea",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Enregistrer les métadonnées",
+            "type": "button",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Retirer cette annotation",
+            "type": "button",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Nature",
+            "type": "select",
+            "place": "Sessions d’atelier",
+            "value": [
+              "Parole rapportée",
+              "Observation du chercheur",
+              "Interprétation scientifique"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Sujet",
+            "type": "select",
+            "place": "Sessions d’atelier",
+            "value": [
+              "Question",
+              "Hypothèse",
+              "Proposition",
+              "Raison invoquée",
+              "Observation du résultat",
+              "Désaccord",
+              "Décision",
+              "Question ouverte"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Jour simulé",
+            "type": "input / number",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Secteur",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Privée",
+            "type": "input / checkbox",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Texte de l’annotation",
+            "type": "textarea",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Ajouter l’annotation",
+            "type": "button",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Créer une session",
+            "type": "summary",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Titre de la session",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Date",
+            "type": "input / date",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Lieu",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Objectif",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Titre par défaut",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Créer la session",
+            "type": "button",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Catalogue",
+            "type": "h2",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Rechercher",
+            "type": "input / search",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Filtrer par session",
+            "type": "select",
+            "place": "Catalogue",
+            "value": [
+              "Toutes",
+              "Atelier Mbane — Démonstrations"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Statut",
+            "type": "select",
+            "place": "Catalogue",
+            "value": [
+              "Tous",
+              "Préparée",
+              "En cours",
+              "Terminée",
+              "Échouée",
+              "Annulée"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Tri",
+            "type": "select",
+            "place": "Catalogue",
+            "value": [
+              "Plus récents",
+              "Plus anciens"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Actualiser",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Importer une archive",
+            "type": "input / file",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Exécutions",
+            "type": "h3",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S12 — Redistribution des activités",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S12 — Redistribution des activités",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S11 — Réduction de la flotte active",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S11 — Réduction de la flotte active",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S10 — Concentration de la pêche",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S10 — Concentration de la pêche",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S13 — 100 pirogues",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S13 — 100 pirogues",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S13 — 50 pirogues",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S13 — 50 pirogues",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S13 — 25 pirogues",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S13 — 25 pirogues",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S13 — 10 pirogues",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S13 — 10 pirogues",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer 11H.1 · H-250 · 100 pirogues · 3 cycles",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "11H.1 · H-250 · 100 pirogues · 3 cycles",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer 11H · H-100 · 100 pirogues · 3 cycles",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "11H · H-100 · 100 pirogues · 3 cycles",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer 11F · 306 pirogues, trois cycles, navettes et relèves",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "11F · 306 pirogues, trois cycles, navettes et relèves",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer 11F · 1000 pirogues, trois cycles, navettes et relèves",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "11F · 1000 pirogues, trois cycles, navettes et relèves",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer la sélection (0)",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": true
+          },
+          {
+            "label": "Scénarios enregistrés",
+            "type": "summary",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S10 — Concentration de la pêche · copie",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparaisons enregistrées",
+            "type": "summary",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparaison des expériences",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "type": "h2",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Exporter sans annotations privées",
+            "type": "a",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "value": "/api/v2/guiers-experiments/runs/391bd5fe-e918-4b17-92a2-25b8894c858a/export",
+            "disabled": false
+          },
+          {
+            "label": "Exporter avec les annotations privées",
+            "type": "a",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "value": "/api/v2/guiers-experiments/runs/391bd5fe-e918-4b17-92a2-25b8894c858a/export?private=1",
+            "disabled": false
+          },
+          {
+            "label": "Configuration",
+            "type": "a",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "value": "/api/v2/guiers-experiments/runs/391bd5fe-e918-4b17-92a2-25b8894c858a/settings",
+            "disabled": false
+          },
+          {
+            "label": "Résumé d’expérience",
+            "type": "a",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "value": "/api/v2/guiers-experiments/runs/391bd5fe-e918-4b17-92a2-25b8894c858a/summary",
+            "disabled": false
+          },
+          {
+            "label": "Vérifier l’intégrité",
+            "type": "button",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Rejouer à l’identique",
+            "type": "button",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Rejouer avec la version courante",
+            "type": "button",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Dupliquer la configuration",
+            "type": "button",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Supprimer l’exécution",
+            "type": "button",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Bilan global CSV",
+            "type": "a",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "value": "/api/v2/guiers-experiments/runs/391bd5fe-e918-4b17-92a2-25b8894c858a/csv?table=global",
+            "disabled": false
+          },
+          {
+            "label": "Populations CSV",
+            "type": "a",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "value": "/api/v2/guiers-experiments/runs/391bd5fe-e918-4b17-92a2-25b8894c858a/csv?table=populations",
+            "disabled": false
+          },
+          {
+            "label": "Pirogues CSV",
+            "type": "a",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "value": "/api/v2/guiers-experiments/runs/391bd5fe-e918-4b17-92a2-25b8894c858a/csv?table=boats",
+            "disabled": false
+          },
+          {
+            "label": "Opérations CSV",
+            "type": "a",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "value": "/api/v2/guiers-experiments/runs/391bd5fe-e918-4b17-92a2-25b8894c858a/csv?table=events",
+            "disabled": false
+          },
+          {
+            "label": "Transferts CSV",
+            "type": "a",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "value": "/api/v2/guiers-experiments/runs/391bd5fe-e918-4b17-92a2-25b8894c858a/csv?table=transfers",
+            "disabled": false
+          },
+          {
+            "label": "Notes, hypothèses et annotations (0)",
+            "type": "summary",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Titre",
+            "type": "input / text",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Étiquettes",
+            "type": "input / text",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Description",
+            "type": "textarea",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Hypothèse",
+            "type": "textarea",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Enregistrer les métadonnées",
+            "type": "button",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Nature",
+            "type": "select",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "value": [
+              "Parole rapportée",
+              "Observation du chercheur",
+              "Interprétation scientifique"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Sujet",
+            "type": "select",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "value": [
+              "Question",
+              "Hypothèse",
+              "Proposition",
+              "Raison invoquée",
+              "Observation du résultat",
+              "Désaccord",
+              "Décision",
+              "Question ouverte"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Jour simulé",
+            "type": "input / number",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Secteur",
+            "type": "input / text",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Privée",
+            "type": "input / checkbox",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Texte de l’annotation",
+            "type": "textarea",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Ajouter l’annotation",
+            "type": "button",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Provenance, limites et empreintes",
+            "type": "summary",
+            "place": "S29 — Démonstration de renommage · ancien essai S10 en navettes",
+            "disabled": false
+          },
+          {
+            "label": "Lire",
+            "type": "button",
+            "place": "Lecteur de résultats archivés",
+            "disabled": false
+          },
+          {
+            "label": "Date simulée",
+            "type": "input / range",
+            "place": "Lecteur de résultats archivés",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran",
+            "type": "button",
+            "place": "Lecteur de résultats archivés",
+            "disabled": false
+          },
+          {
+            "label": "Indicateurs à la date observée",
+            "type": "h3",
+            "place": "Lecteur de résultats archivés",
+            "disabled": false
+          },
+          {
+            "label": "Variable de la carte",
+            "type": "select",
+            "place": "Lecteur de résultats archivés",
+            "value": [
+              "Densité (kg/km²)",
+              "Biomasse (kg)"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Population",
+            "type": "select",
+            "place": "Lecteur de résultats archivés",
+            "value": [
+              "Choisir",
+              "C0000",
+              "C0001",
+              "C0002",
+              "C0003",
+              "C0004",
+              "C0005",
+              "C0006",
+              "C0007",
+              "C0008"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Chronologie individuelle",
+            "type": "h3",
+            "place": "Lecteur de résultats archivés",
+            "disabled": false
+          },
+          {
+            "label": "Rechercher une pirogue",
+            "type": "input / search",
+            "place": "Lecteur de résultats archivés",
+            "disabled": false
+          },
+          {
+            "label": "Pirogue",
+            "type": "select",
+            "place": "Lecteur de résultats archivés",
+            "value": [
+              "Choisir",
+              "P001",
+              "P002",
+              "P003",
+              "P004",
+              "P005",
+              "P006",
+              "P007",
+              "P008",
+              "P009"
+            ],
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "state": "exécuté",
+      "totalMs": 5194
+    }
+  },
+  "pages": {},
+  "browser": "158.0.8127.108"
+}

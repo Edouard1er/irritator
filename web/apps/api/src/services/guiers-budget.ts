@@ -3,6 +3,7 @@ import { freemem } from 'node:os';
 import type { CampaignPreview } from '../../../../packages/contracts/guiers-campaign.js';
 
 const mib = 1024 * 1024;
+export const workshopMemoryMargin = 256 * mib;
 const guarded = Boolean(process.env.GUIERS_PROCESS_MEMORY_BYTES);
 function budget(name: string, fallback: number, guardedMaximum = fallback) {
   const value = process.env[`GUIERS_${name}`];
@@ -49,19 +50,24 @@ export function checkGuiersAvailableMemory() {
   if (!guarded) return;
   // Reserve space for the child, decoded data and a margin for the workstation.
   checkGuiersBudget('octets de mémoire libre avant exécution',
-    guiersBudget.processMemoryBytes + 4 * guiersBudget.responseBytes + 256 * mib,
+    guiersBudget.processMemoryBytes + 4 * guiersBudget.responseBytes + workshopMemoryMargin,
     freemem(), 'GUIERS_PROCESS_MEMORY_BYTES / GUIERS_RESPONSE_BYTES', 'API', 'MEMORY_LIMIT');
 }
 
 export function checkGuiersArchiveMemory(resources: CampaignPreview['resources']) {
   if (!guarded) return;
+  checkGuiersBudget('octets de mémoire libre pour runner, validation et archivage',
+    estimateGuiersMemory(resources) + workshopMemoryMargin, freemem(),
+    'GUIERS_PROCESS_MEMORY_BYTES', 'API', 'MEMORY_LIMIT');
+}
+
+export function estimateGuiersMemory(resources: Pick<CampaignPreview['resources'],
+  'estimatedNativeModels' | 'stages' | 'estimatedObservationValues' | 'nativeBytes'>) {
   // Windows measurements distinguish the runner's working set and the Node heap
   // holding the validated result. The OS cap remains independent of this estimate.
   const runner = Math.min(guiersBudget.processMemoryBytes, 128 * mib + 1400 * resources.estimatedNativeModels);
   const api = 128 * mib + 1200 * resources.stages + 64 * resources.estimatedObservationValues + 4 * resources.nativeBytes;
-  checkGuiersBudget('octets de mémoire libre pour runner, validation et archivage',
-    runner + api + 256 * mib, freemem(),
-    'GUIERS_PROCESS_MEMORY_BYTES', 'API', 'MEMORY_LIMIT');
+  return runner + api;
 }
 
 export function checkGuiersBudget(resource: string, requested: number, available: number,

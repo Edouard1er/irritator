@@ -128,7 +128,9 @@ function Set-AtelierBudget {
             [Environment]::SetEnvironmentVariable($variable, $settings[$name], 'Process')
         }
     }
-    if ($Increment -ne '11g-2' -or !$env:ENGINE_MAX_CONCURRENT) {
+    if ($Increment -eq '11h-1') {
+        $env:ENGINE_AUTO_CONCURRENT = '1'
+    } elseif ($Increment -ne '11g-2' -or !$env:ENGINE_MAX_CONCURRENT) {
         $env:ENGINE_MAX_CONCURRENT = '1'
     }
 }

@@ -1,0 +1,53 @@
+{
+  "format": "guiers-campaign",
+  "schemaVersion": 1,
+  "configuration": {
+    "schemaVersion": 1,
+    "id": "campagne-01",
+    "name": "S15 — G1 2 km sur site",
+    "provenance": "Configuration atelier Guiers",
+    "epoch": "2026-01-01",
+    "endDay": 7,
+    "graphId": "guiers-H-8a",
+    "ecologicalGeometrySha256": "cb78bf45ff3d7d483679581a6f550ea2d91c329a7b00a94f748c67311d0f70c9",
+    "domainSha256": "55c430ce2cd58dcb79b5580ec5b94403470d24f9ff6bd57e68685fb9fbb27169",
+    "blockedEdges": [],
+    "actors": [
+      "U001"
+    ],
+    "boats": [
+      {
+        "id": "P001",
+        "ownerId": "U001",
+        "equipment": [
+          {
+            "id": "F001",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F001",
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": true,
+            "departure": {
+              "startHour": 6
+            }
+          }
+        ],
+        "startSite": "X1",
+        "returnSite": "X1",
+        "speedKmh": 10
+      }
+    ],
+    "strategy": {
+      "mode": "fixed",
+      "geometryId": "G1"
+    }
+  },
+  "sha256": "f12403d0616afd0f9639f820d0d9a1ec30692c2dfb4be6770150fc8f44f7c161"
+}

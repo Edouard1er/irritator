@@ -1,0 +1,71 @@
+{
+  "configuration": {
+    "schemaVersion": 1,
+    "id": "campagne-01",
+    "name": "S14 — Immersion 48 h",
+    "provenance": "Configuration atelier Guiers",
+    "epoch": "2026-01-01",
+    "endDay": 7,
+    "graphId": "guiers-H-8a",
+    "ecologicalGeometrySha256": "cb78bf45ff3d7d483679581a6f550ea2d91c329a7b00a94f748c67311d0f70c9",
+    "domainSha256": "55c430ce2cd58dcb79b5580ec5b94403470d24f9ff6bd57e68685fb9fbb27169",
+    "blockedEdges": [],
+    "strategy": {
+      "mode": "fixed",
+      "geometryId": "G1"
+    },
+    "actors": [
+      "U001"
+    ],
+    "boats": [
+      {
+        "id": "P001",
+        "ownerId": "U001",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F001",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F001",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 48,
+            "haulHours": [],
+            "stayAtSite": false
+          }
+        ]
+      }
+    ]
+  },
+  "target": {
+    "mode": "ecology",
+    "ecology": {
+      "profile": "historical",
+      "biomassKg": 3493.759238072793,
+      "distribution": {
+        "mode": "historical"
+      },
+      "capacity": {
+        "mode": "density",
+        "value": 100
+      },
+      "growthPerDay": 0.1,
+      "diffusionFactor": 1,
+      "mechanisms": {
+        "growth": true,
+        "diffusion": true,
+        "fishing": true
+      }
+    },
+    "betaKmPerDay": 0.05,
+    "sampleStepDay": 1
+  }
+}

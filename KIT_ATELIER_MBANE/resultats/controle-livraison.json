@@ -1,0 +1,113 @@
+{
+  "date": "2026-12-07T20:03:10.063Z",
+  "branch": "atelier01",
+  "commit": "c3dfe97e09f701e8046e0ff91e89dad33f49caf8",
+  "buildId": "5zjG_ybOhrJ47Y-SZltzP",
+  "web": "http://127.0.0.1:4430",
+  "api": "http://127.0.0.1:4431",
+  "frontendHttp": 200,
+  "health": "ok",
+  "node": "v24.22.3",
+  "runner": "D:\\these\\irritator\\build-atelier-11h-1\\runner-final\\irritator-runner.exe",
+  "runnerSha256": "7ca44f97eabd016b5e926e53c658fcaff145f40105d86763713685f78031c92c",
+  "workingTreeBuilt": "Arbre existant de la branche atelier01, avec modifications préexistantes.",
+  "logs": "D:\\these\\irritator\\build-atelier-11h-1\\sessions\\20261207-203716-4430-25224",
+  "data": "D:\\these\\irritator\\build-atelier-11h-1\\mbane-donnees",
+  "serviceId": "11h-1-20261207-203712-309f0634",
+  "engine": {
+    "maxConcurrent": 7,
+    "occupied": 0,
+    "queued": 0,
+    "activeSimulations": 0,
+    "waitingSessions": 0,
+    "processes": [],
+    "memory": {
+      "reservedBytes": 0,
+      "availableBytes": 4617728000,
+      "marginBytes": 268435456
+    }
+  },
+  "interactiveLive": 0,
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "preparedSessions": [
+    {
+      "id": "39cd12f4-98c8-4232-bb24-b841a0402b6f",
+      "title": "Atelier Mbane — Démonstrations"
+    }
+  ],
+  "witness": [
+    {
+      "id": "0b24b545-53d6-4a79-807f-32008fd09ed2",
+      "summary": {
+        "campaignId": "b100-c3",
+        "horizonDays": 7,
+        "boats": 100,
+        "cycles": 300,
+        "mechanisms": [
+          "growth",
+          "diffusion",
+          "fishing"
+        ],
+        "reserves": [],
+        "nominalKmHours": 14400,
+        "effectiveKmHours": 14400,
+        "observations": 17,
+        "biomassKg": 6011.9295502635805,
+        "catchesKg": 33.11569447939681,
+        "maxResidualKg": 2.59660737356171E-10
+      }
+    }
+  ],
+  "control": {
+    "id": "ecd71078-93d1-4760-8e8a-240ba3d246b6",
+    "elapsedMs": 655,
+    "indicators": "H-1000\tD = 0,05 km²/j\t1\t0,00025\t3 493,759\t3 797,805\t0\t304,046\t0,00000000001409717\t6,5037",
+    "url": "http://127.0.0.1:4430/guiers-natif?resolution=H-1000"
+  },
+  "archives": [
+    {
+      "id": "23811555-105a-4434-be63-7e7fdf67fa2e",
+      "title": "S10 — Concentration de la pêche",
+      "objects": 19,
+      "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=23811555-105a-4434-be63-7e7fdf67fa2e"
+    },
+    {
+      "id": "b96c04eb-5bfb-4916-8570-9980888ecdfb",
+      "title": "S11 — Réduction de la flotte active",
+      "objects": 19,
+      "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=b96c04eb-5bfb-4916-8570-9980888ecdfb"
+    },
+    {
+      "id": "88bc09c6-cf2e-4634-b3d5-526c29f148e8",
+      "title": "S12 — Redistribution des activités",
+      "objects": 19,
+      "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=88bc09c6-cf2e-4634-b3d5-526c29f148e8"
+    },
+    {
+      "id": "c4713bfe-82d7-4520-8f53-4300c315e146",
+      "title": "11H · H-100 · 100 pirogues · 3 cycles",
+      "objects": 112,
+      "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=c4713bfe-82d7-4520-8f53-4300c315e146"
+    },
+    {
+      "id": "5470ab65-87e8-4683-b387-dc722a46e7a1",
+      "title": "11F · 306 pirogues, trois cycles, navettes et relèves",
+      "objects": 315,
+      "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=5470ab65-87e8-4683-b387-dc722a46e7a1"
+    },
+    {
+      "id": "7e62dbab-e436-4805-a1f3-fbd66e15d6ff",
+      "title": "11F · 1000 pirogues, trois cycles, navettes et relèves",
+      "objects": 1009,
+      "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=7e62dbab-e436-4805-a1f3-fbd66e15d6ff"
+    }
+  ],
+  "sessionRetrouveeApresFermetureChrome": true,
+  "externalRequestsBlocked": [],
+  "profile": "D:\\these\\irritator\\build-atelier-11h-1\\mbane-chrome",
+  "chromeVisible": {
+    "titre": "Irritator · Diffusion dans le lac de Guiers - Google Chrome",
+    "url": "http://127.0.0.1:4430/guiers-natif",
+    "bibliotheque": "http://127.0.0.1:4430/guiers-natif/experiences"
+  }
+}

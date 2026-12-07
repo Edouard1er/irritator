@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "endDay": 2,
+  "sampleStepDay": 1,
+  "betaKmPerDay": 0.05,
+  "reference": {
+    "id": "H-1000",
+    "graphSha256": "af5451267ef4ec8b83a89b3d3e5fc1a7b081f347883c0fa4342aaf7201331f42",
+    "diffusion": {
+      "kind": "fick-grid-normal",
+      "diffusivityKm2PerDay": 0.05
+    },
+    "quantumDensityKgKm2": 0.00025
+  },
+  "ecology": {
+    "profile": "custom",
+    "biomassKg": 3493.759238,
+    "distribution": {
+      "mode": "uniform"
+    },
+    "capacity": {
+      "mode": "density",
+      "value": 100
+    },
+    "growthPerDay": 0.1,
+    "diffusionFactor": 1,
+    "mechanisms": {
+      "growth": true,
+      "diffusion": false,
+      "fishing": false
+    }
+  }
+}

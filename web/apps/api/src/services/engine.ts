@@ -20,19 +20,22 @@ import { planFishing, readFishingResult } from './guiers-fishing.js';
 import type { CoupledRequest, CoupledResult } from '../../../../packages/contracts/guiers-coupled.js';
 import { planCoupled, readCoupledResult, readEcologyResult } from './guiers-coupled.js';
 import { planEcology } from './guiers-ecology.js';
-import { checkGuiersArchiveMemory, checkGuiersAvailableMemory, guiersBudget, guiersFineArchiveTimeout } from './guiers-budget.js';
+import { checkGuiersArchiveMemory, checkGuiersAvailableMemory, estimateGuiersMemory, guiersBudget, guiersFineArchiveTimeout } from './guiers-budget.js';
 import type { PreparedCampaign } from './guiers-campaign.js';
 import type { CampaignRun } from '../../../../packages/contracts/guiers-campaign.js';
 import type { EcologyRequest, EcologyResult } from '../../../../packages/contracts/guiers-ecology.js';
 import { planWorkshop, readWorkshopNative } from './guiers-workshop.js';
 import workshopProbe from './guiers-workshop-probe.json' with { type: 'json' };
 import { workshopArchiveBytes, workshopNativeBudgetMs, type WorkshopRequest, type WorkshopResult } from '../../../../packages/contracts/guiers-workshop.js';
+import type { EngineStatus } from '../../../../packages/contracts/engine-status.js';
+import { EngineSlots } from './engine-slots.js';
 
 // 82 aligned series of up to 10,001 doubles. This budget applies only to 6D.
 const graph6dStdoutLimit = 24 * 1024 * 1024;
 const configuredGraph6dCommand = '--graph6d-configured';
 
 type RunnerResult = { value: unknown; exitCode: number | null; stderr: string };
+type NativeAdmission = { kind: 'probe' } | { kind: 'ecology'; memoryBytes?: number };
 export type CampaignExecutionOptions = { runId: string; nativeOutputPath: string; input?: string };
 export type Graph6dFailure = {
   runnerPath: string; command: string; exitCode: number | null; code: string;
@@ -112,6 +115,7 @@ export interface Engine {
     reportFailure?: (diagnostic: Graph6dFailure) => void, options?: CampaignExecutionOptions): Promise<CampaignRun>;
   guiersWorkshopRunner?(): Promise<{ sha256: string }>;
   openGuiersInteractive?(): Promise<{ process: InteractiveProcess; runnerSha256: string }>;
+  status?(): EngineStatus;
   runGuiersWorkshop?(configuration: WorkshopRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<WorkshopResult, 'source' | 'physical'> &
       { physical: Omit<CoupledResult, 'runId'> }>;
@@ -122,9 +126,14 @@ const launchRunner: LaunchProcess = (executable,args) => spawn(executable,args,{
 export class ProcessEngine implements Engine {
   private readonly children = new Set<ChildProcessWithoutNullStreams>();
   private readonly pending = new Set<Promise<unknown>>();
+  private readonly slots: EngineSlots;
   private workshopHandshake?: Promise<{ sha256: string }>;
-  private closed = false;
-  constructor(private readonly config: Config, private readonly launch: LaunchProcess = launchRunner) {}
+  constructor(private readonly config: Config, private readonly launch: LaunchProcess = launchRunner) {
+    this.slots = new EngineSlots(config.maxConcurrent);
+  }
+
+  status() { return this.slots.status(); }
+
   async openGuiersInteractive() {
     const { sha256: runnerSha256 } = await this.guiersWorkshopRunner();
     if (createHash('sha256').update(await readFile(this.config.runnerPath)).digest('hex') !== runnerSha256)
@@ -132,79 +141,97 @@ export class ProcessEngine implements Engine {
     const { value, exitCode } = await this.invoke(['--guiers-interactive-version'], '');
     if (exitCode !== 0 || !isDeepStrictEqual(value, { schemaVersion: 1, protocol: 'guiers-interactive' }))
       throw new ApiError('RUNNER_INCOMPATIBLE', 'Le runner ne prend pas en charge le protocole interactif 11G.', 503);
-    checkGuiersAvailableMemory();
-    if (this.closed || this.children.size >= this.config.maxConcurrent)
-      throw new ApiError('ENGINE_BUSY', 'Aucun emplacement de calcul natif disponible.', 503);
-    const child = this.launch(this.config.runnerPath, ['--guiers-interactive']);
+    const slot = this.slots.openInteractive(guiersBudget.responseBytes);
+    let child: ChildProcessWithoutNullStreams;
+    try { child = this.launch(this.config.runnerPath, ['--guiers-interactive']); }
+    catch {
+      this.slots.release(slot);
+      throw new ApiError('ENGINE_UNAVAILABLE', 'Impossible de démarrer le runner interactif.', 503);
+    }
     this.children.add(child);
     const process = new InteractiveProcess(child, this.config.maxStderrBytes);
-    const closed = process.closed.then(() => { this.children.delete(child); this.pending.delete(closed); });
+    if (child.pid !== undefined) slot.status.pid = child.pid;
+    slot.interactiveState = () => !process.live ? 'stopping' : process.calculating ? 'running' : 'waiting';
+    const closed = process.closed.then(() => {
+      this.children.delete(child);
+      this.pending.delete(closed);
+      this.slots.release(slot);
+    });
     this.pending.add(closed);
     return { process, runnerSha256 };
   }
 
   private async invoke(args: string[], input: string, signal?: AbortSignal,
     maxStdoutBytes = this.config.maxStdoutBytes, timeoutMs = this.config.timeoutMs,
-    nativeOutputPath?: string): Promise<RunnerResult> {
-    if (this.closed) throw new ApiError('ENGINE_UNAVAILABLE','Engine service is closing',503);
-    if (this.children.size >= this.config.maxConcurrent) throw new ApiError('ENGINE_BUSY','Maximum simultaneous simulations reached',503);
-    if (signal?.aborted) throw new ApiError('CANCELLED','Execution cancelled',499);
-    const pending = new Promise<RunnerResult>((resolve,reject) => {
-      // The executable path comes only from trusted server configuration.
-      let child: ChildProcessWithoutNullStreams;
-      try { child = this.launch(this.config.runnerPath,args); }
-      catch { throw new ApiError('ENGINE_UNAVAILABLE','Cannot start configured runner',503); }
-      this.children.add(child);
-      let error: ApiError | undefined;
-      let inputFailed = false;
-      const out: Buffer[] = [];
-      const diagnostics: Buffer[] = [];
-      let stdoutBytes=0, stderrBytes=0;
-      const stop = (reason: ApiError) => {
-        error ??= reason;
-        child.kill('SIGKILL');
-      };
-      const abort = () => stop(new ApiError('CANCELLED','Execution cancelled',499));
-      const timer=setTimeout(()=>stop(new ApiError('ENGINE_TIMEOUT','Runner deadline exceeded',504)),timeoutMs);
-      signal?.addEventListener('abort',abort,{once:true});
-      child.on('error',()=>{error ??= new ApiError('ENGINE_UNAVAILABLE','Cannot start configured runner',503);});
-      child.stdin.on('error',()=>{inputFailed = true;});
-      const collect = (chunk: Buffer) => {
-        stdoutBytes+=chunk.length;
-        if (stdoutBytes > maxStdoutBytes) stop(new ApiError('OUTPUT_LIMIT',
-          `Runner stdout: ${stdoutBytes} octets demandés, ${maxStdoutBytes} disponibles.`, 502));
-        return !error;
-      };
-      const spool = nativeOutputPath && pipeline(child.stdout, new Transform({
-        transform(chunk: Buffer, _encoding, done) { done(null, collect(chunk) ? chunk : undefined); },
-      }), createWriteStream(nativeOutputPath, { flags: 'wx' })).catch(() => {
-        stop(new ApiError('GUIERS_ARCHIVE_WRITE', 'Échec de l’écriture de la sortie native.', 507));
+    nativeOutputPath?: string, admission?: NativeAdmission): Promise<RunnerResult> {
+    const command = admission?.kind === 'probe' ? 'sonde atelier' : args[0] ?? 'simulation';
+    const queue = admission?.kind === 'ecology' ? { ...admission, waitMs: this.config.timeoutMs } : undefined;
+    return this.slots.run(command, maxStdoutBytes, async slot => {
+      const pending = new Promise<RunnerResult>((resolve,reject) => {
+        // The executable path comes only from trusted server configuration.
+        let child: ChildProcessWithoutNullStreams;
+        try { child = this.launch(this.config.runnerPath,args); }
+        catch { throw new ApiError('ENGINE_UNAVAILABLE','Cannot start configured runner',503); }
+        this.children.add(child);
+        if (child.pid !== undefined) slot.status.pid = child.pid;
+        child.once('spawn', () => { if (slot.status.state === 'starting') slot.status.state = 'running'; });
+        let error: ApiError | undefined;
+        let inputFailed = false;
+        const out: Buffer[] = [];
+        const diagnostics: Buffer[] = [];
+        let stdoutBytes=0, stderrBytes=0;
+        const stop = (reason: ApiError) => {
+          if (error) return;
+          error = reason;
+          slot.status.state = 'stopping';
+          child.kill('SIGKILL');
+        };
+        const abort = () => stop(new ApiError('CANCELLED','Exécution annulée.',499));
+        const timer=setTimeout(()=>stop(new ApiError('ENGINE_TIMEOUT','Runner deadline exceeded',504)),timeoutMs);
+        signal?.addEventListener('abort',abort,{once:true});
+        child.on('error',()=>{error ??= new ApiError('ENGINE_UNAVAILABLE','Cannot start configured runner',503);});
+        child.stdin.on('error',()=>{inputFailed = true;});
+        const collect = (chunk: Buffer) => {
+          stdoutBytes+=chunk.length;
+          if (stdoutBytes > maxStdoutBytes) stop(new ApiError('OUTPUT_LIMIT',
+            `Runner stdout: ${stdoutBytes} octets demandés, ${maxStdoutBytes} disponibles.`, 502));
+          return !error;
+        };
+        const spool = nativeOutputPath && pipeline(child.stdout, new Transform({
+          transform(chunk: Buffer, _encoding, done) { done(null, collect(chunk) ? chunk : undefined); },
+        }), createWriteStream(nativeOutputPath, { flags: 'wx' })).catch(() => {
+          stop(new ApiError('GUIERS_ARCHIVE_WRITE', 'Échec de l’écriture de la sortie native.', 507));
+        });
+        if (!nativeOutputPath) child.stdout.on('data', (chunk: Buffer) => { if (collect(chunk)) out.push(chunk); });
+        // stderr is diagnostic data, never parsed as JSON or returned as a success.
+        child.stderr.on('data',(chunk: Buffer)=>{
+          const remaining = this.config.maxStderrBytes - stderrBytes;
+          if (remaining > 0) diagnostics.push(chunk.subarray(0, remaining));
+          stderrBytes+=chunk.length;
+          if(stderrBytes>this.config.maxStderrBytes) stop(new ApiError('OUTPUT_LIMIT','Runner stderr limit exceeded',502));
+        });
+        child.once('close', async (code)=>{
+          clearTimeout(timer); signal?.removeEventListener('abort',abort); this.children.delete(child);
+          delete slot.status.pid;
+          slot.status.state = 'finalizing';
+          await spool;
+          const stderr = Buffer.concat(diagnostics).toString('utf8');
+          if (signal?.aborted) error ??= new ApiError('CANCELLED', 'Exécution annulée.', 499);
+          if(error) return reject(new RunnerProcessError(error, code, stderr));
+          const protocolError = (message: string) =>
+            reject(new RunnerProcessError(new ApiError('RUNNER_PROTOCOL_ERROR', message, 502), code, stderr));
+          if (inputFailed && code === 0) return protocolError('Runner input stream failed');
+          let value: unknown;
+          try { value=JSON.parse(nativeOutputPath ? await readFile(nativeOutputPath, 'utf8') : Buffer.concat(out).toString('utf8')); }
+          catch { return protocolError(inputFailed ? 'Runner input stream failed' : 'Runner returned invalid JSON'); }
+          if (signal?.aborted) return reject(new RunnerProcessError(new ApiError('CANCELLED', 'Exécution annulée.', 499), code, stderr));
+          resolve({value,exitCode:code,stderr});
+        });
+        child.stdin.end(input);
       });
-      if (!nativeOutputPath) child.stdout.on('data', (chunk: Buffer) => { if (collect(chunk)) out.push(chunk); });
-      // stderr is diagnostic data, never parsed as JSON or returned as a success.
-      child.stderr.on('data',(chunk: Buffer)=>{
-        const remaining = this.config.maxStderrBytes - stderrBytes;
-        if (remaining > 0) diagnostics.push(chunk.subarray(0, remaining));
-        stderrBytes+=chunk.length;
-        if(stderrBytes>this.config.maxStderrBytes) stop(new ApiError('OUTPUT_LIMIT','Runner stderr limit exceeded',502));
-      });
-      child.once('close', async (code)=>{
-        clearTimeout(timer); signal?.removeEventListener('abort',abort); this.children.delete(child);
-        await spool;
-        const stderr = Buffer.concat(diagnostics).toString('utf8');
-        if(error) return reject(new RunnerProcessError(error, code, stderr));
-        const protocolError = (message: string) =>
-          reject(new RunnerProcessError(new ApiError('RUNNER_PROTOCOL_ERROR', message, 502), code, stderr));
-        if (inputFailed && code === 0) return protocolError('Runner input stream failed');
-        let value: unknown;
-        try { value=JSON.parse(nativeOutputPath ? await readFile(nativeOutputPath, 'utf8') : Buffer.concat(out).toString('utf8')); }
-        catch { return protocolError(inputFailed ? 'Runner input stream failed' : 'Runner returned invalid JSON'); }
-        resolve({value,exitCode:code,stderr});
-      });
-      child.stdin.end(input);
-    });
-    this.pending.add(pending);
-    try { return await pending; } finally { this.pending.delete(pending); }
+      this.pending.add(pending);
+      try { return await pending; } finally { this.pending.delete(pending); }
+    }, signal, queue);
   }
   async describe(signal?: AbortSignal): Promise<typeof catalog> {
     const { value, exitCode } = await this.invoke(['--describe'],'',signal);
@@ -322,10 +349,14 @@ export class ProcessEngine implements Engine {
   }
   async runGuiersEcology(configuration: EcologyRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void) {
-    checkGuiersAvailableMemory();
     const plan = planEcology(configuration);
+    const admission: NativeAdmission = { kind: 'ecology' };
+    if (!configuration.ecology.mechanisms.fishing && !configuration.ecology.mechanisms.diffusion) {
+      admission.memoryBytes = estimateGuiersMemory({ estimatedNativeModels: plan.biologicalModels, stages: 0,
+        estimatedObservationValues: plan.estimatedObservationValues, nativeBytes: plan.bytes });
+    }
     return this.runNativeProject('--guiers-coupled', plan.nativeRequest, guiersBudget.responseBytes, 'Guiers 11C',
-      value => readEcologyResult(value, plan), signal, reportFailure, this.guiersTimeout());
+      value => readEcologyResult(value, plan), signal, reportFailure, this.guiersTimeout(), undefined, admission);
   }
   private guiersTimeout() {
     return guiersBudget.processMemoryBytes ? guiersBudget.timeoutMs : this.config.timeoutMs;
@@ -372,7 +403,7 @@ export class ProcessEngine implements Engine {
         ?.nativeSpatialChoice;
       if (trace?.anticipation?.provenance !== 'native-simulation-wrapper-guiers-10d-v1' || trace.modelSelection?.alpha !== 0)
         throw new ApiError('RUNNER_INCOMPATIBLE', 'Le moteur local doit prendre en charge le superviseur 10D.', 503);
-    });
+    }, undefined, undefined, undefined, undefined, { kind: 'probe' });
     return { sha256: createHash('sha256').update(executable).digest('hex') };
   }
   async runGuiersWorkshop(request: WorkshopRequest, signal?: AbortSignal,
@@ -390,11 +421,12 @@ export class ProcessEngine implements Engine {
   }
   private async runNativeProject<Result>(command: string, effective: unknown, stdoutLimit: number, label: string,
     parse: (value: unknown) => Result, signal?: AbortSignal,
-    reportFailure?: (diagnostic: Graph6dFailure) => void, timeoutMs?: number, options?: CampaignExecutionOptions): Promise<Result> {
+    reportFailure?: (diagnostic: Graph6dFailure) => void, timeoutMs?: number, options?: CampaignExecutionOptions,
+    admission?: NativeAdmission): Promise<Result> {
     let result: RunnerResult | undefined;
     try {
       result = await this.invoke([command], options?.input ?? JSON.stringify(effective), signal, stdoutLimit, timeoutMs,
-        options?.nativeOutputPath);
+        options?.nativeOutputPath, admission);
       if (result.exitCode !== 0) {
         const failure = graph6dNativeError(result);
         if (label.startsWith('Guiers') && failure?.nativeCode && failure.nativeMessage &&
@@ -427,7 +459,7 @@ export class ProcessEngine implements Engine {
     }
   }
   async close(): Promise<void> {
-    this.closed=true;
+    this.slots.close();
     for(const child of this.children) child.kill('SIGKILL');
     await Promise.allSettled(this.pending);
   }

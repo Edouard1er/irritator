@@ -1,0 +1,136 @@
+{
+  "base": "http://127.0.0.1:4430",
+  "engine": "http://127.0.0.1:4431",
+  "external": [],
+  "errors": [],
+  "scenarios": {
+    "S20": {
+      "id": "S20",
+      "folder": "S20-suspendre",
+      "steps": [],
+      "captures": [
+        {
+          "file": "captures/S20-suspendre/S20-01-initialisation.png",
+          "description": "Préparation de la simulation interactive",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+        },
+        {
+          "file": "captures/S20-suspendre/S20-incident.png",
+          "description": "État affiché à l’arrêt du parcours",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+        }
+      ],
+      "results": [],
+      "state": "partiel",
+      "error": "/api/v2/guiers-experiments/interactive · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 2550136832 octets demandés (réservations et marge comprises), 2436206592 disponibles.\"},\"requestId\":\"req-4w\"}",
+      "totalMs": 1431
+    },
+    "S21": {
+      "id": "S21",
+      "folder": "S21-modifier-regle",
+      "steps": [],
+      "captures": [
+        {
+          "file": "captures/S21-modifier-regle/S21-01-initialisation.png",
+          "description": "Préparation de la simulation interactive",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+        },
+        {
+          "file": "captures/S21-modifier-regle/S21-incident.png",
+          "description": "État affiché à l’arrêt du parcours",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+        }
+      ],
+      "results": [],
+      "state": "partiel",
+      "error": "/api/v2/guiers-experiments/interactive · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 2550136832 octets demandés (réservations et marge comprises), 2296152064 disponibles.\"},\"requestId\":\"req-4z\"}",
+      "totalMs": 1134
+    },
+    "S22": {
+      "id": "S22",
+      "folder": "S22-activites-futures",
+      "steps": [],
+      "captures": [
+        {
+          "file": "captures/S22-activites-futures/S22-01-initialisation.png",
+          "description": "Préparation de la simulation interactive",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+        },
+        {
+          "file": "captures/S22-activites-futures/S22-incident.png",
+          "description": "État affiché à l’arrêt du parcours",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+        }
+      ],
+      "results": [],
+      "state": "partiel",
+      "error": "/api/v2/guiers-experiments/interactive · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 2550136832 octets demandés (réservations et marge comprises), 2199875584 disponibles.\"},\"requestId\":\"req-58\"}",
+      "totalMs": 1172
+    },
+    "S23": {
+      "id": "S23",
+      "folder": "S23-prolonger",
+      "steps": [],
+      "captures": [
+        {
+          "file": "captures/S23-prolonger/S23-01-initialisation.png",
+          "description": "Préparation de la simulation interactive",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+        },
+        {
+          "file": "captures/S23-prolonger/S23-incident.png",
+          "description": "État affiché à l’arrêt du parcours",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+        }
+      ],
+      "results": [],
+      "state": "partiel",
+      "error": "/api/v2/guiers-experiments/interactive · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 2550136832 octets demandés (réservations et marge comprises), 2124988416 disponibles.\"},\"requestId\":\"req-5c\"}",
+      "totalMs": 1583
+    },
+    "S24": {
+      "id": "S24",
+      "folder": "S24-instantane",
+      "steps": [],
+      "captures": [
+        {
+          "file": "captures/S24-instantane/S24-01-initialisation.png",
+          "description": "Préparation de la simulation interactive",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+        },
+        {
+          "file": "captures/S24-instantane/S24-incident.png",
+          "description": "État affiché à l’arrêt du parcours",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+        }
+      ],
+      "results": [],
+      "state": "partiel",
+      "error": "/api/v2/guiers-experiments/interactive · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 2550136832 octets demandés (réservations et marge comprises), 2004037632 disponibles.\"},\"requestId\":\"req-5g\"}",
+      "totalMs": 1447
+    },
+    "S25": {
+      "id": "S25",
+      "folder": "S25-variantes-instantane",
+      "steps": [],
+      "captures": [
+        {
+          "file": "captures/S25-variantes-instantane/S25-01-initialisation.png",
+          "description": "Préparation de la simulation interactive",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+        },
+        {
+          "file": "captures/S25-variantes-instantane/S25-incident.png",
+          "description": "État affiché à l’arrêt du parcours",
+          "url": "http://127.0.0.1:4430/guiers-natif?interactive=1"
+        }
+      ],
+      "results": [],
+      "state": "partiel",
+      "error": "/api/v2/guiers-experiments/interactive · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 2550136832 octets demandés (réservations et marge comprises), 1922129920 disponibles.\"},\"requestId\":\"req-5j\"}",
+      "totalMs": 1441
+    }
+  },
+  "pages": {},
+  "browser": "158.0.8127.108"
+}

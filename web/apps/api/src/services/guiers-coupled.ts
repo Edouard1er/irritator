@@ -114,6 +114,8 @@ export function planCoupled(configuration: CoupledRequest,
     sampleStepDay: configuration.sampleStepDay, ...(boundaryDays?.length ? { observationDays: boundaryDays } : {}),
     ...(reservePressure ? { reservePressure } : {}),
     ...(recovery ? { recovery } : {}) };
+  const biologicalModels = ecology.cells.length * (growthPerDay > 0 ? 13 : 3) +
+    5 * ecology.edges.length + 7 * ecology.shares.length;
   const maximumObservationDates = Math.ceil(fishing.request.endDay / ecology.sampleStepDay) + 1 + fishing.operations.length +
     (boundaryDays?.length ?? 0);
   const plannedObservationDates = observationDates(fishing.request.endDay, ecology.sampleStepDay,
@@ -150,7 +152,7 @@ export function planCoupled(configuration: CoupledRequest,
   const bytes = Buffer.byteLength(JSON.stringify(nativeRequest));
   checkGuiersBudget('octets de configuration couplée', bytes, guiersBudget.nativeBytes, 'GUIERS_NATIVE_BYTES');
   return { fishing, configuration, nativeRequest, cells, edges, extension, reference: reference.manifest, growthPerDay, factor, estimatedObservationValues,
-    maximumObservationDates, plannedObservationDates, pressureModels,
+    maximumObservationDates, plannedObservationDates, pressureModels, biologicalModels, bytes,
     preparationMs: performance.now() - started };
 }
 

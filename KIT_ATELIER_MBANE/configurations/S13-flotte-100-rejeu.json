@@ -1,0 +1,5245 @@
+{
+  "configuration": {
+    "schemaVersion": 1,
+    "id": "campagne-01",
+    "name": "S13 — 100 pirogues",
+    "provenance": "Configuration atelier Guiers",
+    "epoch": "2026-01-01",
+    "endDay": 7,
+    "graphId": "guiers-H-8a",
+    "ecologicalGeometrySha256": "cb78bf45ff3d7d483679581a6f550ea2d91c329a7b00a94f748c67311d0f70c9",
+    "domainSha256": "55c430ce2cd58dcb79b5580ec5b94403470d24f9ff6bd57e68685fb9fbb27169",
+    "blockedEdges": [],
+    "strategy": {
+      "mode": "fixed",
+      "geometryId": "G1"
+    },
+    "actors": [
+      "U001",
+      "U002",
+      "U003",
+      "U004",
+      "U005",
+      "U006",
+      "U007",
+      "U008",
+      "U009",
+      "U010",
+      "U011",
+      "U012",
+      "U013",
+      "U014",
+      "U015",
+      "U016",
+      "U017",
+      "U018",
+      "U019",
+      "U020",
+      "U021",
+      "U022",
+      "U023",
+      "U024",
+      "U025",
+      "U026",
+      "U027",
+      "U028",
+      "U029",
+      "U030",
+      "U031",
+      "U032",
+      "U033",
+      "U034",
+      "U035",
+      "U036",
+      "U037",
+      "U038",
+      "U039",
+      "U040",
+      "U041",
+      "U042",
+      "U043",
+      "U044",
+      "U045",
+      "U046",
+      "U047",
+      "U048",
+      "U049",
+      "U050",
+      "U051",
+      "U052",
+      "U053",
+      "U054",
+      "U055",
+      "U056",
+      "U057",
+      "U058",
+      "U059",
+      "U060",
+      "U061",
+      "U062",
+      "U063",
+      "U064",
+      "U065",
+      "U066",
+      "U067",
+      "U068",
+      "U069",
+      "U070",
+      "U071",
+      "U072",
+      "U073",
+      "U074",
+      "U075",
+      "U076",
+      "U077",
+      "U078",
+      "U079",
+      "U080",
+      "U081",
+      "U082",
+      "U083",
+      "U084",
+      "U085",
+      "U086",
+      "U087",
+      "U088",
+      "U089",
+      "U090",
+      "U091",
+      "U092",
+      "U093",
+      "U094",
+      "U095",
+      "U096",
+      "U097",
+      "U098",
+      "U099",
+      "U100"
+    ],
+    "boats": [
+      {
+        "id": "P001",
+        "ownerId": "U001",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F001",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F001",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F001",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F001",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P002",
+        "ownerId": "U002",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F002",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F002",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F002",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F002",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P003",
+        "ownerId": "U003",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F003",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F003",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F003",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F003",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P004",
+        "ownerId": "U004",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F004",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F004",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F004",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F004",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P005",
+        "ownerId": "U005",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F005",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F005",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F005",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F005",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P006",
+        "ownerId": "U006",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F006",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F006",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F006",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F006",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P007",
+        "ownerId": "U007",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F007",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F007",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F007",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F007",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P008",
+        "ownerId": "U008",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F008",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F008",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F008",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F008",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P009",
+        "ownerId": "U009",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F009",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F009",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F009",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F009",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P010",
+        "ownerId": "U010",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F010",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F010",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F010",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F010",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P011",
+        "ownerId": "U011",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F011",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F011",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F011",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F011",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P012",
+        "ownerId": "U012",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F012",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F012",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F012",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F012",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P013",
+        "ownerId": "U013",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F013",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F013",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F013",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F013",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P014",
+        "ownerId": "U014",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F014",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F014",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F014",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F014",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P015",
+        "ownerId": "U015",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F015",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F015",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F015",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F015",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P016",
+        "ownerId": "U016",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F016",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F016",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F016",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F016",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P017",
+        "ownerId": "U017",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F017",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F017",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F017",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F017",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P018",
+        "ownerId": "U018",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F018",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F018",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F018",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F018",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P019",
+        "ownerId": "U019",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F019",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F019",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F019",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F019",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P020",
+        "ownerId": "U020",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F020",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F020",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F020",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F020",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P021",
+        "ownerId": "U021",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F021",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F021",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F021",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F021",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P022",
+        "ownerId": "U022",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F022",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F022",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F022",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F022",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P023",
+        "ownerId": "U023",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F023",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F023",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F023",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F023",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P024",
+        "ownerId": "U024",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F024",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F024",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F024",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F024",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P025",
+        "ownerId": "U025",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F025",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F025",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F025",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F025",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P026",
+        "ownerId": "U026",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F026",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F026",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F026",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F026",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P027",
+        "ownerId": "U027",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F027",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F027",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F027",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F027",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P028",
+        "ownerId": "U028",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F028",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F028",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F028",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F028",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P029",
+        "ownerId": "U029",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F029",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F029",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F029",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F029",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P030",
+        "ownerId": "U030",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F030",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F030",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F030",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F030",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P031",
+        "ownerId": "U031",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F031",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F031",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F031",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F031",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P032",
+        "ownerId": "U032",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F032",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F032",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F032",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F032",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P033",
+        "ownerId": "U033",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F033",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F033",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F033",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F033",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P034",
+        "ownerId": "U034",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F034",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F034",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F034",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F034",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P035",
+        "ownerId": "U035",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F035",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F035",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F035",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F035",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P036",
+        "ownerId": "U036",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F036",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F036",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F036",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F036",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P037",
+        "ownerId": "U037",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F037",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F037",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F037",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F037",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P038",
+        "ownerId": "U038",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F038",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F038",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F038",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F038",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P039",
+        "ownerId": "U039",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F039",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F039",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F039",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F039",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P040",
+        "ownerId": "U040",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F040",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F040",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F040",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F040",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P041",
+        "ownerId": "U041",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F041",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F041",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F041",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F041",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P042",
+        "ownerId": "U042",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F042",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F042",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F042",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F042",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P043",
+        "ownerId": "U043",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F043",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F043",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F043",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F043",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P044",
+        "ownerId": "U044",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F044",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F044",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F044",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F044",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P045",
+        "ownerId": "U045",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F045",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F045",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F045",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F045",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P046",
+        "ownerId": "U046",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F046",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F046",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F046",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F046",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P047",
+        "ownerId": "U047",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F047",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F047",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F047",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F047",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P048",
+        "ownerId": "U048",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F048",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F048",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F048",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F048",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P049",
+        "ownerId": "U049",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F049",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F049",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F049",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F049",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P050",
+        "ownerId": "U050",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F050",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F050",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F050",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F050",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P051",
+        "ownerId": "U051",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F051",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F051",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F051",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F051",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P052",
+        "ownerId": "U052",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F052",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F052",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F052",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F052",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P053",
+        "ownerId": "U053",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F053",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F053",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F053",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F053",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P054",
+        "ownerId": "U054",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F054",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F054",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F054",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F054",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P055",
+        "ownerId": "U055",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F055",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F055",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F055",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F055",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P056",
+        "ownerId": "U056",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F056",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F056",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F056",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F056",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P057",
+        "ownerId": "U057",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F057",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F057",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F057",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F057",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P058",
+        "ownerId": "U058",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F058",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F058",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F058",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F058",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P059",
+        "ownerId": "U059",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F059",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F059",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F059",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F059",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P060",
+        "ownerId": "U060",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F060",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F060",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F060",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F060",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P061",
+        "ownerId": "U061",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F061",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F061",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F061",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F061",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P062",
+        "ownerId": "U062",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F062",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F062",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F062",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F062",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P063",
+        "ownerId": "U063",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F063",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F063",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F063",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F063",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P064",
+        "ownerId": "U064",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F064",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F064",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F064",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F064",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P065",
+        "ownerId": "U065",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F065",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F065",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F065",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F065",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P066",
+        "ownerId": "U066",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F066",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F066",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F066",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F066",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P067",
+        "ownerId": "U067",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F067",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F067",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F067",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F067",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P068",
+        "ownerId": "U068",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F068",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F068",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F068",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F068",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P069",
+        "ownerId": "U069",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F069",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F069",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F069",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F069",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P070",
+        "ownerId": "U070",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F070",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F070",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F070",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F070",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P071",
+        "ownerId": "U071",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F071",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F071",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F071",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F071",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P072",
+        "ownerId": "U072",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F072",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F072",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F072",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F072",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P073",
+        "ownerId": "U073",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F073",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F073",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F073",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F073",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P074",
+        "ownerId": "U074",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F074",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F074",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F074",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F074",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P075",
+        "ownerId": "U075",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F075",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F075",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F075",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F075",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P076",
+        "ownerId": "U076",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F076",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F076",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F076",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F076",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P077",
+        "ownerId": "U077",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F077",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F077",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F077",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F077",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P078",
+        "ownerId": "U078",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F078",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F078",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F078",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F078",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P079",
+        "ownerId": "U079",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F079",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F079",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F079",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F079",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P080",
+        "ownerId": "U080",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F080",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F080",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F080",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F080",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P081",
+        "ownerId": "U081",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F081",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F081",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F081",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F081",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P082",
+        "ownerId": "U082",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F082",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F082",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F082",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F082",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P083",
+        "ownerId": "U083",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F083",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F083",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F083",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F083",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P084",
+        "ownerId": "U084",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F084",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F084",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F084",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F084",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P085",
+        "ownerId": "U085",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F085",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F085",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F085",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F085",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P086",
+        "ownerId": "U086",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F086",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F086",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F086",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F086",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P087",
+        "ownerId": "U087",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F087",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F087",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F087",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F087",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P088",
+        "ownerId": "U088",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F088",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F088",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F088",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F088",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P089",
+        "ownerId": "U089",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F089",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F089",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F089",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F089",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P090",
+        "ownerId": "U090",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F090",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F090",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F090",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F090",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P091",
+        "ownerId": "U091",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F091",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F091",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F091",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F091",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P092",
+        "ownerId": "U092",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F092",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F092",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F092",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F092",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P093",
+        "ownerId": "U093",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F093",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F093",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F093",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F093",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P094",
+        "ownerId": "U094",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F094",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F094",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F094",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F094",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P095",
+        "ownerId": "U095",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F095",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F095",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F095",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F095",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P096",
+        "ownerId": "U096",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F096",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F096",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F096",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F096",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P097",
+        "ownerId": "U097",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F097",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F097",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F097",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F097",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P098",
+        "ownerId": "U098",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F098",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F098",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F098",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F098",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P099",
+        "ownerId": "U099",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F099",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F099",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F099",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F099",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      },
+      {
+        "id": "P100",
+        "ownerId": "U100",
+        "speedKmh": 10,
+        "startSite": "X1",
+        "returnSite": "X1",
+        "equipment": [
+          {
+            "id": "F100",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F100",
+            "departure": {
+              "startHour": 6
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C002",
+            "equipmentId": "F100",
+            "departure": {
+              "startHour": 54
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          },
+          {
+            "id": "C003",
+            "equipmentId": "F100",
+            "departure": {
+              "startHour": 102
+            },
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false
+          }
+        ]
+      }
+    ]
+  },
+  "target": {
+    "mode": "ecology",
+    "ecology": {
+      "profile": "historical",
+      "biomassKg": 3493.759238072793,
+      "distribution": {
+        "mode": "historical"
+      },
+      "capacity": {
+        "mode": "density",
+        "value": 100
+      },
+      "growthPerDay": 0.1,
+      "diffusionFactor": 1,
+      "mechanisms": {
+        "growth": true,
+        "diffusion": true,
+        "fishing": true
+      }
+    },
+    "betaKmPerDay": 0.05,
+    "sampleStepDay": 1
+  }
+}

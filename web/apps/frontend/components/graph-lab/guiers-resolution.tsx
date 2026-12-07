@@ -7,7 +7,10 @@ import { type EcologyRequest, type EcologyResult } from '../../../../packages/co
 import { coupledCellColumns } from '../../../../packages/contracts/guiers-coupled';
 import type { EcologicalCatalogEntry, EcologicalReferenceIdentity } from '../../../../packages/contracts/guiers-resolution';
 import type { ExperimentEntry, ScenarioInput } from '../../../../packages/contracts/guiers-experiments';
+import type { EngineStatus } from '../../../../packages/contracts/engine-status';
+import { interactiveApi } from '../../../../packages/contracts/guiers-interactive';
 import sites from '../../../../packages/contracts/guiers-navigation.json';
+import { interactiveUrl } from '@/lib/api/guiers-interactive';
 import styles from './guiers-resolution.module.css';
 import { useGuiersPorts } from './guiers-ports';
 
@@ -195,6 +198,8 @@ function MapView({ features, densities, ceiling, selected, onSelect, markers }: 
 
 type Run = { reference: EcologicalReferenceIdentity; result: EcologyResult };
 type ArchivedRun = { manifest: ExperimentEntry['manifest']; input: ScenarioInput };
+type LiveSession = { id: string; title: string; state: string; day?: number; busy: boolean };
+type SimulationStatus = { engine: EngineStatus | null; interactive: boolean };
 export function GuiersResolution({ initialReference, initialArchives }: { initialReference: string; initialArchives: string }) {
   const [catalog, setCatalog] = useState<EcologicalCatalogEntry[]>([]);
   const [id, setId] = useState(initialReference);
@@ -215,12 +220,43 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
   const ports = useGuiersPorts();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [status, setStatus] = useState<SimulationStatus>();
+  const [showSessions, setShowSessions] = useState(false);
+  const [sessions, setSessions] = useState<LiveSession[]>();
+  const [statusError, setStatusError] = useState('');
+  const activeRequest = useRef<AbortController | null>(null);
+  const engine = status?.engine;
   const reference = catalog.find(row => row.id === id) ?? catalog[0];
   const run = runs.find(row => row.reference.id === reference?.id);
   const features = map?.id === reference?.id ? map?.features ?? [] : [];
   useEffect(() => {
     void getJson<EcologicalCatalogEntry[]>(prefix + '/references').then(setCatalog).catch(e => setError(errorText(e)));
   }, []);
+  useEffect(() => () => activeRequest.current?.abort(), []);
+  useEffect(() => {
+    const abort = new AbortController();
+    let next: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const current = await getJson<SimulationStatus>(prefix + '/status', { signal: abort.signal });
+        if (abort.signal.aborted) return;
+        setStatus(current);
+        if (current.interactive && showSessions) {
+          const result = await getJson<{ sessions: LiveSession[] }>(interactiveApi + '/live', {
+            headers: { 'x-guiers-workshop': 'interactive-v1' }, signal: abort.signal,
+          });
+          if (!abort.signal.aborted) setSessions(result.sessions);
+        }
+        if (!abort.signal.aborted) setStatusError('');
+      } catch (failure) {
+        if (!abort.signal.aborted) setStatusError(errorText(failure));
+      } finally {
+        if (!abort.signal.aborted) next = setTimeout(refresh, busy || showSessions ? 1000 : 3000);
+      }
+    }
+    void refresh();
+    return () => { abort.abort(); clearTimeout(next); };
+  }, [busy, showSessions]);
   useEffect(() => {
     if (!archiveQuery.trim()) { setArchives([]); return; }
     const abort = new AbortController();
@@ -271,7 +307,7 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
 
   async function simulate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!reference || busy) return;
+    if (!reference || activeRequest.current) return;
     const form = new FormData(event.currentTarget);
     const diffusion = form.get('profile') === 'historical-length'
       ? { kind: 'historical-length' as const, factor: Number(form.get('factor')) }
@@ -291,16 +327,21 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
         diffusionFactor: 1, mechanisms: { growth: form.has('growth'), diffusion: form.has('diffusion'), fishing } },
     };
     const configuration: EcologyRequest = fishing ? { ...common, preset: 'reference' } : common;
+    const abort = new AbortController();
+    activeRequest.current = abort;
     setBusy(true);
     setError('');
     try {
       const result = await getJson<EcologyResult>(prefix + '/run', { method: 'POST',
-        headers: { 'content-type': 'application/json' }, body: JSON.stringify(configuration) });
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify(configuration), signal: abort.signal });
       setRuns(previous => [...previous.filter(row => row.reference.id !== reference.id), { reference, result }]);
       setDisplayDay(-1);
     } catch (failure) {
-      setError(errorText(failure));
-    } finally { setBusy(false); }
+      if (!abort.signal.aborted) setError(errorText(failure));
+    } finally {
+      activeRequest.current = null;
+      setBusy(false);
+    }
   }
 
   return <main className={styles.workspace}>
@@ -319,6 +360,23 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
       <label><input type="checkbox" checked={showVillages} onChange={e => setShowVillages(e.target.checked)} /> Villages indicatifs</label>
     </div>
     {error && <p role="alert" className={styles.error}>{error}</p>}
+    <section className={styles.engine} aria-label="État des simulations">
+      {engine && <p role="status">Calculs actifs {engine.activeSimulations} · Places occupées {engine.occupied}/{engine.maxConcurrent}
+        {' · '}Sessions interactives en attente {engine.waitingSessions} · Demandes en file {engine.queued}</p>}
+      {statusError && <p>Diagnostic indisponible · {statusError}</p>}
+      {status?.interactive && <details onToggle={event => {
+        setShowSessions(event.currentTarget.open);
+        if (!event.currentTarget.open) setSessions(undefined);
+      }}>
+        <summary>Gérer les sessions interactives</summary>
+        {sessions?.length ? <ul>{sessions.map(session => <li key={session.id}>
+          <Link href={`${interactiveUrl}&session=${session.id}`}>{session.title}</Link>
+          {' · '}{session.busy ? 'Commande en cours' : session.state === 'suspended' ? 'Suspendue' : 'En attente'}
+          {session.day !== undefined && ` · jour ${number.format(session.day)}`}
+        </li>)}</ul> : sessions ? <p>Aucune session ouverte.</p> : <p>Chargement des sessions…</p>}
+        <Link href={interactiveUrl}>Ouvrir l’atelier interactif et les instantanés</Link>
+      </details>}
+    </section>
     <div className={styles.columns}>
       <MapView key={reference?.id} features={features} densities={densities} ceiling={ceiling} markers={markers}
         selected={selected} onSelect={key => { setSelected(key); setWeight(overrides[key] ?? 1); }} />
@@ -344,8 +402,9 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
             <label><input type="checkbox" name="fishing" />Pêche témoin</label>
           </div>
           <button className="primary" disabled={busy || !reference || !features.length}>
-            {busy ? 'Simulation en cours…' : 'Lancer la simulation'}
+            {busy ? 'Calcul ou attente d’une place…' : 'Lancer la simulation'}
           </button>
+          {busy && <button type="button" onClick={() => activeRequest.current?.abort()}>Annuler la demande</button>}
           <p>Les réglages explicites de ce parcours sont expérimentaux.</p>
         </form>
         <section className={styles.form} aria-label="Inspection de la population">

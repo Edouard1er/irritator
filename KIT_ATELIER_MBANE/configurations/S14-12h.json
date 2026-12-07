@@ -1,0 +1,51 @@
+{
+  "format": "guiers-campaign",
+  "schemaVersion": 1,
+  "configuration": {
+    "schemaVersion": 1,
+    "id": "campagne-01",
+    "name": "S14 — Immersion 12 h",
+    "provenance": "Configuration atelier Guiers",
+    "epoch": "2026-01-01",
+    "endDay": 7,
+    "graphId": "guiers-H-8a",
+    "ecologicalGeometrySha256": "cb78bf45ff3d7d483679581a6f550ea2d91c329a7b00a94f748c67311d0f70c9",
+    "domainSha256": "55c430ce2cd58dcb79b5580ec5b94403470d24f9ff6bd57e68685fb9fbb27169",
+    "blockedEdges": [],
+    "actors": [
+      "U001"
+    ],
+    "boats": [
+      {
+        "id": "P001",
+        "ownerId": "U001",
+        "equipment": [
+          {
+            "id": "F001",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F001",
+            "immersionHours": 12,
+            "haulHours": [],
+            "stayAtSite": false,
+            "departure": {
+              "startHour": 6
+            }
+          }
+        ],
+        "startSite": "X1",
+        "returnSite": "X1",
+        "speedKmh": 10
+      }
+    ],
+    "strategy": {
+      "mode": "fixed",
+      "geometryId": "G1"
+    }
+  },
+  "sha256": "68edff69150042fd0582834e170865ca05af783d46c5402ae9beee0b8ff1f7b8"
+}

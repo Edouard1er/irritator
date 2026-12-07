@@ -135,7 +135,8 @@ test('unavailable health never advertises readiness',async()=>{
 test('strict finite numbers and server settings',()=>{
   const m=reference();m.model.components[0]!.parameters.value=NaN;assert.throws(()=>validateRequest(m));
   m.model.components[0]!.parameters.value=Infinity;assert.throws(()=>validateRequest(m));
-  for(const env of [{HOST:'0.0.0.0'},{ENGINE_MAX_CONCURRENT:'9'},{ENGINE_MAX_POINTS:'20001'},{ENGINE_TIMEOUT_MS:'abc'}]) assert.throws(()=>readConfig(env));
+  for(const env of [{HOST:'0.0.0.0'},{ENGINE_MAX_CONCURRENT:'0'},{ENGINE_MAX_POINTS:'20001'},{ENGINE_TIMEOUT_MS:'abc'}]) assert.throws(()=>readConfig(env));
+  assert.equal(readConfig({ ENGINE_MAX_CONCURRENT: '9' }).maxConcurrent, 9);
   assert.equal(readConfig({ENGINE_MAX_RUN_CALLS:'50'}).engineLimits.maxRunCalls,50);
   assert.deepEqual(wrapperCaps, runnerCapabilities.wrapper.limits);
   for (const [key, cap] of Object.entries(wrapperCaps)) {

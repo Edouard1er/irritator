@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { buildApp } from '../src/app.js';
 import { readConfig, type Config } from '../src/config/index.js';
 import { ProcessEngine } from '../src/services/engine.js';
+import { EngineSlots } from '../src/services/engine-slots.js';
 import { checkLocalRunner, localGenericGraphProbe, localGraph6dProbe } from '../src/services/runner-preflight.js';
 import { ApiError } from '../../../packages/contracts/index.js';
 import { reference } from './fixtures.js';
@@ -49,6 +50,53 @@ test('server shutdown reaps children',async()=>{
   const {engine,children}=fixture('hang');
   const running=engine.run(reference()).catch(()=>{});await engine.close();await running;
   assert.ok(children[0]!.exitCode!==null || children[0]!.signalCode!==null);
+  assert.equal(engine.status().occupied, 0);
+});
+
+test('ecological queue waits for interactive release, removes cancellations and advances in order', async () => {
+  const slots = new EngineSlots(1);
+  const interactive = slots.openInteractive(1024);
+  interactive.interactiveState = () => 'waiting';
+  const abort = new AbortController();
+  const queue = { waitMs: 1000 };
+  const cancelled = assert.rejects(slots.run('cancelled', 1024, async () => assert.fail(), abort.signal, queue),
+    errorCode('CANCELLED'));
+  assert.equal(slots.status().activeSimulations, 0);
+  assert.equal(slots.status().waitingSessions, 1);
+  assert.equal(slots.status().queued, 1);
+  await assert.rejects(slots.run('overflow', 1024, async () => assert.fail(), undefined, queue),
+    (error: unknown) => errorCode('ENGINE_BUSY')(error) && (error as Error).message.includes('Places occupées : 1/1'));
+  abort.abort();
+  await cancelled;
+  const order: string[] = [];
+  let finish!: () => void;
+  const running = new Promise<void>(resolve => { finish = resolve; });
+  const first = slots.run('first', 1024, async () => { order.push('first'); await running; },
+    undefined, queue);
+  slots.release(interactive);
+  const second = slots.run('second', 1024, async () => { order.push('second'); }, undefined, queue);
+  assert.deepEqual(order, ['first']);
+  finish();
+  await Promise.all([first, second]);
+  assert.deepEqual(order, ['first', 'second']);
+  assert.equal(slots.status().occupied, 0);
+  assert.equal(slots.status().queued, 0);
+  slots.close();
+});
+
+test('ecological queue releases expired requests and rejects pending requests at shutdown', async () => {
+  const slots = new EngineSlots(1);
+  const held = slots.openInteractive(1024);
+  await assert.rejects(slots.run('expiry', 1024, async () => assert.fail(), undefined, { waitMs: 25 }),
+    errorCode('ENGINE_BUSY'));
+  assert.equal(slots.status().queued, 0);
+  const queued = assert.rejects(slots.run('stop', 1024, async () => assert.fail(), undefined, { waitMs: 1000 }),
+    errorCode('ENGINE_UNAVAILABLE'));
+  slots.close();
+  slots.release(held);
+  await queued;
+  assert.equal(slots.status().occupied, 0);
+  assert.equal(slots.status().queued, 0);
 });
 for (const [mode, code] of [['catalog-mismatch', 'RUNNER_INCOMPATIBLE'], ['capabilities-mismatch', 'RUNNER_INCOMPATIBLE'], ['malformed-v3', 'RUNNER_PROTOCOL_ERROR'], ['legacy-v3', 'RUNNER_PROTOCOL_ERROR'], ['v3-error', 'INVALID_FACTOR']] as const) {
   test(`v3 process boundary: ${mode}`, async () => {

@@ -136,6 +136,7 @@ export class InteractiveSessions {
     }
     const createdAt = now();
     try {
+      if (this.closing) throw archiveError('Moteur interactif en cours d’arrêt.', 503);
       const archive: InteractiveArchive = { schemaVersion: 1, id: randomUUID(), title, createdAt, updatedAt: createdAt,
         state: 'initialized', input: this.store.put(input), nativeSha256: hash(input.native), runnerSha256,
         entries: [], timeline: [] };
@@ -146,7 +147,7 @@ export class InteractiveSessions {
         if (this.live.get(archive.id) === session) this.live.delete(archive.id);
       });
       return session;
-    } catch (error) { process.stop(); throw error; }
+    } catch (error) { process.stop(); await process.closed; throw error; }
   }
 
   async initialize(prepared: PreparedCampaign, data: Record<string, unknown>) {
@@ -196,17 +197,24 @@ export class InteractiveSessions {
       delete archive.pending;
       this.save(session);
       session.last = reply;
-      if (reply.state === 'cancelled' || reply.state === 'finished') await session.process.closed;
+      if (reply.state === 'cancelled' || reply.state === 'finished') {
+        session.process.stop();
+        await session.process.closed;
+      }
       return step;
     } catch (error) {
       archive.state = session.cancelling ? 'cancelled' :
         this.closing || (error instanceof ApiError && error.code === 'ENGINE_UNAVAILABLE') ? 'interrupted' : 'failed';
       archive.diagnostic = (error as Error).message;
-      session.process.stop();
-      this.save(session);
-      await session.process.closed;
+      await this.stopAndSave(session);
       if (!session.cancelling) throw error;
     }
+  }
+
+  private async stopAndSave(session: LiveSession) {
+    session.process.stop();
+    try { this.save(session); }
+    finally { await session.process.closed; }
   }
 
   async command(id: string, value: unknown) {
@@ -279,6 +287,12 @@ export class InteractiveSessions {
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
+  liveSessions() {
+    return [...this.live.values()].filter(({ process }) => process.live)
+      .map(({ archive, process, busy, last }) => ({ id: archive.id, title: archive.title, state: archive.state,
+        pid: process.pid, busy, day: last?.simulatedDay }));
+  }
+
   view(id: string): InteractiveView {
     const archive = this.row(id);
     const session = this.live.get(id);
@@ -331,9 +345,7 @@ export class InteractiveSessions {
     } catch (error) {
       session.archive.state = 'failed';
       session.archive.diagnostic = (error as Error).message;
-      session.process.stop();
-      this.save(session);
-      await session.process.closed;
+      await this.stopAndSave(session);
       throw error;
     } finally { session.busy = false; }
     return this.view(session.archive.id);
@@ -419,9 +431,7 @@ export class InteractiveSessions {
     } catch (error) {
       session.archive.state = 'failed';
       session.archive.diagnostic = (error as Error).message;
-      session.process.stop();
-      this.save(session);
-      await session.process.closed;
+      await this.stopAndSave(session);
       throw error;
     } finally { session.busy = false; }
     return this.view(session.archive.id);

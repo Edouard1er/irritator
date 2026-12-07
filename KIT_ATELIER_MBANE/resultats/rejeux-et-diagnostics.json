@@ -1,0 +1,345 @@
+{
+  "S01": [
+    {
+      "group": "cartes",
+      "status": "partiel",
+      "error": "locator.click: Timeout 7500ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('region', { name: 'Restitution cartographique', exact: true }).first().getByRole('button', { name: 'Plein écran · Carte', exact: true }).first()\u001b[22m\n"
+    },
+    {
+      "group": "cartes-rejeu",
+      "status": "exécuté"
+    }
+  ],
+  "S02": [
+    {
+      "group": "cartes",
+      "status": "bloqué",
+      "error": "expect(locator).toHaveValue(expected) failed\n\nLocator: getByLabel('Résolution du modèle écologique', { exact: true }).first()\nExpected: \"H-1000\"\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toHaveValue\" getByLabel('Résolution du modèle écologique', { exact: true }).first() with timeout 5000ms\n  - waiting for getByLabel('Résolution du modèle écologique', { exact: true }).first()\n"
+    },
+    {
+      "group": "cartes-rejeu",
+      "status": "exécuté"
+    }
+  ],
+  "S03": [
+    {
+      "group": "cartes",
+      "status": "partiel",
+      "error": "locator.selectOption: Timeout 7500ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('region', { name: 'Ports d’embarquement et de débarquement', exact: true }).first().getByLabel('Village associé', { exact: true }).first()\u001b[22m\n"
+    },
+    {
+      "group": "cartes-rejeu",
+      "status": "exécuté"
+    },
+    {
+      "group": "derniers-controles",
+      "status": "exécuté"
+    }
+  ],
+  "S04": [
+    {
+      "group": "cartes",
+      "status": "partiel",
+      "error": "locator.evaluate: Timeout 7500ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('region', { name: 'Configuration écologique du lac', exact: true }).first().getByLabel('Distribution spatiale', { exact: true }).first()\u001b[22m\n"
+    },
+    {
+      "group": "cartes-rejeu",
+      "status": "exécuté"
+    }
+  ],
+  "S05": [
+    {
+      "group": "cartes",
+      "status": "exécuté"
+    },
+    {
+      "group": "cartes-rejeu",
+      "status": "exécuté"
+    }
+  ],
+  "S26": [
+    {
+      "group": "cartes",
+      "status": "bloqué",
+      "error": "locator.selectOption: Timeout 7500ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByLabel('Résolution du modèle écologique', { exact: true }).first()\u001b[22m\n"
+    },
+    {
+      "group": "cartes-rejeu",
+      "status": "exécuté"
+    }
+  ],
+  "S06": [
+    {
+      "group": "pratiques",
+      "status": "partiel",
+      "error": "/api/v2/guiers-campaign/preview · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"API · budget opérationnel (octets de mémoire libre avant exécution) : 2550136832 demandés, 2362572800 disponibles. Réglage GUIERS_PROCESS_MEMORY_BYTES / GUIERS_RESPONSE_BYTES.\"},\"requestId\":\"req-79\"}"
+    },
+    {
+      "group": "reprise",
+      "status": "exécuté"
+    }
+  ],
+  "S07": [
+    {
+      "group": "pratiques",
+      "status": "exécuté"
+    },
+    {
+      "group": "reprise",
+      "status": "exécuté"
+    }
+  ],
+  "S08": [
+    {
+      "group": "pratiques",
+      "status": "exécuté"
+    }
+  ],
+  "S09": [
+    {
+      "group": "pratiques",
+      "status": "exécuté"
+    }
+  ],
+  "S14": [
+    {
+      "group": "pratiques",
+      "status": "exécuté"
+    }
+  ],
+  "S15": [
+    {
+      "group": "pratiques",
+      "status": "partiel",
+      "error": "Variantes bloquées · 1km"
+    },
+    {
+      "group": "reprise",
+      "status": "exécuté"
+    }
+  ],
+  "S16": [
+    {
+      "group": "pratiques",
+      "status": "exécuté"
+    },
+    {
+      "group": "derniers-controles",
+      "status": "exécuté"
+    }
+  ],
+  "S17": [
+    {
+      "group": "pratiques",
+      "status": "exécuté"
+    },
+    {
+      "group": "derniers-controles",
+      "status": "exécuté"
+    }
+  ],
+  "S18": [
+    {
+      "group": "pratiques",
+      "status": "partiel",
+      "error": "/api/v2/guiers-campaign/preview · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"API · budget opérationnel (octets de mémoire libre avant exécution) : 2550136832 demandés, 2101792768 disponibles. Réglage GUIERS_PROCESS_MEMORY_BYTES / GUIERS_RESPONSE_BYTES.\"},\"requestId\":\"req-at\"}"
+    },
+    {
+      "group": "reprise",
+      "status": "exécuté"
+    }
+  ],
+  "S19": [
+    {
+      "group": "pratiques",
+      "status": "partiel",
+      "error": "/api/v2/guiers-campaign/preview · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"API · budget opérationnel (octets de mémoire libre avant exécution) : 2550136832 demandés, 1883926528 disponibles. Réglage GUIERS_PROCESS_MEMORY_BYTES / GUIERS_RESPONSE_BYTES.\"},\"requestId\":\"req-b0\"}"
+    },
+    {
+      "group": "reprise",
+      "status": "exécuté"
+    }
+  ],
+  "S20": [
+    {
+      "group": "decisions",
+      "status": "partiel",
+      "error": "/api/v2/guiers-experiments/interactive · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 2550136832 octets demandés (réservations et marge comprises), 2436206592 disponibles.\"},\"requestId\":\"req-4w\"}"
+    },
+    {
+      "group": "reprise",
+      "status": "exécuté"
+    }
+  ],
+  "S21": [
+    {
+      "group": "decisions",
+      "status": "partiel",
+      "error": "/api/v2/guiers-experiments/interactive · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 2550136832 octets demandés (réservations et marge comprises), 2296152064 disponibles.\"},\"requestId\":\"req-4z\"}"
+    },
+    {
+      "group": "reprise",
+      "status": "partiel",
+      "error": "locator.evaluate: Timeout 7500ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('region', { name: 'Chronologie', exact: true }).first()\u001b[22m\n"
+    },
+    {
+      "group": "finalisation",
+      "status": "exécuté"
+    }
+  ],
+  "S22": [
+    {
+      "group": "decisions",
+      "status": "partiel",
+      "error": "/api/v2/guiers-experiments/interactive · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 2550136832 octets demandés (réservations et marge comprises), 2199875584 disponibles.\"},\"requestId\":\"req-58\"}"
+    },
+    {
+      "group": "reprise",
+      "status": "partiel",
+      "error": "locator.fill: Timeout 7500ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByLabel('Proposition et justification', { exact: true }).or(getByLabel('Proposition et justification').and(locator('select'))).first()\u001b[22m\n"
+    },
+    {
+      "group": "finalisation",
+      "status": "partiel",
+      "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText('Décision compatible à cette date.')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toBeVisible\" getByText('Décision compatible à cette date.') with timeout 5000ms\n  - waiting for getByText('Décision compatible à cette date.')\n"
+    },
+    {
+      "group": "complements",
+      "status": "exécuté"
+    }
+  ],
+  "S23": [
+    {
+      "group": "decisions",
+      "status": "partiel",
+      "error": "/api/v2/guiers-experiments/interactive · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 2550136832 octets demandés (réservations et marge comprises), 2124988416 disponibles.\"},\"requestId\":\"req-5c\"}"
+    },
+    {
+      "group": "reprise",
+      "status": "exécuté"
+    }
+  ],
+  "S24": [
+    {
+      "group": "decisions",
+      "status": "partiel",
+      "error": "/api/v2/guiers-experiments/interactive · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 2550136832 octets demandés (réservations et marge comprises), 2004037632 disponibles.\"},\"requestId\":\"req-5g\"}"
+    },
+    {
+      "group": "reprise",
+      "status": "exécuté"
+    }
+  ],
+  "S25": [
+    {
+      "group": "decisions",
+      "status": "partiel",
+      "error": "/api/v2/guiers-experiments/interactive · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 2550136832 octets demandés (réservations et marge comprises), 1922129920 disponibles.\"},\"requestId\":\"req-5j\"}"
+    },
+    {
+      "group": "reprise",
+      "status": "partiel",
+      "error": "{\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"MEMORY_LIMIT\",\"message\":\"Mémoire de calcul : 4177526784 octets demandés (réservations et marge comprises), 3073212416 disponibles.\"},\"requestId\":\"req-jq\"}"
+    },
+    {
+      "group": "finalisation",
+      "status": "exécuté"
+    }
+  ],
+  "S28": [
+    {
+      "group": "session",
+      "status": "exécuté"
+    }
+  ],
+  "S27": [
+    {
+      "group": "archives",
+      "status": "bloqué",
+      "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByRole('region', { name: 'Lecteur de résultats archivés', exact: true }).first().getByLabel('Fiche de la pirogue')\nExpected substring: \"P99\"\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toContainText\" getByRole('region', { name: 'Lecteur de résultats archivés', exact: true }).first().getByLabel('Fiche de la pirogue') with timeout 5000ms\n  - waiting for getByRole('region', { name: 'Lecteur de résultats archivés', exact: true }).first().getByLabel('Fiche de la pirogue')\n"
+    },
+    {
+      "group": "finalisation",
+      "status": "exécuté"
+    }
+  ],
+  "S30": [
+    {
+      "group": "archives",
+      "status": "exécuté"
+    },
+    {
+      "group": "reflexif",
+      "status": "exécuté"
+    }
+  ],
+  "S31": [
+    {
+      "group": "archives",
+      "status": "partiel",
+      "error": "locator.fill: Timeout 7500ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('region', { name: 'Économie de la pêche', exact: true }).first().getByLabel('Prix du poisson', { exact: true }).or(getByRole('region', { name: 'Économie de la pêche', exact: true }).first().getByLabel('Prix du poisson').and(getByRole('region', { name: 'Économie de la pêche', exact: true }).first().locator('select'))).first()\u001b[22m\n"
+    },
+    {
+      "group": "derniers-controles",
+      "status": "exécuté"
+    }
+  ],
+  "S10": [
+    {
+      "group": "reprise",
+      "status": "exécuté"
+    },
+    {
+      "group": "finalisation",
+      "status": "partiel",
+      "error": "response.json: Protocol error (Network.getResponseBody): No resource with given identifier found\nResponse body is not available for a response that was navigated away from. Read response.body() before triggering any navigation."
+    },
+    {
+      "group": "complements",
+      "status": "exécuté"
+    }
+  ],
+  "S11": [
+    {
+      "group": "reprise",
+      "status": "exécuté"
+    },
+    {
+      "group": "finalisation",
+      "status": "exécuté"
+    }
+  ],
+  "S12": [
+    {
+      "group": "reprise",
+      "status": "partiel",
+      "error": "/api/v2/guiers-campaign/preview · HTTP 422 · {\"schemaVersion\":1,\"status\":\"failed\",\"error\":{\"code\":\"INVALID_FISHING_PLAN\",\"message\":\"P006 · C001 · aucun quota restant parmi les destinations admissibles. Modifiez la répartition ou les cycles.\"},\"requestId\":\"req-dh\"}"
+    },
+    {
+      "group": "finalisation",
+      "status": "exécuté"
+    }
+  ],
+  "S13": [
+    {
+      "group": "reprise",
+      "status": "exécuté"
+    }
+  ],
+  "S29": [
+    {
+      "group": "reprise",
+      "status": "partiel",
+      "error": "response.json: Protocol error (Network.getResponseBody): Request content was evicted from inspector cache\nResponse body is not available for a response that was navigated away from. Read response.body() before triggering any navigation."
+    },
+    {
+      "group": "finalisation",
+      "status": "partiel",
+      "error": "locator.click: Timeout 7500ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('article').filter({ has: getByRole('heading', { name: /Brouillon/ }) }).last().locator('summary').filter({ hasText: /^Notes, hypothèses et annotations/ }).first()\u001b[22m\n"
+    },
+    {
+      "group": "complements",
+      "status": "exécuté"
+    }
+  ]
+}

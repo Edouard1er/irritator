@@ -31,6 +31,9 @@ function campaignResponseVolumes(run: CampaignRun) {
 
 export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void {
   const prefix = '/api/v2/guiers-fishing';
+  app.get('/api/v2/guiers-ecology/status', async (_request, reply) =>
+    reply.header('cache-control', 'no-store').send({ engine: engine.status?.() ?? null,
+      interactive: process.env.GUIERS_INTERACTIVE_LOCAL === '1' }));
   app.get('/api/v2/guiers-ecology/references', async (_request, reply) =>
     reply.header('cache-control', 'no-cache').send(listEcologicalReferences()));
   app.get<{ Params: { id: string; fingerprint: string } }>(

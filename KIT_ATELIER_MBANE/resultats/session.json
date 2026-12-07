@@ -1,0 +1,444 @@
+{
+  "base": "http://127.0.0.1:4430",
+  "engine": "http://127.0.0.1:4431",
+  "external": [],
+  "errors": [],
+  "scenarios": {
+    "S28": {
+      "id": "S28",
+      "folder": "S28-propositions",
+      "steps": [
+        "Dans « Sessions d’atelier », déplier « Créer une session », remplir « Titre de la session », « Lieu » et « Objectif », puis « Créer la session ». Sélectionner cette session dans « Session courante ».",
+        "Déplier « Notes, hypothèses et annotations ». Sélectionner « Nature » et « Sujet », remplir « Texte de l’annotation » puis « Ajouter l’annotation ». Réouvrir la page et retrouver les notes de la session."
+      ],
+      "captures": [
+        {
+          "file": "captures/S28-propositions/S28-01-session-formulaire.png",
+          "description": "Formulaire de création de session fictive",
+          "url": "http://127.0.0.1:4430/guiers-natif/experiences"
+        },
+        {
+          "file": "captures/S28-propositions/S28-02-annotations-anonymes.png",
+          "description": "Annotations fictives dans la session Mbane",
+          "url": "http://127.0.0.1:4430/guiers-natif/experiences"
+        },
+        {
+          "file": "captures/S28-propositions/S28-03-session-reouverte.png",
+          "description": "Session et annotations retrouvées après rechargement",
+          "url": "http://127.0.0.1:4430/guiers-natif/experiences"
+        }
+      ],
+      "results": [
+        {
+          "id": "39cd12f4-98c8-4232-bb24-b841a0402b6f",
+          "title": "Atelier Mbane — Démonstrations",
+          "url": "http://127.0.0.1:4430/guiers-natif/experiences"
+        },
+        {
+          "sujet": "Question",
+          "example": "Comment choisir une zone au début d’une sortie ?"
+        },
+        {
+          "sujet": "Hypothèse"
+        },
+        {
+          "sujet": "Proposition",
+          "example": "Essayer cinq départs dans chaque secteur."
+        },
+        {
+          "sujet": "Raison invoquée"
+        },
+        {
+          "sujet": "Observation du résultat",
+          "example": "Une personne signale que la distance peut modifier le choix."
+        },
+        {
+          "sujet": "Désaccord",
+          "example": "Le groupe propose deux façons différentes de répartir les départs."
+        },
+        {
+          "sujet": "Décision",
+          "example": "Comparer une répartition en deux groupes avec la sortie habituelle."
+        },
+        {
+          "sujet": "Question ouverte",
+          "example": "Quel autre scénario pourrait-on essayer ?"
+        },
+        {
+          "retrouvé": "Comment choisir une zone au début d’une sortie ?"
+        },
+        {
+          "retrouvé": "Essayer cinq départs dans chaque secteur."
+        },
+        {
+          "retrouvé": "Une personne signale que la distance peut modifier le choix."
+        },
+        {
+          "retrouvé": "Le groupe propose deux façons différentes de répartir les départs."
+        },
+        {
+          "retrouvé": "Comparer une répartition en deux groupes avec la sortie habituelle."
+        },
+        {
+          "retrouvé": "Quel autre scénario pourrait-on essayer ?"
+        }
+      ],
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Atelier du lac de Guiers",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?pression=1",
+            "disabled": false
+          },
+          {
+            "label": "Simulation interactive et archives des interventions",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?interactive=1",
+            "disabled": false
+          },
+          {
+            "label": "Bibliothèque des expériences",
+            "type": "h1",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Sessions d’atelier",
+            "type": "h2",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Session courante",
+            "type": "select",
+            "place": "Sessions d’atelier",
+            "value": [
+              "Aucune",
+              "Atelier Mbane — Démonstrations"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Sauvegarder automatiquement les campagnes",
+            "type": "input / checkbox",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Configurer une campagne",
+            "type": "a",
+            "place": "Sessions d’atelier",
+            "value": "/guiers-natif?pression=1",
+            "disabled": false
+          },
+          {
+            "label": "Notes, hypothèses et annotations (6)",
+            "type": "summary",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Titre",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Étiquettes",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Description",
+            "type": "textarea",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Hypothèse",
+            "type": "textarea",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Enregistrer les métadonnées",
+            "type": "button",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Retirer cette annotation",
+            "type": "button",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Nature",
+            "type": "select",
+            "place": "Sessions d’atelier",
+            "value": [
+              "Parole rapportée",
+              "Observation du chercheur",
+              "Interprétation scientifique"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Sujet",
+            "type": "select",
+            "place": "Sessions d’atelier",
+            "value": [
+              "Question",
+              "Hypothèse",
+              "Proposition",
+              "Raison invoquée",
+              "Observation du résultat",
+              "Désaccord",
+              "Décision",
+              "Question ouverte"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Jour simulé",
+            "type": "input / number",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Secteur",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Privée",
+            "type": "input / checkbox",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Texte de l’annotation",
+            "type": "textarea",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Ajouter l’annotation",
+            "type": "button",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Créer une session",
+            "type": "summary",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Titre de la session",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Date",
+            "type": "input / date",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Lieu",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Objectif",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Titre par défaut",
+            "type": "input / text",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Créer la session",
+            "type": "button",
+            "place": "Sessions d’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Catalogue",
+            "type": "h2",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Rechercher",
+            "type": "input / search",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Filtrer par session",
+            "type": "select",
+            "place": "Catalogue",
+            "value": [
+              "Toutes",
+              "Atelier Mbane — Démonstrations"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Statut",
+            "type": "select",
+            "place": "Catalogue",
+            "value": [
+              "Tous",
+              "Préparée",
+              "En cours",
+              "Terminée",
+              "Échouée",
+              "Annulée"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Tri",
+            "type": "select",
+            "place": "Catalogue",
+            "value": [
+              "Plus récents",
+              "Plus anciens"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Actualiser",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Importer une archive",
+            "type": "input / file",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Exécutions",
+            "type": "h3",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer 11H.1 · H-250 · 100 pirogues · 3 cycles",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "11H.1 · H-250 · 100 pirogues · 3 cycles",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer 11H · H-100 · 100 pirogues · 3 cycles",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "11H · H-100 · 100 pirogues · 3 cycles",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer 11F · 306 pirogues, trois cycles, navettes et relèves",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "11F · 306 pirogues, trois cycles, navettes et relèves",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer 11F · 1000 pirogues, trois cycles, navettes et relèves",
+            "type": "input / checkbox",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "11F · 1000 pirogues, trois cycles, navettes et relèves",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparer la sélection (0)",
+            "type": "button",
+            "place": "Catalogue",
+            "disabled": true
+          },
+          {
+            "label": "Scénarios enregistrés",
+            "type": "summary",
+            "place": "Catalogue",
+            "disabled": false
+          },
+          {
+            "label": "Comparaisons enregistrées",
+            "type": "summary",
+            "place": "Catalogue",
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "state": "exécuté",
+      "totalMs": 3565
+    }
+  },
+  "pages": {},
+  "browser": "158.0.8127.108"
+}

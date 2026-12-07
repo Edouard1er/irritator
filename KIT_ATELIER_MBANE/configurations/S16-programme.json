@@ -1,0 +1,73 @@
+{
+  "format": "guiers-campaign",
+  "schemaVersion": 1,
+  "configuration": {
+    "schemaVersion": 1,
+    "id": "campagne-01",
+    "name": "Campagne de démonstration",
+    "provenance": "Configuration atelier Guiers",
+    "epoch": "2026-01-01",
+    "endDay": 7,
+    "graphId": "guiers-H-8a",
+    "ecologicalGeometrySha256": "cb78bf45ff3d7d483679581a6f550ea2d91c329a7b00a94f748c67311d0f70c9",
+    "domainSha256": "55c430ce2cd58dcb79b5580ec5b94403470d24f9ff6bd57e68685fb9fbb27169",
+    "blockedEdges": [],
+    "reserves": {
+      "schemaVersion": 1,
+      "partsSha256": "cb78bf45ff3d7d483679581a6f550ea2d91c329a7b00a94f748c67311d0f70c9",
+      "reserves": [
+        {
+          "id": "R-181bad0b-ba4e-48",
+          "name": "S16 · fermeture de démonstration",
+          "cellIds": [
+            "C0198",
+            "C0201"
+          ],
+          "startDay": 0,
+          "endDay": 2,
+          "policy": "fishing",
+          "pattern": "diagonal",
+          "status": "experimental",
+          "provenance": "Sélection sur HydroLAKES H · hypothèse d’atelier"
+        }
+      ]
+    },
+    "actors": [
+      "U001"
+    ],
+    "boats": [
+      {
+        "id": "P001",
+        "ownerId": "U001",
+        "equipment": [
+          {
+            "id": "F001",
+            "lengthKm": 2
+          }
+        ],
+        "cycles": [
+          {
+            "id": "C001",
+            "equipmentId": "F001",
+            "immersionHours": 24,
+            "haulHours": [
+              12
+            ],
+            "stayAtSite": false,
+            "departure": {
+              "startHour": 6
+            }
+          }
+        ],
+        "startSite": "X1",
+        "returnSite": "X1",
+        "speedKmh": 6
+      }
+    ],
+    "strategy": {
+      "mode": "fixed",
+      "geometryId": "G1"
+    }
+  },
+  "sha256": "06a6f37cc76f9af277195a6d7649a3905c466c4a7b14e5496dd1f91794429369"
+}

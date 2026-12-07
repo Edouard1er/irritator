@@ -307,10 +307,8 @@ export function prepareCampaign(value: unknown): PreparedCampaign {
   const navigationModels = fishing.mobility.count + program.nets.length;
   const estimatedNativeModels = simulation.mode === 'fishing' ? navigationModels : (() => {
     const { ecology } = simulation.plan.nativeRequest;
-    const biological = ecology.cells.length * (simulation.plan.growthPerDay > 0 ? 13 : 3) +
-      5 * ecology.edges.length + 7 * ecology.shares.length;
     const recovery = ecology.recovery ? ecology.recovery.boatCount + 5 * program.nets.length + 2 * ecology.shares.length : 0;
-    return navigationModels + biological + recovery + simulation.plan.pressureModels;
+    return navigationModels + simulation.plan.biologicalModels + recovery + simulation.plan.pressureModels;
   })();
   const resources = { boats: boats.length, activeBoats: boats.filter(boat => boat.cycles.length).length, actors: actors.length,
     equipment: boats.reduce((sum, boat) => sum + boat.equipment.length, 0), nets: program.nets.length,

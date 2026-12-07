@@ -9,6 +9,8 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [2560, 1440]] as const
     const simulate = page.getByRole('button', { name: 'Lancer la simulation' });
     await expect(selector).toHaveValue('H-500');
     await expect(simulate).toBeEnabled();
+    await expect(page.getByRole('heading', { name: 'Expérience', exact: true })).toBeVisible();
+    expect(await page.locator('body').innerText()).not.toMatch(/\b(?:natifs?|natives?)\b/i);
     await page.getByRole('button', { name: 'Agrandir la carte' }).click();
     await map.focus();
     await page.keyboard.press('ArrowRight');

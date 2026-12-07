@@ -1,0 +1,1500 @@
+{
+  "base": "http://127.0.0.1:4430",
+  "engine": "http://127.0.0.1:4431",
+  "external": [],
+  "errors": [],
+  "scenarios": {
+    "S30": {
+      "id": "S30",
+      "folder": "S30-strategies",
+      "steps": [
+        "Ouvrir « Atelier pêche et décisions ». Explorer « Profil » et « Variante ». Dans « Collectif », cliquer « Afficher le résultat historique 10C », puis choisir P002 dans « Fiche du pêcheur »."
+      ],
+      "captures": [
+        {
+          "file": "captures/S30-strategies/S30-01-profils.png",
+          "description": "Choix des profils de décision",
+          "url": "http://127.0.0.1:4430/guiers-natif?atelier=1"
+        },
+        {
+          "file": "captures/S30-strategies/S30-02-decision-native.png",
+          "description": "Résultat du profil de décision courant",
+          "url": "http://127.0.0.1:4430/guiers-natif?atelier=1"
+        },
+        {
+          "file": "captures/S30-strategies/S30-profil-zone.png",
+          "description": "Résultat de simulation du profil Choix de la zone",
+          "url": "http://127.0.0.1:4430/guiers-natif?atelier=1"
+        },
+        {
+          "file": "captures/S30-strategies/S30-profil-memoire.png",
+          "description": "Résultat de simulation du profil Apprentissage",
+          "url": "http://127.0.0.1:4430/guiers-natif?atelier=1"
+        },
+        {
+          "file": "captures/S30-strategies/S30-profil-anticipation.png",
+          "description": "Résultat de simulation du profil Anticipation",
+          "url": "http://127.0.0.1:4430/guiers-natif?atelier=1"
+        },
+        {
+          "file": "captures/S30-strategies/S30-03-fiche-P002.png",
+          "description": "Résultat historique 10C, fiche de P002",
+          "url": "http://127.0.0.1:4430/guiers-natif?atelier=1"
+        }
+      ],
+      "results": [
+        {
+          "profiles": [
+            "Pêche programmée",
+            "Départ selon l’argent disponible",
+            "Choix de la zone",
+            "Apprentissage",
+            "Anticipation",
+            "Les poissons se déplacent",
+            "Représentation persistante",
+            "Deux pêcheurs",
+            "Changement de représentation"
+          ]
+        },
+        {
+          "elapsedMs": 538,
+          "decisions": 2
+        },
+        {
+          "profile": "Choix de la zone",
+          "variant": "zone-P0",
+          "elapsedMs": 541,
+          "decisions": 2,
+          "choices": [
+            {
+              "id": "decision/P001-deploy-1",
+              "accountId": "compte/P001",
+              "policy": "P0",
+              "day": 0.25,
+              "cashBefore": 130000,
+              "estimatesSource": "Hypothèses synthétiques 9B.2, kg par cycle",
+              "habitual": "B",
+              "minimumCash": 0,
+              "selected": "B",
+              "reason": "P0",
+              "readMicrostep": 2,
+              "decisionMicrostep": 8,
+              "alternatives": [
+                {
+                  "label": "A",
+                  "zone": "Z1",
+                  "trips": [
+                    0,
+                    1
+                  ],
+                  "distanceKm": 44.836032596187835,
+                  "navigationHours": 7.472672099364642,
+                  "expectedKg": 12,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 11863.927171161324,
+                  "expectedGain": 1636.0728288386763,
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "cancelled"
+                },
+                {
+                  "label": "B",
+                  "zone": "Z2",
+                  "trips": [
+                    4,
+                    5
+                  ],
+                  "distanceKm": 265.5639182030301,
+                  "navigationHours": 44.260653033838324,
+                  "expectedKg": 12.5,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 60424.062004666615,
+                  "expectedGain": -46361.562004666615,
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "activated"
+                }
+              ]
+            },
+            {
+              "id": "decision/P001-deploy-2",
+              "accountId": "compte/P001",
+              "policy": "P0",
+              "day": 2.25,
+              "cashBefore": 71783.78198729128,
+              "estimatesSource": "Hypothèses synthétiques 9B.2, kg par cycle",
+              "habitual": "B",
+              "minimumCash": 0,
+              "selected": "B",
+              "reason": "P0",
+              "readMicrostep": 3,
+              "decisionMicrostep": 9,
+              "alternatives": [
+                {
+                  "label": "A",
+                  "zone": "Z1",
+                  "trips": [
+                    2,
+                    3
+                  ],
+                  "distanceKm": 44.836032596187835,
+                  "navigationHours": 7.472672099364642,
+                  "expectedKg": 12,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 11863.927171161324,
+                  "expectedGain": 1636.0728288386763,
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "cancelled"
+                },
+                {
+                  "label": "B",
+                  "zone": "Z2",
+                  "trips": [
+                    6,
+                    7
+                  ],
+                  "distanceKm": 265.5639182030301,
+                  "navigationHours": 44.260653033838324,
+                  "expectedKg": 12.5,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 60424.062004666615,
+                  "expectedGain": -46361.562004666615,
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "activated"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "profile": "Apprentissage",
+          "variant": "memoire-P2-adaptative",
+          "elapsedMs": 637,
+          "decisions": 3,
+          "choices": [
+            {
+              "id": "decision/P001-deploy-1",
+              "accountId": "compte/P001",
+              "policy": "P2",
+              "day": 0.25,
+              "cashBefore": 220000,
+              "estimatesSource": "Estimation initiale synthétique, kg par cycle",
+              "habitual": "A",
+              "minimumCash": 0,
+              "selected": "B",
+              "reason": "P2",
+              "readMicrostep": 2,
+              "decisionMicrostep": 13,
+              "alternatives": [
+                {
+                  "label": "A",
+                  "zone": "Z1",
+                  "trips": [
+                    0,
+                    1
+                  ],
+                  "distanceKm": 44.836032596187835,
+                  "navigationHours": 7.472672099364642,
+                  "expectedKg": 12,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 11863.927171161324,
+                  "expectedGain": 1636.0728288386763,
+                  "estimateProvenance": "Estimation initiale synthétique, kg par cycle",
+                  "estimateOrigin": "declared",
+                  "observationCount": 0,
+                  "estimateReadMicrostep": 3,
+                  "plannedReturnDay": 1.4056806687367631,
+                  "cycleStatus": "cancelled",
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "cancelled"
+                },
+                {
+                  "label": "B",
+                  "zone": "Z2",
+                  "trips": [
+                    6,
+                    7
+                  ],
+                  "distanceKm": 265.5639182030301,
+                  "navigationHours": 44.260653033838324,
+                  "expectedKg": 12.5,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 60424.062004666615,
+                  "expectedGain": -46361.562004666615,
+                  "estimateProvenance": "Estimation initiale synthétique, kg par cycle",
+                  "estimateOrigin": "declared",
+                  "observationCount": 0,
+                  "estimateReadMicrostep": 3,
+                  "plannedReturnDay": 2.1720969382049664,
+                  "cycleStatus": "completed",
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "activated"
+                }
+              ]
+            },
+            {
+              "id": "decision/P001-deploy-2",
+              "accountId": "compte/P001",
+              "policy": "P2",
+              "day": 2.25,
+              "cashBefore": 161783.78198729124,
+              "estimatesSource": "Estimation initiale synthétique, kg par cycle",
+              "habitual": "A",
+              "minimumCash": 0,
+              "selected": "A",
+              "reason": "P2",
+              "readMicrostep": 3,
+              "decisionMicrostep": 14,
+              "alternatives": [
+                {
+                  "label": "A",
+                  "zone": "Z1",
+                  "trips": [
+                    2,
+                    3
+                  ],
+                  "distanceKm": 44.836032596187835,
+                  "navigationHours": 7.472672099364642,
+                  "expectedKg": 12,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 11863.927171161324,
+                  "expectedGain": 1636.0728288386763,
+                  "estimateProvenance": "Estimation initiale synthétique, kg par cycle",
+                  "estimateOrigin": "declared",
+                  "observationCount": 0,
+                  "estimateReadMicrostep": 4,
+                  "plannedReturnDay": 3.405680668736763,
+                  "cycleStatus": "completed",
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "activated"
+                },
+                {
+                  "label": "B",
+                  "zone": "Z2",
+                  "trips": [
+                    8,
+                    9
+                  ],
+                  "distanceKm": 265.5639182030301,
+                  "navigationHours": 44.260653033838324,
+                  "expectedKg": 7.231263996425676,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 60424.062004666615,
+                  "expectedGain": -52288.890008687726,
+                  "estimateProvenance": "Estimation initiale synthétique, kg par cycle",
+                  "estimateOrigin": "learned",
+                  "observationCount": 1,
+                  "estimateReadMicrostep": 4,
+                  "plannedReturnDay": 4.1720969382049615,
+                  "cycleStatus": "cancelled",
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "cancelled"
+                }
+              ]
+            },
+            {
+              "id": "decision/P001-deploy-3",
+              "accountId": "compte/P001",
+              "policy": "P2",
+              "day": 4.25,
+              "cashBefore": 150470.6759487113,
+              "estimatesSource": "Estimation initiale synthétique, kg par cycle",
+              "habitual": "A",
+              "minimumCash": 0,
+              "selected": "B",
+              "reason": "P2",
+              "readMicrostep": 3,
+              "decisionMicrostep": 14,
+              "alternatives": [
+                {
+                  "label": "A",
+                  "zone": "Z1",
+                  "trips": [
+                    4,
+                    5
+                  ],
+                  "distanceKm": 44.836032596187835,
+                  "navigationHours": 7.472672099364642,
+                  "expectedKg": 6.24480939225821,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 11863.927171161324,
+                  "expectedGain": -4838.516604870838,
+                  "estimateProvenance": "Estimation initiale synthétique, kg par cycle",
+                  "estimateOrigin": "learned",
+                  "observationCount": 1,
+                  "estimateReadMicrostep": 4,
+                  "plannedReturnDay": 5.405680668736761,
+                  "cycleStatus": "cancelled",
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "cancelled"
+                },
+                {
+                  "label": "B",
+                  "zone": "Z2",
+                  "trips": [
+                    10,
+                    11
+                  ],
+                  "distanceKm": 265.5639182030301,
+                  "navigationHours": 44.260653033838324,
+                  "expectedKg": 7.231263996425676,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 60424.062004666615,
+                  "expectedGain": -52288.890008687726,
+                  "estimateProvenance": "Estimation initiale synthétique, kg par cycle",
+                  "estimateOrigin": "learned",
+                  "observationCount": 1,
+                  "estimateReadMicrostep": 4,
+                  "plannedReturnDay": 6.172096938204961,
+                  "cycleStatus": "completed",
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "activated"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "profile": "Anticipation",
+          "variant": "anticipation-M0-1-repeated",
+          "elapsedMs": 842,
+          "decisions": 3,
+          "choices": [
+            {
+              "id": "decision/P001-deploy-1",
+              "accountId": "compte/P001",
+              "policy": "P2",
+              "day": 0.25,
+              "cashBefore": 220000,
+              "estimatesSource": "Hypothèses synthétiques déclarées 9B.2, kg par cycle",
+              "habitual": "A",
+              "minimumCash": 0,
+              "selected": "B",
+              "reason": "P2",
+              "readMicrostep": 2,
+              "decisionMicrostep": 33,
+              "alternatives": [
+                {
+                  "label": "A",
+                  "zone": "Z1",
+                  "trips": [
+                    0,
+                    1
+                  ],
+                  "distanceKm": 44.836032596187835,
+                  "navigationHours": 7.472672099364642,
+                  "expectedKg": 12,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 11863.927171161324,
+                  "expectedGain": 1636.0728288386763,
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "cancelled"
+                },
+                {
+                  "label": "B",
+                  "zone": "Z2",
+                  "trips": [
+                    6,
+                    7
+                  ],
+                  "distanceKm": 265.5639182030301,
+                  "navigationHours": 44.260653033838324,
+                  "expectedKg": 12.5,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 60424.062004666615,
+                  "expectedGain": -46361.562004666615,
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "activated"
+                }
+              ],
+              "anticipation": {
+                "requestedHorizon": 1,
+                "horizon": 1,
+                "maxChildRunCalls": 64,
+                "model": "M0",
+                "programSet": "repeated",
+                "maxCampaignRunCalls": 192,
+                "prototypeModels": 9,
+                "selectedProgram": "B",
+                "rule": "capture",
+                "fallback": null,
+                "requestMicrostep": 3,
+                "initializationMicrostep": 4,
+                "executionMicrostep": 5,
+                "responseMicrostep": 32,
+                "initial": [
+                  {
+                    "zone": "Z1",
+                    "expectedKg": 12,
+                    "estimateProvenance": "Hypothèses synthétiques déclarées 9B.2, kg par cycle",
+                    "observationCount": 0
+                  },
+                  {
+                    "zone": "Z2",
+                    "expectedKg": 12.5,
+                    "estimateProvenance": "Hypothèses synthétiques déclarées 9B.2, kg par cycle",
+                    "observationCount": 0
+                  }
+                ],
+                "candidates": [
+                  {
+                    "program": "A",
+                    "zoneSequence": [
+                      "Z1"
+                    ],
+                    "scenario": 0,
+                    "status": "success",
+                    "runCalls": 7,
+                    "admissible": true,
+                    "captureKg": 12,
+                    "expenses": 11863.927171161324,
+                    "gain": 1636.0728288386763,
+                    "cashAfter": 221636.0728288387,
+                    "score": 12,
+                    "cycles": [
+                      {
+                        "internalTime": 1,
+                        "departureDay": 0.25,
+                        "returnDay": 1.4056806687367631,
+                        "permitted": true,
+                        "available": true,
+                        "minimumCash": 0,
+                        "fuel": 9863.927171161324,
+                        "other": 2000,
+                        "fishPrice": 1500,
+                        "soldFraction": 0.75,
+                        "captureKg": 12,
+                        "affordable": true,
+                        "revenue": 13500,
+                        "cashAfter": 221636.0728288387
+                      }
+                    ]
+                  },
+                  {
+                    "program": "B",
+                    "zoneSequence": [
+                      "Z2"
+                    ],
+                    "scenario": 1,
+                    "status": "success",
+                    "runCalls": 7,
+                    "admissible": true,
+                    "captureKg": 12.5,
+                    "expenses": 60424.062004666615,
+                    "gain": -46361.562004666615,
+                    "cashAfter": 173638.4379953334,
+                    "score": 12.5,
+                    "cycles": [
+                      {
+                        "internalTime": 1,
+                        "departureDay": 0.25,
+                        "returnDay": 2.1720969382049664,
+                        "permitted": true,
+                        "available": true,
+                        "minimumCash": 0,
+                        "fuel": 58424.062004666615,
+                        "other": 2000,
+                        "fishPrice": 1500,
+                        "soldFraction": 0.75,
+                        "captureKg": 12.5,
+                        "affordable": true,
+                        "revenue": 14062.5,
+                        "cashAfter": 173638.4379953334
+                      }
+                    ]
+                  },
+                  {
+                    "program": "stay",
+                    "zoneSequence": [
+                      null
+                    ],
+                    "scenario": 2,
+                    "status": "success",
+                    "runCalls": 7,
+                    "admissible": true,
+                    "captureKg": 0,
+                    "expenses": 0,
+                    "gain": 0,
+                    "cashAfter": 220000,
+                    "score": 0,
+                    "cycles": [
+                      {
+                        "internalTime": 1,
+                        "departureDay": 0.25,
+                        "returnDay": 0.25,
+                        "permitted": true,
+                        "available": true,
+                        "minimumCash": 0,
+                        "fuel": 0,
+                        "other": 0,
+                        "fishPrice": 0,
+                        "soldFraction": 0,
+                        "captureKg": 0,
+                        "affordable": true,
+                        "revenue": 0,
+                        "cashAfter": 220000
+                      }
+                    ]
+                  }
+                ],
+                "realizedKg": 1.9625279928513528,
+                "firstCycleErrorKg": -10.537472007148647
+              }
+            },
+            {
+              "id": "decision/P001-deploy-2",
+              "accountId": "compte/P001",
+              "policy": "P2",
+              "day": 2.25,
+              "cashBefore": 161783.78198729124,
+              "estimatesSource": "Hypothèses synthétiques déclarées 9B.2, kg par cycle",
+              "habitual": "A",
+              "minimumCash": 0,
+              "selected": "B",
+              "reason": "P2",
+              "readMicrostep": 3,
+              "decisionMicrostep": 34,
+              "alternatives": [
+                {
+                  "label": "A",
+                  "zone": "Z1",
+                  "trips": [
+                    2,
+                    3
+                  ],
+                  "distanceKm": 44.836032596187835,
+                  "navigationHours": 7.472672099364642,
+                  "expectedKg": 12,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 11863.927171161324,
+                  "expectedGain": 1636.0728288386763,
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "cancelled"
+                },
+                {
+                  "label": "B",
+                  "zone": "Z2",
+                  "trips": [
+                    8,
+                    9
+                  ],
+                  "distanceKm": 265.5639182030301,
+                  "navigationHours": 44.260653033838324,
+                  "expectedKg": 12.5,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 60424.062004666615,
+                  "expectedGain": -46361.562004666615,
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "activated"
+                }
+              ],
+              "anticipation": {
+                "requestedHorizon": 1,
+                "horizon": 1,
+                "maxChildRunCalls": 64,
+                "model": "M0",
+                "programSet": "repeated",
+                "maxCampaignRunCalls": 192,
+                "prototypeModels": 9,
+                "selectedProgram": "B",
+                "rule": "capture",
+                "fallback": null,
+                "requestMicrostep": 4,
+                "initializationMicrostep": 5,
+                "executionMicrostep": 6,
+                "responseMicrostep": 33,
+                "initial": [
+                  {
+                    "zone": "Z1",
+                    "expectedKg": 12,
+                    "estimateProvenance": "Hypothèses synthétiques déclarées 9B.2, kg par cycle",
+                    "observationCount": 0
+                  },
+                  {
+                    "zone": "Z2",
+                    "expectedKg": 12.5,
+                    "estimateProvenance": "Hypothèses synthétiques déclarées 9B.2, kg par cycle",
+                    "observationCount": 0
+                  }
+                ],
+                "candidates": [
+                  {
+                    "program": "A",
+                    "zoneSequence": [
+                      "Z1"
+                    ],
+                    "scenario": 0,
+                    "status": "success",
+                    "runCalls": 7,
+                    "admissible": true,
+                    "captureKg": 12,
+                    "expenses": 11863.927171161324,
+                    "gain": 1636.0728288386763,
+                    "cashAfter": 163419.85481612993,
+                    "score": 12,
+                    "cycles": [
+                      {
+                        "internalTime": 1,
+                        "departureDay": 2.25,
+                        "returnDay": 3.405680668736763,
+                        "permitted": true,
+                        "available": true,
+                        "minimumCash": 0,
+                        "fuel": 9863.927171161324,
+                        "other": 2000,
+                        "fishPrice": 1500,
+                        "soldFraction": 0.75,
+                        "captureKg": 12,
+                        "affordable": true,
+                        "revenue": 13500,
+                        "cashAfter": 163419.85481612993
+                      }
+                    ]
+                  },
+                  {
+                    "program": "B",
+                    "zoneSequence": [
+                      "Z2"
+                    ],
+                    "scenario": 1,
+                    "status": "success",
+                    "runCalls": 7,
+                    "admissible": true,
+                    "captureKg": 12.5,
+                    "expenses": 60424.062004666615,
+                    "gain": -46361.562004666615,
+                    "cashAfter": 115422.21998262462,
+                    "score": 12.5,
+                    "cycles": [
+                      {
+                        "internalTime": 1,
+                        "departureDay": 2.25,
+                        "returnDay": 4.1720969382049615,
+                        "permitted": true,
+                        "available": true,
+                        "minimumCash": 0,
+                        "fuel": 58424.062004666615,
+                        "other": 2000,
+                        "fishPrice": 1500,
+                        "soldFraction": 0.75,
+                        "captureKg": 12.5,
+                        "affordable": true,
+                        "revenue": 14062.5,
+                        "cashAfter": 115422.21998262462
+                      }
+                    ]
+                  },
+                  {
+                    "program": "stay",
+                    "zoneSequence": [
+                      null
+                    ],
+                    "scenario": 2,
+                    "status": "success",
+                    "runCalls": 7,
+                    "admissible": true,
+                    "captureKg": 0,
+                    "expenses": 0,
+                    "gain": 0,
+                    "cashAfter": 161783.78198729124,
+                    "score": 0,
+                    "cycles": [
+                      {
+                        "internalTime": 1,
+                        "departureDay": 2.25,
+                        "returnDay": 2.25,
+                        "permitted": true,
+                        "available": true,
+                        "minimumCash": 0,
+                        "fuel": 0,
+                        "other": 0,
+                        "fishPrice": 0,
+                        "soldFraction": 0,
+                        "captureKg": 0,
+                        "affordable": true,
+                        "revenue": 0,
+                        "cashAfter": 161783.78198729124
+                      }
+                    ]
+                  }
+                ],
+                "realizedKg": 1.9022146515010663,
+                "firstCycleErrorKg": -10.597785348498935
+              }
+            },
+            {
+              "id": "decision/P001-deploy-3",
+              "accountId": "compte/P001",
+              "policy": "P2",
+              "day": 4.25,
+              "cashBefore": 103499.71146556342,
+              "estimatesSource": "Hypothèses synthétiques déclarées 9B.2, kg par cycle",
+              "habitual": "A",
+              "minimumCash": 0,
+              "selected": "B",
+              "reason": "P2",
+              "readMicrostep": 3,
+              "decisionMicrostep": 34,
+              "alternatives": [
+                {
+                  "label": "A",
+                  "zone": "Z1",
+                  "trips": [
+                    4,
+                    5
+                  ],
+                  "distanceKm": 44.836032596187835,
+                  "navigationHours": 7.472672099364642,
+                  "expectedKg": 12,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 11863.927171161324,
+                  "expectedGain": 1636.0728288386763,
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "cancelled"
+                },
+                {
+                  "label": "B",
+                  "zone": "Z2",
+                  "trips": [
+                    10,
+                    11
+                  ],
+                  "distanceKm": 265.5639182030301,
+                  "navigationHours": 44.260653033838324,
+                  "expectedKg": 12.5,
+                  "anticipatedPrice": 1500,
+                  "soldFraction": 0.75,
+                  "estimatedCost": 60424.062004666615,
+                  "expectedGain": -46361.562004666615,
+                  "boatAvailable": true,
+                  "netAvailable": true,
+                  "institutionalAllowed": true,
+                  "financiallyAllowed": true,
+                  "activity": "activated"
+                }
+              ],
+              "anticipation": {
+                "requestedHorizon": 1,
+                "horizon": 1,
+                "maxChildRunCalls": 64,
+                "model": "M0",
+                "programSet": "repeated",
+                "maxCampaignRunCalls": 192,
+                "prototypeModels": 9,
+                "selectedProgram": "B",
+                "rule": "capture",
+                "fallback": null,
+                "requestMicrostep": 4,
+                "initializationMicrostep": 5,
+                "executionMicrostep": 6,
+                "responseMicrostep": 33,
+                "initial": [
+                  {
+                    "zone": "Z1",
+                    "expectedKg": 12,
+                    "estimateProvenance": "Hypothèses synthétiques déclarées 9B.2, kg par cycle",
+                    "observationCount": 0
+                  },
+                  {
+                    "zone": "Z2",
+                    "expectedKg": 12.5,
+                    "estimateProvenance": "Hypothèses synthétiques déclarées 9B.2, kg par cycle",
+                    "observationCount": 0
+                  }
+                ],
+                "candidates": [
+                  {
+                    "program": "A",
+                    "zoneSequence": [
+                      "Z1"
+                    ],
+                    "scenario": 0,
+                    "status": "success",
+                    "runCalls": 7,
+                    "admissible": true,
+                    "captureKg": 12,
+                    "expenses": 11863.927171161324,
+                    "gain": 1636.0728288386763,
+                    "cashAfter": 105135.7842944021,
+                    "score": 12,
+                    "cycles": [
+                      {
+                        "internalTime": 1,
+                        "departureDay": 4.25,
+                        "returnDay": 5.405680668736761,
+                        "permitted": true,
+                        "available": true,
+                        "minimumCash": 0,
+                        "fuel": 9863.927171161324,
+                        "other": 2000,
+                        "fishPrice": 1500,
+                        "soldFraction": 0.75,
+                        "captureKg": 12,
+                        "affordable": true,
+                        "revenue": 13500,
+                        "cashAfter": 105135.7842944021
+                      }
+                    ]
+                  },
+                  {
+                    "program": "B",
+                    "zoneSequence": [
+                      "Z2"
+                    ],
+                    "scenario": 1,
+                    "status": "success",
+                    "runCalls": 7,
+                    "admissible": true,
+                    "captureKg": 12.5,
+                    "expenses": 60424.062004666615,
+                    "gain": -46361.562004666615,
+                    "cashAfter": 57138.149460896806,
+                    "score": 12.5,
+                    "cycles": [
+                      {
+                        "internalTime": 1,
+                        "departureDay": 4.25,
+                        "returnDay": 6.172096938204961,
+                        "permitted": true,
+                        "available": true,
+                        "minimumCash": 0,
+                        "fuel": 58424.062004666615,
+                        "other": 2000,
+                        "fishPrice": 1500,
+                        "soldFraction": 0.75,
+                        "captureKg": 12.5,
+                        "affordable": true,
+                        "revenue": 14062.5,
+                        "cashAfter": 57138.149460896806
+                      }
+                    ]
+                  },
+                  {
+                    "program": "stay",
+                    "zoneSequence": [
+                      null
+                    ],
+                    "scenario": 2,
+                    "status": "success",
+                    "runCalls": 7,
+                    "admissible": true,
+                    "captureKg": 0,
+                    "expenses": 0,
+                    "gain": 0,
+                    "cashAfter": 103499.71146556342,
+                    "score": 0,
+                    "cycles": [
+                      {
+                        "internalTime": 1,
+                        "departureDay": 4.25,
+                        "returnDay": 4.25,
+                        "permitted": true,
+                        "available": true,
+                        "minimumCash": 0,
+                        "fuel": 0,
+                        "other": 0,
+                        "fishPrice": 0,
+                        "soldFraction": 0,
+                        "captureKg": 0,
+                        "affordable": true,
+                        "revenue": 0,
+                        "cashAfter": 103499.71146556342
+                      }
+                    ]
+                  }
+                ],
+                "realizedKg": 1.8551269126105998,
+                "firstCycleErrorKg": -10.6448730873894
+              }
+            }
+          ]
+        }
+      ],
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Bibliothèque des expériences",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif/experiences",
+            "disabled": false
+          },
+          {
+            "label": "Simulation interactive",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?interactive=1",
+            "disabled": false
+          },
+          {
+            "label": "Configuration écologique du lac",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Revenir au parcours historique",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Expériences avec renouvellement des poissons",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Économie de la pêche",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Atelier pêche et décisions",
+            "type": "h1",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Pêcheur",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Scientifique",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Expérience",
+            "type": "fieldset",
+            "place": "Expérience",
+            "disabled": false
+          },
+          {
+            "label": "Profil",
+            "type": "select",
+            "place": "Expérience",
+            "value": [
+              "Pêche programmée",
+              "Départ selon l’argent disponible",
+              "Choix de la zone",
+              "Apprentissage",
+              "Anticipation",
+              "Les poissons se déplacent",
+              "Représentation persistante",
+              "Deux pêcheurs",
+              "Changement de représentation"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Variante",
+            "type": "select",
+            "place": "Expérience",
+            "value": [
+              "P2 · M1 et M2, départs décalés"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Consulter la campagne collective archivée",
+            "type": "a",
+            "place": "Expérience",
+            "value": "/guiers-atelier-archives/carte-10c.html",
+            "disabled": false
+          },
+          {
+            "label": "Afficher le résultat historique 10C",
+            "type": "button",
+            "place": "Expérience",
+            "disabled": false
+          },
+          {
+            "label": "Conditions économiques",
+            "type": "summary",
+            "place": "Expérience",
+            "disabled": false
+          },
+          {
+            "label": "Pêcheur 1",
+            "type": "fieldset",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Argent avant le départ (FCFA)",
+            "type": "input / number",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Prix du poisson (FCFA/kg)",
+            "type": "input / number",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Prix du carburant (FCFA/L)",
+            "type": "input / number",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Autres dépenses par départ (FCFA)",
+            "type": "input / number",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Part des poissons vendue (%)",
+            "type": "input / number",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Calcul du carburant",
+            "type": "select",
+            "place": "Pêcheur 1",
+            "value": [
+              "Par distance",
+              "Par durée"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Consommation ( L/km )",
+            "type": "input / number",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Pêcheur 2",
+            "type": "fieldset",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Argent avant le départ (FCFA)",
+            "type": "input / number",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Prix du poisson (FCFA/kg)",
+            "type": "input / number",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Prix du carburant (FCFA/L)",
+            "type": "input / number",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Autres dépenses par départ (FCFA)",
+            "type": "input / number",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Part des poissons vendue (%)",
+            "type": "input / number",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Calcul du carburant",
+            "type": "select",
+            "place": "Pêcheur 2",
+            "value": [
+              "Par distance",
+              "Par durée"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Consommation ( L/km )",
+            "type": "input / number",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Lancer la simulation",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Exporter la configuration",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Recharger un paquet 10F",
+            "type": "input / file",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Cartes autonomes des expériences historiques",
+            "type": "summary",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Choix de la zone · 9B-2",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-9b-2.html",
+            "disabled": false
+          },
+          {
+            "label": "Apprentissage · 9B-3",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-9b-3.html",
+            "disabled": false
+          },
+          {
+            "label": "Simulation anticipative · 9B-4",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-9b-4.html",
+            "disabled": false
+          },
+          {
+            "label": "Anticipation M0–M1 · 10A",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-10a.html",
+            "disabled": false
+          },
+          {
+            "label": "Redistribution · 10B",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-10b.html",
+            "disabled": false
+          },
+          {
+            "label": "Persistance · 10B-P",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-10b-p.html",
+            "disabled": false
+          },
+          {
+            "label": "Deux pêcheurs · 10C",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-10c.html",
+            "disabled": false
+          },
+          {
+            "label": "Changement de représentation · 10D",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-10d.html",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran · Carte de l’atelier",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Carte du lac",
+            "type": "h2",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Vue projection",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Revenir au début",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Date précédente",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": true
+          },
+          {
+            "label": "Lire",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Date suivante",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Arrêt",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Aller à la fin",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Recommencer",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Vitesse de lecture",
+            "type": "select",
+            "place": "Lecteur de l’atelier",
+            "value": [
+              "×0,25 · 1 s réelle = 6 h simulées",
+              "×0,5 · 1 s réelle = 12 h simulées",
+              "×1 · 1 s réelle = 1 j simulés",
+              "×2 · 1 s réelle = 2 j simulés",
+              "×5 · 1 s réelle = 5 j simulés"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Intervalle de consultation",
+            "type": "select",
+            "place": "Lecteur de l’atelier",
+            "value": [
+              "Toutes les observations",
+              "1 j",
+              "2 j",
+              "5 j",
+              "7 j",
+              "10 j",
+              "30 j"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Temps simulé",
+            "type": "input / range",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Raccourcis clavier",
+            "type": "summary",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Flux de poissons",
+            "type": "input / checkbox",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Ports",
+            "type": "input / checkbox",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Noms des ports",
+            "type": "input / checkbox",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Agrandir le fond géographique",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Réduire le fond géographique",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": true
+          },
+          {
+            "label": "Recentrer le lac",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le nord",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’ouest",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’est",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le sud",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Deux pêcheurs",
+            "type": "h2",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Exporter configuration et résultat",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Conserver comme référence",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Fiche du pêcheur",
+            "type": "select",
+            "place": "Atelier pêche et décisions",
+            "value": [
+              "Pêcheur 1",
+              "Pêcheur 2"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Pêcheur 2 · Bilan en fin de simulation",
+            "type": "h3",
+            "place": "Fiche individuelle du pêcheur",
+            "disabled": false
+          },
+          {
+            "label": "Voir à cette date",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "state": "exécuté",
+      "totalMs": 4153
+    }
+  },
+  "pages": {},
+  "browser": "158.0.8127.108"
+}

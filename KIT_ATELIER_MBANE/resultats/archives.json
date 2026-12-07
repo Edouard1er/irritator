@@ -1,0 +1,615 @@
+{
+  "base": "http://127.0.0.1:4430",
+  "engine": "http://127.0.0.1:4431",
+  "external": [],
+  "errors": [],
+  "scenarios": {
+    "S27": {
+      "id": "S27",
+      "folder": "S27-grandes-archives",
+      "steps": [],
+      "captures": [
+        {
+          "file": "captures/S27-grandes-archives/S27-incident.png",
+          "description": "État affiché à l’arrêt du parcours",
+          "url": "http://127.0.0.1:4430/guiers-natif/experiences?run=c4713bfe-82d7-4520-8f53-4300c315e146"
+        }
+      ],
+      "results": [],
+      "state": "bloqué",
+      "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByRole('region', { name: 'Lecteur de résultats archivés', exact: true }).first().getByLabel('Fiche de la pirogue')\nExpected substring: \"P99\"\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:\n  - Expect \"toContainText\" getByRole('region', { name: 'Lecteur de résultats archivés', exact: true }).first().getByLabel('Fiche de la pirogue') with timeout 5000ms\n  - waiting for getByRole('region', { name: 'Lecteur de résultats archivés', exact: true }).first().getByLabel('Fiche de la pirogue')\n",
+      "totalMs": 10252
+    },
+    "S30": {
+      "id": "S30",
+      "folder": "S30-strategies",
+      "steps": [
+        "Ouvrir « Atelier pêche et décisions ». Explorer « Profil » et « Variante ». Dans « Collectif », cliquer « Afficher le résultat historique 10C », puis choisir P002 dans « Fiche du pêcheur »."
+      ],
+      "captures": [
+        {
+          "file": "captures/S30-strategies/S30-01-profils.png",
+          "description": "Choix des profils de décision",
+          "url": "http://127.0.0.1:4430/guiers-natif?atelier=1"
+        },
+        {
+          "file": "captures/S30-strategies/S30-02-decision-native.png",
+          "description": "Résultat du profil de décision courant",
+          "url": "http://127.0.0.1:4430/guiers-natif?atelier=1"
+        },
+        {
+          "file": "captures/S30-strategies/S30-03-fiche-P002.png",
+          "description": "Résultat historique 10C, fiche de P002",
+          "url": "http://127.0.0.1:4430/guiers-natif?atelier=1"
+        }
+      ],
+      "results": [
+        {
+          "profiles": [
+            "Pêche programmée",
+            "Départ selon l’argent disponible",
+            "Choix de la zone",
+            "Apprentissage",
+            "Anticipation",
+            "Les poissons se déplacent",
+            "Représentation persistante",
+            "Deux pêcheurs",
+            "Changement de représentation"
+          ]
+        },
+        {
+          "elapsedMs": 851,
+          "decisions": 2
+        }
+      ],
+      "controls": {
+        "items": [
+          {
+            "label": "Niveau 1 — Atelier actuel",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Niveau 2 — Lac de Guiers",
+            "type": "button",
+            "place": "Niveaux de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Graphe",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/graphe",
+            "disabled": false
+          },
+          {
+            "label": "Carte de diffusion",
+            "type": "a",
+            "place": "Niveaux de l’atelier",
+            "value": "/guiers-natif",
+            "disabled": false
+          },
+          {
+            "label": "Bibliothèque des expériences",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif/experiences",
+            "disabled": false
+          },
+          {
+            "label": "Simulation interactive",
+            "type": "a",
+            "place": "Page",
+            "value": "/guiers-natif?interactive=1",
+            "disabled": false
+          },
+          {
+            "label": "Configuration écologique du lac",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Revenir au parcours historique",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Expériences avec renouvellement des poissons",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Économie de la pêche",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          },
+          {
+            "label": "Atelier pêche et décisions",
+            "type": "h1",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Pêcheur",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Scientifique",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Expérience",
+            "type": "fieldset",
+            "place": "Expérience",
+            "disabled": false
+          },
+          {
+            "label": "Profil",
+            "type": "select",
+            "place": "Expérience",
+            "value": [
+              "Pêche programmée",
+              "Départ selon l’argent disponible",
+              "Choix de la zone",
+              "Apprentissage",
+              "Anticipation",
+              "Les poissons se déplacent",
+              "Représentation persistante",
+              "Deux pêcheurs",
+              "Changement de représentation"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Variante",
+            "type": "select",
+            "place": "Expérience",
+            "value": [
+              "P2 · M1 et M2, départs décalés"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Consulter la campagne collective archivée",
+            "type": "a",
+            "place": "Expérience",
+            "value": "/guiers-atelier-archives/carte-10c.html",
+            "disabled": false
+          },
+          {
+            "label": "Afficher le résultat historique 10C",
+            "type": "button",
+            "place": "Expérience",
+            "disabled": false
+          },
+          {
+            "label": "Conditions économiques",
+            "type": "summary",
+            "place": "Expérience",
+            "disabled": false
+          },
+          {
+            "label": "Pêcheur 1",
+            "type": "fieldset",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Argent avant le départ (FCFA)",
+            "type": "input / number",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Prix du poisson (FCFA/kg)",
+            "type": "input / number",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Prix du carburant (FCFA/L)",
+            "type": "input / number",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Autres dépenses par départ (FCFA)",
+            "type": "input / number",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Part des poissons vendue (%)",
+            "type": "input / number",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Calcul du carburant",
+            "type": "select",
+            "place": "Pêcheur 1",
+            "value": [
+              "Par distance",
+              "Par durée"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Consommation ( L/km )",
+            "type": "input / number",
+            "place": "Pêcheur 1",
+            "disabled": false
+          },
+          {
+            "label": "Pêcheur 2",
+            "type": "fieldset",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Argent avant le départ (FCFA)",
+            "type": "input / number",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Prix du poisson (FCFA/kg)",
+            "type": "input / number",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Prix du carburant (FCFA/L)",
+            "type": "input / number",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Autres dépenses par départ (FCFA)",
+            "type": "input / number",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Part des poissons vendue (%)",
+            "type": "input / number",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Calcul du carburant",
+            "type": "select",
+            "place": "Pêcheur 2",
+            "value": [
+              "Par distance",
+              "Par durée"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Consommation ( L/km )",
+            "type": "input / number",
+            "place": "Pêcheur 2",
+            "disabled": false
+          },
+          {
+            "label": "Lancer la simulation",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Exporter la configuration",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Recharger un paquet 10F",
+            "type": "input / file",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Cartes autonomes des expériences historiques",
+            "type": "summary",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Choix de la zone · 9B-2",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-9b-2.html",
+            "disabled": false
+          },
+          {
+            "label": "Apprentissage · 9B-3",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-9b-3.html",
+            "disabled": false
+          },
+          {
+            "label": "Simulation anticipative · 9B-4",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-9b-4.html",
+            "disabled": false
+          },
+          {
+            "label": "Anticipation M0–M1 · 10A",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-10a.html",
+            "disabled": false
+          },
+          {
+            "label": "Redistribution · 10B",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-10b.html",
+            "disabled": false
+          },
+          {
+            "label": "Persistance · 10B-P",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-10b-p.html",
+            "disabled": false
+          },
+          {
+            "label": "Deux pêcheurs · 10C",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-10c.html",
+            "disabled": false
+          },
+          {
+            "label": "Changement de représentation · 10D",
+            "type": "a",
+            "place": "Atelier pêche et décisions",
+            "value": "/guiers-atelier-archives/carte-10d.html",
+            "disabled": false
+          },
+          {
+            "label": "Plein écran · Carte de l’atelier",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Carte du lac",
+            "type": "h2",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Vue projection",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Revenir au début",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Date précédente",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": true
+          },
+          {
+            "label": "Lire",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Date suivante",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Arrêt",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Aller à la fin",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Recommencer",
+            "type": "button",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Vitesse de lecture",
+            "type": "select",
+            "place": "Lecteur de l’atelier",
+            "value": [
+              "×0,25 · 1 s réelle = 6 h simulées",
+              "×0,5 · 1 s réelle = 12 h simulées",
+              "×1 · 1 s réelle = 1 j simulés",
+              "×2 · 1 s réelle = 2 j simulés",
+              "×5 · 1 s réelle = 5 j simulés"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Intervalle de consultation",
+            "type": "select",
+            "place": "Lecteur de l’atelier",
+            "value": [
+              "Toutes les observations",
+              "1 j",
+              "2 j",
+              "5 j",
+              "7 j",
+              "10 j",
+              "30 j"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Temps simulé",
+            "type": "input / range",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Raccourcis clavier",
+            "type": "summary",
+            "place": "Lecteur de l’atelier",
+            "disabled": false
+          },
+          {
+            "label": "Flux de poissons",
+            "type": "input / checkbox",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Ports",
+            "type": "input / checkbox",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Noms des ports",
+            "type": "input / checkbox",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Agrandir le fond géographique",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Réduire le fond géographique",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": true
+          },
+          {
+            "label": "Recentrer le lac",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le nord",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’ouest",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers l’est",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Déplacer vers le sud",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Deux pêcheurs",
+            "type": "h2",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Exporter configuration et résultat",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Conserver comme référence",
+            "type": "button",
+            "place": "Atelier pêche et décisions",
+            "disabled": false
+          },
+          {
+            "label": "Fiche du pêcheur",
+            "type": "select",
+            "place": "Atelier pêche et décisions",
+            "value": [
+              "Pêcheur 1",
+              "Pêcheur 2"
+            ],
+            "disabled": false
+          },
+          {
+            "label": "Pêcheur 2 · Bilan en fin de simulation",
+            "type": "h3",
+            "place": "Fiche individuelle du pêcheur",
+            "disabled": false
+          },
+          {
+            "label": "Voir à cette date",
+            "type": "button",
+            "place": "Page",
+            "disabled": false
+          }
+        ],
+        "scrollWidth": 1920,
+        "width": 1920
+      },
+      "state": "exécuté",
+      "totalMs": 2425
+    },
+    "S31": {
+      "id": "S31",
+      "folder": "S31-economie",
+      "steps": [],
+      "captures": [
+        {
+          "file": "captures/S31-economie/S31-01-compte-par-actif.png",
+          "description": "Comparaison par pirogue active",
+          "url": "http://127.0.0.1:4430/guiers-natif"
+        },
+        {
+          "file": "captures/S31-economie/S31-incident.png",
+          "description": "État affiché à l’arrêt du parcours",
+          "url": "http://127.0.0.1:4430/guiers-natif"
+        }
+      ],
+      "results": [],
+      "state": "partiel",
+      "error": "locator.fill: Timeout 7500ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('region', { name: 'Économie de la pêche', exact: true }).first().getByLabel('Prix du poisson', { exact: true }).or(getByRole('region', { name: 'Économie de la pêche', exact: true }).first().getByLabel('Prix du poisson').and(getByRole('region', { name: 'Économie de la pêche', exact: true }).first().locator('select'))).first()\u001b[22m\n",
+      "totalMs": 8840
+    }
+  },
+  "pages": {},
+  "browser": "158.0.8127.108"
+}

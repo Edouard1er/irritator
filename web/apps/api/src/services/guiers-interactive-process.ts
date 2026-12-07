@@ -30,6 +30,7 @@ export class InteractiveProcess {
 
   get pid() { return this.child.pid; }
   get live() { return this.alive; }
+  get calculating() { return this.pending !== undefined; }
 
   private collect(chunk: Buffer) {
     if (!this.alive) return;
@@ -87,6 +88,6 @@ export class InteractiveProcess {
     this.alive = false;
     this.pending?.fail(error);
     this.child.stdin.destroy();
-    if (this.child.exitCode === null) this.child.kill();
+    if (this.child.exitCode === null && this.child.signalCode === null) this.child.kill('SIGKILL');
   }
 }

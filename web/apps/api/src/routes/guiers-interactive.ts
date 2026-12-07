@@ -29,6 +29,7 @@ export function guiersInteractiveRoutes(app: FastifyInstance, sessions: Interact
     });
     local.get(interactiveApi, async () => ({ sessions: sessions.list(),
       horizonLimitDay: Math.min(guiersBudget.ecologyEndDay, guiersBudget.endDay) }));
+    local.get(interactiveApi + '/live', async () => ({ sessions: sessions.liveSessions() }));
     local.post(interactiveApi, { bodyLimit: guiersBudget.requestBytes }, async ({ body }, reply) => {
       const data = record(body);
       const prepared = data.token !== undefined ? tokenLookup(data.token) :
