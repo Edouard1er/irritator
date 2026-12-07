@@ -48,7 +48,7 @@ export function coupledMapScales(results: readonly MapSeries[]) {
   return { scales, fluxMaximum };
 }
 
-export function coupledTimeline(result: CoupledResult, interval = 0) {
+export function coupledTimeline(result: Pick<CoupledResult, 'activity' | 'series' | 'recovery'>, interval = 0) {
   const events = new Map<number, Set<string>>();
   function add(day: number, label: string) {
     const labels = events.get(day) ?? new Set<string>();

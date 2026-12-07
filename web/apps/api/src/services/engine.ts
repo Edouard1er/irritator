@@ -14,7 +14,9 @@ import { planMobility, readMobilityResult } from './guiers-mobility.js';
 import { fishingLimits, type FishingRequest, type FishingResult } from '../../../../packages/contracts/guiers-fishing.js';
 import { planFishing, readFishingResult } from './guiers-fishing.js';
 import type { CoupledRequest, CoupledResult } from '../../../../packages/contracts/guiers-coupled.js';
-import { planCoupled, readCoupledResult } from './guiers-coupled.js';
+import { planCoupled, readCoupledResult, readEcologyResult } from './guiers-coupled.js';
+import { planEcology } from './guiers-ecology.js';
+import type { EcologyRequest, EcologyResult } from '../../../../packages/contracts/guiers-ecology.js';
 import { planWorkshop, readWorkshopNative } from './guiers-workshop.js';
 import workshopProbe from './guiers-workshop-probe.json' with { type: 'json' };
 import { workshopArchiveBytes, workshopNativeBudgetMs, type WorkshopRequest, type WorkshopResult } from '../../../../packages/contracts/guiers-workshop.js';
@@ -96,6 +98,8 @@ export interface Engine {
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<FishingResult, 'runId'>>;
   runGuiersCoupled?(configuration: CoupledRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<CoupledResult, 'runId'>>;
+  runGuiersEcology?(configuration: EcologyRequest, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<EcologyResult, 'runId'>>;
   guiersWorkshopRunner?(): Promise<{ sha256: string }>;
   runGuiersWorkshop?(configuration: WorkshopRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<WorkshopResult, 'source' | 'physical'> &
@@ -274,6 +278,12 @@ export class ProcessEngine implements Engine {
     const plan = planCoupled(configuration);
     return this.runNativeProject('--guiers-coupled', plan.nativeRequest, fishingLimits.responseBytes, 'Guiers coupled',
       value => readCoupledResult(value, plan), signal, reportFailure);
+  }
+  async runGuiersEcology(configuration: EcologyRequest, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void) {
+    const plan = planEcology(configuration);
+    return this.runNativeProject('--guiers-coupled', plan.nativeRequest, fishingLimits.responseBytes, 'Guiers 11C',
+      value => readEcologyResult(value, plan), signal, reportFailure);
   }
   guiersWorkshopRunner() {
     return this.workshopHandshake ??= this.checkWorkshopRunner().catch(error => {

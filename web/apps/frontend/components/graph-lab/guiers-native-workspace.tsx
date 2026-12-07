@@ -34,6 +34,7 @@ import archiveStyles from './guiers-archive.module.css';
 const mapFeatures: GeoAtlasFeature[] = [];
 const assetRoot = '/geography/guiers-native-';
 const GuiersArchiveWorkspace = dynamic(() => import('./guiers-archive-workspace').then(module => module.GuiersArchiveWorkspace));
+const GuiersEcologyWorkspace = dynamic(() => import('./guiers-ecology').then(module => module.GuiersEcologyWorkspace));
 
 async function loadAsset(name: string, integrity: string, signal: AbortSignal): Promise<unknown> {
   const response = await fetch(assetRoot + name, { signal, integrity });
@@ -64,6 +65,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
     mobility.visible && mobility.result ? mobility.clock.day : undefined;
   const [coupled, setCoupled] = useState(false);
   const [showArchives, setShowArchives] = useState(false);
+  const [showEcology, setShowEcology] = useState(false);
   const [showEconomy, setShowEconomy] = useState(false);
   const [showWorkshop, setShowWorkshop] = useState(workshopOpen);
   const [workshopVisited, setWorkshopVisited] = useState(workshopOpen);
@@ -184,11 +186,23 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
   return <main className={graph.surface}>
     <div className={`${graph.workspace} ${styles.workspace}`}>
       <div className={archiveStyles.access}>
+        <button type="button" aria-pressed={showEcology} disabled={!reference || archivesOnly || ports.placing || Boolean(reserves.draft)}
+          onClick={() => {
+            clock.pause();
+            mobility.clock.pause();
+            fishing.clock.pause();
+            setCoupled(false);
+            setShowWorkshop(false);
+            setShowArchives(false);
+            setShowEconomy(false);
+            setShowEcology(value => !value);
+          }}>{showEcology ? 'Fermer la configuration écologique' : 'Configuration écologique du lac'}</button>
         <button type="button" aria-pressed={showWorkshop} disabled={!reference} onClick={() => {
           clock.pause();
           mobility.clock.pause();
           fishing.clock.pause();
           setShowArchives(false);
+          setShowEcology(false);
           setShowEconomy(false);
           setShowWorkshop(value => !value);
           setWorkshopVisited(true);
@@ -198,6 +212,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
           mobility.clock.pause();
           fishing.clock.pause();
           setShowArchives(value => !value);
+          setShowEcology(false);
           setShowWorkshop(false);
           setShowEconomy(false);
         }}>{showArchives ? 'Revenir au parcours historique' : 'Expériences avec renouvellement des poissons'}</button>
@@ -206,10 +221,12 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
           mobility.clock.pause();
           fishing.clock.pause();
           setShowArchives(true);
+          setShowEcology(false);
           setShowWorkshop(false);
           setShowEconomy(value => !value);
         }}>Économie de la pêche</button>
       </div>
+      {showEcology && reference && <GuiersEcologyWorkspace reference={reference} links={links} sig={sig} reserves={reserves} ports={ports} />}
       {showArchives && reference && <GuiersArchiveWorkspace reference={reference} links={links} economyOpen={showEconomy} sig={sig} ports={ports} />}
       {workshopVisited && reference && <div hidden={!showWorkshop}>
         <GuiersWorkshop reference={reference} links={links} sig={sig} ports={ports} archivesOnly={archivesOnly} />
@@ -217,7 +234,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
       {showWorkshop && !reference && <p role={referenceError ? 'alert' : 'status'}>
         {referenceError ?? 'Chargement de la géographie de référence…'}
       </p>}
-      <div hidden={showArchives || showWorkshop}>
+      <div hidden={showArchives || showWorkshop || showEcology}>
       <header className={styles.header}>
         <div>
           <h1>{coupled ? 'Croissance – Diffusion – Pêcherie' : 'Diffusion dans le lac de Guiers'}</h1>

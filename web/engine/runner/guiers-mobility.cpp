@@ -99,9 +99,12 @@ void configure_net(irt::hierarchical_state_machine& hsm, bool coupled)
 guiers_coupled::configuration ecology_configuration(const Value& request, unsigned nets, double end)
 {
     const auto& input = field(request, "ecology");
+    const bool reaction = input.HasMember("reactionVersion");
+    if (reaction) number(input, "reactionVersion", 1., 1.);
     guiers_coupled::configuration config{
-        number(input, "quantumDensity", 0.001, 0.1),
+        number(input, "quantumDensity", reaction ? 0.00025 : 0.001, 0.1),
         number(input, "sampleStepDay", 0.001, 1.)};
+    config.reaction_observation = reaction;
     const auto& cells = field(input, "cells");
     const auto& edges = field(input, "edges");
     const auto& shares = field(input, "shares");
@@ -136,11 +139,14 @@ guiers_coupled::configuration ecology_configuration(const Value& request, unsign
     }
     const auto recovery_columns = config.recovery ? config.recovery->frame_width() : 0;
     if ((std::ceil(end / config.step) + 1. + config.observation_days.size()) *
-        (4 + 6 * cells.Size() + edges.Size() + 3 * shares.Size() + recovery_columns) > 1'000'000.)
+        (4 + 6 * cells.Size() + edges.Size() + 3 * shares.Size() + recovery_columns +
+         (reaction ? 1 + cells.Size() + edges.Size() : 0)) > 1'000'000.)
         throw run_error("OUTPUT_LIMIT", "Coupled grid exceeds its observation budget");
     for (const auto& cell : cells.GetArray())
         config.cells.push_back({number(cell, "areaKm2", 4e-6, 1e4),
-                                number(cell, "initialBiomassKg", 0., 1e9)});
+                                number(cell, "initialBiomassKg", 0., 1e9),
+                                reaction ? number(cell, "growthPerDay", 0., 10.) : 0.,
+                                reaction ? number(cell, "capacityDensityKgKm2", 0.01, 1e5) : 100.});
     std::set<std::pair<unsigned, unsigned>> seen;
     for (const auto& edge : edges.GetArray()) {
         const auto from = index(edge, "from", cells.Size());
@@ -950,9 +956,11 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         accounts->reserve_runtime(static_cast<unsigned>(recovery_models + decision_models));
     }
     const auto construction_ms = milliseconds(clock_type::now() - started);
-    const auto before_initialization = model_selection ? clock_type::now() : clock_type::time_point{};
+    const auto before_initialization = model_selection || config.reaction_observation
+        ? clock_type::now() : clock_type::time_point{};
     require_native(sim.initialize(), "INITIALIZATION_ERROR", "Initialize mobility fleet");
-    const auto initialization_ms = model_selection ? milliseconds(clock_type::now() - before_initialization) : 0.;
+    const auto initialization_ms = model_selection || config.reaction_observation
+        ? milliseconds(clock_type::now() - before_initialization) : 0.;
     if (ecology) ecology->start();
     if (accounts) accounts->start();
     if (decisions) decisions->start();
@@ -1100,6 +1108,12 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     writer.Key("nativeSteps"); writer.Uint(steps);
     writer.Key("nativeMs"); writer.Double(native_ms);
     writer.Key("collectionMs"); writer.Double(milliseconds(collection));
+    if (config.reaction_observation) {
+        writer.Key("constructionMs"); writer.Double(construction_ms);
+        writer.Key("initializationMs"); writer.Double(initialization_ms);
+        writer.Key("simulationMs"); writer.Double(milliseconds(clock_type::now() - loop_start));
+        writer.Key("maximumMicrostepsAtDate"); writer.Uint(maximum_date_steps);
+    }
     auto write_emissions = [&](const char* key, const std::vector<emission>& events) {
         writer.Key(key); writer.StartArray();
         for (const auto& event : events) {

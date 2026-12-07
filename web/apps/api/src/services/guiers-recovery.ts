@@ -6,7 +6,7 @@ import {
 type Activity = CoupledResult['activity'];
 
 export function readNativeRecovery(value: unknown, activity: Activity, series: CoupledSeries,
-  shares: readonly CoupledShare[], initial: number): CoupledRecovery {
+  shares: readonly CoupledShare[], initial: number, production?: readonly number[]): CoupledRecovery {
   const invalid = () => new Error('Transfert de captures natif incomplet ou incohérent.');
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
   const data = value as Record<string, unknown>;
@@ -79,13 +79,14 @@ export function readNativeRecovery(value: unknown, activity: Activity, series: C
     const [retainedKg, recoveredKg, residualKg] = mass.slice(frame * width, (frame + 1) * width) as [number, number, number];
     const freeKg = series.mass[frame * 3]!;
     const caughtKg = series.mass[frame * 3 + 1]!;
+    const netProduction = production?.[frame] ?? 0;
     if ([retainedKg - sum(retained), recoveredKg - sum(recovered), caughtKg - retainedKg - recoveredKg,
-      freeKg + retainedKg + recoveredKg - initial - residualKg, residualKg]
+      freeKg + retainedKg + recoveredKg - netProduction - initial - residualKg, residualKg]
       .some(error => Math.abs(error) > massTolerance)) throw invalid();
     if (cursor > first) {
       const retainedBefore = retainedKg + moved;
       const recoveredBefore = sum(previousCredits);
-      const residualBefore = freeKg + retainedBefore + recoveredBefore - initial;
+      const residualBefore = freeKg + retainedBefore + recoveredBefore - netProduction - initial;
       if (Math.abs(residualBefore) > massTolerance ||
           Math.abs(recoveredKg - recoveredBefore - moved) > transferTolerance(recoveredKg)) throw invalid();
       operationBalances.push({ day, before: { freeKg, retainedKg: retainedBefore, recoveredKg: recoveredBefore,

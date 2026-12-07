@@ -1,4 +1,5 @@
 import pure from '../../../frontend/public/geography/guiers-native-pure.json' with { type: 'json' };
+import { createHash } from 'node:crypto';
 import { ApiError } from '../../../../packages/contracts/index.js';
 import {
   coupledBalanceColumns, coupledCellColumns, coupledRecoveryColumns, coupledSampleSteps, coupledShareColumns,
@@ -9,6 +10,9 @@ import { effortAt, fishingLimits, fishingPresets, makeFishingPreset,
 } from '../../../../packages/contracts/guiers-fishing.js';
 import { fishingCatalog, parseFishingRequest, planFishing, readFishingResult } from './guiers-fishing.js';
 import { readNativeRecovery } from './guiers-recovery.js';
+import { ecologyProfileSources, ecologyRandomAlgorithm, type EcologyRequest, type EcologyResult,
+  type PreparedEcology } from '../../../../packages/contracts/guiers-ecology.js';
+import nativeReference from '../../../../packages/contracts/guiers-native-reference.json' with { type: 'json' };
 
 function invalid(message: string): never {
   throw new ApiError('INVALID_MODEL', message, 400);
@@ -50,17 +54,30 @@ function programFor(configuration: CoupledRequest): FishingRequest {
         timing: 'startDay' in trip.timing ? { startDay: trip.timing.startDay + duration * i } : trip.timing }))).flat() })) };
 }
 
-const cells = pure.populations.map(({ id, areaKm2, initialBiomassKg }) => ({ id, areaKm2, initialBiomassKg }));
-const cellIndices = new Map(cells.map((cell, i) => [cell.id, i]));
-const edges: CoupledEdge[] = pure.edges.map(({ id, sourceId, targetId, conductanceKm2PerDay }) => ({
+const referenceCells = pure.populations.map(({ id, areaKm2, initialBiomassKg }) => ({ id, areaKm2, initialBiomassKg }));
+const cellIndices = new Map(referenceCells.map((cell, i) => [cell.id, i]));
+const referenceEdges: CoupledEdge[] = pure.edges.map(({ id, sourceId, targetId, conductanceKm2PerDay }) => ({
   id, from: cellIndices.get(sourceId)!, to: cellIndices.get(targetId)!, conductance: conductanceKm2PerDay,
 }));
 const cellWidth = coupledCellColumns.length;
 const shareWidth = coupledShareColumns.length;
 const balanceWidth = coupledBalanceColumns.length;
 
-export function planCoupled(configuration: CoupledRequest) {
+export function planCoupled(configuration: CoupledRequest,
+  extension?: { requested: EcologyRequest; initial: PreparedEcology }) {
+  const started = performance.now();
   const fishing = planFishing(programFor(configuration));
+  const ecologyConfiguration = extension?.requested.ecology;
+  const growthPerDay = ecologyConfiguration?.mechanisms.growth ? ecologyConfiguration.growthPerDay : 0;
+  const factor = !ecologyConfiguration ? 1 :
+    ecologyConfiguration.mechanisms.diffusion ? ecologyConfiguration.diffusionFactor : 0;
+  const cells = extension ? referenceCells.map((cell, i) => {
+    const prepared = extension.initial.cells[i]!;
+    if (prepared.id !== cell.id) throw new Error('Ordre des populations H incohérent.');
+    return { ...cell, initialBiomassKg: prepared.initialBiomassKg };
+  }) : referenceCells;
+  const edges = factor === 1 ? referenceEdges :
+    factor === 0 ? [] : referenceEdges.map(edge => ({ ...edge, conductance: edge.conductance * factor }));
   const shares: CoupledShare[] = [];
   for (const { index, geometry } of fishing.nets.values()) {
     const lengths = new Map<number, number>();
@@ -77,25 +94,30 @@ export function planCoupled(configuration: CoupledRequest) {
   const boats = new Map(fishing.request.boats.map((boat, i) => [boat.id, i]));
   const recovery = configuration.nativeRecovery ? { boatCount: boats.size,
     netBoats: fishing.request.nets.map(net => boats.get(net.boatId)!) } : undefined;
-  const ecology = { cells, edges, shares, quantumDensity: pure.simulation.quantum.value,
+  const ecology = { cells: extension ? cells.map(cell => ({ ...cell, growthPerDay,
+    capacityDensityKgKm2: extension.initial.kappa })) : cells,
+    edges, shares, quantumDensity: growthPerDay > 0 ? 0.00025 : pure.simulation.quantum.value,
+    ...(extension ? { reactionVersion: 1 } : {}),
     sampleStepDay: configuration.sampleStepDay, ...(boundaryDays?.length ? { observationDays: boundaryDays } : {}),
     ...(recovery ? { recovery } : {}) };
   const count = Math.ceil(fishing.request.endDay / ecology.sampleStepDay) + 1 + fishing.operations.length +
     (boundaryDays?.length ?? 0);
   const nativeRequest = { ...fishing.nativeRequest, ecology };
   const recoveryWidth = recovery ? recovery.boatCount + recovery.netBoats.length + coupledRecoveryColumns.length : 0;
-  if (count * (1 + balanceWidth + cellWidth * cells.length + edges.length + shareWidth * shares.length + recoveryWidth) > 1_000_000 ||
+  const reactionWidth = extension ? 1 + cells.length + edges.length : 0;
+  if (count * (1 + balanceWidth + cellWidth * cells.length + edges.length + shareWidth * shares.length + recoveryWidth + reactionWidth) > 1_000_000 ||
       Buffer.byteLength(JSON.stringify(nativeRequest)) > fishingLimits.configurationBytes)
     throw new ApiError('COMPUTATION_LIMIT', 'Budget de collecte couplée dépassé.', 422);
-  return { fishing, configuration, nativeRequest };
+  return { fishing, configuration, nativeRequest, cells, edges, extension, growthPerDay, factor,
+    preparationMs: performance.now() - started };
 }
 
 const close = (a: number, b: number, tolerance = 1e-9) => Math.abs(a - b) <= tolerance;
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const inconsistency = () => new Error('Résultat couplé natif incomplet ou incohérent.');
 
-export function readCoupledResult(value: unknown, plan: ReturnType<typeof planCoupled>,
-  executed?: ReadonlySet<number>): Omit<CoupledResult, 'runId'> {
+function readCoupledPhysical(value: unknown, plan: ReturnType<typeof planCoupled>, executed?: ReadonlySet<number>) {
+  const { cells, edges, extension } = plan;
   const activity = readFishingResult(value, plan.fishing, executed);
   const raw = value as { coupled?: Record<string, unknown>; nativeMs: number };
   const data = raw.coupled;
@@ -125,14 +147,26 @@ export function readCoupledResult(value: unknown, plan: ReturnType<typeof planCo
   const catchRows = numbers('shares', dates.length * shares.length * shareWidth);
   const flux = numbers('flux', dates.length * edges.length);
   const mass = numbers('mass', dates.length * balanceWidth);
+  if (extension && data.reactionVersion !== 1)
+    throw new ApiError('RUNNER_INCOMPATIBLE', 'Le moteur local doit prendre en charge les observations écologiques 11C.', 503);
+  const productionKg = extension ? numbers('productionKg', dates.length * cells.length) : undefined;
+  const productionTotalKg = extension ? numbers('productionTotalKg', dates.length) : undefined;
+  const edgeIntegralsKg = extension ? numbers('edgeIntegralsKg', dates.length * edges.length) : undefined;
   const initial = cells.reduce((sum, cell) => sum + cell.initialBiomassKg, 0);
   const previous = shares.map(() => 0);
   let maximumMassResidualKg = 0;
   let maximumLocalResidualKg = 0;
   for (const [frame, day] of dates.entries()) {
     const byCell = cells.map(() => ({ rate: 0, caught: 0 }));
+    const integratedDiffusion = cells.map(() => 0);
+    if (edgeIntegralsKg) for (const [i, edge] of edges.entries()) {
+      const transfer = edgeIntegralsKg[frame * edges.length + i]!;
+      integratedDiffusion[edge.from]! -= transfer;
+      integratedDiffusion[edge.to]! += transfer;
+    }
     let caught = 0;
     let free = 0;
+    let production = 0;
     for (const [i, share] of shares.entries()) {
       const offset = (frame * shares.length + i) * shareWidth;
       const [effort, rate, cumulative] = catchRows.slice(offset, offset + shareWidth) as [number, number, number];
@@ -150,15 +184,20 @@ export function readCoupledResult(value: unknown, plan: ReturnType<typeof planCo
       const offset = (frame * cells.length + i) * cellWidth;
       const stock = stocks[offset]!, density = stocks[offset + 1]!, activeKm = stocks[offset + 2]!;
       const rate = stocks[offset + 3]!, diffusion = stocks[offset + 4]!, residual = stocks[offset + 5]!;
+      const reaction = productionKg?.[frame * cells.length + i] ?? 0;
+      if (extension && (!close(diffusion, integratedDiffusion[i]!) ||
+          ((day === 0 || plan.growthPerDay === 0) && reaction !== 0) ||
+          (day === 0 && !close(stock, cell.initialBiomassKg)))) throw inconsistency();
       const { rate: expectedRate, caught } = byCell[i]!;
       if ((activeKm !== 0 || rate !== 0) && plan.fishing.reserves?.matching([cell.id], day, day, true).length)
         throw inconsistency();
       if (stock < -1e-12 || density < -1e-12 || !close(rate, expectedRate) ||
           !close(activeKm, effortAt(activity.effort.cells[cell.id] ?? [], day).activeKm) ||
-          !close(residual, stock + caught - diffusion - cell.initialBiomassKg) ||
+          !close(residual, stock + caught - diffusion - reaction - cell.initialBiomassKg) ||
           Math.abs(residual) > 1e-9 + 1e-11 * cell.initialBiomassKg) throw inconsistency();
       maximumLocalResidualKg = Math.max(maximumLocalResidualKg, Math.abs(residual));
       free += stock;
+      production += reaction;
     }
     for (const [i, edge] of edges.entries()) {
       const densityAt = (cell: number) => stocks[(frame * cells.length + cell) * cellWidth + 1]!;
@@ -167,22 +206,61 @@ export function readCoupledResult(value: unknown, plan: ReturnType<typeof planCo
     }
     const residual = mass[frame * balanceWidth + 2]!;
     if (!close(mass[frame * balanceWidth]!, free) || !close(mass[frame * balanceWidth + 1]!, caught) ||
-        !close(residual, free + caught - initial) || Math.abs(residual) > 1e-9 + 1e-11 * initial) throw inconsistency();
+        !close(productionTotalKg?.[frame] ?? 0, production) ||
+        !close(residual, free + caught - production - initial) || Math.abs(residual) > 1e-9 + 1e-11 * initial) throw inconsistency();
     maximumMassResidualKg = Math.max(maximumMassResidualKg, Math.abs(residual));
   }
   const series = { dates, cells: stocks, flux, shares: catchRows, mass };
   if (Boolean(plan.configuration.nativeRecovery) !== Object.hasOwn(data, 'recovery')) throw inconsistency();
-  const recovery = plan.configuration.nativeRecovery ? readNativeRecovery(data.recovery, activity, series, shares, initial) : undefined;
+  const recovery = plan.configuration.nativeRecovery ?
+    readNativeRecovery(data.recovery, activity, series, shares, initial, productionTotalKg) : undefined;
+  const diagnostics = { physicalSteps: counter('physicalSteps', activity.diagnostics.nativeSteps),
+    transitions: counter('transitions', activity.diagnostics.nativeEmissions), messages: counter('messages', 0),
+    models: counter('models', activity.diagnostics.nativeModels + 2 * cells.length),
+    connections: counter('connections', activity.diagnostics.nativeModels - activity.nets.length),
+    collectionMs: counter('collectionMs', 0, false), nativeMs: raw.nativeMs,
+    maximumMassResidualKg, maximumLocalResidualKg };
+  const provenance: CoupledResult['provenance'] = { engineVersion: data.engineVersion, coreSha256: data.coreSha256,
+    observations: 'native-qss3-after-physical-closure', diffusionIntegral: 'native-flux-polynomial-integral',
+    recovery: recovery ? 'native-hsm-dated-qss3-transfer' : 'attribution-at-operation-from-native-cumulative' };
+  return { cells, edges, shares, activity, series, ...(recovery ? { recovery } : {}), diagnostics, provenance,
+    quantumDensity, productionKg, productionTotalKg, edgeIntegralsKg, counter, raw };
+}
+
+export function readCoupledResult(value: unknown, plan: ReturnType<typeof planCoupled>,
+  executed?: ReadonlySet<number>): Omit<CoupledResult, 'runId'> {
+  const { cells, edges, shares, activity, series, diagnostics, recovery, provenance, quantumDensity } =
+    readCoupledPhysical(value, plan, executed);
   return { schemaVersion: 1, kind: 'guiers-coupled', configuration: plan.configuration,
     parameters: { growthPerDay: 0, quantumDensityKgKm2: quantumDensity, betaKmPerDay: plan.configuration.betaKmPerDay },
     cells, edges, shares, activity, series, ...(recovery ? { recovery } : {}),
-    diagnostics: { physicalSteps: counter('physicalSteps', activity.diagnostics.nativeSteps),
-      transitions: counter('transitions', activity.diagnostics.nativeEmissions), messages: counter('messages', 0),
-      models: counter('models', activity.diagnostics.nativeModels + 2 * cells.length),
-      connections: counter('connections', activity.diagnostics.nativeModels - activity.nets.length),
-      collectionMs: counter('collectionMs', 0, false), nativeMs: raw.nativeMs,
-      maximumMassResidualKg, maximumLocalResidualKg },
-    provenance: { engineVersion: data.engineVersion, coreSha256: data.coreSha256,
-      observations: 'native-qss3-after-physical-closure', diffusionIntegral: 'native-flux-polynomial-integral',
-      recovery: recovery ? 'native-hsm-dated-qss3-transfer' : 'attribution-at-operation-from-native-cumulative' } };
+    diagnostics, provenance };
+}
+
+export function readEcologyResult(value: unknown, plan: ReturnType<typeof planCoupled>): Omit<EcologyResult, 'runId'> {
+  const { initial, requested } = plan.extension!;
+  const { cells, edges, shares, activity, series, diagnostics, recovery, provenance, quantumDensity,
+    productionKg, productionTotalKg, edgeIntegralsKg, counter, raw } = readCoupledPhysical(value, plan);
+  const timings = raw as Record<string, unknown>;
+  const timing = (key: string) => {
+    const duration = timings[key];
+    if (!finite(duration) || duration < 0) throw inconsistency();
+    return duration;
+  };
+  return { schemaVersion: 1, kind: 'guiers-ecology', configuration: requested,
+    parameters: { growthPerDay: plan.growthPerDay, diffusionFactor: plan.factor, capacityDensityKgKm2: initial.kappa,
+      quantumDensityKgKm2: quantumDensity, betaKmPerDay: requested.ecology.mechanisms.fishing ? requested.betaKmPerDay : 0 },
+    initialState: { sha256: createHash('sha256').update(initial.canonicalState).digest('hex'),
+      referenceSha256: nativeReference.partsSha256, initialKg: initial.totalKg, capacityKg: initial.capacityKg,
+      populationOrder: 'ascending-population-id',
+      ...(requested.ecology.distribution.mode === 'random' ? { randomAlgorithm: ecologyRandomAlgorithm } : {}) },
+    cells, edges, shares, activity, series: { ...series, productionKg: productionKg!, productionTotalKg: productionTotalKg!,
+      edgeIntegralsKg: edgeIntegralsKg! },
+    ...(recovery ? { recovery } : {}), provenance: { ...provenance,
+      reactionIntegral: 'native-reaction-polynomial-integral', profileSource: ecologyProfileSources[requested.ecology.profile] },
+    diagnostics: { ...diagnostics, preparationMs: plan.preparationMs,
+      minimumBiomassKg: counter('minimumBiomassKg', -1e-12, false),
+      minimumDensityKgKm2: counter('minimumDensityKgKm2', -1e-12, false),
+      constructionMs: timing('constructionMs'), initializationMs: timing('initializationMs'),
+      simulationMs: timing('simulationMs'), maximumMicrostepsAtDate: timing('maximumMicrostepsAtDate') } };
 }

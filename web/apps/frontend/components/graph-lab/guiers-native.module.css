@@ -125,6 +125,36 @@
 .settings { margin: 8px 0; }
 .settings label { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 6px; }
 .settings input { width: 10ch; }
+.ecologyPanel { margin-block: 12px; }
+.ecologyPanel summary { cursor: pointer; font-weight: 650; }
+.ecologyFields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.ecologyFields fieldset, .ecologySelection {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border: 1px solid #dce8e7;
+  border-radius: 8px;
+}
+.ecologyFields legend, .ecologySelection legend { font-weight: 650; }
+.ecologyFields label, .ecologySelection label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: .88rem;
+}
+.ecologyFields small, .ecologySelection p { width: 100%; }
+.ecologyFields :is(input, select), .ecologySelection :is(input, select) { max-width: 100%; }
+.ecologyFields input[type="number"], .ecologySelection input[type="number"] { width: 13ch; }
 .coupledScience { padding: 10px 0; overflow-wrap: anywhere; }
 .massCharts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; margin: 12px 0; }
 .massChart { margin: 10px 0; padding: 10px; border: 1px solid #d6e2e4; border-radius: 6px; }
@@ -187,6 +217,12 @@
 .coupledMap:fullscreen .mapCard :global(.geo-map) { flex: 1; min-height: 0; }
 .coupledMap:fullscreen .mapCard :global(.geo-map) svg { height: auto; flex: 1 1 0; min-height: 180px; }
 .coupledMap:fullscreen .coupledInspection { max-height: none; }
+@media (min-width: 1100px) {
+  .ecologyProjection:fullscreen .ecologyMapControls { display: none; }
+  .ecologyProjection:fullscreen .mapCard :global(.geo-map-controls) { padding-block: 5px; }
+  .ecologyProjection:fullscreen .coupledPlayback { gap: 4px; margin-block: 4px; padding-block: 5px; }
+  .ecologyProjection:fullscreen .coupledIndicators { margin-top: 0; }
+}
 .fullWorkspace:not(:fullscreen) > .fullscreenToolbar,
 .fullMap:not(:fullscreen) > .fullscreenToolbar { margin: 5px 0; }
 

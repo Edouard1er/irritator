@@ -120,7 +120,7 @@ public:
     }
 
     void sample(double date, const std::vector<long double>& cumulative, double free,
-                double caught, double initial)
+                double caught, double initial, double production = 0.)
     {
         double retained = 0., recovered = 0., debited = 0.;
         for (unsigned i = 0; i < m_nets.size(); ++i) {
@@ -147,7 +147,7 @@ public:
             m_boat_stock.push_back(amount);
             recovered += amount;
         }
-        const auto residual = free + retained + recovered - initial;
+        const auto residual = free + retained + recovered - production - initial;
         const auto tolerance = 1e-9 + 1e-11 * initial;
         if (std::abs(residual) > tolerance || std::abs(caught - retained - recovered) > tolerance ||
             std::abs(debited - recovered) > tolerance)
