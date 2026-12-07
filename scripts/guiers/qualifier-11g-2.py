@@ -165,7 +165,7 @@ def low_stock_matrix(original):
         'areaAtConstantStock': {'area': 4e-5}, 'areaAtConstantDensity': {'area': 4e-5, 'density': 20.},
         'quantum': {'quantum': .000125}, 'catchability': {'beta': .025}, 'length': {'length': .002},
         'duration': {'remove': .7}, 'growth': {'growth': .1},
-        'balancedGrowthAndFishing': {'beta': .001, 'growth': .1, 'area': .00001, 'density': .0001},
+        'balancedGrowthAndFishing': {'beta': .125, 'growth': .125, 'area': .001, 'density': .0001},
         'diffusion': {'diffusion': 1e-6},
         'zeroWithInflow': {'diffusion': 1e-6, 'density': 0., 'growth': .1},
         'zeroWithTwoInflowsAndFishing': {'diffusion': 1e-5, 'density': 0., 'extraInflow': True},

@@ -42,7 +42,18 @@ for (const [width, height] of desktop) {
       await page.getByLabel('Date cible (j)').fill('2');
       await page.getByRole('button', { name: 'Reprendre', exact: true }).click();
       await expect(controls.getByText('J 2', { exact: true }).first()).toBeVisible();
-      await expect(page.getByText('Modifier le calendrier d’un cycle futur')).toBeVisible();
+      await page.getByText('Modifier le calendrier d’un cycle futur').click();
+      const cycle = page.getByRole('combobox', { name: 'Cycle', exact: true });
+      const first = await cycle.evaluate((select: HTMLSelectElement) => select.options.item(1)?.value);
+      expect(first).toBeTruthy();
+      await cycle.selectOption(first!);
+      const newStart = Number(first!.split('/')[1]) + 1 / 24;
+      await page.getByRole('spinbutton', { name: 'Nouveau départ (j)', exact: true }).fill(String(newStart));
+      await page.getByRole('button', { name: 'Examiner les conflits' }).click();
+      await expect(page.getByText('Décision compatible à cette date.')).toBeVisible();
+      await page.getByLabel('Proposition et justification').fill('Décaler un cycle de la campagne reprise.');
+      await page.getByRole('button', { name: 'Appliquer la décision' }).click();
+      await expect(page.getByText('Intervention appliquée et archivée.')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await page.screenshot({ path: info.outputPath(`instantane-${width}x${height}.png`), fullPage: true });
     } finally {
