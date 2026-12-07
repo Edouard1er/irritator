@@ -26,6 +26,15 @@ def operations(request):
     return sorted(rows)
 
 
+def pressure_at(ecology, day):
+    factors = np.ones(len(ecology['cells']))
+    for rule in ecology.get('reservePressure', {}).get('reserves', []):
+        if rule['startDay'] <= day and (rule['endDay'] is None or day < rule['endDay']):
+            cells = rule['cells']
+            factors[cells] = np.minimum(factors[cells], rule.get('coefficient', 0.))
+    return factors
+
+
 def integrate(ecology, dates, events, net_count, step_factor):
     area, initial, rate, capacity = np.asarray([
         [c['areaKm2'], c['initialBiomassKg'], c.get('growthPerDay', 0), c.get('capacityDensityKgKm2', 100)]
@@ -48,27 +57,28 @@ def integrate(ecology, dates, events, net_count, step_factor):
         if port != 1:
             changes[day].append((index, port == 0))
 
-    def rhs(value, harvest):
+    def rhs(value, harvest, pressure):
         density = value[0]
         flux = conductance * (density[a] - density[b])
         diffusion = (np.bincount(b, weights=flux, minlength=n) - np.bincount(a, weights=flux, minlength=n)) / area
         growth = rate * density * (1 - density / capacity)
-        return np.array([growth + diffusion - harvest * density, growth * area, density])
+        return np.array([growth + diffusion - harvest * density, growth * area, pressure * density])
 
     previous = 0.
     for frame, day in enumerate(dates):
         for index, opened in changes[previous]:
             active[index] = opened
-        harvest = np.bincount(cell, weights=active[net] * intensity, minlength=n) / area
+        pressure = pressure_at(ecology, previous)
+        harvest = pressure * np.bincount(cell, weights=active[net] * intensity, minlength=n) / area
         stiffness = max(1., np.max(diffusion_scale + harvest + rate * (1 + 2 * np.abs(state[0]) / capacity)))
         count = max(1, math.ceil((day - previous) * stiffness / step_factor))
         h = (day - previous) / count
         if h:
             for _ in range(count):
-                k1 = rhs(state, harvest)
-                k2 = rhs(state + h / 2 * k1, harvest)
-                k3 = rhs(state + h / 2 * k2, harvest)
-                k4 = rhs(state + h * k3, harvest)
+                k1 = rhs(state, harvest, pressure)
+                k2 = rhs(state + h / 2 * k1, harvest, pressure)
+                k3 = rhs(state + h / 2 * k2, harvest, pressure)
+                k4 = rhs(state + h * k3, harvest, pressure)
                 state += h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
         result[frame] = state
         previous = day
@@ -83,6 +93,10 @@ def check(request, native):
         raise ValueError('Chronologie native différente des étapes nautiques planifiées.')
     if not {event[0] for event in events}.issubset(dates):
         raise ValueError('Date d’opération absente de la collecte.')
+    boundaries = {day for rule in request['ecology'].get('reservePressure', {}).get('reserves', [])
+                  for day in (rule['startDay'], rule['endDay']) if day is not None and day <= request['endDay']}
+    if not boundaries.issubset(dates):
+        raise ValueError('Date réglementaire absente de la collecte.')
     args = request['ecology'], dates, events, request['netCount']
     fine, area, a, b, g, net, cell, intensity = integrate(*args, 0.20)
     coarse = integrate(*args, 0.40)[0]
@@ -114,7 +128,8 @@ def check(request, native):
         caught = accumulated.copy()
         caught[active] += intensity[active] * (integral[i, cell[active]] - integral[opens[active], cell[active]])
         maximum_capture = max(maximum_capture, maximum(shares[i, :, 2] - caught))
-        maximum_rate = max(maximum_rate, maximum(shares[i, :, 1] - active * intensity * density[i, cell]))
+        pressure = pressure_at(request['ecology'], day)
+        maximum_rate = max(maximum_rate, maximum(shares[i, :, 1] - active * intensity * density[i, cell] * pressure[cell]))
         maximum_total = max(maximum_total, abs(sum(caught) - data['mass'][3 * i + 1]))
         for index, quantity in transfers[day]:
             expected = sum(caught[net_shares[index]])
@@ -203,7 +218,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('runner', type=Path)
     parser.add_argument('programmes', nargs='+', type=Path)
-    parser.add_argument('--horizons', action='store_true')
+    parser.add_argument('--horizons', action='store_true', help='historical series with native net index zero only')
     parser.add_argument('--volumes', action='store_true')
     args = parser.parse_args()
     settings = dict(PROCESS_MEMORY_BYTES=805306368, NATIVE_BYTES=16777216, OBSERVATION_VALUES=25000000,

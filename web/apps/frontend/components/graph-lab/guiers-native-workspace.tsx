@@ -50,8 +50,8 @@ function sha256Integrity(hex: string) {
 
 const GuiersWorkshop = dynamic(() => import('./guiers-workshop').then(module => module.GuiersWorkshop));
 
-export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = false, autoPresentation = true, campaignOpen = false }: {
-  workshopOpen?: boolean; archivesOnly?: boolean; autoPresentation?: boolean; campaignOpen?: boolean;
+export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = false, autoPresentation = true, campaignOpen = false, pressureOpen = false }: {
+  workshopOpen?: boolean; archivesOnly?: boolean; autoPresentation?: boolean; campaignOpen?: boolean; pressureOpen?: boolean;
 }) {
   const reserves = useGuiersReserves();
   const [portsOpen, setPortsOpen] = useState(false);
@@ -69,7 +69,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
     mobility.visible && mobility.result ? mobility.clock.day : undefined;
   const [coupled, setCoupled] = useState(false);
   const [showArchives, setShowArchives] = useState(false);
-  const [showEcology, setShowEcology] = useState(false);
+  const [showEcology, setShowEcology] = useState(pressureOpen && !archivesOnly);
   const [showEconomy, setShowEconomy] = useState(false);
   const [showWorkshop, setShowWorkshop] = useState(workshopOpen);
   const [workshopVisited, setWorkshopVisited] = useState(workshopOpen);
@@ -230,7 +230,8 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
           setShowEconomy(value => !value);
         }}>Économie de la pêche</button>
       </div>
-      {showEcology && reference && <GuiersEcologyWorkspace reference={reference} links={links} sig={sig} reserves={reserves} ports={ports} campaign={campaign} />}
+      {showEcology && reference && <GuiersEcologyWorkspace reference={reference} links={links} sig={sig} reserves={reserves} ports={ports} campaign={campaign}
+        pressureOpen={pressureOpen} />}
       {showArchives && reference && <GuiersArchiveWorkspace reference={reference} links={links} economyOpen={showEconomy} sig={sig} ports={ports} />}
       {workshopVisited && reference && <div hidden={!showWorkshop}>
         <GuiersWorkshop reference={reference} links={links} sig={sig} ports={ports} archivesOnly={archivesOnly} />
@@ -353,7 +354,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
             </div>}
             <GeoAtlasMap features={mapFeatures} selected={selectedId}
               portPlacement={ports.placing ? { place: ports.place, cancel: ports.cancel } : undefined}
-              onSelect={id => { setSelectedId(id); setSelectedExchange(undefined); reserves.toggleCell(id); }} simulation={{
+              onSelect={id => { setSelectedId(id); setSelectedExchange(undefined); reserves.toggleCell(id, reference); }} simulation={{
               cells: reference.cells, showBoundaries: boundaries, focus: ports.focus ?? (sigView.active && sig.focus) ?? focus,
               geography: sigView.geography, geographyRestricted: sigView.restricted,
               ports: { ...portMapLayer(ports, true), onSelect: id => { ports.select(id); setPortsOpen(true); } },

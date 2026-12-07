@@ -3,6 +3,9 @@ export const reservePolicies = ['fishing', 'fishing-and-navigation'] as const;
 export const reserveStatuses = ['experimental', 'documented-institutional'] as const;
 export const reservePatterns = ['diagonal', 'crosshatch'] as const;
 export const reserveDurations = [30, 60, 90] as const;
+export const residualPressurePresets = [0, 25, 50, 75, 100] as const;
+
+export type ReserveApplication = { mode: 'strict' } | { mode: 'residual-pressure'; coefficient: number };
 
 export interface FishingReserve {
   id: string;
@@ -16,20 +19,74 @@ export interface FishingReserve {
   pattern: typeof reservePatterns[number];
   provenance: string;
   status: typeof reserveStatuses[number];
+  /** Schema 1 implies strict enforcement. Schema 2 specifies the application explicitly. */
+  application?: ReserveApplication;
 }
 
 export interface ReserveConfiguration {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   partsSha256: string;
   reserves: FishingReserve[];
 }
 
 export interface ReserveResult {
-  method: 'preflight-program-validation';
+  method: 'preflight-program-validation' | 'experimental-residual-pressure';
   configuration: ReserveConfiguration;
   areasKm2: Record<string, number>;
   boundaryDays: number[];
   navigationDetours?: ReserveConflict[];
+  compliance?: { regulatory: 'compliant' | 'incompatible'; experimentalReserveIds: string[] };
+}
+
+export interface PressureEffort {
+  nominalKmHours: number;
+  effectiveKmHours: number;
+  avoidedKmHours: number;
+}
+
+export interface FishingPressure {
+  schemaVersion: 1;
+  source: 'native-net-events-and-reserve-boundaries';
+  total: PressureEffort;
+  union: PressureEffort;
+  cells: Record<string, PressureEffort>;
+  zones: Record<string, PressureEffort>;
+  nets: Record<string, PressureEffort>;
+  boats: Record<string, PressureEffort>;
+  reserves: Record<string, PressureEffort>;
+  /** Right-hand effective length and integrated effective effort at each change. */
+  lake: { day: number; activeKm: number; cumulativeKmHours: number }[];
+}
+
+export function effectivePressureAt(history: FishingPressure['lake'], day: number) {
+  let low = 0, high = history.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (history[middle]!.day <= day) low = middle + 1;
+    else high = middle;
+  }
+  const change = history[low - 1];
+  return change ? { activeKm: change.activeKm,
+    cumulativeKmHours: change.cumulativeKmHours + change.activeKm * (day - change.day) * 24 } :
+    { activeKm: 0, cumulativeKmHours: 0 };
+}
+
+export interface NativeReservePressure {
+  schemaVersion: 1;
+  reserves: ({ id: string; startDay: number; endDay: number | null; cells: number[] } & ReserveApplication)[];
+}
+
+export function isExperimentalReserve(reserve: FishingReserve) {
+  return reserve.application?.mode === 'residual-pressure';
+}
+
+export function reservePressure(reserves: Iterable<FishingReserve>, day: number) {
+  let coefficient = 1;
+  for (const reserve of reserves) {
+    if (reserveState(reserve, day) !== 'active') continue;
+    coefficient = Math.min(coefficient, reserve.application?.mode === 'residual-pressure' ? reserve.application.coefficient : 0);
+  }
+  return coefficient;
 }
 
 export interface ReserveConflict {

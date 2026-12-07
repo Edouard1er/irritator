@@ -1,5 +1,7 @@
-import type { CoupledCell, CoupledEdge, CoupledResult } from './guiers-coupled.js';
-import type { FishingReserve } from './guiers-reserves.js';
+import { coupledFrameAt, type CoupledCell, type CoupledEdge, type CoupledResult } from './guiers-coupled.js';
+import type { EcologyResult } from './guiers-ecology.js';
+import { effortAt, type FishingResult } from './guiers-fishing.js';
+import { reservePressure, type FishingReserve } from './guiers-reserves.js';
 
 export function reserveGeography(cells: readonly CoupledCell[], edges: readonly CoupledEdge[], ids: readonly string[]) {
   const selection = new Set(ids);
@@ -25,6 +27,55 @@ export function zoneTransfer(result: Pick<CoupledResult, 'cells' | 'edges' | 'se
   }
   const netKg = geography.members.reduce((sum, i) => sum - result.series.cells[6 * (frame * result.cells.length + i) + 4]!, 0);
   return { outgoingKgDay, incomingKgDay, netKgDay: outgoingKgDay - incomingKgDay, netKg };
+}
+
+export function cellPressureEffort(activity: Pick<FishingResult, 'effort' | 'reserves'>, id: string, day: number, from = 0) {
+  const history = activity.effort.cells[id] ?? [];
+  const rules = (activity.reserves?.configuration.reserves ?? []).filter(row => row.cellIds.includes(id));
+  const dates = [from, ...(activity.reserves?.boundaryDays ?? []).filter(date => from < date && date < day), day];
+  let nominalKmHours = 0, effectiveKmHours = 0;
+  for (let i = 1; i < dates.length; ++i) {
+    const start = dates[i - 1]!;
+    const nominal = effortAt(history, dates[i]!).cumulativeKmHours - effortAt(history, start).cumulativeKmHours;
+    nominalKmHours += nominal;
+    effectiveKmHours += nominal * reservePressure(rules, start);
+  }
+  return { nominalKmHours, effectiveKmHours, avoidedKmHours: nominalKmHours - effectiveKmHours };
+}
+
+export function reserveScienceAt(result: CoupledResult | EcologyResult, frame: number, reserve: FishingReserve) {
+  const geography = reserveGeography(result.cells, result.edges, reserve.cellIds);
+  const members = new Set(geography.members);
+  const day = result.series.dates[frame]!;
+  let biomassKg = 0, productionKg = 0, residualKg = 0, catchesKg = 0, recoveredKg = 0;
+  let nominalKmHours = 0, effectiveKmHours = 0;
+  const transfers = new Map<string, number>();
+  for (const transfer of result.recovery?.transfers ?? []) {
+    if (transfer.day <= day) transfers.set(transfer.netId, coupledFrameAt(result.series.dates, transfer.day));
+  }
+  for (const index of members) {
+    const offset = frame * result.cells.length + index;
+    biomassKg += result.series.cells[6 * offset]!;
+    productionKg += result.kind === 'guiers-ecology' ? result.series.productionKg[offset]! : 0;
+    residualKg += result.series.cells[6 * offset + 5]!;
+    const end = Math.min(day, reserve.endDay ?? day);
+    if (end <= reserve.startDay) continue;
+    const effort = cellPressureEffort(result.activity, result.cells[index]!.id, end, reserve.startDay);
+    nominalKmHours += effort.nominalKmHours;
+    effectiveKmHours += effort.effectiveKmHours;
+  }
+  for (const [index, share] of result.shares.entries()) {
+    if (!members.has(share.cell)) continue;
+    const caughtAt = (at: number) => result.series.shares[3 * (at * result.shares.length + index) + 2]!;
+    catchesKg += caughtAt(frame);
+    const recovered = transfers.get(result.activity.nets[share.net]!.id);
+    if (recovered !== undefined) recoveredKg += caughtAt(recovered);
+  }
+  return { biomassKg, productionKg, residualKg, catchesKg,
+    recoveredKg: result.recovery ? recoveredKg : null,
+    retainedKg: result.recovery ? catchesKg - recoveredKg : null,
+    nominalKmHours, effectiveKmHours, avoidedKmHours: nominalKmHours - effectiveKmHours,
+    ...zoneTransfer(result, frame, geography) };
 }
 
 export function protectionTimeline(cells: readonly CoupledCell[], reserves: readonly FishingReserve[], horizon: number) {

@@ -7,16 +7,19 @@ param(
     [ValidateRange(1024, 65535)][int]$PortApi = 4421,
     [string]$Runner,
     [string]$Node,
-    [string]$SessionInterne
+    [string]$SessionInterne,
+    [ValidateSet('11d1', '11e')][string]$Increment = '11d1'
 )
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
-$delivery = Join-Path $root 'build-atelier-11d-1'
+$delivery = Join-Path $root $(if ($Increment -eq '11e') { 'build-atelier-11e' } else { 'build-atelier-11d-1' })
+$entryPoint = if ($Increment -eq '11e') { 'atelier-11e.ps1' } else { 'atelier-11d-1.ps1' }
+$verifyScript = if ($Increment -eq '11e') { 'verifier-11e.mjs' } else { 'verifier-11d-1.mjs' }
 $sessions = Join-Path $delivery 'sessions'
 $null = New-Item -ItemType Directory -Force -Path $sessions
 $reference = Join-Path $sessions "port-$PortWeb.json"
-$page = '/guiers-natif?campagne=1'
+$page = if ($Increment -eq '11e') { '/guiers-natif?pression=1' } else { '/guiers-natif?campagne=1' }
 
 function Get-Session {
     if (!(Test-Path -LiteralPath $reference)) { return }
@@ -73,15 +76,15 @@ function Set-AtelierBudget {
 
 if ($Verifier) {
     Set-AtelierBudget
-    & $Node "$PSScriptRoot/verifier-11d-1.mjs" $Runner
-    if ($LASTEXITCODE) { throw 'Le runner ne satisfait pas la sonde de campagne 11D.1.' }
+    & $Node "$PSScriptRoot/$verifyScript" $Runner
+    if ($LASTEXITCODE) { throw "Le runner ne satisfait pas la sonde de campagne $Increment." }
     & "$PSScriptRoot/atelier-stable.ps1" -Verifier -SansNavigateur -PortWeb $PortWeb -PortApi $PortApi `
         -Runner $Runner -Node $Node -RepertoireSessions $sessions
     return
 }
 
 if ($SessionInterne) {
-    if ($SessionInterne -notmatch '^11d1-\d{8}-\d{6}-[0-9a-f]{8}$') { throw 'Identifiant de session invalide.' }
+    if ($SessionInterne -notmatch "^$Increment-\d{8}-\d{6}-[0-9a-f]{8}$") { throw 'Identifiant de session invalide.' }
     Set-AtelierBudget
     & "$PSScriptRoot/atelier-stable.ps1" -Production -SansNavigateur -PortWeb $PortWeb -PortApi $PortApi `
         -Runner $Runner -Node $Node -Page $page -RepertoireSessions $sessions `
@@ -90,13 +93,13 @@ if ($SessionInterne) {
 }
 
 $entry = Get-Session
-if ($entry) { throw "Atelier 11D.1 déjà démarré. Utilisez -Redemarrer. Journal $($entry.log)." }
-$sessionId = '11d1-{0}-{1}' -f (Get-Date -Format yyyyMMdd-HHmmss), ([Guid]::NewGuid().ToString('N').Substring(0, 8))
+if ($entry) { throw "Atelier $Increment déjà démarré. Utilisez -Redemarrer. Journal $($entry.log)." }
+$sessionId = '{0}-{1}-{2}' -f $Increment, (Get-Date -Format yyyyMMdd-HHmmss), ([Guid]::NewGuid().ToString('N').Substring(0, 8))
 $log = Join-Path $sessions "$sessionId.log"
 $stderr = Join-Path $sessions "$sessionId.stderr"
 $yes = Join-Path $sessions "$sessionId.ready.json"
 $shell = (Get-Process -Id $PID).Path
-$arguments = "-NoProfile -File `"$PSCommandPath`" -SessionInterne $sessionId -PortWeb $PortWeb -PortApi $PortApi -Runner `"$Runner`" -Node `"$Node`""
+$arguments = "-NoProfile -File `"$PSCommandPath`" -Increment $Increment -SessionInterne $sessionId -PortWeb $PortWeb -PortApi $PortApi -Runner `"$Runner`" -Node `"$Node`""
 $worker = Start-Process -FilePath $shell -ArgumentList $arguments -WorkingDirectory $root -WindowStyle Hidden -PassThru `
     -RedirectStandardOutput $log -RedirectStandardError $stderr
 @{ pid = $worker.Id; started = $worker.StartTime.ToUniversalTime().Ticks.ToString(); session = $sessionId; log = $log } |
@@ -113,12 +116,12 @@ $ready = Get-Content -LiteralPath $yes -Raw | ConvertFrom-Json
 $health = Invoke-RestMethod -TimeoutSec 10 -Uri "$($ready.api)/api/v1/health"
 if ($health.status -ne 'ok' -or !$health.runner.available) { throw 'Le statut de disponibilité du moteur est invalide.' }
 if ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Uri $ready.web).StatusCode -ne 200) { throw 'Le frontend est indisponible.' }
-& $Node "$PSScriptRoot/verifier-11d-1.mjs" $Runner $ready.api "$($ready.journaux)/campagne-temoin.json"
+& $Node "$PSScriptRoot/$verifyScript" $Runner $ready.api "$($ready.journaux)/campagne-temoin.json"
 if ($LASTEXITCODE) { throw "La campagne native témoin a échoué. Voir $($ready.journaux)." }
 Write-Host "Web : $($ready.web)"
 Write-Host "API : $($ready.api)"
 Write-Host "Session : $sessionId"
 Write-Host "Journaux : $($ready.journaux)"
-Write-Host "Arrêt : ./scripts/guiers/atelier-11d-1.ps1 -Arreter -PortWeb $PortWeb"
-Write-Host "Redémarrage : ./scripts/guiers/atelier-11d-1.ps1 -Redemarrer -PortWeb $PortWeb -PortApi $PortApi"
+Write-Host "Arrêt : ./scripts/guiers/$entryPoint -Arreter -PortWeb $PortWeb"
+Write-Host "Redémarrage : ./scripts/guiers/$entryPoint -Redemarrer -PortWeb $PortWeb -PortApi $PortApi"
 if (!$SansNavigateur) { Start-Process $ready.web }

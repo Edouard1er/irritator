@@ -382,9 +382,9 @@ int main(int argc,char** argv) {
         const bool mobility = command == "--guiers-mobility" || fishing;
         if (generic || mobility || command == "--graph6d-configured") {
             const bool guarded = mobility && std::getenv("GUIERS_PROCESS_MEMORY_BYTES");
-            if (guarded && !limit_guiers_process_memory(guiers_budget::read("GUIERS_PROCESS_MEMORY_BYTES", 0, 1024 * 1024 * 1024)))
+            if (guarded && !limit_guiers_process_memory(guiers_budget::read("GUIERS_PROCESS_MEMORY_BYTES", 0, 1536 * 1024 * 1024)))
                 fail("MEMORY_LIMIT", "Cannot establish the requested Guiers process memory budget");
-            const auto input_limit = mobility ? (guarded ? guiers_budget::read("GUIERS_NATIVE_BYTES", 512 * 1024, 16 * 1024 * 1024) : 512 * 1024) :
+            const auto input_limit = mobility ? (guarded ? guiers_budget::read("GUIERS_NATIVE_BYTES", 512 * 1024, 32 * 1024 * 1024) : 512 * 1024) :
                 generic ? 192 * 1024 : 4096;
             std::string input;
             char buffer[4096];

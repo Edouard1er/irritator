@@ -14,13 +14,13 @@ function budget(name: string, fallback: number, guardedMaximum = fallback) {
 }
 
 export const guiersBudget = {
-  processMemoryBytes: budget('PROCESS_MEMORY_BYTES', 0, 1024 * mib),
+  processMemoryBytes: budget('PROCESS_MEMORY_BYTES', 0, 1536 * mib),
   requestBytes: budget('REQUEST_BYTES', mib / 2, 4 * mib),
-  nativeBytes: budget('NATIVE_BYTES', mib / 2, 16 * mib),
+  nativeBytes: budget('NATIVE_BYTES', mib / 2, 32 * mib),
   responseBytes: budget('RESPONSE_BYTES', 8 * mib, 160 * mib),
   observationValues: budget('OBSERVATION_VALUES', 1_000_000, 32 * mib),
-  navigationModels: budget('NAVIGATION_MODELS', 10_100, 300_000),
-  navigationStages: budget('NAVIGATION_STAGES', 10_000, 285_000),
+  navigationModels: budget('NAVIGATION_MODELS', 10_100, 900_000),
+  navigationStages: budget('NAVIGATION_STAGES', 10_000, 850_000),
   boats: budget('BOATS', 100, 2_048),
   nets: budget('NETS', 100, 4_000),
   operations: budget('OPERATIONS', 300, 12_000),

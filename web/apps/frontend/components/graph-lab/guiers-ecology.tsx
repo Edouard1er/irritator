@@ -13,7 +13,8 @@ import { coupledFrameAt, coupledNetCapture, coupledSampleSteps, experimentalBeta
 import { biomassInKg, ecologyDistributions, ecologyProfiles, historicalInitialKg, prepareEcology, rateInDays, viablab,
   type EcologyConfiguration, type EcologyRequest, type EcologyResult } from '../../../../packages/contracts/guiers-ecology';
 import { effortAt, fishingPresets, makeFishingPreset, type FishingPreset } from '../../../../packages/contracts/guiers-fishing';
-import type { ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
+import { effectivePressureAt, type ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
+import { cellPressureEffort } from '../../../../packages/contracts/guiers-reserve-observations';
 import { GuiersFishingOverlay, GuiersFishingReading, useGuiersFishing } from './guiers-fishing';
 import { GuiersCampaignPanel, useGuiersCampaignBudgets, type CampaignDraft } from './guiers-campaign';
 import { GuiersLegend } from './guiers-native-readings';
@@ -62,11 +63,12 @@ function Measure({ title, value, unit }: { title: string; value: number; unit?: 
   return <div><dt>{title}</dt><dd><GuiersValue value={value} {...(unit ? { unit } : { count: true })} /></dd></div>;
 }
 
-export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports, campaign }: {
+export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports, campaign, pressureOpen = false }: {
   reference: GuiersReference; links: GuiersLink[] | undefined; sig: SigState; reserves: Reserves; ports: PortsState; campaign: CampaignDraft;
+  pressureOpen?: boolean;
 }) {
   const [draft, setDraft] = useState<Draft>(historical);
-  const [mechanisms, setMechanisms] = useState({ growth: true, diffusion: false, fishing: false });
+  const [mechanisms, setMechanisms] = useState({ growth: true, diffusion: pressureOpen, fishing: pressureOpen });
   const [preset, setPreset] = useState<FishingPreset>('reference');
   const [end, setEnd] = useState('7');
   const [sampleStepDay, setStep] = useState<EcologyRequest['sampleStepDay']>(1);
@@ -155,7 +157,7 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
       else next.add(id);
       return next;
     });
-    else reserves.toggleCell(id);
+    else reserves.toggleCell(id, reference);
   }
 
   async function simulate() {
@@ -235,11 +237,16 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
     <Measure title="Biomasse minimale atteinte" value={result.diagnostics.minimumBiomassKg} unit="kg" />
     <Measure title="Densité minimale atteinte" value={result.diagnostics.minimumDensityKgKm2} unit="kg/km²" />
     <Measure title="Effort cumulé" value={effortAt(result.activity.effort.lake, clock.day).cumulativeKmHours} unit="km·h" />
+    {result.activity.pressure && <>
+      <Measure title="Effort effectif cumulé" value={effectivePressureAt(result.activity.pressure.lake, clock.day).cumulativeKmHours} unit="km·h" />
+      <Measure title="Pression évitée" value={effortAt(result.activity.effort.lake, clock.day).cumulativeKmHours -
+        effectivePressureAt(result.activity.pressure.lake, clock.day).cumulativeKmHours} unit="km·h" />
+    </>}
   </dl>;
 
   return <section aria-labelledby="guiers-ecology-title">
     <header className={styles.header}><h1 id="guiers-ecology-title">Configuration écologique du lac</h1></header>
-    <GuiersCampaignPanel draft={campaign} assets={fishing.assets} reference={reference} ports={ports} reserves={reserves} sig={sig}
+    <GuiersCampaignPanel draft={campaign} assets={fishing.assets} reference={reference} ports={ports} reserves={reserves} sig={sig} initiallyOpen={pressureOpen}
       target={{ mode: 'ecology', ecology, betaKmPerDay, sampleStepDay }} onResult={run => {
         if (run.mode !== 'ecology') return;
         clock.pause(); clock.seek(0);
@@ -424,13 +431,24 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
           </fieldset>}
           {preview && initialCells.get(selected) && <p>Biomasse initiale de {selected} <GuiersValue value={initialCells.get(selected)!.initialBiomassKg} unit="kg" /></p>}
           {!preview && result && selectedIndex !== undefined && <dl className={styles.coupledIndicators}>
+            <Measure title="Biomasse locale" value={coupledCellValue(result, frame, selectedIndex, 0)} unit="kg" />
+            <Measure title="Densité locale" value={coupledCellValue(result, frame, selectedIndex, 1)} unit="kg/km²" />
+            <Measure title="Surface humide" value={result.cells[selectedIndex]!.areaKm2} unit="km²" />
+            <Measure title="Longueur effective locale" value={coupledCellValue(result, frame, selectedIndex, 2)} unit="km" />
+            <Measure title="Prélèvement local" value={coupledCellValue(result, frame, selectedIndex, 3)} unit="kg/j" />
+            <Measure title="Captures locales cumulées" value={result.shares.reduce((sum, share, i) => share.cell === selectedIndex ?
+              sum + result.series.shares[3 * (frame * result.shares.length + i) + 2]! : sum, 0)} unit="kg" />
+            {result.activity.pressure && <>
+              <Measure title="Effort nominal local" value={effortAt(result.activity.effort.cells[selected] ?? [], clock.day).cumulativeKmHours} unit="km·h" />
+              <Measure title="Effort effectif local" value={cellPressureEffort(result.activity, selected, clock.day).effectiveKmHours} unit="km·h" />
+            </>}
             <Measure title="Production locale cumulée" value={result.series.productionKg[frame * result.cells.length + selectedIndex]!} unit="kg" />
             <Measure title="Diffusion nette locale" value={coupledCellValue(result, frame, selectedIndex, 4)} unit="kg" />
             <Measure title="Résidu local" value={coupledCellValue(result, frame, selectedIndex, 5)} unit="kg" />
           </dl>}
           <GuiersSigInspection sig={sig} view={sigView} />
           {selected && <GuiersCellTypha id={selected} view={sigView} />}
-          <GuiersReserveReadings editor={reserves} view={reserveView} reference={reference} day={clock.day} cell={selected || undefined} />
+          <GuiersReserveReadings editor={reserves} view={reserveView} reference={reference} day={clock.day} cell={selected || undefined} result={result} />
           {!preview && result && result.activity.nets.length > 0 && <GuiersFishingReading fishing={overlay} locate={select}
             netCapture={(id, day) => netIndices.has(id) ? coupledNetCapture(result, coupledFrameAt(result.series.dates, day), netIndices.get(id)!) : 0}
             recovery={result.recovery && { data: result.recovery, dates: result.series.dates, frame }} />}

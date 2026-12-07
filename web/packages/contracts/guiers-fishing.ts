@@ -1,6 +1,6 @@
 import type { Position } from './geo-atlas.js';
 import { mobilityLimits, type BoatResult, type NavigationSite } from './guiers-mobility.js';
-import type { ReserveConfiguration, ReserveResult } from './guiers-reserves.js';
+import type { FishingPressure, ReserveConfiguration, ReserveResult } from './guiers-reserves.js';
 
 export const fishingLimits = {
   ...mobilityLimits, nets: 100, trips: 300, configurationBytes: 512 * 1024,
@@ -120,6 +120,7 @@ export interface FishingResult {
   observation: 'constant-queue-hsm-output-watch';
   effortSource: 'exact-integration-between-native-events';
   reserves?: ReserveResult;
+  pressure?: FishingPressure;
   configuration?: FishingRequest;
   geometries: NetGeometry[];
   boats: (Omit<FishingBoat, 'trips'> & {

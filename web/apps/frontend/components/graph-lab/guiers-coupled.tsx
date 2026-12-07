@@ -18,7 +18,7 @@ import {
   type CoupledRequest, type CoupledResult,
 } from '../../../../packages/contracts/guiers-coupled';
 import { effortAt, fishingLimits, fishingPresets, makeFishingPreset, netAt, type FishingCatalog } from '../../../../packages/contracts/guiers-fishing';
-import type { ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
+import { effectivePressureAt, type ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
 import {
   GuiersReserveConflict, GuiersReserveControls, GuiersReserveReadings, reserveMapLayer, useReserveView, type Reserves,
 } from './guiers-reserves';
@@ -360,6 +360,8 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports,
       <div><dt>Pirogues engagées</dt><dd><GuiersValue value={result.activity.boats.filter(boat => boat.trips.length > 0).length} count /></dd></div>
       <div><dt>Filets actifs</dt><dd><GuiersValue value={activeNets} count /></dd></div>
       <div><dt>Effort cumulé</dt><dd><GuiersValue value={effortAt(result.activity.effort.lake, clock.day).cumulativeKmHours} unit="km·h" /></dd></div>
+      {result.activity.pressure && <div><dt>Effort effectif cumulé</dt><dd><GuiersValue
+        value={effectivePressureAt(result.activity.pressure.lake, clock.day).cumulativeKmHours} unit="km·h" /></dd></div>}
       <div><dt>Captures cumulées</dt><dd><GuiersValue value={result.series.mass[frame * 3 + 1]} unit="kg" /></dd></div>
     </dl>
     </div>}
@@ -417,7 +419,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports,
           <GuiersReserveControls editor={reserves} view={reserveView} reference={reference} hasResult={Boolean(result)} />
           <GeoAtlasMap features={features} selected={selected} onSelect={id => {
             setSelected(id);
-            reserves.toggleCell(id);
+            reserves.toggleCell(id, reference);
           }} simulation={{
             cells: reference.cells, showBoundaries: visible.boundaries, focus: (sigView.active && sig.focus) ?? focus,
             geography: sigView.geography, geographyRestricted: sigView.restricted,
@@ -449,7 +451,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports,
         </section>
         {(result || sigView.active || reserveView.rows.length > 0) && <aside className={`${graph.panel} ${styles.coupledInspection}`} aria-label="Inspection du couplage">
           <GuiersSigInspection sig={sig} view={sigView} />
-          <GuiersReserveReadings editor={reserves} view={reserveView} reference={reference} day={clock.day} cell={selected} />
+          <GuiersReserveReadings editor={reserves} view={reserveView} reference={reference} day={clock.day} cell={selected} result={result} />
           <label>Cellule <select value={selected ?? ''} onChange={event => {
             if (event.target.value) locate(event.target.value);
             else setSelected(undefined);

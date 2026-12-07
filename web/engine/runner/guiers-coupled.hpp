@@ -13,6 +13,7 @@ using graph_native::require_native;
 struct cell_input { double area, initial, growth = 0., kappa = 100.; };
 struct edge_input { unsigned from, to; double conductance; };
 struct share_input { unsigned net, cell; double length, beta; };
+using pressure_schedule = std::vector<std::pair<double, double>>;
 
 struct configuration {
     double quantum, step;
@@ -23,11 +24,18 @@ struct configuration {
     std::optional<recovery_configuration> recovery;
     bool reaction_observation = false;
     std::size_t observation_budget = 1'000'000;
+    bool pressure_version = false;
+    std::vector<pressure_schedule> pressure;
 
     unsigned model_budget() const
     {
         const auto growing = std::ranges::count_if(cells, [](const auto& cell) { return cell.growth != 0.; });
-        return static_cast<unsigned>(3 * cells.size() + 5 * edges.size() + 7 * shares.size() + 10 * growing);
+        unsigned pressure_models = 0;
+        for (const auto& schedule : pressure)
+            if (schedule.size() > 1) pressure_models += static_cast<unsigned>(schedule.size()) + 1;
+        for (const auto& share : shares)
+            if (!pressure.empty() && pressure[share.cell].size() > 1) ++pressure_models;
+        return static_cast<unsigned>(3 * cells.size() + 5 * edges.size() + 7 * shares.size() + 10 * growing) + pressure_models;
     }
 };
 
@@ -108,11 +116,35 @@ public:
             m_cells[input.from].incoming.push_back(gain(flux, -1.));
             m_edges.push_back({flux});
         }
+        std::map<pressure_schedule, model_id> signals;
         for (const auto& input : config.shares) {
             const auto effort = alloc<irt::qss3_gain>();
-            sim.parameters[effort].set_gain(input.length);
-            connect(nets[input.net], effort, 0, 0);
-            connect(nets[input.net], effort, 0, 2);
+            const auto* schedule = config.pressure.empty() ? nullptr : &config.pressure[input.cell];
+            if (schedule && schedule->size() > 1) {
+                const auto [entry, inserted] = signals.try_emplace(*schedule);
+                if (inserted) {
+                    entry->second = alloc<irt::qss3_gain>();
+                    sim.parameters[entry->second].set_gain(1.);
+                    // Each source has one distinct absolute date. The gain holds
+                    // the latest value and shares it across all affected portions.
+                    for (const auto& [day, coefficient] : *schedule) {
+                        const auto source = alloc<irt::constant>();
+                        sim.parameters[source].set_constant(coefficient, day);
+                        connect(source, entry->second);
+                    }
+                }
+                const auto effective = alloc<irt::qss3_multiplier>();
+                connect(nets[input.net], effective, 0, 0);
+                connect(nets[input.net], effective, 0, 2);
+                connect(entry->second, effective, 1);
+                connect(effective, effort);
+                sim.parameters[effort].set_gain(input.length);
+            } else {
+                const auto coefficient = schedule && !schedule->empty() ? schedule->front().second : 1.;
+                sim.parameters[effort].set_gain(input.length * coefficient);
+                connect(nets[input.net], effort, 0, 0);
+                connect(nets[input.net], effort, 0, 2);
+            }
             const auto intensity = gain(effort, input.beta);
             const auto product = alloc<irt::qss3_multiplier>();
             auto& target = m_cells[input.cell];
@@ -301,6 +333,7 @@ public:
         writer.Key("coupled"); writer.StartObject();
         writer.Key("coreSha256"); writer.String(IRRITATOR_RUNNER_QSS_CORE_SHA256);
         writer.Key("engineVersion"); writer.String(IRRITATOR_RUNNER_ENGINE_VERSION);
+        if (m_config.pressure_version) { writer.Key("pressureVersion"); writer.Uint(1); }
         writer.Key("physicalSteps"); writer.Uint64(steps);
         writer.Key("transitions"); writer.Uint64(transitions);
         writer.Key("messages"); writer.Uint64(messages);

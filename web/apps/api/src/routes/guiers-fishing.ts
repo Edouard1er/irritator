@@ -1,13 +1,31 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { ApiError } from '../../../../packages/contracts/index.js';
+import type { CampaignPressureComparison, CampaignRun } from '../../../../packages/contracts/guiers-campaign.js';
+import { effortAt } from '../../../../packages/contracts/guiers-fishing.js';
+import { reserveScienceAt } from '../../../../packages/contracts/guiers-reserve-observations.js';
 import { checkGuiersAvailableMemory, checkGuiersBudget, guiersBudget } from '../services/guiers-budget.js';
 import type { Engine } from '../services/engine.js';
 import { fishingCatalog, parseFishingRequest } from '../services/guiers-fishing.js';
 import { parseCoupledRequest } from '../services/guiers-coupled.js';
 import { parseEcologyRequest } from '../services/guiers-ecology.js';
-import { exportCampaign, importCampaign, prepareCampaign, type PreparedCampaign } from '../services/guiers-campaign.js';
+import { exportCampaign, importCampaign, prepareCampaign, preparePressureVariant, type PreparedCampaign } from '../services/guiers-campaign.js';
 import { withClientSignal } from './v1.js';
+
+function campaignResponseVolumes(run: CampaignRun) {
+  const activity = run.mode === 'fishing' ? run.result : run.result.activity;
+  const bytes = (value: unknown) => Buffer.byteLength(JSON.stringify(value));
+  const volumes = { segments: 0, tripEvents: 0, trips: 0, netEvents: bytes(activity.events),
+    nets: bytes(activity.nets), effort: bytes(activity.effort), pressure: activity.pressure ? bytes(activity.pressure) : 0,
+    scientificSeries: run.mode === 'fishing' ? 0 : bytes(run.result.series),
+    recovery: run.mode !== 'fishing' && run.result.recovery ? bytes(run.result.recovery) : 0 };
+  for (const boat of activity.boats) for (const { segments, events, ...trip } of boat.trips) {
+    volumes.segments += bytes(segments);
+    volumes.tripEvents += bytes(events);
+    volumes.trips += bytes(trip);
+  }
+  return volumes;
+}
 
 export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void {
   const prefix = '/api/v2/guiers-fishing';
@@ -85,11 +103,44 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
     clearExpired();
     const entry = prepared.get(body.token);
     if (!entry) throw new ApiError('INVALID_FISHING_PLAN', 'Aperçu absent ou expiré. Validez à nouveau la campagne.', 422);
+    const profiling = process.env.GUIERS_PROFILE_HTTP === '1';
+    const beforeRun = profiling ? process.memoryUsage() : undefined;
     const result = await withClientSignal(request, reply, signal => engine.runGuiersCampaign!(entry.campaign, signal,
       diagnostic => request.log.error({ requestId: request.id, ...diagnostic }, 'Native Guiers campaign failed')));
+    const afterRun = profiling ? process.memoryUsage() : undefined;
     const json = JSON.stringify(result);
-    checkGuiersBudget('octets de réponse de campagne', Buffer.byteLength(json), guiersBudget.responseBytes,
+    const responseBytes = Buffer.byteLength(json);
+    checkGuiersBudget('octets de réponse de campagne', responseBytes, guiersBudget.responseBytes,
       'GUIERS_RESPONSE_BYTES', 'HTTP', 'OUTPUT_LIMIT');
+    if (profiling) request.log.info({ beforeRun, afterRun, afterSerialization: process.memoryUsage(), responseBytes,
+      volumes: campaignResponseVolumes(result) }, 'Guiers campaign response resource samples');
     return reply.header('cache-control', 'no-store').type('application/json; charset=utf-8').send(json);
+  });
+  app.post(campaigns + '/compare-pressure', { bodyLimit: 1024 }, async (request, reply) => {
+    if (!engine.runGuiersCampaign) throw new ApiError('ENGINE_UNAVAILABLE', 'Campagnes natives indisponibles.', 503);
+    const body = request.body as { token?: unknown; coefficient?: unknown } | null;
+    if (!body || Object.keys(body).length !== 2 || !Object.hasOwn(body, 'coefficient') || typeof body.token !== 'string')
+      throw new ApiError('INVALID_MODEL', 'Un identifiant d’aperçu et un coefficient ou une référence nulle sont requis.', 400);
+    clearExpired();
+    const entry = prepared.get(body.token);
+    if (!entry) throw new ApiError('INVALID_FISHING_PLAN', 'Aperçu absent ou expiré. Validez à nouveau la campagne.', 422);
+    checkGuiersAvailableMemory();
+    const { variant, reserve, coefficient } = preparePressureVariant(entry.campaign, body.coefficient);
+    const run = await withClientSignal(request, reply, signal => engine.runGuiersCampaign!(variant, signal,
+      diagnostic => request.log.error({ requestId: request.id, ...diagnostic }, 'Native Guiers pressure variant failed')));
+    if (run.mode === 'fishing') throw new Error('La comparaison exige un résultat couplé.');
+    const { result } = run;
+    const frame = result.series.dates.length - 1;
+    const [biomassKg, catchesKg, residualKg] = result.series.mass.slice(-3) as [number, number, number];
+    const nominalKmHours = effortAt(result.activity.effort.lake, result.activity.endDay).cumulativeKmHours;
+    const effectiveKmHours = result.activity.pressure?.total.effectiveKmHours ?? nominalKmHours;
+    const summary: CampaignPressureComparison = { coefficient, originalCampaignSha256: entry.campaign.preview.document.sha256,
+      originalNativeSha256: entry.campaign.preview.native.sha256,
+      campaignSha256: run.campaignSha256, nativeSha256: run.nativeSha256, runnerSha256: run.runnerSha256, runId: result.runId,
+      nominalKmHours, effectiveKmHours, avoidedKmHours: nominalKmHours - effectiveKmHours, biomassKg, catchesKg, residualKg,
+      retainedKg: result.recovery?.series.mass.at(-3) ?? null, recoveredKg: result.recovery?.series.mass.at(-2) ?? null,
+      productionKg: result.kind === 'guiers-ecology' ? result.series.productionTotalKg[frame]! : 0,
+      reserve: reserveScienceAt(result, frame, reserve) };
+    return reply.header('cache-control', 'no-store').send(summary);
   });
 }

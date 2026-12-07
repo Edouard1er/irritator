@@ -5,7 +5,7 @@ export type DrawMode = 'browse' | 'point' | 'sector' | 'verbal';
 type WaterGeometry = Exclude<GeoGeometry, { type: 'Point' }>;
 type ExchangeStyle = { direction: number; width: number; opacity: number; missing?: boolean };
 type ReserveMapRow = { id: string; name: string; cells: readonly string[]; state: 'scheduled' | 'active' | 'expired' | 'draft';
-  pattern: 'diagonal' | 'crosshatch'; selected: boolean };
+  pattern: 'diagonal' | 'crosshatch'; selected: boolean; experimental?: boolean; navigationRestricted?: boolean };
 type SimulationLayer = {
   cells: readonly { id: string; geometry: WaterGeometry }[];
   fill: (id: string) => string | undefined;
@@ -259,10 +259,10 @@ function SimulationReserves({ paths, rows, prefix }: {
   }
   return <g aria-label="Couche des réserves" pointerEvents="none">
     <defs>
-      {['diagonal', 'crosshatch'].map(pattern => <pattern key={pattern} id={prefix + '-reserve-' + pattern}
+      {['strict', 'experimental'].flatMap(mode => ['diagonal', 'crosshatch'].map(pattern => <pattern key={mode + pattern} id={prefix + '-reserve-' + mode + '-' + pattern}
         width="5" height="5" patternUnits="userSpaceOnUse">
-        <path d={pattern === 'diagonal' ? 'M0 5L5 0' : 'M0 5L5 0M0 0L5 5'} stroke="#4c1984" strokeWidth="0.75" />
-      </pattern>)}
+        <path d={pattern === 'diagonal' ? 'M0 5L5 0' : 'M0 5L5 0M0 0L5 5'} stroke={mode === 'strict' ? '#4c1984' : '#007972'} strokeWidth="0.75" />
+      </pattern>))}
     </defs>
     {paths.map(({ id, d }) => {
       const covered = byCell.get(id);
@@ -272,12 +272,16 @@ function SimulationReserves({ paths, rows, prefix }: {
       const state = active.length ? 'active' : covered.some(row => row.state === 'draft') ? 'draft'
         : covered.some(row => row.state === 'scheduled') ? 'scheduled' : 'expired';
       const overlap = covered.length > 1;
+      const visible = active.length ? active : covered.filter(row => row.state === state);
+      const mode = visible.every(row => row.experimental) ? 'experimental' : 'strict';
+      const navigation = visible.some(row => row.navigationRestricted);
       const pattern = overlap || covered.some(row => row.pattern === 'crosshatch') ? 'crosshatch' : 'diagonal';
       return <path key={id} d={d} fillRule="evenodd" data-reserve-cell={id} data-reserve-state={state}
         data-reserve-overlap={overlap || undefined} data-reserve-selected={selected || undefined}
-        fill={state === 'active' || (selected && state !== 'draft') ? `url(#${prefix}-reserve-${pattern})` : 'none'}
+        data-reserve-application={mode} data-reserve-navigation={navigation || undefined}
+        fill={state === 'active' || (selected && state !== 'draft') ? `url(#${prefix}-reserve-${mode}-${pattern})` : 'none'}
         fillOpacity={selected ? 0.9 : overlap ? 0.8 : 0.55}
-        stroke={selected ? '#391068' : state === 'expired' ? '#8a789b' : '#622da1'}
+        stroke={navigation ? '#9b480f' : mode === 'experimental' ? '#007972' : selected ? '#391068' : '#622da1'}
         strokeWidth={selected ? 2 : overlap ? 1.6 : 1.25}
         strokeDasharray={state === 'draft' || state === 'scheduled' ? '5 3' : state === 'expired' ? '1 3' : undefined}
         vectorEffect="non-scaling-stroke"><title>{covered.map(row => row.name).join(' · ')}</title></path>;

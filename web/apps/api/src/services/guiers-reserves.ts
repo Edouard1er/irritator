@@ -3,11 +3,13 @@ import reference from '../../../../packages/contracts/guiers-native-reference.js
 import { ApiError } from '../../../../packages/contracts/index.js';
 import { segmentDays, shortestRoute, type NavigationGraph, type RouteStep } from '../../../../packages/contracts/guiers-mobility.js';
 import {
-  reserveArea, reserveLimits, reserveOverlaps, reservePatterns, reservePolicies, reserveStatuses,
-  type FishingReserve, type ReserveConfiguration, type ReserveConflict, type ReserveResult,
+  isExperimentalReserve, reserveArea, reserveLimits, reserveOverlaps, reservePatterns, reservePolicies,
+  reservePressure, reserveStatuses,
+  type FishingReserve, type NativeReservePressure, type ReserveConfiguration, type ReserveConflict, type ReserveResult,
 } from '../../../../packages/contracts/guiers-reserves.js';
 
 const cells = new Map(pure.populations.map(cell => [cell.id, cell]));
+const indices = new Map(pure.populations.map((cell, index) => [cell.id, index]));
 
 function invalid(message: string): never {
   throw new ApiError('INVALID_RESERVES', message, 400);
@@ -34,14 +36,16 @@ function day(value: unknown) {
 export function parseReserves(value: unknown): ReserveConfiguration | undefined {
   if (value === undefined) return undefined;
   const input = fields(value, ['schemaVersion', 'partsSha256', 'reserves']);
-  if (input.schemaVersion !== 1 || input.partsSha256 !== reference.partsSha256)
+  const version = input.schemaVersion;
+  if ((version !== 1 && version !== 2) || input.partsSha256 !== reference.partsSha256)
     invalid('Version ou référentiel H des réserves inconnu.');
   if (!Array.isArray(input.reserves) || input.reserves.length > reserveLimits.count)
     invalid('Nombre de réserves hors limites.');
   const ids = new Set<string>();
   let memberships = 0;
   const reserves = input.reserves.map((value): FishingReserve => {
-    const row = fields(value, ['id', 'name', 'description', 'cellIds', 'startDay', 'endDay', 'policy', 'pattern', 'provenance', 'status']);
+    const row = fields(value, ['id', 'name', 'description', 'cellIds', 'startDay', 'endDay', 'policy', 'pattern', 'provenance', 'status',
+      ...(version === 2 ? ['application'] : [])]);
     const { id } = row;
     if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(id) || ids.has(id))
       invalid('Identifiant de réserve invalide ou répété.');
@@ -62,12 +66,21 @@ export function parseReserves(value: unknown): ReserveConfiguration | undefined 
     const pattern = reservePatterns.find(pattern => pattern === row.pattern);
     const status = reserveStatuses.find(status => status === row.status);
     if (!policy || !pattern || !status) invalid('Politique, motif ou statut de réserve inconnu.');
+    let application: FishingReserve['application'];
+    if (version === 2) {
+      const raw = fields(row.application, ['mode', 'coefficient']);
+      if (raw.mode === 'strict' && !Object.hasOwn(raw, 'coefficient')) application = { mode: 'strict' };
+      else if (raw.mode === 'residual-pressure' && typeof raw.coefficient === 'number' &&
+        Number.isFinite(raw.coefficient) && raw.coefficient >= 0 && raw.coefficient <= 1)
+        application = { mode: 'residual-pressure', coefficient: raw.coefficient };
+      else invalid('Réserve · régime ou coefficient de pression invalide.');
+    }
     return { id, name: label(row.name, reserveLimits.name, 'nom'),
       ...(row.description === undefined ? {} : { description: label(row.description, reserveLimits.description, 'description') }),
       cellIds: [...cellIds].sort(), startDay, endDay, policy, pattern, status,
-      provenance: label(row.provenance, reserveLimits.source, 'provenance') };
+      provenance: label(row.provenance, reserveLimits.source, 'provenance'), ...(application ? { application } : {}) };
   });
-  return reserves.length ? { schemaVersion: 1, partsSha256: reference.partsSha256, reserves } : undefined;
+  return reserves.length ? { schemaVersion: version, partsSha256: reference.partsSha256, reserves } : undefined;
 }
 
 type Context = Omit<ReserveConflict, 'stage' | 'reserves' | 'reason' | 'fromDay' | 'toDay'>;
@@ -104,6 +117,7 @@ export class ReserveManager {
   private readonly nodeCells: ReadonlyMap<string, string | null>;
   readonly result: ReserveResult;
   readonly restrictsNavigation: boolean;
+  readonly experimental: boolean;
 
   constructor(configuration: ReserveConfiguration, graph: NavigationGraph, endDay: number) {
     const { reserves } = configuration;
@@ -116,7 +130,8 @@ export class ReserveManager {
       }
     }
     this.restrictsNavigation = reserves.some(reserve => navigationOnly(reserve) && reserve.startDay <= endDay);
-    this.result = { method: 'preflight-program-validation', configuration,
+    this.experimental = reserves.some(isExperimentalReserve);
+    this.result = { method: this.experimental ? 'experimental-residual-pressure' : 'preflight-program-validation', configuration,
       areasKm2: Object.fromEntries(reserves.map(reserve => [reserve.id, reserveArea(reserve.cellIds, cells)])),
       boundaryDays: [...new Set(reserves.flatMap(reserve => [reserve.startDay, reserve.endDay]))]
         .filter((date): date is number => date !== null && date <= endDay).sort((a, b) => a - b) };
@@ -124,6 +139,17 @@ export class ReserveManager {
 
   cell(node: string): string | null {
     return this.nodeCells.get(node) ?? null;
+  }
+
+  pressure(cellId: string, day: number) { return reservePressure(this.covering(cellId), day); }
+
+  covering(cellId: string): Iterable<FishingReserve> { return this.index.get(cellId) ?? []; }
+
+  nativePressure(): NativeReservePressure | undefined {
+    const { configuration } = this.result;
+    if (configuration.schemaVersion !== 2) return undefined;
+    return { schemaVersion: 1, reserves: configuration.reserves.map(({ id, startDay, endDay, cellIds, application }) =>
+      ({ id, startDay, endDay, cells: cellIds.map(cell => indices.get(cell)!), ...application! })) };
   }
 
   matching(cellIds: Iterable<string | null>, from: number, to: number, includeEnd: boolean, navigation = false) {
@@ -139,7 +165,8 @@ export class ReserveManager {
 
   assert(reason: ReserveConflict['reason'], context: Context, ids: Iterable<string | null>,
     fromDay: number, toDay: number, includeEnd: boolean, navigation = false) {
-    const reserves = this.matching(ids, fromDay, toDay, includeEnd, navigation);
+    const reserves = this.matching(ids, fromDay, toDay, includeEnd, navigation)
+      .filter(reserve => navigation || !isExperimentalReserve(reserve));
     if (reserves.length) throw new ReservePlanError({ ...context, reason, fromDay, toDay }, reserves);
   }
 

@@ -8,6 +8,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <string_view>
 #include <vector>
 #include "guiers-coupled.hpp"
 #include "guiers-departure.hpp"
@@ -128,6 +129,81 @@ void configure_net(irt::hierarchical_state_machine& hsm, bool coupled)
     transition(immersed, removed, 2, port::port_2);
 }
 
+void configure_pressure(guiers_coupled::configuration& config, const Value& input, double end)
+{
+    const auto fields_allowed = [](const Value& row, std::initializer_list<std::string_view> allowed) {
+        if (!row.IsObject()) throw std::invalid_argument("Invalid native reserve object");
+        std::set<std::string_view> seen;
+        for (const auto& member : row.GetObject()) {
+            const std::string_view key(member.name.GetString(), member.name.GetStringLength());
+            if (std::ranges::find(allowed, key) == allowed.end() || !seen.insert(key).second)
+                throw std::invalid_argument("Unknown or duplicate native reserve field");
+        }
+    };
+    fields_allowed(input, {"schemaVersion", "reserves"});
+    number(input, "schemaVersion", 1., 1.);
+    const auto& reserves = field(input, "reserves");
+    if (!reserves.IsArray() || reserves.Empty() || reserves.Size() > 16)
+        throw std::invalid_argument("Invalid native reserve count");
+    struct interval { double start, end, coefficient; };
+    std::vector<std::vector<interval>> by_cell(config.cells.size());
+    std::set<std::string_view> ids;
+    unsigned memberships = 0;
+    for (const auto& rule : reserves.GetArray()) {
+        fields_allowed(rule, {"id", "startDay", "endDay", "mode", "coefficient", "cells"});
+        const auto& id = field(rule, "id");
+        if (!id.IsString()) throw std::invalid_argument("Invalid native reserve identifier");
+        const std::string_view name(id.GetString(), id.GetStringLength());
+        constexpr std::string_view alphanumeric = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        if (name.empty() || name.size() > 32 || alphanumeric.find(name.front()) == std::string_view::npos ||
+            name.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_") != std::string_view::npos ||
+            !ids.insert(name).second) throw std::invalid_argument("Invalid or duplicate native reserve identifier");
+        const auto start = number(rule, "startDay", 0., 1000.);
+        const auto until = field(rule, "endDay").IsNull() ? std::numeric_limits<double>::infinity() :
+            number(rule, "endDay", 0., 1000.);
+        if (until <= start) throw std::invalid_argument("Invalid native reserve interval");
+        const auto& mode = field(rule, "mode");
+        if (!mode.IsString()) throw std::invalid_argument("Invalid native reserve application");
+        const std::string_view application(mode.GetString(), mode.GetStringLength());
+        double coefficient = 0.;
+        if (application == "residual-pressure") coefficient = number(rule, "coefficient", 0., 1.);
+        else if (application != "strict" || rule.HasMember("coefficient"))
+            throw std::invalid_argument("Invalid native reserve application");
+        const auto& cells = field(rule, "cells");
+        if (!cells.IsArray() || cells.Empty() || (memberships += cells.Size()) > 1800)
+            throw std::invalid_argument("Invalid native reserve memberships");
+        std::set<unsigned> seen;
+        for (const auto& cell : cells.GetArray()) {
+            if (!cell.IsUint() || cell.GetUint() >= by_cell.size() || !seen.insert(cell.GetUint()).second)
+                throw std::invalid_argument("Unknown or repeated native reserve cell");
+            by_cell[cell.GetUint()].push_back({start, until, coefficient});
+        }
+        if (start <= end) config.observation_days.push_back(start);
+        if (until <= end) config.observation_days.push_back(until);
+    }
+    std::ranges::sort(config.observation_days);
+    config.observation_days.erase(std::unique(config.observation_days.begin(), config.observation_days.end()),
+        config.observation_days.end());
+    config.pressure_version = true;
+    config.pressure.resize(by_cell.size());
+    for (unsigned i = 0; i < by_cell.size(); ++i) {
+        const auto& intervals = by_cell[i];
+        if (intervals.empty()) continue;
+        std::set<double> dates{0.};
+        for (const auto& rule : intervals) {
+            if (rule.start <= end) dates.insert(rule.start);
+            if (rule.end <= end) dates.insert(rule.end);
+        }
+        auto& schedule = config.pressure[i];
+        for (const auto day : dates) {
+            double coefficient = 1.;
+            for (const auto& rule : intervals)
+                if (rule.start <= day && day < rule.end) coefficient = std::min(coefficient, rule.coefficient);
+            if (schedule.empty() || schedule.back().second != coefficient) schedule.emplace_back(day, coefficient);
+        }
+    }
+}
+
 guiers_coupled::configuration ecology_configuration(const Value& request, unsigned nets, double end)
 {
     const auto& input = field(request, "ecology");
@@ -201,6 +277,7 @@ guiers_coupled::configuration ecology_configuration(const Value& request, unsign
         config.shares.push_back({net, cell, number(share, "lengthKm", 1e-9, 100.),
                                  number(share, "beta", 0., 1.)});
     }
+    if (input.HasMember("reservePressure")) configure_pressure(config, input["reservePressure"], end);
     return config;
 }
 
@@ -789,8 +866,8 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     const auto& boats = field(request, fishing ? "trips" : "boats");
     const unsigned nets = fishing ? index(request, "netCount", capacity("GUIERS_NETS", 100, 4000) + 1) : 0;
     const auto max_trips = fishing ? capacity("GUIERS_OPERATIONS", 300, 12000) : boat_budget();
-    const auto max_models = capacity("GUIERS_NAVIGATION_MODELS", 10100, 300000);
-    const auto max_stages = capacity("GUIERS_NAVIGATION_STAGES", 10000, 285000);
+    const auto max_models = capacity("GUIERS_NAVIGATION_MODELS", 10100, 900000);
+    const auto max_stages = capacity("GUIERS_NAVIGATION_STAGES", 10000, 850000);
     if (number(request, "schemaVersion", 1., 1.) != 1. ||
         !boats.IsArray() || (!fishing && boats.Empty()) || boats.Size() > max_trips)
         throw std::invalid_argument("Invalid mobility version or fleet size");
@@ -837,8 +914,15 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
         throw run_error("COMPUTATION_LIMIT", guiers_budget::exceeded("navigation stages", count - boats.Size(),
             max_stages, "GUIERS_NAVIGATION_STAGES"));
 
-    const auto config = coupled ? ecology_configuration(request, nets, end)
-                                : guiers_coupled::configuration{};
+    auto config = coupled ? ecology_configuration(request, nets, end) : guiers_coupled::configuration{};
+    if (request.HasMember("reservePressure")) {
+        if (!fishing || coupled) throw std::invalid_argument("Native reserve calendar has an invalid scope");
+        constexpr unsigned guiers_populations = 449;
+        config.cells.resize(guiers_populations);
+        configure_pressure(config, request["reservePressure"], end);
+        config.cells.clear();
+        config.pressure.clear();
+    }
     std::optional<guiers_economy::settings> economic;
     if (request.HasMember("economy")) {
         if (!config.recovery)
@@ -1161,6 +1245,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled)
     writer.StartObject();
     writer.Key("schemaVersion"); writer.Uint(1);
     writer.Key("source"); writer.String("irritator-native");
+    if (config.pressure_version) { writer.Key("pressureVersion"); writer.Uint(1); }
     writer.Key("observation"); writer.String(fishing ? "constant-queue-hsm-output-watch" : "constant-queue-output-watch");
     writer.Key("nativeModels"); writer.Uint(count + nets);
     writer.Key("nativeSteps"); writer.Uint(steps);

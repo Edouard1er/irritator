@@ -12,6 +12,7 @@ import { fishingCatalog, parseFishingRequest, planFishing } from './guiers-fishi
 import { mobilityRouter, navigationGraph } from './guiers-mobility.js';
 import { parseReserves, ReserveManager, ReservePlanError } from './guiers-reserves.js';
 import { checkGuiersBudget, guiersBudget } from './guiers-budget.js';
+import { isExperimentalReserve } from '../../../../packages/contracts/guiers-reserves.js';
 
 const geometries = new Map(fishingCatalog.geometries.map(geometry => [geometry.id, geometry]));
 const sites = new Set(fishingCatalog.sites.map(site => site.id));
@@ -226,7 +227,7 @@ function buildProgram(configuration: CampaignConfiguration) {
           const plan = planFishing({ ...base, boats: [{ ...program, initialSite: site, trips: operations }], nets: [net] },
             navigationGraph, fishingCatalog, { router, ...(restrictions ? { reserves: restrictions } : {}),
               availableDay, finalCycle: cycleIndex === boat.cycles.length - 1 });
-          return [{ geometry, net, operations, schedule: plan.schedule }];
+          return [{ geometry, net, operations, schedule: plan.schedule, compliance: plan.compliance }];
         } catch (error) {
           if (!(error instanceof ApiError)) throw error;
           failures.push(error);
@@ -247,7 +248,7 @@ function buildProgram(configuration: CampaignConfiguration) {
         selected = ranked[0]!;
         remaining[selected.geometry.id] = remaining[selected.geometry.id]! - 1;
       }
-      const { net, geometry, operations, schedule } = selected;
+      const { net, geometry, operations, schedule, compliance } = selected;
       availableDay = schedule.at(-1)!.finishDay;
       site = boat.returnSite;
       nets.push(net);
@@ -255,6 +256,7 @@ function buildProgram(configuration: CampaignConfiguration) {
       assignments.push({ boatId: boat.id, cycleId: cycle.id, equipmentId: cycle.equipmentId, nativeNetId: net.id,
         geometryId: geometry.id, zoneId: geometry.zoneId, candidates: candidates.map(candidate => candidate.geometry.id),
         requestedDeparture: departure, plannedEffortKmHours: gear.lengthKm * cycle.immersionHours,
+        ...(compliance ? { compliance } : {}),
         operations: schedule.map((row, index) => ({ ...row, kind: operations[index]!.operation })) });
     }
     programs.push(program);
@@ -307,7 +309,7 @@ export function prepareCampaign(value: unknown): PreparedCampaign {
     const biological = ecology.cells.length * (simulation.plan.growthPerDay > 0 ? 13 : 3) +
       5 * ecology.edges.length + 7 * ecology.shares.length;
     const recovery = ecology.recovery ? ecology.recovery.boatCount + 5 * program.nets.length + 2 * ecology.shares.length : 0;
-    return navigationModels + biological + recovery;
+    return navigationModels + biological + recovery + simulation.plan.pressureModels;
   })();
   const resources = { boats: boats.length, activeBoats: boats.filter(boat => boat.cycles.length).length, actors: actors.length,
     equipment: boats.reduce((sum, boat) => sum + boat.equipment.length, 0), nets: program.nets.length,
@@ -326,4 +328,24 @@ export function prepareCampaign(value: unknown): PreparedCampaign {
   const assignmentAlgorithm = strategy.mode === 'random' ? campaignRandomAlgorithm : quotas ? 'largest-remainder-v1' : strategy.mode;
   return { simulation, preview: { token: randomUUID(), document, target: settings, program,
     native: { command, payload, sha256: hash(serialized) }, assignmentAlgorithm, assignments, ...(quotas ? { quotas } : {}), resources } };
+}
+
+export function preparePressureVariant(original: PreparedCampaign, coefficient: unknown) {
+  if (coefficient !== null && (typeof coefficient !== 'number' || !Number.isFinite(coefficient) || coefficient < 0 || coefficient > 1))
+    return invalid('Coefficient de pression hors de l’intervalle [0, 1].');
+  const { target, document, program } = original.preview;
+  const { reserves, ...configuration } = document.configuration;
+  const reserve = reserves?.reserves[0];
+  if (target.mode === 'fishing' || reserves?.reserves.length !== 1 || !reserve || reserve.policy !== 'fishing' || !isExperimentalReserve(reserve))
+    return invalid('La comparaison nécessite un parcours couplé et une réserve expérimentale interdisant seulement la pêche.');
+  const variant = prepareCampaign({ configuration: coefficient === null ? configuration : {
+    ...configuration, reserves: { ...reserves, reserves: [{ ...reserve, application: { mode: 'residual-pressure', coefficient } }] },
+  }, target });
+  const { reserves: _original, ...nominal } = program;
+  const { reserves: _variant, ...candidate } = variant.preview.program;
+  if (canonicalCampaignJson(nominal) !== canonicalCampaignJson(candidate) || variant.simulation.mode === 'fishing' ||
+      original.simulation.mode === 'fishing' ||
+      JSON.stringify(original.simulation.plan.nativeRequest.trips) !== JSON.stringify(variant.simulation.plan.nativeRequest.trips))
+    throw new Error('Le programme nominal ou la navigation ont changé dans la comparaison contrôlée.');
+  return { variant, reserve, coefficient };
 }

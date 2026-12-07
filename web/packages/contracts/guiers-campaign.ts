@@ -2,6 +2,7 @@ import type { CoupledRequest, CoupledResult } from './guiers-coupled.js';
 import type { EcologyConfiguration, EcologyResult } from './guiers-ecology.js';
 import type { FishingOperation, FishingRequest, FishingResult } from './guiers-fishing.js';
 import type { ReserveConfiguration } from './guiers-reserves.js';
+import type { reserveScienceAt } from './guiers-reserve-observations.js';
 
 export const campaignLimits = { boats: 306, cycles: 306, equipment: 1000, bytes: 512 * 1024 };
 export type CampaignPreparationBudget = typeof campaignLimits;
@@ -65,6 +66,7 @@ export interface CampaignAssignment {
   candidates: string[];
   requestedDeparture: CampaignCycle['departure'];
   plannedEffortKmHours: number;
+  compliance?: { regulatory: 'compliant' | 'incompatible'; experimentalReserveIds: string[] };
   operations: { tripId: string; kind: FishingOperation; departureDay: number; operationDay: number;
     finishDay: number; distanceKm: number }[];
 }
@@ -96,6 +98,26 @@ export interface CampaignPreview {
 export type CampaignRun = { runnerSha256: string; nativeSha256: string; campaignSha256: string } & (
   { mode: 'fishing'; result: FishingResult } | { mode: 'coupled'; result: CoupledResult } |
   { mode: 'ecology'; result: EcologyResult });
+
+export interface CampaignPressureComparison {
+  coefficient: number | null;
+  originalCampaignSha256: string;
+  originalNativeSha256: string;
+  campaignSha256: string;
+  nativeSha256: string;
+  runnerSha256: string;
+  runId: string;
+  nominalKmHours: number;
+  effectiveKmHours: number;
+  avoidedKmHours: number;
+  biomassKg: number;
+  catchesKg: number;
+  retainedKg: number | null;
+  recoveredKg: number | null;
+  productionKg: number;
+  residualKg: number;
+  reserve: ReturnType<typeof reserveScienceAt>;
+}
 
 export function campaignIdentifier(prefix: string, index: number) {
   return prefix + String(index + 1).padStart(3, '0');

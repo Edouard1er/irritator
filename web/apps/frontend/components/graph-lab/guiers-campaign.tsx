@@ -8,12 +8,13 @@ import type { GuiersReference } from '@/lib/graph-lab/guiers-native';
 import {
   campaignIdentifier, campaignLimits, defaultFleetTemplate, generateCampaignFleet,
   type CampaignBoat, type CampaignConfiguration, type CampaignCycle, type CampaignDocument,
-  type CampaignPreparationBudget, type CampaignPreview, type CampaignRun, type CampaignStrategy, type CampaignTarget, type FleetTemplate,
+  type CampaignPreparationBudget, type CampaignPreview, type CampaignPressureComparison, type CampaignRun, type CampaignStrategy, type CampaignTarget, type FleetTemplate,
 } from '../../../../packages/contracts/guiers-campaign';
 import { coupledFrameAt } from '../../../../packages/contracts/guiers-coupled';
 import { effortAt, fishingLimits, netAt, type FishingCatalog } from '../../../../packages/contracts/guiers-fishing';
 import type { NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
 import { guiersPortOption } from '../../../../packages/contracts/guiers-ports';
+import { effectivePressureAt, residualPressurePresets } from '../../../../packages/contracts/guiers-reserves';
 import { portMapLayer, type PortsState } from './guiers-ports';
 import { reserveMapLayer, useReserveView, type Reserves } from './guiers-reserves';
 import { guiersSigView, type SigState } from './guiers-native-sig';
@@ -276,6 +277,7 @@ function CampaignResults({ run, preview }: { run: CampaignRun; preview: Campaign
   const ecology = run.mode !== 'fishing' ? run.result : undefined;
   const frame = ecology ? coupledFrameAt(ecology.series.dates, day) : 0;
   const effort = effortAt(activity.effort.lake, day);
+  const effective = activity.pressure && effectivePressureAt(activity.pressure.lake, day);
   const mass = ecology?.series.mass.slice(frame * 3, frame * 3 + 3);
   const recovery = ecology?.recovery?.series.mass.slice(frame * 3, frame * 3 + 3);
   const production = ecology?.kind === 'guiers-ecology' && ecology.parameters.growthPerDay > 0 ? ecology.series.productionTotalKg[frame] : undefined;
@@ -329,12 +331,19 @@ function CampaignResults({ run, preview }: { run: CampaignRun; preview: Campaign
       ['Poissons dans les filets', display(recovery?.[0], 'kg')], ['Poissons récupérés', display(recovery?.[1], 'kg')],
       ['Captures cumulées', display(mass?.[1], 'kg')], ['Pirogues actives à la date', active],
       ['Filets actifs à la date', phases.filter(phase => phase === 'active' || phase === 'retained').length],
-      ['Effort instantané', display(effort.activeKm, 'km')], ['Effort cumulé observé', display(effort.cumulativeKmHours, 'km·h')],
+      ['Longueur nominale active', display(effort.activeKm, 'km')], ['Effort nominal cumulé', display(effort.cumulativeKmHours, 'km·h')],
+      ...(effective ? [['Longueur effective équivalente', display(effective.activeKm, 'km')],
+        ['Effort effectif cumulé', display(effective.cumulativeKmHours, 'km·h')],
+        ['Pression évitée', display(effort.cumulativeKmHours - effective.cumulativeKmHours, 'km·h')]] as [string, ReactNode][] : []),
       ['Cycles terminés', cycles.filter(phase => phase === 'done').length],
       ['Cycles en cours', cycles.filter(phase => phase === 'started').length],
       ['Cycles non démarrés', cycles.filter(phase => phase === 'waiting').length], ['Distance naviguée', display(navigated, 'km')],
-      ['CPUE', display(mass && effortAt(activity.effort.lake, ecology!.series.dates[frame]!).cumulativeKmHours > 0
+      ['CPUE nominale', display(mass && effortAt(activity.effort.lake, ecology!.series.dates[frame]!).cumulativeKmHours > 0
         ? mass[1]! / effortAt(activity.effort.lake, ecology!.series.dates[frame]!).cumulativeKmHours : undefined, 'kg/(km·h)')],
+      ...(activity.pressure && ecology ? [['CPUE effective', (() => {
+        const denominator = effectivePressureAt(activity.pressure.lake, ecology.series.dates[frame]!).cumulativeKmHours;
+        return display(denominator > 0 ? mass![1]! / denominator : undefined, 'kg/(km·h)');
+      })()]] as [string, ReactNode][] : []),
       ['Résidu des trois stocks', display(recovery?.[2], 'kg')],
       ['Résidu local maximal', display(ecology?.diagnostics.maximumLocalResidualKg, 'kg')],
     ]} />
@@ -430,6 +439,7 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
   const [error, setError] = useState('');
   const [validated, setValidated] = useState<{ preview: CampaignPreview; key: string }>();
   const [observed, setObserved] = useState<{ run: CampaignRun; preview: CampaignPreview }>();
+  const [comparison, setComparison] = useState<{ campaignSha256: string; nativeSha256: string; rows: CampaignPressureComparison[] }>();
   const request = useRef<AbortController | undefined>(undefined);
   const radioName = useId();
   const source = draft.configuration ?? (assets ? initialCampaign(assets) : undefined);
@@ -437,6 +447,9 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
   const key = JSON.stringify([configuration, target]);
   const preview = validated?.key === key ? validated.preview : undefined;
   const run = observed?.preview.token === preview?.token ? observed?.run : undefined;
+  const comparisonReserve = preview?.program.reserves?.reserves.length === 1 ? preview.program.reserves.reserves[0] : undefined;
+  const comparisonCoefficient = comparisonReserve?.policy === 'fishing' && comparisonReserve.application?.mode === 'residual-pressure' &&
+    preview?.target.mode !== 'fishing' ? comparisonReserve.application.coefficient : undefined;
   const selected = configuration?.boats[boatIndex];
   const visible = configuration?.boats.map((boat, index) => ({ boat, index })).filter(({ boat }) =>
     `${boat.id} ${boat.ownerId} ${boat.startSite} ${boat.returnSite}`.toLowerCase().includes(query.toLowerCase())) ?? [];
@@ -496,6 +509,38 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
       if (action === 'export') save(`${configuration?.id}.campagne.json`, response);
     } catch (failure) { if (!controller.signal.aborted) setError(errorText(failure)); }
     finally { request.current = undefined; setBusy(false); }
+  }
+
+  async function comparePressure() {
+    if (!preview || comparisonCoefficient === undefined || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    setError('');
+    const campaignSha256 = preview.document.sha256;
+    const nativeSha256 = preview.native.sha256;
+    const rows = comparison?.campaignSha256 === campaignSha256 && comparison.nativeSha256 === nativeSha256 ? [...comparison.rows] : [];
+    const variants = [null, ...new Set([...residualPressurePresets.map(value => value / 100), comparisonCoefficient])];
+    try {
+      for (const coefficient of variants) {
+        if (rows.some(row => row.coefficient === coefficient)) continue;
+        try {
+          const item = await requestApiJson('/api/v2/guiers-campaign/compare-pressure', {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: preview.token, coefficient }),
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(Math.max(65000, (budgets?.execution.timeoutMs ?? 0) + 30000))]),
+          }) as CampaignPressureComparison;
+          if (controller.signal.aborted) break;
+          if (item.originalCampaignSha256 !== campaignSha256 || item.originalNativeSha256 !== nativeSha256 || item.coefficient !== coefficient)
+            throw new Error('La variante ne correspond pas au programme nominal validé.');
+          rows.push(item);
+          setComparison({ campaignSha256, nativeSha256, rows: [...rows] });
+        } catch (failure) {
+          if (controller.signal.aborted) break;
+          setError(`Variante ${coefficient === null ? 'sans réserve' : `${100 * coefficient} %`} · ${errorText(failure)}`);
+          break;
+        }
+      }
+    } finally { request.current = undefined; setBusy(false); }
   }
 
   const ecologyHorizon = budgets?.execution.ecologyEndDay ?? 7;
@@ -592,6 +637,12 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
       {preview && <section aria-label="Aperçu du programme de campagne">
         <h3>Aperçu du programme validé</h3>
         <p>Planification préalable. Dates d’opération calculées avec la navigation et les réserves déclarées.</p>
+        {preview.assignments.some(item => item.compliance?.regulatory === 'incompatible') && <p>
+          Activités physiquement réalisables. {preview.assignments.filter(item => item.compliance?.regulatory === 'incompatible').length} cycle(s)
+          incompatibles avec la réglementation et admissibles dans l’expérience de pression résiduelle.
+        </p>}
+        {comparisonCoefficient !== undefined && <button type="button" disabled={busy || Boolean(reserves.draft) || ports.placing}
+          onClick={() => void comparePressure()}>Comparer les pressions de pêche</button>}
         <Metrics entries={[
           ['Pêcheurs', preview.resources.actors], ['Pirogues enregistrées', preview.resources.boats], ['Pirogues actives', preview.resources.activeBoats],
           ['Filets physiques', preview.resources.equipment], ['Instances natives', preview.resources.nets], ['Cycles', preview.resources.cycles],
@@ -614,6 +665,21 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
             {' '}Majoration sans dédupliquer les dates {' '}{preview.resources.maximumObservationDates} dates.</p>
           {budgets && <p>Budget de collecte {displayNumber.format(budgets.execution.observationValues)} valeurs · délai moteur {budgets.execution.timeoutMs / 1000} s.</p>}
         </details>
+      </section>}
+      {comparison && <section aria-label="Comparaison native des pressions de pêche">
+        <h3>Comparaison native des pressions de pêche</h3>
+        <p>Indicateurs à la fin du même programme nominal et du même horizon{comparison.campaignSha256 !== preview?.document.sha256 ||
+          comparison.nativeSha256 !== preview?.native.sha256 ? ' · aperçu précédent' : ''}.</p>
+        <div className={styles.table} tabIndex={0}><table><thead><tr><th>Variante</th><th>Biomasse (kg)</th><th>Production (kg)</th>
+          <th>Captures (kg)</th><th>Effort nominal (km·h)</th><th>Effort effectif (km·h)</th><th>Pression évitée (km·h)</th>
+          <th>CPUE nominale</th><th>CPUE effective</th></tr></thead><tbody>
+          {comparison.rows.map(row => <tr key={row.runId}><th scope="row">{row.coefficient === null ? 'Sans réserve' : `${displayNumber.format(row.coefficient * 100)} %`}</th>
+            {[row.biomassKg, row.productionKg, row.catchesKg, row.nominalKmHours, row.effectiveKmHours, row.avoidedKmHours,
+              row.nominalKmHours > 0 ? row.catchesKg / row.nominalKmHours : undefined,
+              row.effectiveKmHours > 0 ? row.catchesKg / row.effectiveKmHours : undefined]
+              .map((value, i) => <td key={i}>{value === undefined ? 'Indisponible' : displayNumber.format(value)}</td>)}</tr>)}
+        </tbody></table></div>
+        <button type="button" onClick={() => save('guiers-comparaison-pressions.json', comparison)}>Exporter les indicateurs comparés</button>
       </section>}
       {observed && <>
         {observed.run !== run && <p>Dernier résultat valide · {observed.preview.document.configuration.name}.</p>}
