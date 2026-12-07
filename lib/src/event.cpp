@@ -104,7 +104,7 @@ status event_dynamics<K>::initialize(simulation& sim) noexcept
     sim.event_states.set(sim.get_id(*this), event_state{});
     auto& s = *sim.event_states.get(sim.get_id(*this));
     if constexpr (K == event_kind::state_observer)
-        s.source = observer_binding_of(sim, sim.get_id(*this)).source;
+        s.source = observer_source(sim, *this);
     if constexpr (K == event_kind::memory) {
         auto* r = row(s, message{ reals[0], 0, 0 }, sz(integers[3]), reals[0], 0, 1);
         if (not r) return capacity_error();
