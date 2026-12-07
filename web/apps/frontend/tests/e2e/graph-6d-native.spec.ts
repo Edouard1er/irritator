@@ -111,7 +111,7 @@ for (const scenario of smokeCases) {
 
     await page.getByRole('button', { name: 'Comparer à la référence ODE' }).click();
     await expect(page.locator('footer').filter({ hasText: 'DOP853' })).toBeVisible();
-    await page.getByRole('button', { name: 'Irritator natif', exact: true }).click();
+    await page.getByRole('button', { name: 'Irritator', exact: true }).click();
     await expect(page.locator('footer').filter({ hasText: scenario.filename })).toBeVisible();
   });
 }

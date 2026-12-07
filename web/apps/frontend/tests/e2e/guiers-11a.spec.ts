@@ -144,8 +144,8 @@ test('11A · croissance sur H, lecture quotidienne et maintien du calcul précé
   await panel.getByRole('combobox', { name: 'Mode de l’expérience' }).selectOption('guiers');
   const horizon = panel.getByLabel('Horizon de simulation (jours)');
   await horizon.fill('3');
-  await panel.getByRole('button', { name: 'Lancer la simulation native' }).click();
-  await expect(panel.getByText('Simulation native terminée')).toBeVisible({ timeout: 60_000 });
+  await panel.getByRole('button', { name: 'Lancer la simulation' }).click();
+  await expect(panel.getByText('Simulation terminée')).toBeVisible({ timeout: 60_000 });
   const reader = panel.getByRole('region', { name: 'Lecture temporelle de la croissance' });
   await expect(reader.getByRole('slider')).toHaveValue('3');
   await reader.press('Home');

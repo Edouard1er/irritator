@@ -114,7 +114,7 @@ describe('configuration native 7F',()=>{
   it('édite les paramètres aléatoires, domaines et six entiers exacts',()=>{
     render(<InspectorHarness/>);const factor=screen.getByTestId('factor-rate');input('Type du facteur','random-add',factor);input('Distribution','uniform-int',factor);input('Nombre de tirages','4',factor);
     input('ints[0] · borne inférieure','2',factor);input('ints[1] · borne supérieure','2',factor);
-    fireEvent.click(screen.getByLabelText('Configurer la graine native'));input('seed[0]','18446744073709551615');fireEvent.blur(screen.getByLabelText('seed[0]'));
+    fireEvent.click(screen.getByLabelText('Configurer la graine'));input('seed[0]','18446744073709551615');fireEvent.blur(screen.getByLabelText('seed[0]'));
     expect(screen.getByLabelText('seed[0]')).toHaveValue('18446744073709551615');expect(screen.getByText(/4 scénario/)).toBeVisible();
     input('Distribution','normal',factor);input('reals[1] · écart-type','0',factor);expect(screen.getByText(/Invalid normal parameter domain/)).toBeVisible();
     input('reals[1] · écart-type','1',factor);expect(screen.queryByText(/Document à compléter/)).not.toBeInTheDocument();

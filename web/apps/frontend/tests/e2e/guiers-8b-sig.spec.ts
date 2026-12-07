@@ -29,7 +29,7 @@ function wrap(original: string, transform: (payload: Fixture) => void) {
 
 async function showImport(page: Page) {
   await page.getByText('Importer les couches locales', { exact: true }).click();
-  return page.getByLabel('Paquet SIG pour H natif');
+  return page.getByLabel('Paquet SIG pour le référentiel H');
 }
 
 test.beforeEach(() => test.skip(!existsSync(fixture), 'Générer le paquet synthétique avec scripts/guiers/build_native_sig.py.'));
@@ -60,7 +60,7 @@ test('8B-SIG importe H+, inspecte les couches et préserve le couplage dans les 
   await expect(page.getByText('Couches complémentaires non chargées.')).toBeVisible();
   await file.setInputFiles(wrap(raw, p => { p.target.partsSha256 = '0'.repeat(64); }));
   await expect(page.getByRole('region', { name: 'Référentiel SIG complémentaire' }).getByRole('alert'))
-    .toContainText('Référentiel H natif');
+    .toContainText('Référentiel H');
   await expect(page.getByRole('checkbox', { name: 'Villages', exact: true })).toBeDisabled();
   await file.setInputFiles(fixture);
   await expect(page.getByText('Aperçu avant activation')).toBeVisible();

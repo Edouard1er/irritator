@@ -52,8 +52,14 @@ export async function runSimulation(request: RunRequest, signal?: AbortSignal): 
     return { ...attachResultUnits(result, request), runId };
   } catch { throw new ClientError('RUNNER_PROTOCOL_ERROR', 'Les trajectoires reçues sont incohérentes avec la requête.'); }
 }
+export function displayDiagnostic(message: string): string {
+  return message
+    .replace(/^(?:natifs?|natives?)\s+(\p{L})/iu, (_, initial: string) => initial.toUpperCase())
+    .replace(/[ \t]+\b(?:natifs?|natives?)\b(?![-_])/giu, '');
+}
+
 export function errorText(error: unknown): string {
-  if (error instanceof ClientError) return `${error.code} · ${error.message}${error.engine?.engineCode !== undefined ? ` (moteur ${error.engine.engineCategory}/${error.engine.engineCode})` : ''}`;
-  if (error instanceof Error) return `${'code' in error ? `${String(error.code)} · ` : ''}${error.message}`;
+  if (error instanceof ClientError) return `${error.code} · ${displayDiagnostic(error.message)}${error.engine?.engineCode !== undefined ? ` (moteur ${error.engine.engineCategory}/${error.engine.engineCode})` : ''}`;
+  if (error instanceof Error) return `${'code' in error ? `${String(error.code)} · ` : ''}${displayDiagnostic(error.message)}`;
   return 'Erreur inconnue.';
 }

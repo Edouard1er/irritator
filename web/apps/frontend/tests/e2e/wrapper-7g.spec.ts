@@ -71,7 +71,7 @@ test('7G configure epsilon N>=125/C>=0 puis vérifie l’absence de décision ad
   await expect(page.getByTestId('wrapper-summary-decision')).toContainText('critères bruts');
   await page.getByTestId('node-decision').click();await page.getByLabel('Epsilon N',{exact:true}).fill('1000');
   const empty=await execute(page,'epsilon-empty');expect(empty.result.resultEvents).toEqual([]);
-  await expect(page.getByLabel('Événements natifs du wrapper').getByRole('status')).toContainText('sans candidat admissible');await expect(page.getByTestId('wrapper-events')).toHaveCount(0);
+  await expect(page.getByLabel('Événements du wrapper').getByRole('status')).toContainText('sans candidat admissible');await expect(page.getByTestId('wrapper-events')).toHaveCount(0);
 });
 test('7G deux wrappers Schaefer : plans édités séparément et conservés au réimport',async({page})=>{
   const m=await document(),left=m.model.components.find(c=>c.id==='decision')!;

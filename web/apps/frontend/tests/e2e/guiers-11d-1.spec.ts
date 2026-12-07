@@ -25,7 +25,7 @@ for (const [width, height, boats] of [[1366, 768, 200], [1920, 1080, 100], [2560
     await ecology.getByRole('button', { name: 'Valider et afficher l’aperçu' }).click();
     const preview = ecology.getByRole('region', { name: 'Aperçu du programme de campagne' });
     await expect(preview).toBeVisible({ timeout: 40_000 });
-    await expect(preview.getByText('Instances natives', { exact: true }).locator('..')).toContainText(String(boats * 3));
+    await expect(preview.getByText('Instances de filet', { exact: true }).locator('..')).toContainText(String(boats * 3));
     await expect(preview.getByRole('button', { name: 'Page suivante' })).toBeVisible();
     await preview.getByLabel('Rechercher un équipement').fill(`F${boats}`);
     await expect(preview.getByRole('table', { name: 'Calendrier de la flotte' }).getByRole('row')).toHaveCount(10);
@@ -35,9 +35,9 @@ for (const [width, height, boats] of [[1366, 768, 200], [1920, 1080, 100], [2560
     await expect(ecology.getByRole('group', { name: 'Programme individuel' })).toBeVisible();
 
     if (boats === 100) {
-      const launch = ecology.getByRole('button', { name: 'Lancer la campagne native' });
+      const launch = ecology.getByRole('button', { name: 'Lancer la campagne' });
       await launch.click();
-      const result = ecology.getByRole('region', { name: 'Résultats natifs de la campagne' });
+      const result = ecology.getByRole('region', { name: 'Résultats de la campagne' });
       await expect(result).toBeVisible({ timeout: 45_000 });
       await expect(result.getByText('Production nette cumulée')).toBeVisible();
       const slider = result.getByRole('slider');

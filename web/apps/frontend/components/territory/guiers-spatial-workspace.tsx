@@ -406,7 +406,7 @@ export default function GuiersSpatialWorkspace({ scientific }: { scientific: boo
         {(activeRun || busy) && <button onClick={() => resetSimulation()}>Réinitialiser la simulation</button>}
         <label>Ouvrir un résultat local<input type="file" accept=".json,application/json" aria-label="Ouvrir un résultat local" onChange={e => void readResult(e)}/></label>
       </div>
-      {localRunner && !profileSha && <p>Ce référentiel importé manuellement utilise un résultat du runner natif chargé depuis un fichier.</p>}
+      {localRunner && !profileSha && <p>Ce référentiel importé manuellement utilise un résultat du moteur chargé depuis un fichier.</p>}
     </div>}
     {error && <p className="error-banner" role="alert">{scientific ? error : 'L’opération n’a pas abouti.'}</p>}
   </section>;

@@ -13,7 +13,7 @@ import styles from './guiers-native.module.css';
 type Frame = GuiersRun['frames'][number];
 const variables = {
   biomass: { label: 'Biomasse', unit: 'kg' },
-  density: { label: 'Densité native', unit: 'kg/km²' },
+  density: { label: 'Densité observée', unit: 'kg/km²' },
 };
 
 function measurement(value: number | undefined, unit: string) {
@@ -32,8 +32,8 @@ export function GuiersIndicators({ reference, frame }: { reference: GuiersRefere
     ['Surface aquatique', measurement(reference.areaKm2, 'km²')],
     ['Biomasse totale', measurement(frame?.mass, 'kg')],
     ['Densité moyenne continue (M/A)', measurement(frame?.meanDensity, 'kg/km²')],
-    ['Densité native minimale', measurement(frame?.minDensity, 'kg/km²')],
-    ['Densité native maximale', measurement(frame?.maxDensity, 'kg/km²')],
+    ['Densité observée minimale', measurement(frame?.minDensity, 'kg/km²')],
+    ['Densité observée maximale', measurement(frame?.maxDensity, 'kg/km²')],
   ];
   return <dl className={`${graph.stats} ${styles.stats}`} aria-label="Indicateurs globaux">
     {stats.map(([label, value]) => <div className={graph.stat} key={label}><dt>{label}</dt><dd>{value ?? '—'}</dd></div>)}
@@ -118,7 +118,7 @@ export function CellReading({ cell, run, index, reference, onLocate, onExchange 
       ['Surface aquatique', cell.areaKm2 < 0.001
         ? measurement(cell.areaKm2 * 1e6, 'm²') : measurement(cell.areaKm2, 'km²')],
       ['Biomasse', measurement(biomass, 'kg')],
-      ['Densité native', measurement(density, 'kg/km²')],
+      ['Densité observée', measurement(density, 'kg/km²')],
       ['Nombre de voisins', String(cell.neighbors.length)],
     ]} />
     {run && series && <>
@@ -130,9 +130,9 @@ export function CellReading({ cell, run, index, reference, onLocate, onExchange 
       <summary>Détails scientifiques de la cellule</summary>
       {series && <Readings entries={[
         ['Densité continue équivalente (B/A)', measurement(continuous!, 'kg/km²')],
-        ['Écart entre densité native et B/A', measurement(mismatch!, 'kg/km²')],
+        ['Écart entre densité observée et B/A', measurement(mismatch!, 'kg/km²')],
         ['Quantum hydraté', measurement(series.quantumKg, 'kg')],
-        ['Instance native', series.instancePath],
+        ['Instance du modèle', series.instancePath],
         ['Chemin de biomasse', series.biomassPath],
         ['Chemin de densité', series.densityPath],
       ]} />}
@@ -196,8 +196,8 @@ export function ExchangeReading({ exchange, run, index, onLocate, onClose }: {
       ['Conductance', measurement(g, 'km²/j')],
       ['Flux signé', measurement(value, fluxUnit)],
       ['Sens du transfert', direction],
-      [`Densité native de ${sourceId}`, measurement(source, 'kg/km²')],
-      [`Densité native de ${targetId}`, measurement(target, 'kg/km²')],
+      [`Densité observée de ${sourceId}`, measurement(source, 'kg/km²')],
+      [`Densité observée de ${targetId}`, measurement(target, 'kg/km²')],
     ]} />
     <GuiersTrajectory label="Flux signé" unit={fluxUnit} subject={id} days={run.days} values={values} index={index} />
     <details className={styles.cellScience}>
@@ -205,7 +205,7 @@ export function ExchangeReading({ exchange, run, index, onLocate, onClose }: {
       <Readings entries={[
         ['Instance Edge', instancePath],
         ['Chemin observé', fluxPath],
-        ['Provenance', 'Polynôme du gain terminal natif après fermeture physique'],
+        ['Provenance', 'Polynôme du gain terminal après fermeture physique'],
         ['Écart absolu à G × (ρ source − ρ cible)', measurement(Math.abs(value - g * (source - target)), fluxUnit)],
         ['Pas de lecture et de restitution', measurement(run.result.observationStepDay, 'j')],
         ['Inversions détectées sur la grille', String(brackets.length)],
@@ -260,7 +260,7 @@ export function GuiersProvenance({ run, frame }: { run?: GuiersRun; frame?: Fram
         : run.qualified ? 'Configuration qualifiée en 7A-FINAL' : 'Configuration exploratoire'],
       ['Horizon simulé', `Jours ${run.result.beginDay} à ${run.result.endDay}`],
       ['Configuration exécutée', `Graphe générique v${configuration.schemaVersion} · ${configuration.populations.length} cellules · ${configuration.edges.length} interfaces`],
-      ['Profil d’observation', run.flux ? 'Spatial avec flux · lecture native datée' : 'Spatial · lecture native datée'],
+      ['Profil d’observation', run.flux ? 'Spatial avec flux · lecture datée' : 'Spatial · lecture datée'],
       ...(provenance.profile === 'spatial-flux' ? [
         ['Observation du flux', provenance.flux],
         ['Lectures du flux', format(provenance.fluxReads, 0)],
@@ -275,8 +275,8 @@ export function GuiersProvenance({ run, frame }: { run?: GuiersRun; frame?: Fram
       ['Dérive de masse à la date courante', measurement(drift, 'kg')],
       ['Dérive relative à la date courante', run.initialMass > 0 ? measurement(drift / run.initialMass * 100, '%') : '—'],
       ['Dérive absolue maximale sur la grille', measurement(run.maximumMassDrift, 'kg')],
-      ['Écart maximal densité native et B/A à la date courante', measurement(frame.maxMismatch, 'kg/km²')],
-      ['Écart maximal densité native et B/A sur la grille', measurement(run.maximumMismatch, 'kg/km²')],
+      ['Écart maximal entre la densité observée et B/A à la date courante', measurement(frame.maxMismatch, 'kg/km²')],
+      ['Écart maximal entre la densité observée et B/A sur la grille', measurement(run.maximumMismatch, 'kg/km²')],
     ]} />}
     <p className={graph.note}>La qualification concerne le calcul numérique du scénario. Les valeurs affichées sont des résultats de simulation. Les surfaces proviennent du calcul métrique des portions aquatiques.</p>
   </details>;

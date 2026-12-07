@@ -21,7 +21,7 @@ export function WrapperTrajectories({ rows, request }: { rows: ScenarioTrajector
   const points = observations.reduce((n,o) => n + o.samples.length, 0);
   return <div className="data-area prospective-trajectories" aria-label="Trajectoires prospectives">
     <h3>Trajectoires prospectives</h3>
-    <p className="small">Observations natives · temps local enfant · {observations.length} séries · {points} points</p>
+    <p className="small">Observations · temps local enfant · {observations.length} séries · {points} points</p>
     {!rows.length ? <p>Aucune campagne enfant exécutée.</p> : <>
       <label>Wrapper <select aria-label="Wrapper des trajectoires" value={wrapper} onChange={e => { const id = e.target.value; setWrapper(id); setCampaign(rows.find(r => r.wrapperId === id)!.campaignId); setHiddenScenarios([]); setHiddenVariables([]); }}>{wrappers.map(id => <option key={id}>{id}</option>)}</select></label>
       <label>Campagne <select aria-label="Campagne des trajectoires" value={campaign} onChange={e => { setCampaign(Number(e.target.value)); setHiddenScenarios([]); }}>{campaigns.map(id => <option key={id} value={id}>{id}</option>)}</select></label>

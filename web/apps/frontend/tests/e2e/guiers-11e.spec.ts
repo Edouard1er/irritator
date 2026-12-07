@@ -26,13 +26,13 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [2560, 1440]] as const
     await ecology.getByRole('button', { name: 'Valider et afficher l’aperçu' }).click();
     const preview = ecology.getByRole('region', { name: 'Aperçu du programme de campagne' });
     await expect(preview.getByText(/incompatibles avec la réglementation/)).toBeVisible();
-    await ecology.getByRole('button', { name: 'Lancer la campagne native' }).click();
-    const result = ecology.getByRole('region', { name: 'Résultats natifs de la campagne' });
+    await ecology.getByRole('button', { name: 'Lancer la campagne' }).click();
+    const result = ecology.getByRole('region', { name: 'Résultats de la campagne' });
     await expect(result.getByText('Effort effectif cumulé', { exact: true })).toBeVisible();
     await result.getByRole('slider').press('Home');
     await result.getByRole('slider').press('End');
     await preview.getByRole('button', { name: 'Comparer les pressions de pêche' }).click();
-    const comparison = ecology.getByRole('region', { name: 'Comparaison native des pressions de pêche' });
+    const comparison = ecology.getByRole('region', { name: 'Comparaison des pressions de pêche' });
     await expect(comparison.getByRole('rowheader', { name: '100 %', exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(comparison.getByRole('row', { name: /^0 %/ })).toContainText('Indisponible');
     await comparison.getByRole('heading').scrollIntoViewIfNeeded();
@@ -47,7 +47,7 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [2560, 1440]] as const
     await reserves.getByRole('button', { name: 'Modifier', exact: true }).click();
     await coefficient.fill('75');
     await ecology.getByRole('button', { name: 'Valider la réserve' }).click();
-    await expect(ecology.getByRole('button', { name: 'Lancer la campagne native' })).toBeDisabled();
+    await expect(ecology.getByRole('button', { name: 'Lancer la campagne' })).toBeDisabled();
     await expect(comparison.getByText(/aperçu précédent/)).toBeVisible();
     await expect(result).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);

@@ -126,7 +126,7 @@ export function ConfigurationView({ draft, configuration, selected, onSelect, on
           </select>
         </label>
       </div>
-      <p className={styles.note}>Départ à 0 j · Observation native à 0,01 j
+      <p className={styles.note}>Départ à 0 j · Observation à 0,01 j
         {configuration && <> · {formatParameter(graph6dFrameCount(configuration.simulation.endDay, configuration.simulation.sampleStepDay))} instants restitués</>}
         {isPure && <> · r = 0 pour toutes les populations</>}
       </p>

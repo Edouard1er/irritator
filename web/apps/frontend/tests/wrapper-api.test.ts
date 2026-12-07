@@ -30,6 +30,6 @@ describe('transport v3 et négociation v2 — fixtures unitaires uniquement', ()
   });
   it('expose les codes HTTP et diagnostics du moteur sans résultat synthétique', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json({ schemaVersion: 1, status: 'failed', error: { code: 'EXECUTION_ERROR', message: 'Native failure', engineCategory: 2, engineCode: 9 } }, 422)));
-    const error = await runSimulation(affine()).catch(e => e); expect(errorText(error)).toBe('EXECUTION_ERROR · Native failure (moteur 2/9)');
+    const error = await runSimulation(affine()).catch(e => e); expect(errorText(error)).toBe('EXECUTION_ERROR · Failure (moteur 2/9)');
   });
 });

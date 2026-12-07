@@ -9,7 +9,7 @@ for (const [width, height] of desktop) {
     test.setTimeout(150_000);
     await page.setViewportSize({ width, height });
     await page.goto('/guiers-natif?interactive=1');
-    const snapshots = page.getByRole('region', { name: 'Instantanés natifs' });
+    const snapshots = page.getByRole('region', { name: 'Instantanés' });
     const controls = page.getByRole('region', { name: 'Commandes du moteur' });
     const ids: string[] = [];
     try {
@@ -38,7 +38,7 @@ for (const [width, height] of desktop) {
       ids.push(view.archive.id);
       expect(view.archive.lineage?.kind).toBe('native-snapshot');
       expect(view.last?.simulatedDay).toBe(.75);
-      await expect(controls.getByText(/Reprise native à J 0,75/)).toBeVisible();
+      await expect(controls.getByText(/Reprise à J 0,75/)).toBeVisible();
       await page.getByLabel('Date cible (j)').fill('2');
       await page.getByRole('button', { name: 'Reprendre', exact: true }).click();
       await expect(controls.getByText('J 2', { exact: true }).first()).toBeVisible();

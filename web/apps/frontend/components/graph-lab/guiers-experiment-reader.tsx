@@ -235,10 +235,10 @@ export function GuiersExperimentReader({ manifest }: { manifest: ExperimentManif
               .flatMap(net => net.events).sort((a, b) => a.day - b.day).map(event =>
                 <tr key={event.tripId}><td>{number(event.day)}</td><td>{event.kind}</td><td>{event.netId}</td>
                   <td>{number(boat.value?.transfers?.find(row => row.operationId === event.tripId)?.quantityKg)}</td></tr>)}</tbody></table></div>
-          <details><summary>Dates de navigation et émissions natives</summary>
+          <details><summary>Dates de navigation et émissions du moteur</summary>
             {boat.value.boat.trips.filter(trip => !selectedNet || selectedNet === trip.netId).map(trip =>
               <details key={trip.tripId}><summary>{trip.tripId} · {trip.operation} · j {number(trip.startDay)} → {number(trip.finishDay)}</summary>
-                <div className={styles.list}><table><thead><tr><th>Jour</th><th>Événement</th><th>Nœud</th><th>ID natif</th></tr></thead>
+                <div className={styles.list}><table><thead><tr><th>Jour</th><th>Événement</th><th>Nœud</th><th>ID du moteur</th></tr></thead>
                   <tbody>{trip.events.map((event, i) => <tr key={i}><td>{number(event.day)}</td><td>{event.kind}</td><td>{event.nodeId}</td>
                     <td>{event.nativeId}</td></tr>)}</tbody></table></div>
               </details>)}</details>

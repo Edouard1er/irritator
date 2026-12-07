@@ -75,7 +75,7 @@ export function GuiersCatchCharts({ result, day }: { result: CoupledResult; day:
     const url = URL.createObjectURL(new Blob([JSON.stringify(result)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'guiers-captures-natives.json';
+    link.download = 'guiers-transferts-captures.json';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 0);
   }

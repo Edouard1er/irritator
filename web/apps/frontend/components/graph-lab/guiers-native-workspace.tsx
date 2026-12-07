@@ -267,7 +267,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
             'Biomasse et densité simulées sur le maillage historique du lac de Guiers.'}</p>
           {!archivesOnly && <Link href="/guiers-natif?resolution=H-500">Résolution du modèle écologique</Link>}
         </div>
-        {!coupled && !archivesOnly && <div className={styles.runControls} aria-label="Exécution native">
+        {!coupled && !archivesOnly && <div className={styles.runControls} aria-label="Exécution">
           <label>Horizon de simulation (jours)
             <input type="number" min={1} max={guiersReferenceHorizon} step={1} required value={horizon}
               onChange={event => setHorizon(event.target.value)} />
@@ -313,7 +313,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
       {!horizonValid && <p role="alert">Saisissez un horizon entier de 1 à {guiersReferenceHorizon} jours.</p>}
       {runError && <p className={graph.notice} role="alert">Simulation indisponible. {runError}
         {run && ' Le dernier résultat valide reste affiché.'}</p>}
-      {pendingStep !== undefined && !cancelled && <p role="status">Calcul natif en cours · pas de {String(pendingStep).replace('.', ',')} jour…</p>}
+      {pendingStep !== undefined && !cancelled && <p role="status">Calcul en cours · pas de {String(pendingStep).replace('.', ',')} jour…</p>}
       {stale && <p role="status">Résultat précédent sur {run.result.endDay} jours. Relancez la simulation pour appliquer la configuration modifiée.</p>}
       {cancelled && <p role="status">Simulation annulée.</p>}
       {reference && <SpatialFullscreen exclusive active label="Espace de simulation" className={styles.fullWorkspace}

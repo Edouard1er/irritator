@@ -133,7 +133,7 @@ test('11B · masquage, retrait et retour des couches, import manuel prioritaire'
   const payload = JSON.stringify(presentation);
   const modified = { ...packet, payload, sha256: createHash('sha256').update(payload).digest('hex') };
   await region.getByText('Importer les couches locales', { exact: true }).click();
-  const input = region.getByLabel('Paquet SIG pour H natif');
+  const input = region.getByLabel('Paquet SIG pour le référentiel H');
   await input.setInputFiles({ name: 'sig-manuel.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(modified)) });
   await region.getByRole('button', { name: 'Activer le paquet SIG' }).click();
   await expect(region.getByRole('button', { name: 'Village · Village de recette importé' })).toBeAttached();

@@ -78,22 +78,22 @@ export function ArchiveScience({ run, day }: { run: IndexedArchive; day: number 
     <dl>
       <dt>Expérience</dt><dd>{entry.id} · {entry.horizon} j</dd>
       <dt>Empreinte SHA-256 du moteur archivé</dt><dd><code>{bundle.native.engineArchiveSha256}</code></dd>
-      <dt>Empreinte SHA-256 de la réponse native</dt><dd><code>{entry.nativeSha256}</code></dd>
+      <dt>Empreinte SHA-256 de la réponse</dt><dd><code>{entry.nativeSha256}</code></dd>
       <dt>Empreinte SHA-256 de la requête</dt><dd><code>{entry.requestSha256}</code></dd>
       <dt>Empreinte SHA-256 du noyau</dt><dd><code>{series.coreSha256}</code></dd>
-      <dt>Origine des séries</dt><dd>{entry.source}/native.json · observations à dates physiques fermées</dd>
+      <dt>Origine des séries</dt><dd>Archive {entry.source} · observations à dates physiques fermées</dd>
       <dt>Dernière observation écologique présentée</dt><dd>{totals.sampledDay} j</dd>
     </dl>
     <p><strong>M<sub>libre</sub> + M<sub>filets</sub> + M<sub>récupérée</sub> − R<sub>total</sub> = M<sub>initiale</sub></strong></p>
     <p>{totals.free} + {totals.retained} + {totals.recovered} − {totals.production} ≈ {initial} kg</p>
-    <p>Résidu natif {totals.residual} kg. Les captures cumulées retracent les prélèvements et sont comptées dans
+    <p>Résidu du bilan {totals.residual} kg. Les captures cumulées retracent les prélèvements et sont comptées dans
       les stocks retenus ou récupérés.</p>
     <details><summary>Paramètres et limites numériques</summary>
       <p>Écart de densité maximal admis {entry.status === 'strict' ? '0,01' : '0,10'} kg/km² ·
         écart de flux maximal admis 0,001 kg/j sur chaque interface.</p>
       <p>Taux de croissance {Array.from(new Set(run.cells.map(cell => cell.growthPerDay))).join(', ')} j⁻¹ ·
         capacités de charge surfaciques {Array.from(new Set(run.cells.map(cell => cell.capacityDensityKgKm2))).join(', ')} kg/km².</p>
-      <p>{archiveReadings(run, entry.horizon).effort} km·h selon les longueurs géométriques et dates natives
+      <p>{archiveReadings(run, entry.horizon).effort} km·h selon les longueurs géométriques et dates simulées
         d’immersion. Le banc qualifie la précision numérique de ces expériences. La durabilité requiert des observations
         et critères écologiques propres.</p>
       <pre>{JSON.stringify({ errors: bundle.assessment.errors, performance: bundle.assessment.performance }, null, 2)}</pre>

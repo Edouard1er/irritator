@@ -40,7 +40,7 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [2560, 1440]] as const
     await reader.getByLabel('Rechercher une pirogue').fill(boat);
     await reader.getByRole('combobox', { name: 'Pirogue', exact: true }).selectOption({ label: boat });
     await expect(reader.getByLabel('Fiche de la pirogue')).toContainText(boat);
-    await reader.getByText('Dates de navigation et émissions natives', { exact: true }).click();
+    await reader.getByText('Dates de navigation et émissions du moteur', { exact: true }).click();
     await expect(reader.getByText(/N\d+-O1 · deploy/).first()).toBeVisible();
     await reader.getByRole('button', { name: 'Plein écran' }).click();
     await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);

@@ -88,7 +88,7 @@ it('leaves access editable for a simulation without a confirmed territory',()=>{
 it('keeps guided native readings synchronized and silent with a temporal fishing scenario',async()=>{
   const request=applyTerritorialZone(fixture(),structuredClone(territoryDemo),'demo-A');
   render(<SimulationWorkspace request={request} result={result(request)} status="Terminé" stale={false} active preferenceScope="level-one" guided={{scientific:false,reference:<p>Carte publique de test</p>}} onIntervention={vi.fn()}/>);
-  expect(screen.getByLabelText('Présentation animée native')).toBeVisible();
+  expect(screen.getByLabelText('Présentation animée de la simulation')).toBeVisible();
   expect(screen.getByText('Carte publique de test')).toBeVisible();
   expect(screen.queryByRole('button',{name:'Modifier mes pratiques'})).not.toBeInTheDocument();
   expect(screen.queryByRole('slider',{name:'Fréquence des sorties de pêche'})).not.toBeInTheDocument();

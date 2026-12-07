@@ -31,7 +31,7 @@ test('8M constructs a native error calculation in React Flow, edits M2, then exp
   test.setTimeout(150000);
   await page.getByLabel('Ouvrir un modèle JSON', { exact: true }).setInputFiles(path.resolve('../../examples/decision-forecast-validation-minimal-v3.json'));
   const first = await execute(page, 'linear-operational'); expect(values(first, 'M2XAE')[0]).toBeCloseTo(1 - Math.exp(-.5), 2);
-  await page.getByRole('tab', { name: 'Évaluations natives', exact: true }).click(); await expect(page.getByRole('columnheader', { name: 'Campagne', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'Évaluations', exact: true }).click(); await expect(page.getByRole('columnheader', { name: 'Campagne', exact: true })).toBeVisible();
   await select(page, 'M2Xerror'); await page.getByRole('button', { name: 'Supprimer le composant', exact: true }).click();
   await page.getByRole('button', { name: 'Ajouter event_operator', exact: true }).click();
   const id = page.getByLabel('Identifiant du composant', { exact: true }); await id.fill('M2Xerror'); await id.press('Enter');
@@ -44,7 +44,7 @@ test('8M constructs a native error calculation in React Flow, edits M2, then exp
   const lambda = page.getByLabel('value', { exact: true }); await lambda.fill('1'); await lambda.blur();
   const changed = await execute(page, 'linear-rebuilt-lambda-one'); expect(values(changed, 'M2XAE')[0]).toBeCloseTo(1 - Math.exp(-1), 2);
   await lambda.fill('.9'); await lambda.blur();
-  await page.getByRole('tab', { name: 'Évaluations natives', exact: true }).click();
+  await page.getByRole('tab', { name: 'Évaluations', exact: true }).click();
   const evaluationDownload = page.waitForEvent('download'); await page.getByRole('button', { name: 'Exporter les évaluations', exact: true }).click();
   const evaluationFile = path.join(evidence, 'native-evaluation-export.json'); await (await evaluationDownload).saveAs(evaluationFile);
   const archived = JSON.parse(await readFile(evaluationFile, 'utf8'));
@@ -55,7 +55,7 @@ test('8M constructs a native error calculation in React Flow, edits M2, then exp
   const file = path.join(evidence, 'linear-export.json'); await (await download).saveAs(file);
   await page.getByRole('button', { name: 'Nouveau', exact: true }).click(); await page.getByLabel('Ouvrir un modèle JSON', { exact: true }).setInputFiles(file);
   const restored = await execute(page, 'linear-restored'); expect(restored.modelEvents).toEqual(changed.modelEvents);
-  await page.getByRole('tab', { name: 'Évaluations natives', exact: true }).click(); await page.screenshot({ path: path.join(evidence, 'native-evaluations.png'), fullPage: true });
+  await page.getByRole('tab', { name: 'Évaluations', exact: true }).click(); await page.screenshot({ path: path.join(evidence, 'native-evaluations.png'), fullPage: true });
 });
 test('8M diagnostic graph exposes two models and editable validity and aggregation contracts', async ({ page }) => {
   await page.getByLabel('Ouvrir un modèle JSON', { exact: true }).setInputFiles(path.resolve('../../examples/decision-forecast-comparison-v3.json'));
@@ -70,5 +70,5 @@ test('8M Schaefer compares biomass and capture separately and exposes native pro
   const r = await execute(page, 'schaefer-diagnostic'); expect(values(r, 'M1NAE')[0]).toBeLessThan(.06); expect(values(r, 'M2NAE')[0]).toBeGreaterThan(11);
   expect(values(r, 'M1CAE')[0]).toBeLessThan(.10); expect(values(r, 'M2CAE')[0]).toBeGreaterThan(.3);
   await expect(page.getByTestId('wrapper-summary-verificationM1')).toBeVisible(); await expect(page.getByTestId('wrapper-summary-verificationM2')).toBeVisible();
-  await page.getByRole('tab', { name: 'Évaluations natives', exact: true }).click(); await page.screenshot({ path: path.join(evidence, 'schaefer-evaluations.png'), fullPage: true });
+  await page.getByRole('tab', { name: 'Évaluations', exact: true }).click(); await page.screenshot({ path: path.join(evidence, 'schaefer-evaluations.png'), fullPage: true });
 });

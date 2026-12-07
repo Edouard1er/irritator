@@ -96,7 +96,7 @@ test('compare deux exécutions natives, vérifie les couleurs et capture les moi
     const indicator = fullscreen.locator('[data-exchange-flux]');
     expect(Number(await indicator.getAttribute('data-exchange-flux'))).toBeCloseTo(flux, 10);
     await expect(indicator).toHaveAttribute('data-exchange-direction', 'C11 → C21');
-    await expect(indicator).toContainText('Flux reconstitué à partir des biomasses natives observées.');
+    await expect(indicator).toContainText('Flux reconstitué à partir des biomasses observées.');
     if (month === 5) {
       expect(a.value).toBeLessThan(control.get(a.id)!.value - 500);
       expect(b.value).toBeGreaterThan(control.get(b.id)!.value + 500);

@@ -261,7 +261,7 @@ export function GuiersWorkshop({ reference, links, sig, ports, archivesOnly }: {
         </div>
         <p>{current.profile.actors === 1 ? '1 pêcheur' : '2 pêcheurs'} · {current.profile.limit}</p>
         {policy && <p>{policyDescriptions[policy]}</p>}
-        {current.profile.id === 'collectif' && <p>Budget natif de 30 s. {archives.includes('10c') &&
+        {current.profile.id === 'collectif' && <p>Budget de calcul de 30 s. {archives.includes('10c') &&
           <a href="/guiers-atelier-archives/carte-10c.html">Consulter la campagne collective archivée</a>}</p>}
         {current.profile.id === 'collectif' && collectiveArchive &&
           <button type="button" onClick={() => void loadCollectiveArchive()}>Afficher le résultat historique 10C</button>}
@@ -286,7 +286,7 @@ export function GuiersWorkshop({ reference, links, sig, ports, archivesOnly }: {
           if (file) void load(file);
         }} /></label>
       </div>
-      <p role="status">{busy ? 'Simulation native en cours…' : archivesOnly ? 'Consultation locale des archives' : availability}</p>
+      <p role="status">{busy ? 'Simulation en cours…' : archivesOnly ? 'Consultation locale des archives' : availability}</p>
       {stale && <p role="status">Le résultat affiché correspond à la configuration précédente. Relancez la simulation pour appliquer vos modifications.</p>}
       {scientific && diagnostic && <p>{diagnostic}</p>}
       {error && <p className={graph.notice} role="alert">{error}{result && ' Le dernier résultat valide reste affiché.'}</p>}
@@ -304,7 +304,7 @@ export function GuiersWorkshop({ reference, links, sig, ports, archivesOnly }: {
       {physical && <PlaybackControls label="Lecteur de l’atelier" clock={clock} end={physical.activity.endDay} dates={dates}
         speed={speed} nominal={1} onSpeed={setSpeed} play="Lire" className={styles.settings} toolbarClassName={styles.actions}>
       <label>Intervalle de consultation <select value={interval} onChange={event => setConsultation(Number(event.target.value))}>
-        <option value={0}>Toutes les observations natives</option>
+        <option value={0}>Toutes les observations</option>
         {[1, 2, 5, 7, 10, 30].map(days => <option key={days} value={days}>{days} j</option>)}
       </select></label>
       {interval > 0 && <small> La navigation par date conserve les événements et les bornes. Le calcul conserve son pas d’observation.</small>}
@@ -359,7 +359,7 @@ export function GuiersWorkshop({ reference, links, sig, ports, archivesOnly }: {
     {result && <>
       <div className={styles.settings}>
         <h2>{workshopVariant(result.request.variant)?.profile.title}</h2>
-        <p>{result.source === 'live' ? 'Simulation native en direct' :
+        <p>{result.source === 'live' ? 'Simulation en direct' :
           result.source === 'archive' ? 'Résultat archivé · Runner historique 10C' : 'Résultat importé'} · {workshopVariant(result.request.variant)?.label}
           {result.request.accounts && ' · Conditions économiques exploratoires'}</p>
         {result.choice?.decisions.some(row => row.anticipation?.fallback) && <p role="alert">Résultat avec échecs prospectifs. Les fiches indiquent les occasions concernées.</p>}

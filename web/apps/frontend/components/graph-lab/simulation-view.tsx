@@ -82,13 +82,13 @@ export function ScenarioView({ topology, result, speed, onSpeed, selected, onSel
       {provenance.kind === 'irritator-native' ?
         <>Irritator {provenance.engineVersion} · {provenance.solver} · {provenance.project} · {provenance.nativeVariant} ·
           {' '}quantum de {formatParameter(topology.populations[0]!.quantumKg)} kg ·
-          {' '}calcul natif en {format(provenance.simulationMs / 1000, 3)} s ·
+          {' '}calcul en {format(provenance.simulationMs / 1000, 3)} s ·
           {' '}observation à {format(provenance.nativeObservationStepDay, 2)} j, restitution à {format(result.observationStepDay, 1)} j.
           Flux et diffusion cellulaire observés. Simulation {provenance.runId}.</> :
         <>Référence ODE · {provenance.solver} · reference_pure.csv et reference_logistic.csv ·
           {' '}pas de {format(result.observationStepDay, 1)} j. Flux reconstruits à partir des
           densités et des conductances, bilan diffusif algébrique.</>}
-      {' '}{discrete ? 'Lecture sur les points natifs restitués.' : 'Interpolation linéaire entre les mesures.'}
+      {' '}{discrete ? 'Lecture aux dates observées par le moteur.' : 'Interpolation linéaire entre les mesures.'}
     </footer>
   </>;
 }

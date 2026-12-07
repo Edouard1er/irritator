@@ -124,7 +124,7 @@ export function WorkshopFisher({ result, actor, scientific, seek }: {
             </li>)}</ul>
             <p>Les stocks internes sont les quantités synthétiques de la représentation du pêcheur.</p>
           </details>}
-          <WorkshopTrace key={result.physical.runId + row.id} title="Décision native, état et micro-pas" value={row} />
+          <WorkshopTrace key={result.physical.runId + row.id} title="Décision, état et micro-pas" value={row} />
         </>}
       </article>;
     })}
@@ -133,7 +133,7 @@ export function WorkshopFisher({ result, actor, scientific, seek }: {
       <button type="button" onClick={() => seek(row.day)}>Voir à cette date</button>
       <p>Argent disponible <GuiersValue value={row.cashBefore} unit="FCFA" /> · Dépenses attendues <GuiersValue value={row.estimatedCost} unit="FCFA" />
         {row.reason === 'cash' && ' · Argent insuffisant'}</p>
-      {scientific && <WorkshopTrace title="Autorisation native et micro-pas" value={row} />}
+      {scientific && <WorkshopTrace title="Autorisation et micro-pas" value={row} />}
     </article>)}
     {scientific && <WorkshopTrace key={result.physical.runId + boat.id} title="Activités réalisées, écritures et apprentissage" value={{
       boat, transactions, learning: result.choice?.knowledge?.updates.filter(update => update.accountId === accountId),

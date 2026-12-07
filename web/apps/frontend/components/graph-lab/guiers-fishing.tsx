@@ -136,7 +136,7 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
         if (value?.observation !== 'constant-queue-hsm-output-watch' || value.graphId !== assets?.network.id ||
             typeof value.runId !== 'string' || value.boats.some(boat => boat.trips.some(trip =>
               trip.segments.some(segment => !edges.has(segment.edgeId)))))
-          throw new Error('La trace native de pêche est incohérente.');
+          throw new Error('La trace de pêche est incohérente.');
         results[label] = value;
       }
       setComparison(programs.length > 1 ? results : {});

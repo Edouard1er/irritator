@@ -500,7 +500,7 @@ export function LogisticLakeInteractions({ visible, active }: { visible: boolean
         {direction && exchange?.flux !== undefined && <p className={styles.exchangeFlow}
           data-exchange-flux={exchange.flux} data-exchange-direction={direction}>
           <strong>{direction} · {formatSmall(Math.abs(exchange.flux))} t/mois</strong>
-          <small>Flux reconstitué à partir des biomasses natives observées.</small>
+          <small>Flux reconstitué à partir des biomasses observées.</small>
         </p>}
         {networkMode && exchanged && <div className={styles.networkFlows} aria-label="Flux des connexions du réseau" role="group">
           <ul>{exchanges.map(edge => <li key={edgeKey(edge)}
@@ -508,7 +508,7 @@ export function LogisticLakeInteractions({ visible, active }: { visible: boolean
             <strong>{edge.flux ? lakeExchangeDirection(edge) : `${edge.a} ↔ ${edge.b}`}</strong>
             {' · '}{formatSmall(Math.abs(edge.flux!))} t/mois
           </li>)}</ul>
-          <small>Flux reconstitués à partir des biomasses natives observées.</small>
+          <small>Flux reconstitués à partir des biomasses observées.</small>
         </div>}
         <div className={styles.lakeMaps} data-comparison={exchangeEnabled || undefined}>
           <LakeMapPane {...commonMap} title={baselineTitle} label="Carte sans échange" dataset={baseline} />
@@ -535,7 +535,7 @@ export function LogisticLakeInteractions({ visible, active }: { visible: boolean
               {' · '}{formatSmall(Math.abs(edge.flux!))} t/mois
             </li>)}</ul>
           {!visibleEdges.length && <p>Aucune frontière humide pour {selected}.</p>}
-          <small>Flux reconstitués à partir des biomasses natives observées.</small>
+          <small>Flux reconstitués à partir des biomasses observées.</small>
         </div>}
       </SpatialFullscreen>
       {baseline && <section className={styles.panel} aria-label="Résultats par cellule">

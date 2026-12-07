@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { componentCount, genericGraphLimits, graphBudget, parseGenericGraph, parseGenericGraphResult,
   type GenericGraph, type GenericPopulation } from '../../../../packages/contracts/graph-generic.js';
 import { genericTopology, newExchange, newPopulation, presetGraph, presets, type Preset } from '@/lib/graph-lab/generic';
+import { displayDiagnostic } from '@/lib/api/client';
 import { observedResult } from '@/lib/graph-lab/native';
 import type { GraphResult, GraphTopology } from '@/lib/graph-lab/reference';
 import { usePlayback, type PlaybackSpeed } from '@/lib/graph-lab/use-playback';
@@ -12,7 +13,7 @@ import styles from './graph-lab.module.css';
 
 export type GenericSelection = { kind: 'population' | 'edge'; id: string };
 const prefix = 'generic-graph';
-const invalid = (error: unknown) => error instanceof Error ? error.message : 'Configuration invalide.';
+const invalid = (error: unknown) => error instanceof Error ? displayDiagnostic(error.message) : 'Configuration invalide.';
 
 interface Completed {
   configuration: GenericGraph;
@@ -23,17 +24,17 @@ interface Completed {
 
 function nativeError(code: string | undefined, message: string | undefined) {
   switch (code) {
-    case 'INVALID_MODEL': return message ?? 'Configuration invalide.';
+    case 'INVALID_MODEL': return message ? displayDiagnostic(message) : 'Configuration invalide.';
     case 'ENGINE_BUSY': return 'Irritator traite déjà le nombre maximal de simulations.';
-    case 'ENGINE_TIMEOUT': return 'La simulation native a dépassé le délai autorisé.';
-    case 'COMPUTATION_LIMIT': return 'Le calcul a dépassé le budget natif. Réduisez l’horizon, augmentez le quantum ou réduisez les observations.';
+    case 'ENGINE_TIMEOUT': return 'La simulation a dépassé le délai autorisé.';
+    case 'COMPUTATION_LIMIT': return 'Le calcul a dépassé le budget. Réduisez l’horizon, augmentez le quantum ou réduisez les observations.';
     case 'OUTPUT_LIMIT': return 'La réponse dépasse le volume autorisé.';
     case 'RUNNER_INCOMPATIBLE': return 'Le runner ne prend pas en charge les graphes personnalisés. Relancez le script de démarrage local.';
-    case 'NATIVE_PROJECT_NOT_FOUND': return 'Le registre de composants natifs est inaccessible.';
+    case 'NATIVE_PROJECT_NOT_FOUND': return 'Le registre de composants est inaccessible.';
     case 'NATIVE_PROJECT_LOAD_ERROR': return 'Le moteur n’a pas pu charger le graphe généré.';
     case 'INITIALIZATION_ERROR': return 'Le moteur n’a pas pu initialiser le graphe généré.';
     case 'OBSERVATION_ERROR': return 'Irritator n’a pas produit toutes les mesures attendues.';
-    case 'RUNNER_PROTOCOL_ERROR': return 'La réponse native est invalide.';
+    case 'RUNNER_PROTOCOL_ERROR': return 'La réponse est invalide.';
     default: return 'La simulation Irritator a échoué.';
   }
 }
@@ -219,7 +220,7 @@ export function GenericWorkspace() {
           {structural > 0 && <> · {structural} {structural === 1 ? 'composante structurelle' : 'composantes structurelles'}
             {' '}· {active} à conductance positive</>}</p>
       </div>
-      <span className={styles.pill}>Irritator natif · QSS3</span>
+      <span className={styles.pill}>Irritator · QSS3</span>
     </header>
     <div className={styles.actions}>
       <div className={styles.toolbar} role="group" aria-label="Mode du graphe personnalisé">
@@ -258,7 +259,7 @@ export function GenericWorkspace() {
         onPopulation={editPopulation} onAddPopulation={addPopulation} onAddEdge={addEdge}
         onRemovePopulation={removePopulation} onRemoveEdge={removeEdge} idPrefix={prefix} />
       {budget && <p className={styles.note}>{budget.seriesCount} séries · {budget.frameCount} instants restitués ·
-        {' '}{format(budget.webValues, 0)} valeurs Web · Collecte native à 0,01 j.</p>}
+        {' '}{format(budget.webValues, 0)} valeurs Web · Collecte des observations à 0,01 j.</p>}
     </> : run ? run.configuration.observationProfile === 'complete'
       ? <ScenarioView key={run.runId} topology={run.topology} result={run.result} discrete idPrefix={prefix}
           speed={speed} onSpeed={setSpeed} selected={selectedResult} showFlows={showFlows} onToggleFlows={setShowFlows}

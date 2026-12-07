@@ -1,3 +1,4 @@
+import { displayDiagnostic } from '@/lib/api/client';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import type { SimulationGeography } from '@/components/territory/geo-atlas-map';
 import type { GuiersReference } from '@/lib/graph-lab/guiers-native';
@@ -108,7 +109,7 @@ export function useGuiersNativeSig(reference: GuiersReference | undefined, autoP
       if (token === version.current) setPreview(next);
     } catch (failure) {
       if (token === version.current) setError(failure instanceof SyntaxError ? 'JSON SIG illisible.' :
-        failure instanceof Error ? failure.message : 'Fichier SIG illisible.');
+        failure instanceof Error ? displayDiagnostic(failure.message) : 'Fichier SIG illisible.');
     } finally {
       if (token === version.current) setReading(false);
     }
@@ -208,7 +209,7 @@ export function GuiersSigControls({ sig, view, ready }: { sig: SigState; view: S
       onClick={() => void sig.restorePresentation()}>Revenir aux couches de présentation par défaut</button>}
     {!protectedMode && <details>
       <summary>Importer les couches locales</summary>
-      <label>Paquet SIG pour H natif <input type="file" accept=".json,application/json" disabled={!ready}
+      <label>Paquet SIG pour le référentiel H <input type="file" accept=".json,application/json" disabled={!ready}
         onChange={event => void sig.readFile(event)} /></label>
       {sig.reading && <p role="status">Vérification du paquet SIG…</p>}
       {sig.error && <p role="alert">{sig.error}</p>}

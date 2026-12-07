@@ -10,7 +10,7 @@ const api = 'http://127.0.0.1:3001/local/guiers';
 const headers = { Origin: 'http://localhost:3000' };
 const totalBiomass = (panel: Locator) => panel.locator('[data-total-biomass]');
 const mapLocator = (panel: Locator) => panel.locator('[data-domain]');
-const launch = (panel: Locator) => panel.getByRole('button', { name: 'Lancer la simulation native' });
+const launch = (panel: Locator) => panel.getByRole('button', { name: 'Lancer la simulation' });
 
 async function capture(target: Locator, name: string) {
   if (screenshots) {
@@ -33,7 +33,7 @@ async function nativeRun(page: Page, panel: Locator, grid: GuiersGrid, days: num
   page.on('response', collect);
   try {
     await button.click();
-    await expect(panel.getByText('Simulation native terminée')).toBeVisible({ timeout: 60000 });
+    await expect(panel.getByText('Simulation terminée')).toBeVisible({ timeout: 60000 });
   } finally { page.off('response', collect); }
   expect(responses.length).toBeGreaterThan(1);
   const nativeCells = await Promise.all(responses.map(async response => {
@@ -167,7 +167,7 @@ test('le parcours principal utilise le périmètre tronqué et les cellules nati
   expect(comparison).toBeGreaterThan(end500);
   await capture(panel, '05-gradient-500m-resultats-natifs');
 
-  await panel.getByText('Modèle natif DEVS/QSS3', { exact: true }).click();
+  await panel.getByText('Modèle DEVS/QSS3', { exact: true }).click();
   const download = page.waitForEvent('download');
   await panel.getByRole('button', { name: 'Exporter les lots DEVS' }).click();
   const exported = await download;
@@ -211,10 +211,10 @@ test('seul le profil de recette expose les couches fictives dans l’expérience
   const native = page.waitForResponse(response => response.url() === api + '/run' && response.request().method() === 'POST');
   await launch(panel).click();
   expect((await native).ok()).toBe(true);
-  await expect(panel.getByText('Simulation native terminée')).toBeVisible();
+  await expect(panel.getByText('Simulation terminée')).toBeVisible();
   await capture(panel, '06-profil-de-test-couches');
   await panel.getByLabel('Densité initiale moyenne (kg/km²)').fill('0');
   await launch(panel).click();
-  await expect(panel.getByText('Simulation native terminée')).toBeVisible();
+  await expect(panel.getByText('Simulation terminée')).toBeVisible();
   await expect(totalBiomass(panel)).toHaveAttribute('data-total-biomass', '0');
 });

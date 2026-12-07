@@ -139,6 +139,6 @@ it('11A-T11 distingue la configuration calculée du brouillon', () => {
 it('11A-T12 identifie les 449 populations du résultat et conserve la provenance native', () => {
   render(<GuiersIndicators reference={reference} />);
   expect(screen.getByText('Populations écologiques simulées').nextElementSibling).toHaveTextContent('449');
-  expect(screen.getByText('Densité native minimale')).toBeVisible();
+  expect(screen.getByText('Densité observée minimale')).toBeVisible();
   expect(screen.queryByText('Cellules aquatiques')).toBeNull();
 });

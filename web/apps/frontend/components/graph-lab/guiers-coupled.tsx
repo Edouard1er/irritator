@@ -64,10 +64,10 @@ function CoupledEconomy({ result, title, day, seek, scientific }: {
       const digest = await crypto.subtle.digest('SHA-256', bytes);
       if (cancelled) return;
       const sha = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-      setLoaded({ result, scenarios: [{ title, trace: economicTraceFromCoupled(result, sha, 'Exécution native 8C.2'),
+      setLoaded({ result, scenarios: [{ title, trace: economicTraceFromCoupled(result, sha, 'Exécution 8C.2'),
         initialKg: result.series.mass[0]!, series: { ...result.series, recovery: result.recovery!.series } }] });
     }
-    void prepare().catch(cause => { if (!cancelled) setError((cause as Error).message); });
+    void prepare().catch(cause => { if (!cancelled) setError(errorText(cause)); });
     return () => { cancelled = true; };
   }, [open, result, title]);
   return <details className={styles.coupledScience} onToggle={event => setOpen(event.currentTarget.open)}>
@@ -319,14 +319,14 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports,
           onChange={event => setBeta(event.target.value)} />
       </label>
       <label><input type="checkbox" checked={nativeRecovery}
-        onChange={event => setNativeRecovery(event.target.checked)} /> Transfert natif des captures</label>
+        onChange={event => setNativeRecovery(event.target.checked)} /> Transfert des captures</label>
     </details>
     {(error || fishing.error) && <p role="alert" className={graph.notice}>
       {error ? 'Nouvelle demande rejetée. ' + error : fishing.error}
       {error && result && ' Le dernier résultat valide reste affiché.'}
     </p>}
     {conflict && <GuiersReserveConflict conflict={conflict} />}
-    {loading && !cancelled && <p role="status">Simulation native couplée en cours…</p>}
+    {loading && !cancelled && <p role="status">Simulation couplée en cours…</p>}
     {cancelled && <p role="status">Simulation annulée.{result && ' Le dernier résultat valide reste affiché.'}</p>}
     {result && <div className={styles.coupledOverview}>
     {summary && summary.length > 1 && <section aria-label="Comparaison des scénarios de pêche" className={styles.comparison}>
@@ -371,7 +371,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports,
         onSpeed={setSpeed} play="Lire le couplage">
         <div className={graph.toolbar}>
           <label>Intervalle de consultation <select value={interval} onChange={event => setConsultation(Number(event.target.value))}>
-            <option value={0}>Toutes les observations natives</option>
+            <option value={0}>Toutes les observations</option>
             {[1, 2, 5, 7, 10, 30].map(days => <option key={days} value={days}>{days} j</option>)}
           </select></label>
           {results.length > 1 && <label>Scénario affiché <select value={active} onChange={event => {
@@ -381,7 +381,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports,
             {results.map(([key]) => <option value={key} key={key}>{scenarioNames[key]}</option>)}
           </select></label>}
         </div>
-        {interval > 0 && <small>La navigation par date conserve les événements et les bornes. Le pas natif reste celui du calcul.</small>}
+        {interval > 0 && <small>La navigation par date conserve les événements et les bornes. Le pas de calcul est conservé.</small>}
         <label className={styles.timeReadout}>
           <span>Temps simulé <strong title={clock.day + ' j'}>{timeLabel}</strong></span>
           <input type="range" min={0} max={result.activity.endDay} step="any" value={clock.day}
@@ -492,9 +492,9 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports,
         résidu maximal local <GuiersValue value={result.diagnostics.maximumLocalResidualKg} unit="kg" />.</p>
       <p>Pas physiques {formatGuiersNumber(result.diagnostics.physicalSteps, 'count')} · transitions {formatGuiersNumber(result.diagnostics.transitions, 'count')}
         {' '}· messages {formatGuiersNumber(result.diagnostics.messages, 'count')}.</p>
-      {recovery ? <p>Chaque relève ou retrait valide déclenche une lecture continue datée de QSS3 et un transfert natif.
+      {recovery ? <p>Chaque relève ou retrait valide déclenche une lecture continue datée de QSS3 et un transfert des captures.
         La pirogue associée au filet porte le stock récupéré. Les courbes utilisent les observations aux dates fermées et les sauts issus des transferts.</p>
-        : <p>Les relèves et retraits attribuent des différences du cumul natif à leur date.
+        : <p>Les relèves et retraits attribuent des différences du cumul des captures à leur date.
           Le modèle 8C.1 représente le stock libre et le cumul des captures.</p>}
       <p>Empreinte SHA-256 du noyau <code>{result.provenance.coreSha256}</code></p>
       <p>Exécution <code>{result.runId}</code></p>

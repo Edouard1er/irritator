@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
 import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
-import { errorText } from '@/lib/api/client';
+import { displayDiagnostic, errorText } from '@/lib/api/client';
 import { interactiveRequest, interactiveUrl } from '@/lib/api/guiers-interactive';
 import { guiersColor, guiersPalettes, includeGuiersValue, type GuiersScale } from '@/lib/graph-lab/guiers-display';
 import { prepareGuiersReference, type GuiersReference } from '@/lib/graph-lab/guiers-native';
@@ -21,7 +21,7 @@ const names: Record<InteractiveState, string> = { initialized: 'Initialisée', r
 const commandNames: Record<InteractiveHistory['type'], string> = { initialize: 'Initialisation', advanceUntil: 'Observation',
   advanceNextEvent: 'Événement physique', extendHorizon: 'Prolongation', validateIntervention: 'Vérification',
   applyIntervention: 'Décision', finish: 'Clôture', cancel: 'Annulation', pause: 'Suspension', status: 'Statut', observe: 'Observation',
-  restoreSnapshot: 'Restauration native', saveSnapshot: 'Sauvegarde native' };
+  restoreSnapshot: 'Restauration', saveSnapshot: 'Sauvegarde' };
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 });
 const date = (value: number | null) => value === null ? '—' : `J ${number.format(value)}`;
 const quantity = (value: number, unit: string) => `${number.format(value)} ${unit}`;
@@ -107,9 +107,9 @@ function NumericalObservations({ frame, index, population, reference }: {
             <dd>{minimum >= 0 && observations.minimumDensityKgKm2 >= 0 ? 'Vérifiée sur les segments parcourus' :
               'Minimum négatif observé'}</dd></div>}
       </dl>
-      {!observations && <p>Cette archive contient les observations natives du contrat historique.</p>}
+      {!observations && <p>Cette archive contient les observations du contrat historique.</p>}
       {fluxes.some(edge => edge.sourceId === population || edge.targetId === population) && <table className={styles.table}>
-        <thead><tr><th scope="col">Interface orientée</th><th scope="col">Flux natif (kg/j)</th>
+        <thead><tr><th scope="col">Interface orientée</th><th scope="col">Flux (kg/j)</th>
           {observations && <th scope="col">Flux issu du stock (kg/j)</th>}
         </tr></thead>
         <tbody>{fluxes.map((edge, i) => (edge.sourceId === population || edge.targetId === population) &&
@@ -268,7 +268,7 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
       const next = await interactiveRequest<InteractiveView>(`/${view.archive.id}/commands`,
         { type, expectedSequence: last.sequence, ...parameters });
       setView(next); setReading(undefined);
-      if (next.last?.status === 'rejected') setError(next.last.diagnostic ?? 'Commande rejetée.');
+      if (next.last?.status === 'rejected') setError(displayDiagnostic(next.last.diagnostic ?? 'Commande rejetée.'));
       else if (type === 'validateIntervention') { setValidated(decisionKey); setMessage('Décision compatible à cette date.'); }
       else if (type === 'applyIntervention') {
         setValidated(''); setCycleChoice(''); setRateKind(''); setRateIndex('');
@@ -354,8 +354,8 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
         })}>Exporter le journal et les observations</button>}
       </div>
     </section>
-    <section className={styles.panel} aria-label="Instantanés natifs">
-      <h2>Instantanés natifs</h2>
+    <section className={styles.panel} aria-label="Instantanés">
+      <h2>Instantanés</h2>
       <div className={styles.toolbar}>
         {view?.live && <button disabled={!canRun} onClick={() => void action('saveSnapshot', async () => {
           if (!last) return;
@@ -402,8 +402,8 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
       <dl className={styles.reading}>
         <div><dt>État du moteur</dt><dd role="status">{isAdvancing ? names.running : names[view.archive.state]}</dd></div>
         <div><dt>Date simulée acquittée</dt><dd>{last ? date(last.simulatedDay) : '—'}</dd></div>
-        <div><dt>Dernier événement natif</dt><dd>{date(last?.lastNativeDay ?? null)}</dd></div>
-        <div><dt>Prochain événement natif</dt><dd>{date(last?.nextNativeDay ?? null)}</dd></div>
+        <div><dt>Dernier événement</dt><dd>{date(last?.lastNativeDay ?? null)}</dd></div>
+        <div><dt>Prochain événement</dt><dd>{date(last?.nextNativeDay ?? null)}</dd></div>
         <div><dt>Horizon courant</dt><dd>{last ? date(last.horizonDay) : '—'}{last?.openHorizon && ' · arrêt manuel'}</dd></div>
         <div><dt>Calcul cumulé</dt><dd>{last ? quantity(last.calculationMs / 1000, 's') : '—'}</dd></div>
         {last?.frame.nominalKmHours !== undefined && <div><dt>Effort nominal</dt><dd>{quantity(last.frame.nominalKmHours, 'km·h')}</dd></div>}
@@ -419,7 +419,7 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
           onClick={() => last && void command('advanceUntil', { day: Math.min(last.openHorizon ? limit : last.horizonDay, last.simulatedDay + 1) })}>
           Avancer d’un jour</button>
         <button disabled={!canRun || last?.nextNativeDay == null || last.nextNativeDay > (last.openHorizon ? limit : last.horizonDay)}
-          onClick={() => void command('advanceNextEvent')}>Prochain événement natif</button>
+          onClick={() => void command('advanceNextEvent')}>Prochain événement</button>
         <button disabled={!last || (!!busy && !isAdvancing)} onClick={() => interrupt('pause')}>Suspendre le calcul</button>
         <button disabled={!canRun || view.archive.state !== 'suspended' || !(target > (last?.simulatedDay ?? 0))}
           onClick={() => void command('advanceUntil', { day: target })}>Reprendre</button>
@@ -441,10 +441,10 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
         })}>Créer une variante par rejeu</button>
       </div>}
       {view.archive.lineage && <p>{view.archive.lineage.kind === 'native-snapshot'
-        ? { restore: 'Restauration native', branch: 'Variante native', resume: 'Reprise native' }[view.archive.lineage.mode]
+        ? { restore: 'Restauration', branch: 'Variante', resume: 'Reprise' }[view.archive.lineage.mode]
         : 'Branchement par rejeu'} à {date(view.archive.lineage.branchDay ?? null)} · séquence {view.archive.lineage.branchSequence}
         {' · '}<a href={`${interactiveUrl}&session=${view.archive.lineage.executionId}`}>Ouvrir la trajectoire parente</a></p>}
-      {view.archive.diagnostic && <p className={styles.alert}>{view.archive.diagnostic}</p>}
+      {view.archive.diagnostic && <p className={styles.alert}>{displayDiagnostic(view.archive.diagnostic)}</p>}
     </section>}
     <div className={styles.grid}>
       <section className={styles.panel} aria-label="Carte et lecture scientifique">
@@ -618,7 +618,7 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
         </section>}
       </div>
     </div>
-    {view && <section className={styles.panel} aria-label="Chronologie native et décisions">
+    {view && <section className={styles.panel} aria-label="Chronologie et décisions">
       <h2>Chronologie</h2>
       {reading && <div>
         <p>Lecture de l’archive · séquence {reading.reply.sequence} · {reading.reply.operations.length} opérations sur les filets
@@ -630,7 +630,7 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
         <tbody>{[...view.history].reverse().map(row => <tr key={row.sequence}><td>{date(row.day)}</td>
           <td>{commandNames[row.type]}{row.intervention && <>
             {' · '}{row.intervention.status === 'accepted' ? 'Appliquée' : 'Rejetée'} · {row.intervention.annotation.text}
-            {' · '}{row.intervention.provenance}{row.intervention.diagnostic && ` · ${row.intervention.diagnostic}`}
+            {' · '}{row.intervention.provenance}{row.intervention.diagnostic && ` · ${displayDiagnostic(row.intervention.diagnostic)}`}
           </>}</td><td>{number.format(row.biomassKg)}</td><td>{number.format(row.catchKg)}</td>
           <td><button disabled={!!busy} onClick={() => void action('reading', async () => {
             setReading(await interactiveRequest<InteractiveStep>(`/${view.archive.id}/observations/${row.sequence}`));
@@ -639,7 +639,7 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
       <details><summary>Configuration et intégrité</summary>
         <p>{view.configuration.name} · {view.configuration.mode} · programme jusqu’à {date(view.configuration.programEndDay)}
           {' · '}{view.configuration.boatIds.length} pirogues · {view.configuration.graphId}</p>
-        <p className={styles.digest}>Charge native SHA-256 {view.archive.nativeSha256}</p>
+        <p className={styles.digest}>Entrée du moteur SHA-256 {view.archive.nativeSha256}</p>
         <p className={styles.digest}>Runner SHA-256 {view.archive.runnerSha256}</p>
       </details>
     </section>}

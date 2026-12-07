@@ -68,7 +68,7 @@ test('évalue la simulation historique à partir de ses transferts 8C.2', async 
   await page.getByRole('button', { name: 'Simuler le couplage', exact: true }).click();
   await page.getByText('Économie de cette simulation', { exact: true }).click();
   const panel = page.getByRole('region', { name: 'Économie de la pêche', exact: true });
-  await expect(panel.getByText('Exécution native 8C.2', { exact: false })).toBeVisible();
+  await expect(panel.getByText('Exécution 8C.2', { exact: false })).toBeVisible();
   await page.getByRole('region', { name: 'Lecture de la simulation couplée' }).getByRole('slider').press('End');
   const recovered = panel.getByText('Poissons ramenés', { exact: true }).locator('xpath=following-sibling::dd[1]/data');
   const sold = panel.getByText('Poissons vendus', { exact: true }).locator('xpath=following-sibling::dd[1]/data');

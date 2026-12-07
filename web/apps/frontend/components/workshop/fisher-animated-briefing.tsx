@@ -22,7 +22,7 @@ export function FisherAnimatedBriefing({run,index,moving,reduced,guided,controls
   const relative=reading?.relativeToStart;
   // Display scale is explicit and grows above 100%; no ecological capacity is inferred.
   const gaugeMax=relative?Math.max(1,relative.ratio):1;
-  return <article className="native-briefing" aria-label="Présentation animée native" data-run-id={guided.scientific?run.runId:undefined} data-observation-index={index}>
+  return <article className="native-briefing" aria-label="Présentation animée de la simulation" data-run-id={guided.scientific?run.runId:undefined} data-observation-index={index}>
     <header><span className="workshop-eyebrow">MODÈLE D’EXEMPLE · CALCUL IRRITATOR</span><h2>Que devient la ressource au fil du temps ?</h2><p className="briefing-warning">Exemple calculé, non mesuré au lac de Guiers</p></header>
     <p>La quantité représente tout le lac dans le modèle. Aucun stock ni déplacement local n’est déduit.</p>
     {reading ? <>

@@ -1,5 +1,6 @@
 'use client';
 
+import { errorText } from '@/lib/api/client';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { type EcologyRequest, type EcologyResult } from '../../../../packages/contracts/guiers-ecology';
@@ -218,7 +219,7 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
   const run = runs.find(row => row.reference.id === reference?.id);
   const features = map?.id === reference?.id ? map?.features ?? [] : [];
   useEffect(() => {
-    void getJson<EcologicalCatalogEntry[]>(prefix + '/references').then(setCatalog).catch(e => setError(e.message));
+    void getJson<EcologicalCatalogEntry[]>(prefix + '/references').then(setCatalog).catch(e => setError(errorText(e)));
   }, []);
   useEffect(() => {
     if (!archiveQuery.trim()) { setArchives([]); return; }
@@ -233,7 +234,7 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
       ]);
       if (manifest.status !== 'completed') throw new Error(`Archive sans résultat complet · ${id}`);
       return { manifest, input };
-    })).then(setArchives).catch(e => { if (!abort.signal.aborted) { setArchives([]); setError(e.message); } });
+    })).then(setArchives).catch(e => { if (!abort.signal.aborted) { setArchives([]); setError(errorText(e)); } });
     return () => abort.abort();
   }, [archiveQuery]);
   useEffect(() => {
@@ -246,7 +247,7 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
         };
         setVillages(layers.villages.map(({ geometry, properties }) =>
           ({ name: properties.name, coordinates: geometry.coordinates, kind: 'village' })));
-      }).catch(e => { if (!abort.signal.aborted) setError(e.message); });
+      }).catch(e => { if (!abort.signal.aborted) setError(errorText(e)); });
     return () => abort.abort();
   }, [showVillages, villages.length]);
   const markers = useMemo<Marker[]>(() => [
@@ -260,7 +261,7 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
     const { id, graphSha256 } = reference;
     void getJson<{ features: Feature[] }>(`${prefix}/references/${id}/${graphSha256}/map`, { signal: abort.signal })
       .then(({ features }) => setMap({ id, features }))
-      .catch(e => { if (!abort.signal.aborted) setError(e.message); });
+      .catch(e => { if (!abort.signal.aborted) setError(errorText(e)); });
     return () => abort.abort();
   }, [reference]);
   const frame = run ? displayDay < 0 ? run.result.series.dates.length - 1 : displayDay : 0;
@@ -298,7 +299,7 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
       setRuns(previous => [...previous.filter(row => row.reference.id !== reference.id), { reference, result }]);
       setDisplayDay(-1);
     } catch (failure) {
-      setError((failure as Error).message);
+      setError(errorText(failure));
     } finally { setBusy(false); }
   }
 
@@ -323,7 +324,7 @@ export function GuiersResolution({ initialReference, initialArchives }: { initia
         selected={selected} onSelect={key => { setSelected(key); setWeight(overrides[key] ?? 1); }} />
       <aside className={styles.sidebar}>
         <form className={styles.form} onSubmit={simulate}>
-          <h2>Expérience native</h2>
+          <h2>Expérience</h2>
           <label>Biomasse initiale (kg)<input name="biomass" type="number" min="0" required defaultValue="3493.759238" step="any" /></label>
           <label>Distribution <select name="distribution">
             <option value="uniform">Densité uniforme</option><option value="north">65 % dans le tiers nord</option>

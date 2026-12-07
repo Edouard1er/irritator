@@ -6,7 +6,7 @@ export async function POST(request: Request) {
   if (process.env.GUIERS_10F_ARCHIVES_ONLY === '1')
     return Response.json({ error: { code: 'ENGINE_UNAVAILABLE', message: 'Catalogue local indisponible.' } }, { status: 503 });
   if (!request.body || request.headers.get('content-type') !== experimentMediaType)
-    return Response.json({ error: { code: 'GUIERS_ARCHIVE', message: 'Paquet Guiers natif attendu.' } }, { status: 415 });
+    return Response.json({ error: { code: 'GUIERS_ARCHIVE', message: 'Paquet Guiers attendu.' } }, { status: 415 });
 
   // A rewrite would clone the upload and truncate it at Next's proxy buffer.
   const api = process.env.IRRITATOR_API_URL ?? 'http://127.0.0.1:3001';

@@ -363,7 +363,7 @@ function SpatialExperimentMode({ mode, visible, active }: Visibility & { mode: S
             })}
           </ul>
         </> : <div className={styles.chartMessage}>
-          {phase.status === 'running' ? 'Calcul natif des grilles en cours.' : 'Simulez les trois grilles pour superposer leurs trajectoires.'}
+          {phase.status === 'running' ? 'Calcul des grilles en cours.' : 'Simulez les trois grilles pour superposer leurs trajectoires.'}
         </div>}
       </section>}
       <section className={styles.panel} aria-label={'Paramètres de ' + selectedCell.id}>
@@ -423,7 +423,7 @@ function SpatialExperimentMode({ mode, visible, active }: Visibility & { mode: S
             })}
           </ul>
         </> : <div className={styles.chartMessage}>{phase.status === 'running'
-          ? 'Calcul natif en cours.' : 'Lancez la simulation pour consulter les trajectoires.'}</div>}
+          ? 'Calcul en cours.' : 'Lancez la simulation pour consulter les trajectoires.'}</div>}
 
         <fieldset className={styles.compare}>
           <legend>Comparer les trajectoires</legend>

@@ -56,12 +56,12 @@ test('7F epsilon-constrained : contrainte primaire, absence de candidat',async({
   const {result}=await execute(page,'epsilon-feasible');expect(result.resultEvents.map(e=>e.value[0])).toEqual([1,1,0]);
   await page.getByTestId('node-decision').click();await page.getByLabel('Epsilon minimum',{exact:true}).fill('2');
   const empty=await execute(page,'epsilon-empty');expect(empty.result.resultEvents).toEqual([]);
-  await expect(page.getByLabel('Événements natifs du wrapper').getByRole('status')).toContainText('sans candidat admissible');await expect(page.getByTestId('wrapper-events')).toHaveCount(0);
+  await expect(page.getByLabel('Événements du wrapper').getByRole('status')).toContainText('sans candidat admissible');await expect(page.getByTestId('wrapper-events')).toHaveCount(0);
 });
 test('7F random-mult : distribution, paramètres et graine u64 sans perte',async({page})=>{
   await open(page);await page.getByLabel('Type du facteur',{exact:true}).selectOption('random-mult');await page.getByLabel('Distribution',{exact:true}).selectOption('uniform-int');
   await page.getByLabel('ints[0] · borne inférieure',{exact:true}).fill('2');await page.getByLabel('ints[1] · borne supérieure',{exact:true}).fill('2');await page.getByLabel('Nombre de tirages',{exact:true}).fill('4');
-  await page.getByLabel('Configurer la graine native',{exact:true}).check();const seed=page.getByLabel('seed[0]',{exact:true});await seed.fill('18446744073709551615');await seed.press('Enter');
+  await page.getByLabel('Configurer la graine',{exact:true}).check();const seed=page.getByLabel('seed[0]',{exact:true});await seed.fill('18446744073709551615');await seed.press('Enter');
   const {result,request}=await execute(page,'random-seeded');expect(result.resultEvents.map(e=>e.value[0])).toEqual([5,1,2]);expect(request.model.components[1]!.experiment!.seed![0]).toBe('18446744073709551615');expect(result.wrappers[0]!.scenarioCount).toBe(4);
   await page.screenshot({path:path.join(evidence,'random-seeded.png'),fullPage:true});
   const exported=await roundtrip(page,'random-seeded',result);expect(exported.model.components[1].experiment.seed[0]).toBe('18446744073709551615');

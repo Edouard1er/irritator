@@ -38,7 +38,7 @@ for (const [width, height] of desktop) test(`11G simulation native · bureau ${w
     await page.getByText('Observations scientifiques', { exact: true }).click();
     await expect(page.getByText('Signal quantifié au gain', { exact: true })).toBeVisible();
     await expect(page.getByText('Écart état − signal', { exact: true })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: 'Flux natif (kg/j)', exact: true })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Flux (kg/j)', exact: true })).toBeVisible();
     await expect(page.getByRole('columnheader', { name: 'Flux issu du stock (kg/j)', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Tout le lac' }).click();
     await page.getByLabel('Régime').selectOption('strict');

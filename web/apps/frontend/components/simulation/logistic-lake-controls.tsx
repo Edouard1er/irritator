@@ -52,7 +52,7 @@ export function RunProgress({ progress, cancel, workshop }: { progress: { done: 
   return <>
     {progress.count === undefined ? <span>Préparation du scénario…</span> : <label className={styles.progress}>
       <progress value={progress.done} max={progress.count} />
-      <span aria-live="polite">{workshop ? 'Simulation en cours' : `${progress.done} / ${progress.count} lots natifs`}</span>
+      <span aria-live="polite">{workshop ? 'Simulation en cours' : `${progress.done} / ${progress.count} lots`}</span>
     </label>}
     <button type="button" onClick={cancel}>Annuler le calcul</button>
   </>;

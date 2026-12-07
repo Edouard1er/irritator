@@ -84,7 +84,7 @@ export function useGuiersMobility(reserves?: ReserveConfiguration, loadNetwork =
           data.observation !== 'constant-queue-output-watch' || data.graphId !== network?.id ||
           typeof data.runId !== 'string' || data.boats.length !== configuration.boats.length ||
           data.boats.some(boat => !boat.events.length || boat.segments.some(segment => !edges.has(segment.edgeId))))
-        throw new Error('Trace native de mobilité incohérente.');
+        throw new Error('Trace de mobilité incohérente.');
       setResult(data);
       setCalculatedRevision(revision);
       select(data.boats[0]?.id);
@@ -296,7 +296,7 @@ export function GuiersMobilityReading({ mobility }: { mobility: Mobility }) {
       <summary>Détails scientifiques</summary>
       <p>Navigation expérimentale · {network.provenance} · {network.metricCrs}.</p>
       {network.hypotheses.map(hypothesis => <p key={hypothesis}>{hypothesis}</p>)}
-      <p>Sorties natives constant/queue · calcul {result.runId}.</p>
+      <p>Sorties des composants constant/queue · calcul {result.runId}.</p>
       <p>Dernière émission {last?.nativeId ?? '—'}</p>
       <details>
         <summary>Chronologie des événements ({boat.events.length})</summary>

@@ -1,5 +1,6 @@
 'use client';
 
+import { displayDiagnostic } from '@/lib/api/client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { readReference, scenarioIds, scenarioLabels, type ReferenceExperiment, type ScenarioId } from '@/lib/graph-lab/reference';
 import type { PlaybackSpeed } from '@/lib/graph-lab/use-playback';
@@ -12,24 +13,24 @@ import styles from './graph-lab.module.css';
 type LoadState = { status: 'idle' | 'loading' } | { status: 'failed'; message: string }
   | { status: 'ready'; experiment: ReferenceExperiment };
 
-const sourceLabels = { native: 'Irritator natif (QSS3)', ode: 'Référence ODE' } as const;
+const sourceLabels = { native: 'Irritator (QSS3)', ode: 'Référence ODE' } as const;
 type Source = keyof typeof sourceLabels;
 
 function explainRunError(code: unknown, detail?: unknown): string {
   switch (code) {
     case 'ENGINE_BUSY': return 'Le moteur Irritator traite déjà le nombre maximal de simulations. Réessayez.';
-    case 'ENGINE_TIMEOUT': return 'La simulation native a dépassé le délai autorisé. Réessayez.';
+    case 'ENGINE_TIMEOUT': return 'La simulation a dépassé le délai autorisé. Réessayez.';
     case 'ENGINE_UNAVAILABLE': return 'Le moteur Irritator est indisponible.';
     case 'RUNNER_INCOMPATIBLE': return 'Le runner Irritator est incompatible avec la simulation 6D configurable. Relancez Irritator Web avec le script de démarrage local.';
-    case 'NATIVE_PROJECT_NOT_FOUND': return 'Le projet natif 6D ou son registre de composants est introuvable ou inaccessible.';
-    case 'NATIVE_PROJECT_LOAD_ERROR': return 'Le projet natif 6D ou son registre de composants n’a pas pu être chargé.';
-    case 'INITIALIZATION_ERROR': return 'Le moteur Irritator n’a pas pu initialiser le projet natif 6D.';
-    case 'INVALID_MODEL': return typeof detail === 'string' ? detail : 'La configuration est invalide.';
+    case 'NATIVE_PROJECT_NOT_FOUND': return 'Le projet 6D ou son registre de composants est introuvable ou inaccessible.';
+    case 'NATIVE_PROJECT_LOAD_ERROR': return 'Le projet 6D ou son registre de composants n’a pas pu être chargé.';
+    case 'INITIALIZATION_ERROR': return 'Le moteur Irritator n’a pas pu initialiser le projet 6D.';
+    case 'INVALID_MODEL': return typeof detail === 'string' ? displayDiagnostic(detail) : 'La configuration est invalide.';
     case 'INVALID_JSON': return 'La configuration envoyée au moteur Irritator est invalide.';
     case 'BODY_TOO_LARGE': return 'La configuration dépasse la taille maximale autorisée.';
-    case 'OUTPUT_LIMIT': return 'La sortie native dépasse la taille maximale autorisée.';
-    case 'RUNNER_PROTOCOL_ERROR': return 'La réponse de la simulation native 6D est invalide.';
-    default: return 'La simulation native a échoué. Réessayez.';
+    case 'OUTPUT_LIMIT': return 'La sortie dépasse la taille maximale autorisée.';
+    case 'RUNNER_PROTOCOL_ERROR': return 'La réponse de la simulation 6D est invalide.';
+    default: return 'La simulation a échoué. Réessayez.';
   }
 }
 
@@ -159,13 +160,13 @@ function Experiment6d() {
         </div>
       </div>
       <div className={styles.toolbar} role="group" aria-label="Source des résultats">
-        {mode === 'results' && <button type="button" aria-pressed={source === 'native'} onClick={() => setSource('native')}>Irritator natif</button>}
+        {mode === 'results' && <button type="button" aria-pressed={source === 'native'} onClick={() => setSource('native')}>Irritator</button>}
         <button type="button" aria-pressed={mode === 'results' && source === 'ode'} onClick={openReference}
           disabled={!comparable}>Comparer à la référence ODE</button>
         <button type="button" className={styles.primary} onClick={simulate} disabled={runningScenario !== undefined || !configuration}>Simuler</button>
       </div>
       {!comparable && <p className={styles.notice}>La référence ODE historique est comparable uniquement avec les paramètres d’origine du scénario.</p>}
-      {stale && <p className={styles.notice} role="status">Les derniers résultats natifs correspondent à une configuration antérieure.</p>}
+      {stale && <p className={styles.notice} role="status">Les derniers résultats correspondent à une configuration antérieure.</p>}
       {validationError && <p className={styles.notice} role="alert">{validationError}</p>}
       {runningScenario && <p className={styles.panel} role="status">Simulation Irritator en cours · {scenarioLabels[runningScenario]}</p>}
       {failures[scenario] && <p className={styles.notice} role="alert">{failures[scenario]}</p>}

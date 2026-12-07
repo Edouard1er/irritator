@@ -88,6 +88,6 @@ test('décisions natives accessibles sans observation de trajectoire', async ({ 
   await page.getByRole('button', { name: 'Exécuter la simulation', exact: true }).click(); const response = await pending; expect(response.status()).toBe(200);
   const result = await response.json(); expect(result.observations).toEqual([]); expect(result.resultEvents.length).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Scientifique', exact: true }).click();
-  await expect(page.getByRole('tab', { name: 'Décisions natives', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Décisions', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.wrapper-results')).toBeVisible();
 });

@@ -53,7 +53,7 @@ test('8N builds native admission in React Flow, changes nMin and roundtrips the 
   const file = path.join(evidence, 'adaptive-export.json'); await (await download).saveAs(file);
   await page.getByRole('button', { name: 'Nouveau', exact: true }).click(); await page.getByLabel('Ouvrir un modèle JSON', { exact: true }).setInputFiles(file);
   const restored = await execute(page, 'adaptive-restored'); expect(restored.modelEvents).toEqual(first.modelEvents);
-  await page.getByRole('tab', { name: 'Évaluations natives', exact: true }).click(); await page.screenshot({ path: path.join(evidence, 'adaptive-evaluations.png'), fullPage: true });
+  await page.getByRole('tab', { name: 'Évaluations', exact: true }).click(); await page.screenshot({ path: path.join(evidence, 'adaptive-evaluations.png'), fullPage: true });
 });
 test('8N graphical baseline and alternative plant expose opposite causal experiments', async ({ page }) => {
   for (const file of ['decision-adaptive-prospect-baseline', 'decision-adaptive-prospect-alternative-plant']) {
@@ -67,5 +67,5 @@ test('8N Schaefer executes the selected prospective at t=5 using the t=4 biomass
   const r = await execute(page, 'schaefer'); expect(chosen(r)).toEqual([2, 2, 1]);
   expect(r.modelEvents.find((e: any) => e.component === 'M1NMAE' && e.port === 0).time).toBe(4);
   expect(r.modelEvents.filter((e: any) => e.component === 'plant/effort' && e.port === 0).at(-1).value[0]).toBe(150);
-  await page.getByRole('tab', { name: 'Évaluations natives', exact: true }).click(); await page.screenshot({ path: path.join(evidence, 'schaefer-adaptive.png'), fullPage: true });
+  await page.getByRole('tab', { name: 'Évaluations', exact: true }).click(); await page.screenshot({ path: path.join(evidence, 'schaefer-adaptive.png'), fullPage: true });
 });

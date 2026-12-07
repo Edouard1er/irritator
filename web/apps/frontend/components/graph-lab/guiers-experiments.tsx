@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { experimentApi, experimentMediaType, type Annotation, type CatalogExecution, type CatalogItem, type ExperimentComparison,
   type ExperimentEntry, type ExperimentMetadata, type ScenarioInput, type WorkshopSession } from '../../../../packages/contracts/guiers-experiments';
-import { errorText, requestApiJson } from '@/lib/api/client';
+import { displayDiagnostic, errorText, requestApiJson } from '@/lib/api/client';
 import { experiments, libraryUrl, workshopSessionKey, type RunDetail } from '@/lib/api/guiers-experiments';
 import { GuiersExperimentReader } from './guiers-experiment-reader';
 import styles from './guiers-experiments.module.css';
@@ -246,9 +246,9 @@ export function GuiersExperiments({ initialRun }: { initialRun: string }) {
       <h2 ref={detail} tabIndex={-1}>{run.metadata.title}</h2>
       <p><strong>{run.manifest.status === 'completed' ? 'Résultat archivé' : 'Exécution enregistrée'}</strong> ·
         {' '}{statusNames[run.manifest.status]} · {qualificationNames[run.manifest.qualification]} · {date(run.manifest.createdAt)}</p>
-      {run.phase && <p role="status">Nouvelle exécution native · {run.phase === 'persisting' ? 'écriture et finalisation' : 'calcul et validation'}</p>}
-      {run.manifest.diagnostic && <p role="alert">{run.manifest.diagnostic.code} · {run.manifest.diagnostic.message}</p>}
-      {run.manifest.replay && <p>Rejeu · octets natifs {run.manifest.replay.binaryEqual ? 'identiques' : 'différents'} ·
+      {run.phase && <p role="status">Nouvelle exécution · {run.phase === 'persisting' ? 'écriture et finalisation' : 'calcul et validation'}</p>}
+      {run.manifest.diagnostic && <p role="alert">{run.manifest.diagnostic.code} · {displayDiagnostic(run.manifest.diagnostic.message)}</p>}
+      {run.manifest.replay && <p>Rejeu · octets du résultat {run.manifest.replay.binaryEqual ? 'identiques' : 'différents'} ·
         {' '}observations {run.manifest.replay.scientificEqual ? 'identiques' : 'différentes'}</p>}
       <div className={styles.toolbar}>
         {currentRun ? <button onClick={() => void action(() => experiments(`/runs/${runId}/cancel`, {}), 'Demande d’annulation envoyée.')}>Annuler l’exécution</button> : <>
@@ -260,7 +260,7 @@ export function GuiersExperiments({ initialRun }: { initialRun: string }) {
           {(['exact', 'current'] as const).map(mode => <button key={mode} disabled={busy} onClick={() => void action(async () => {
             const entry = await experiments<ExperimentEntry>(`/runs/${runId}/replay`, { mode });
             await refresh(); await openRun(entry.manifest.id);
-          }, 'Nouvelle exécution native lancée.')}>{mode === 'exact' ? 'Rejouer à l’identique' : 'Rejouer avec la version courante'}</button>)}
+          }, 'Nouvelle exécution lancée.')}>{mode === 'exact' ? 'Rejouer à l’identique' : 'Rejouer avec la version courante'}</button>)}
           <button disabled={busy} onClick={() => void action(async () => {
             const row = await experiments<{ id: string }>(`/scenarios/${run.manifest.scenarioId}/duplicate`, {});
             await refresh(); await openScenario(row.id);
@@ -309,7 +309,7 @@ export function GuiersExperiments({ initialRun }: { initialRun: string }) {
           <button type="button" disabled={busy} onClick={() => void action(async () => {
             const row = await experiments<ExperimentEntry>('/runs', { scenarioId: scenario.id, sessionId: activeSession || undefined });
             await refresh(); await openRun(row.manifest.id);
-          }, 'Nouvelle exécution native lancée.')}>Exécuter le scénario enregistré</button>
+          }, 'Nouvelle exécution lancée.')}>Exécuter le scénario enregistré</button>
           <button type="button" disabled={busy} onClick={() => void action(async () => {
             const row = await experiments<{ id: string }>(`/scenarios/${scenario.id}/duplicate`, {});
             await refresh(); await openScenario(row.id);
@@ -326,7 +326,7 @@ export function GuiersExperiments({ initialRun }: { initialRun: string }) {
         {' '}{slot.executionId ? (statusNames[comparison.executions.find(row => row.id === slot.executionId)?.status as keyof typeof statusNames] ?? 'En attente') : 'Non exécutée'}
       </li>)}</ul>}
       <div className={styles.list}><table><thead><tr><th>Expérience</th><th>Pression résiduelle</th><th>Effort effectif (km·h)</th><th>Biomasse (kg)</th>
-        <th>Captures (kg)</th><th>Charge native</th></tr></thead><tbody>{comparison.executions.map(row => <tr key={row.id}>
+        <th>Captures (kg)</th><th>Entrée du moteur</th></tr></thead><tbody>{comparison.executions.map(row => <tr key={row.id}>
         <th scope="row"><button onClick={() => void action(() => openRun(row.id))}>{row.title}</button></th>
         <td>{row.summary.pressure?.coefficient === undefined ? '—' : row.summary.pressure.coefficient === null ? 'Sans réserve' : row.summary.pressure.coefficient * 100 + ' %'}</td>
         <td>{quantity(row.summary.effectiveKmHours)}</td><td>{quantity(row.summary.biomassKg)}</td><td>{quantity(row.summary.catchesKg)}</td>

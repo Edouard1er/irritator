@@ -1,5 +1,6 @@
 'use client';
 
+import { displayDiagnostic } from '@/lib/api/client';
 import { useMemo, useState, type FormEvent } from 'react';
 import { evaluateEconomy, type EconomicEvaluation, type EconomicTrace } from '../../../../packages/contracts/guiers-economy';
 import { economicMassBalance } from '../../../../packages/contracts/guiers-economy-trace';
@@ -59,7 +60,7 @@ function EconomicAssumptions({ parameters, setParameters, scientific }: {
       if (sales !== parameters.sales.value) next.sales = { ...convention, value: sales };
     }
     try { setParameters(validateEconomicParameters(next)); setError(undefined); }
-    catch (cause) { setError((cause as Error).message); }
+    catch (cause) { setError(displayDiagnostic((cause as Error).message)); }
   }
   return <details className={styles.coupledScience}>
     <summary data-testid="guiers-economy-parameters">Modifier les prix, l’argent disponible et les dépenses</summary>
@@ -91,7 +92,7 @@ function EconomicAssumptions({ parameters, setParameters, scientific }: {
           if (file.size > 1024 * 1024) throw new Error('Le fichier de paramètres dépasse 1 Mio.');
           setParameters(validateEconomicParameters(JSON.parse(await file.text())));
           setError(undefined);
-        } catch (cause) { setError((cause as Error).message); }
+        } catch (cause) { setError(displayDiagnostic((cause as Error).message)); }
       }} /></label>
       {parameters !== workshopEconomy && <button type="button" onClick={() => { setParameters(workshopEconomy); setError(undefined); }}>
         Reprendre les hypothèses illustratives</button>}
@@ -196,7 +197,7 @@ function EconomicScience({ scenario, result, current, seek }: {
       {' · '}{result.physical.status === 'strict' ? 'qualification physique stricte' :
         result.physical.status === 'ecological' ? 'qualification physique écologique' : result.physical.status}</p>
     <p>Empreinte de la trace physique <code className={economy.hash}>{result.physical.sha256}</code></p>
-    <p>Les dates de départ, d’arrivée et de récupération viennent des émissions natives. Le débarquement utilise le retour
+    <p>Les dates de départ, d’arrivée et de récupération viennent des émissions du moteur. Le débarquement utilise le retour
       à la base. Les coûts sont payés en fin de segment et la vente est encaissée à sa date. Les écritures sont reconstruites.
       Les fixtures ECO0 à ECO15 vérifient l’exactitude des comptes, la conservation et l’ordre à date commune.</p>
     {!current.fleet.resultKnown && <p>Renseignez tous les postes pour calculer le résultat économique complet.</p>}
@@ -221,7 +222,7 @@ function EconomicScience({ scenario, result, current, seek }: {
       <div className={economy.scroll}><table><thead><tr><th>Date</th><th>Compte</th><th>Écriture</th><th>Quantité</th><th>Montant</th>
         <th>À bord avant → après</th><th>À terre avant → après</th><th>Événement source</th></tr></thead>
         <tbody>{result.transactions.slice(index * 50, (index + 1) * 50).map(row => <tr key={row.id}>
-          <td><button type="button" title={`${row.dateSource} · J${row.day}`} onClick={() => seek(row.day)}>{value(row.day, 'j')}</button></td>
+          <td><button type="button" title={`${row.dateSource === 'native' ? 'Date du moteur' : 'Date d’évaluation'} · J${row.day}`} onClick={() => seek(row.day)}>{value(row.day, 'j')}</button></td>
           <td>{row.accountId}</td><td>{kinds[row.type]}</td><td>{value(row.quantityKnown === false ? null : row.quantity, row.unit)}</td><td>{value(row.amount)}</td>
           <td>{value(row.before.aboardKg, 'kg')} → {value(row.after.aboardKg, 'kg')}</td>
           <td>{value(row.before.ashoreKg, 'kg')} → {value(row.after.ashoreKg, 'kg')}</td><td>{row.sourceId}</td>
@@ -240,7 +241,7 @@ export function GuiersEconomy({ scenarios, selected, day, scientific, parameters
 }) {
   const evaluations = useMemo(() => {
     try { return { results: scenarios.map(scenario => ({ ...scenario, result: evaluateEconomy(scenario.trace, parameters) })) }; }
-    catch (cause) { return { error: (cause as Error).message }; }
+    catch (cause) { return { error: displayDiagnostic((cause as Error).message) }; }
   }, [scenarios, parameters]);
   const scenario = evaluations.results?.find(row => row.trace.physical.id === selected);
   const current = useMemo(() => scenario && (day === scenario.result.horizon ? scenario.result :

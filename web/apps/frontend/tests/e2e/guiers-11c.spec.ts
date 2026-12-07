@@ -27,7 +27,7 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [2560, 1440]] as const
     await panel.getByLabel('Pêcherie', { exact: true }).check();
     await panel.getByLabel('Programme de pêche').selectOption('S0');
     await panel.getByRole('button', { name: 'Simuler l’écologie' }).click();
-    const playback = panel.getByRole('region', { name: 'Lecture écologique native' });
+    const playback = panel.getByRole('region', { name: 'Lecture écologique' });
     await expect(playback).toBeVisible();
     await playback.press('End');
     await expect(playback.getByLabel('Temps simulé')).toHaveValue('7');
@@ -76,7 +76,7 @@ test('11C · profils, unités, graine, sélection manuelle et maintien du résul
   await panel.getByRole('button', { name: 'Valider les poids et répartir la biomasse' }).click();
   await page.screenshot({ path: info.outputPath('11c-etat-initial-manuel.png'), fullPage: true });
   await panel.getByRole('button', { name: 'Simuler l’écologie' }).click();
-  const playback = panel.getByRole('region', { name: 'Lecture écologique native' });
+  const playback = panel.getByRole('region', { name: 'Lecture écologique' });
   await expect(playback).toBeVisible();
   await panel.getByLabel('Profil écologique').selectOption('viablab');
   await expect(panel.getByLabel('Biomasse initiale totale')).toHaveValue('');

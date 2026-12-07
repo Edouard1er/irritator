@@ -35,7 +35,7 @@ async function run(page: Page, variant: string, allowCollectiveTimeout = false) 
     return false;
   }
   expect(completed.ok(), JSON.stringify(result.error)).toBeTruthy();
-  await expect(page.getByText(/Simulation native en direct/)).toBeVisible();
+  await expect(page.getByText(/Simulation en direct/)).toBeVisible();
   await expect(page.locator('[data-choice]')).toHaveCount(result.choice?.decisions.filter(
     (row: { accountId: string }) => row.accountId === 'compte/P001',
   ).length ?? 0);

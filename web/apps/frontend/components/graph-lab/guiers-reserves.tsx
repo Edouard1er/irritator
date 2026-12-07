@@ -280,7 +280,7 @@ export function GuiersReserveReadings({ editor, view, reference, day, cell, resu
         {chosen.description && <p>{chosen.description}</p>}
         <p>{chosen.provenance} · {chosen.status === 'experimental' ? 'Expérimental' : 'Source institutionnelle déclarée'}</p>
       </details>
-      {science && <details open><summary>Bilan natif de la réserve</summary>
+      {science && <details open><summary>Bilan de la réserve</summary>
         <p>Zone suivie depuis le début de la simulation. Efforts comptés pendant la fermeture.</p>
         <dl>{([
           ['Biomasse', science.biomassKg, 'kg'], ['Production nette', science.productionKg, 'kg'],

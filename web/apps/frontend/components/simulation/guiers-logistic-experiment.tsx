@@ -352,7 +352,7 @@ function ExperimentRun({ active, domain, parameters, setParameters }: {
       if (data.identity !== identity || data.parameters.days !== inputs.days || data.cells.length !== grid.cells.length ||
         data.cells.some((series, i) => series.id !== grid.cells[i]!.id || series.samples.length !== inputs.days + 1 ||
           series.samples.some((sample, day) => sample.time !== day)))
-        throw new Error('Les observations natives ne correspondent pas au maillage actif.');
+        throw new Error('Les observations ne correspondent pas au maillage actif.');
       const run = aggregate(data);
       setResult(value => target === 'current' ? { current: run } : { current: value.current, comparison: run });
       if (target === 'current') setDay(inputs.days);
@@ -392,10 +392,10 @@ function ExperimentRun({ active, domain, parameters, setParameters }: {
       {preview.error && <p className={styles.notice} role="alert">{preview.error}</p>}
       <div className={styles.actions}>
         <button className="primary" disabled={!preview.cells || !!result.running} onClick={() => void simulate('current')}>
-          <Play size={16} aria-hidden="true" /> Lancer la simulation native
+          <Play size={16} aria-hidden="true" /> Lancer la simulation
         </button>
         {(current || result.running) && <button onClick={reset}>Réinitialiser la simulation</button>}
-        <span role="status">{result.running ? 'Calcul natif en cours…' : current ? 'Simulation native terminée' : 'Distribution initiale'}</span>
+        <span role="status">{result.running ? 'Calcul en cours…' : current ? 'Simulation terminée' : 'Distribution initiale'}</span>
       </div>
       {result.error && <p className={styles.notice} role="alert">{result.error}{current && ' Le dernier résultat valide reste affiché.'}</p>}
       {stale && <p role="status">Résultat précédent sur {horizon} jours. Relancez la simulation pour appliquer la configuration modifiée.</p>}
@@ -489,7 +489,7 @@ function ExperimentRun({ active, domain, parameters, setParameters }: {
             </button>}
         </div>}
         <details className={styles.provenance}>
-          <summary>Modèle natif DEVS/QSS3</summary>
+          <summary>Modèle DEVS/QSS3</summary>
           <p>{grid.cells.length} populations autonomes · Irritator {catalog.engineVersion} · observation quotidienne.
             {' '}dB/dt = rB(1 − B/K), avec K = capacité surfacique × surface en eau. Frontière fermée.</p>
           <button disabled={!preview.cells} onClick={exportModel}>Exporter les lots DEVS</button>

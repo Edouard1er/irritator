@@ -31,7 +31,7 @@ async function execute(page: Page, name: string) {
   const response = await waiting, result = await response.json();
   expect(response.ok(), JSON.stringify(result)).toBe(true); expect(result.schemaVersion).toBe(2); expect(result.status).toBe('completed');
   await mkdir(evidence, { recursive: true }); await writeFile(path.join(evidence, `${name}.json`), JSON.stringify({ request: response.request().postDataJSON(), result }, null, 2));
-  await expect(page.getByRole('tab', { name: 'Décisions natives', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Décisions', exact: true })).toHaveAttribute('aria-selected', 'true');
   return result;
 }
 async function affineEvents(page: Page, result: { resultEvents: { time: number; value: number[] }[]; wrappers: { scenarioCount: number }[] }) {
@@ -56,7 +56,7 @@ test('importe graphiquement l’affine v3, inspecte ses ports et exécute le vra
   await expect(page.getByTestId('node-X')).toBeAttached(); await page.getByRole('button', { name: 'Modèle principal', exact: true }).click();
   await affineEvents(page, await execute(page, 'affine-imported'));
   await page.getByRole('tab', { name: 'Trajectoires', exact: true }).click(); await expect(page.locator('.js-plotly-plot .scatterlayer .trace')).toHaveCount(3);
-  await page.getByRole('tab', { name: 'Décisions natives', exact: true }).click();
+  await page.getByRole('tab', { name: 'Décisions', exact: true }).click();
   await page.screenshot({ path: path.join(evidence, 'affine-imported.png'), fullPage: true });
   expect(errors).toEqual([]);
 });

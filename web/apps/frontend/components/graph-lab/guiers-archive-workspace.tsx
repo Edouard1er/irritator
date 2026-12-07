@@ -307,7 +307,7 @@ function ArchiveView({ archives, selected, select, scientific, reference, links,
           {showFlux && <p className={archive.date}>Les flèches indiquent le sens des flux · échelle fixe jusqu’à
             {' '}<GuiersValue value={fluxMaximum} unit="kg/j" />.</p>}
           {showRoutes && activity && <p className={archive.date}>
-            Les positions entre deux étapes de navigation sont interpolées à partir des trajets et dates natifs.
+            Les positions entre deux étapes de navigation sont interpolées à partir des trajets et des dates calculés.
           </p>}
         </section>
         <aside className={`${graph.panel} ${archive.inspection}`} aria-label="Inspection de la carte">

@@ -323,12 +323,12 @@ function CampaignResults({ run, preview }: { run: CampaignRun; preview: Campaign
     sum + (segment.toM - segment.fromM) * Math.min(1, Math.max(0, (day - segment.fromDay) / (segment.toDay - segment.fromDay))), 0) / 1000;
   const active = activity.boats.filter(boat => boat.trips.some(trip => trip.startDay <= day && trip.finishDay > day)
     || netsByBoat.get(boat.id)?.some(net => netAt(net, day, net.declaredLengthKm).active)).length;
-  return <section aria-label="Résultats natifs de la campagne">
-    <h3>Résultats natifs de la campagne</h3>
+  return <section aria-label="Résultats de la campagne">
+    <h3>Résultats de la campagne</h3>
     <p>{routeLabels[run.mode]} · moteur Irritator<br /><small className={styles.hash}>SHA-256 du moteur {run.runnerSha256}</small></p>
     <label>Jour de lecture de la campagne <input type="range" min={0} max={activity.endDay} step="any" value={day}
       onChange={event => setDay(Number(event.currentTarget.value))} /> {dateAt(preview.document.configuration.epoch, day)}</label>
-    {ecology && <p>Stocks et captures à la dernière observation native disponible, jour {displayNumber.format(ecology.series.dates[frame]!)}.</p>}
+    {ecology && <p>Stocks et captures à la dernière observation disponible, jour {displayNumber.format(ecology.series.dates[frame]!)}.</p>}
     <Metrics entries={[
       ['Biomasse libre', display(mass?.[0], 'kg')], ['Production nette cumulée', display(production, 'kg')],
       ['Poissons dans les filets', display(recovery?.[0], 'kg')], ['Poissons récupérés', display(recovery?.[1], 'kg')],
@@ -387,7 +387,7 @@ function CampaignCalendar({ preview, run, boat }: { preview: CampaignPreview; ru
   </div><div className={styles.table} tabIndex={0} aria-label="Calendrier des activités"><table>
     <caption>Calendrier {boat || 'de la flotte'}</caption>
     <thead><tr><th>Pirogue</th><th>Cycle</th><th>Équipement / instance</th><th>Destination</th><th>Opération</th>
-      <th>Itinéraire</th><th>Demande</th><th>Départ planifié</th><th>Opération planifiée</th><th>Fin du trajet</th>{run && <th>Opération native</th>}</tr></thead>
+      <th>Itinéraire</th><th>Demande</th><th>Départ planifié</th><th>Opération planifiée</th><th>Fin du trajet</th>{run && <th>Opération exécutée</th>}</tr></thead>
     <tbody>{rows.slice(current * pageSize, (current + 1) * pageSize).map(({ row, operation, index }) => {
       const requested = row.requestedDeparture;
       const day = observed.get(operation.tripId);
@@ -512,7 +512,7 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
       if (action === 'run' && preview) {
         const result = response as CampaignRun;
         if (result.mode !== preview.target.mode || result.nativeSha256 !== preview.native.sha256 ||
-            result.campaignSha256 !== preview.document.sha256) throw new Error('La réponse native ne correspond pas à l’aperçu validé.');
+            result.campaignSha256 !== preview.document.sha256) throw new Error('La réponse ne correspond pas à l’aperçu validé.');
         onResult(result, preview);
         setObserved({ run: result, preview });
       }
@@ -598,7 +598,7 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
     <summary>Campagne de pêche personnalisée</summary>
     {!assets || !configuration ? <p>Chargement du catalogue qualifié…</p> : <>
       <p><strong>{routeLabels[target.mode]}</strong> · {target.mode === 'ecology' ? `0,1 à ${ecologyHorizon} jours` : `jusqu’à ${campaignHorizon} jours`} ·
-        mesures natives.</p>
+        mesures de la simulation.</p>
       {scopeInvalid && <p>Pour valider une campagne écologique, activez la pêcherie, choisissez un profil exécutable et un horizon de 0,1 à {ecologyHorizon} jours.</p>}
       {target.mode === 'ecology' && configuration.endDay > 7 && !scopeInvalid &&
         <p>Horizon exploratoire au-delà du domaine interactif historique de 7 jours.</p>}
@@ -661,7 +661,7 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
         <button type="button" disabled={busy || scopeInvalid || Boolean(reserves.draft) || ports.placing}
           onClick={() => void send('preview', { configuration, target })}>Valider et afficher l’aperçu</button>
         <button type="button" disabled={busy || !preview || Boolean(reserves.draft) || ports.placing}
-          onClick={() => void send('run', { token: preview!.token })}>Lancer la campagne native</button>
+          onClick={() => void send('run', { token: preview!.token })}>Lancer la campagne</button>
         <button type="button" disabled={busy} onClick={() => void saveDraft()}>Sauvegarder le brouillon</button>
         <button type="button" disabled={busy || !preview || scopeInvalid || Boolean(reserves.draft) || ports.placing}
           onClick={() => void send('archive', { token: preview!.token })}>Exécuter et archiver</button>
@@ -672,10 +672,10 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
           if (archiveJob) void experiments(`/runs/${archiveJob}/cancel`, {}).catch(failure => setError(errorText(failure)));
         }}>Annuler la requête de campagne</button>}
         <button type="button" disabled={busy} onClick={() => void send('export', configuration)}>Exporter la configuration</button>
-        <button type="button" disabled={!preview} onClick={() => preview && save(`${configuration.id}.${target.mode}.natif.json`, {
+        <button type="button" disabled={!preview} onClick={() => preview && save(`${configuration.id}.${target.mode}.programme.json`, {
           format: 'guiers-campaign-native', schemaVersion: 1, campaignSha256: preview.document.sha256, target: preview.target,
           program: preview.program, assignments: preview.assignments, assignmentAlgorithm: preview.assignmentAlgorithm, ...preview.native,
-        })}>Exporter le programme natif</button>
+        })}>Exporter le programme</button>
         <label>Importer une campagne<input type="file" accept=".json,application/json" disabled={busy} onChange={event => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = '';
@@ -703,12 +703,12 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
           onClick={() => void comparePressure(true)}>Comparer et archiver les variantes</button>}
         <Metrics entries={[
           ['Pêcheurs', preview.resources.actors], ['Pirogues enregistrées', preview.resources.boats], ['Pirogues actives', preview.resources.activeBoats],
-          ['Filets physiques', preview.resources.equipment], ['Instances natives', preview.resources.nets], ['Cycles', preview.resources.cycles],
+          ['Filets physiques', preview.resources.equipment], ['Instances de filet', preview.resources.nets], ['Cycles', preview.resources.cycles],
           ['Poses', preview.resources.deploy], ['Relèves', preview.resources.haul], ['Retraits', preview.resources.remove], ['Trajets', preview.resources.trips],
           ['Horizon', `${preview.program.endDay} j`], ['Effort prévu', `${displayNumber.format(preview.resources.plannedEffortKmHours)} km·h`],
           ['Étapes nautiques', preview.resources.stages], ['Contributions spatiales', preview.resources.contributions],
-          ['Modèles natifs estimés', preview.resources.estimatedNativeModels],
-          ['Configuration native', `${displayNumber.format(preview.resources.nativeBytes / 1024)} Kio`],
+          ['Modèles estimés', preview.resources.estimatedNativeModels],
+          ['Configuration', `${displayNumber.format(preview.resources.nativeBytes / 1024)} Kio`],
         ]} />
         <p>Répartition des cycles · {[...new Set(preview.assignments.map(item => item.geometryId))].sort().map(id =>
           `${id} (${preview.assignments.filter(item => item.geometryId === id).length})`).join(' · ') || 'flotte au repos'}</p>
@@ -718,14 +718,14 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
         <CampaignMap preview={preview} assets={assets} reference={reference} sig={sig} ports={ports} reserves={reserves}
           boat={calendarFilter ? selected?.id ?? '' : ''} />
         <details><summary>Empreintes et ressources</summary>
-          <p className={styles.hash}>Campagne SHA-256 {preview.document.sha256}<br />Programme natif SHA-256 {preview.native.sha256}</p>
+          <p className={styles.hash}>Campagne SHA-256 {preview.document.sha256}<br />Programme de calcul SHA-256 {preview.native.sha256}</p>
           <p>Algorithme {preview.assignmentAlgorithm} · {displayNumber.format(preview.resources.estimatedObservationValues)} valeurs estimées sur {preview.resources.plannedObservationDates} dates distinctes.
             {' '}Majoration sans dédupliquer les dates {' '}{preview.resources.maximumObservationDates} dates.</p>
           {budgets && <p>Budget de collecte {displayNumber.format(budgets.execution.observationValues)} valeurs · délai moteur {budgets.execution.timeoutMs / 1000} s.</p>}
         </details>
       </section>}
-      {comparison && <section aria-label="Comparaison native des pressions de pêche">
-        <h3>Comparaison native des pressions de pêche</h3>
+      {comparison && <section aria-label="Comparaison des pressions de pêche">
+        <h3>Comparaison des pressions de pêche</h3>
         <p>Indicateurs à la fin du même programme nominal et du même horizon{comparison.campaignSha256 !== preview?.document.sha256 ||
           comparison.nativeSha256 !== preview?.native.sha256 ? ' · aperçu précédent' : ''}.</p>
         <div className={styles.table} tabIndex={0}><table><thead><tr><th>Variante</th><th>Biomasse (kg)</th><th>Production (kg)</th>

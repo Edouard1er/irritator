@@ -104,13 +104,13 @@ function orderById(rows: unknown, expected: readonly { id: string }[], label: st
   for (const row of rows) {
     const entry = record(row);
     if (typeof entry.id !== 'string') throw new Error(`Identifiant invalide · ${label}.`);
-    if (byId.has(entry.id)) throw new Error(`Identifiant natif en double · ${entry.id}.`);
+    if (byId.has(entry.id)) throw new Error(`Identifiant en double · ${entry.id}.`);
     byId.set(entry.id, entry);
   }
-  if (byId.size > expected.length) throw new Error(`${label} inattendu dans le modèle natif.`);
+  if (byId.size > expected.length) throw new Error(`${label} inattendu dans le modèle.`);
   return expected.map(({ id }) => {
     const row = byId.get(id);
-    if (!row) throw new Error(`Identifiant natif manquant · ${id}.`);
+    if (!row) throw new Error(`Identifiant manquant · ${id}.`);
     return row;
   });
 }
@@ -120,7 +120,7 @@ export function indexGuiersRun(reference: GuiersReference, input: unknown, step:
   const requested = guiersRequest(reference, step, links !== undefined, endDay);
   const raw = record(input);
   if (raw.observationProvenance === undefined) {
-    throw new Error('Observations natives Spatial absentes. Activez IRRITATOR_SPATIAL_NATIVE_OBSERVATION=1 côté serveur.');
+    throw new Error('Observations du profil Spatial absentes. Activez IRRITATOR_SPATIAL_NATIVE_OBSERVATION=1 côté serveur.');
   }
   const configuration = record(raw.configuration);
   const { frameCount } = graphBudget(requested);

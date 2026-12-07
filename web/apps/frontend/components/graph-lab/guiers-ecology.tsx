@@ -187,7 +187,7 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
       if (next.kind !== 'guiers-ecology' || next.schemaVersion !== 1 || next.initialState.sha256 !== expected ||
           next.series.dates.at(-1) !== endDay || next.cells.length !== reference.cells.length ||
           next.series.productionTotalKg.length !== next.series.dates.length)
-        throw new Error('Résultat natif incompatible avec l’état initial ou la grille demandée.');
+        throw new Error('Résultat incompatible avec l’état initial ou la grille demandée.');
       setResult(next);
       setCalculated(current);
       setShowInitial(false);
@@ -226,7 +226,7 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
       <code>{fingerprint?.state === stateKey ? fingerprint?.sha : 'Empreinte en préparation'}</code>
     </details>
   </>;
-  const frameBalance: ReactNode = result && <dl className={styles.coupledIndicators} aria-label="Bilan écologique natif">
+  const frameBalance: ReactNode = result && <dl className={styles.coupledIndicators} aria-label="Bilan écologique">
     <Measure title="Biomasse initiale" value={result.initialState.initialKg} unit="kg" />
     <Measure title="Biomasse libre" value={result.series.mass[frame * 3]!} unit="kg" />
     <Measure title="Poissons dans les filets" value={result.recovery?.series.mass[frame * 3] ?? 0} unit="kg" />
@@ -313,7 +313,7 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
             onChange={event => setPreset(event.currentTarget.value as FishingPreset)}>
             {Object.entries(fishingPresets).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select></label>
-          <small>{mechanisms.fishing ? 'Transfert natif à la relève et au retrait. À β = 0, le programme se déroule sans capture.' :
+          <small>{mechanisms.fishing ? 'Transfert à la relève et au retrait. À β = 0, le programme se déroule sans capture.' :
             'Pêcherie inactive · aucun déplacement ni filet.'}</small>
         </fieldset>
         <fieldset><legend>Paramètres temporels</legend>
@@ -344,13 +344,13 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
     {endDay > 7 && !outOfRange && <p>Horizon exploratoire au-delà de 7 jours. Le banc sur H couvre des témoins jusqu’à 30 jours.</p>}
     {(error ?? fishing.error) && <p role="alert">{error ?? fishing.error}{result && ' Le dernier résultat valide reste disponible.'}</p>}
     {conflict && <GuiersReserveConflict conflict={conflict} />}
-    {loading && <p role="status">Simulation écologique native en cours…</p>}
+    {loading && <p role="status">Simulation écologique en cours…</p>}
     {result && calculated !== current && <p role="status">Configuration modifiée. Le dernier résultat valide utilise les paramètres du calcul précédent.</p>}
     <SpatialFullscreen exclusive active label="Carte écologique"
       className={`${styles.fullMap} ${styles.coupledMap}${presentation ? ` ${styles.ecologyProjection}` : ''}`}
       toolbarClassName={styles.fullscreenToolbar}>
       {!preview && result && timeline && <>
-        <PlaybackControls label="Lecture écologique native" className={styles.coupledPlayback}
+        <PlaybackControls label="Lecture écologique" className={styles.coupledPlayback}
           clock={clock} end={result.activity.endDay} dates={timeline.dates} speed={speed} nominal={1}
           onSpeed={setSpeed} minutesPerUnit={288}>
           <label className={styles.timeReadout}>Temps simulé
@@ -359,7 +359,7 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
               onChange={event => clock.seek(Number(event.currentTarget.value))} />
           </label>
           <div className={styles.timeSources}>
-            <span>Observation native · {guiersDateLabel(date!, result.series.dates.slice(Math.max(0, frame - 1), frame + 2))}</span>
+            <span>Observation · {guiersDateLabel(date!, result.series.dates.slice(Math.max(0, frame - 1), frame + 2))}</span>
             <span>{[...(timeline.events.get(clock.day) ?? [])].join(' · ')}</span>
             <strong>{Object.entries(mechanismLabels).map(([key, label]) => `${label} ${resultParameters![key as keyof typeof mechanismLabels] ? '✓' : 'inactive'}`).join(' · ')}</strong>
           </div>
@@ -368,9 +368,9 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
       <div className={styles.layout}>
         <section className={styles.mapCard} aria-label="Restitution cartographique écologique">
           <div className={styles.mapTools}>
-            <strong>{preview ? 'Aperçu de l’état initial préparé' : 'Simulation Irritator · observations natives'}</strong>
+            <strong>{preview ? 'Aperçu de l’état initial préparé' : 'Simulation Irritator · observations du moteur'}</strong>
             {result && <button type="button" disabled={Boolean(editing)} onClick={() => { clock.pause(); setShowInitial(!showInitial); }}>
-              {preview ? 'Afficher le dernier résultat natif' : 'Aperçu de l’état initial'}</button>}
+              {preview ? 'Afficher le dernier résultat' : 'Aperçu de l’état initial'}</button>}
             <label>Variable affichée <select value={metric} onChange={event => setMetric(event.currentTarget.value as GuiersVariable)}>
               <option value="density">Densité</option><option value="biomass">Biomasse</option>
             </select></label>
@@ -455,7 +455,7 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports,
         </aside>
       </div>
     </SpatialFullscreen>
-    {result && <details className={styles.coupledScience}><summary>Provenance du dernier calcul natif</summary>
+    {result && <details className={styles.coupledScience}><summary>Provenance du dernier calcul</summary>
       <p>{ecologyProfiles[result.configuration.ecology.profile]} · quantum <GuiersValue value={result.parameters.quantumDensityKgKm2} unit="kg/km²" />
         {' '}· {result.diagnostics.physicalSteps} pas physiques · {result.diagnostics.transitions} transitions.</p>
       <p>Production intégrée à partir des messages de réaction QSS3. Empreinte initiale <code>{result.initialState.sha256}</code></p>
