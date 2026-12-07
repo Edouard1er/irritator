@@ -86,7 +86,7 @@ export function validateLineage(value: unknown) {
   }
 }
 
-type Collection = 'sessions' | 'scenarios' | 'runs' | 'comparisons' | 'metadata' | 'interactive';
+type Collection = 'sessions' | 'scenarios' | 'runs' | 'comparisons' | 'metadata' | 'interactive' | 'snapshots';
 interface PackageHeader extends ExperimentEntry { metadata: ExperimentMetadata }
 
 export class ExperimentStore {
@@ -102,7 +102,7 @@ export class ExperimentStore {
 
   private ensure() {
     if (this.initialized) return;
-    for (const folder of ['objects', 'sessions', 'scenarios', 'runs', 'comparisons', 'metadata', 'staging', 'interactive'])
+    for (const folder of ['objects', 'sessions', 'scenarios', 'runs', 'comparisons', 'metadata', 'staging', 'interactive', 'snapshots'])
       mkdirSync(join(this.directory, folder), { recursive: true });
     const path = join(this.directory, 'writer.lock');
     const owner = JSON.stringify({ pid: process.pid, token: randomUUID() });
@@ -224,7 +224,7 @@ export class ExperimentStore {
     return ref;
   }
 
-  bytes(ref: ObjectReference): Buffer {
+  bytes(ref: Pick<ObjectReference, 'sha256' | 'bytes'>): Buffer {
     let bytes: Buffer;
     try { bytes = readFileSync(this.objectPath(ref.sha256)); }
     catch (error) {
@@ -240,7 +240,7 @@ export class ExperimentStore {
     return JSON.parse(this.bytes(ref).toString('utf8')) as T;
   }
 
-  async verify(ref: ObjectReference) {
+  async verify(ref: Pick<ObjectReference, 'sha256' | 'bytes'>) {
     const hash = createHash('sha256');
     let size = 0;
     try {
@@ -253,6 +253,11 @@ export class ExperimentStore {
       throw error;
     }
     if (size !== ref.bytes || hash.digest('hex') !== ref.sha256) throw archiveError(`Objet altéré : ${ref.sha256}.`);
+  }
+
+  async checkedObjectPath(ref: Pick<ObjectReference, 'sha256' | 'bytes'>) {
+    await this.verify(ref);
+    return this.objectPath(ref.sha256);
   }
 
   saveRun(manifest: ExperimentManifest) {

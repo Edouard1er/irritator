@@ -8,9 +8,15 @@ export type InteractiveAction =
   | { kind: 'strict' | 'reopen'; cells: number[] }
   | { kind: 'suspendBoat' | 'resumeBoat'; boat: number }
   | { kind: 'repeatCycle'; net: number; startDay: number }
+  | { kind: 'moveCycle'; net: number; fromDay: number; startDay: number }
+  | { kind: 'extendCycle'; net: number; fromDay: number; extraDay: number }
+  | { kind: 'redistributeCycle'; net: number; fromDay: number; destinationNet: number }
+  | { kind: 'diffusionFactor' | 'catchability'; index: number; value: number }
   | { kind: 'growth' | 'capacity'; cell: number; value: number };
 export type InteractiveCommand =
   | { type: 'initialize'; parameters: { native: unknown; horizonDay: number; manualHorizon: boolean } }
+  | { type: 'restoreSnapshot'; parameters: { native: unknown; horizonDay: number; manualHorizon: boolean; path: string } }
+  | { type: 'saveSnapshot'; parameters: { path: string } }
   | { type: 'advanceUntil' | 'advanceNextEvent'; parameters: { day: number; maxBags: number } }
   | { type: 'validateIntervention' | 'applyIntervention'; parameters: { actions: InteractiveAction[] } }
   | { type: 'extendHorizon'; parameters: { day: number } }
@@ -32,11 +38,17 @@ export interface InteractiveFrame {
     version: 1;
     stateDensityKgKm2: number[];
     stateReconstructedFluxKgDay: number[];
+    stockQuantaKg?: number[];
+    stockDeadlinesDay?: (number | null)[];
+    minimumBiomassKg?: number;
+    minimumDensityKgKm2?: number;
   };
   mass: [biomassKg: number, catchKg: number, residualKg: number];
   productionKg?: [number];
   edgeIntegralsKg?: number[];
   effectiveKmHours: number;
+  nominalKmHours?: number;
+  avoidedKmHours?: number;
   netStockKg: number[];
   boatStockKg: number[];
   recovery: [retainedKg: number, recoveredKg: number, residualKg: number];
@@ -61,11 +73,14 @@ export interface InteractiveReply {
   reachedTarget: boolean;
   engineVersion: string;
   coreSha256: string;
+  numericalProfile?: 'guiers-qss3-11g-2';
   frame: InteractiveFrame;
   activeBoats: number;
   policy: [cell: number, coefficient: number, strict: boolean][];
   suspendedCycles: number[];
   additionalCycles: [net: number, startDay: number, finishDay: number][];
+  futureCycles?: [net: number, startDay: number, removeDay: number, finishDay: number, suspended: boolean][];
+  rateChanges?: [index: number, parameter: 'diffusionFactor' | 'catchability', value: number][];
   ecologicalChanges: [cell: number, parameter: 'capacity' | 'growth', value: number][];
   mobility: [day: number, trip: number, stage: number][];
   operations: [day: number, net: number, operation: number][];
@@ -93,7 +108,8 @@ export interface InteractiveIntervention {
   provenance: string;
   status: InteractiveReply['status'];
   diagnostic?: string;
-  previous: Pick<InteractiveReply, 'policy' | 'suspendedCycles' | 'additionalCycles' | 'ecologicalChanges'>;
+  previous: Pick<InteractiveReply, 'policy' | 'suspendedCycles' | 'additionalCycles' | 'ecologicalChanges' |
+    'futureCycles' | 'rateChanges'>;
   next: Pick<InteractiveReply, 'policy' | 'suspendedCycles' | 'additionalCycles' | 'ecologicalChanges'>;
   beforeSha256: string;
   afterSha256: string;
@@ -114,10 +130,12 @@ export interface InteractiveArchive {
   input: ObjectReference;
   nativeSha256: string;
   runnerSha256: string;
+  numericalProfile?: 'guiers-qss3-11g-2';
   entries: ObjectReference[];
   timeline: InteractiveHistory[];
   pending?: { type: InteractiveCommand['type']; sequence: number };
-  lineage?: ExperimentLineage & { branchSequence: number; commonPastSha256: string };
+  lineage?: (ExperimentLineage | { kind: 'native-snapshot'; executionId: string; branchDay: number; snapshotId: string;
+    mode: 'restore' | 'branch' | 'resume' }) & { branchSequence: number; commonPastSha256: string };
   diagnostic?: string;
 }
 export interface InteractiveHistory {
@@ -136,5 +154,29 @@ export interface InteractiveView {
   last?: InteractiveReply;
   history: InteractiveHistory[];
   configuration: { cellIds: string[]; boatIds: string[]; netIds: string[]; name: string; programEndDay: number;
+    shares?: { net: number; cell: number }[];
+    netBoatIndices?: number[];
     graphId: string; mode: CampaignTarget['mode'] };
+}
+
+export interface InteractiveSnapshot {
+  schemaVersion: 1;
+  id: string;
+  title: string;
+  createdAt: string;
+  sourceId: string;
+  sequence: number;
+  day: number;
+  runnerSha256: string;
+  coreSha256: string;
+  engineVersion: string;
+  numericalProfile: 'guiers-qss3-11g-2';
+  nativeSha256: string;
+  dumpVersion: 15;
+  externalFiles: [];
+  payload: { encoding: 'irtg-v1'; sha256: string; bytes: number };
+  input: ObjectReference;
+  entries: ObjectReference[];
+  commonPastSha256: string;
+  stateSha256: string;
 }

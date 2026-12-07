@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
+import { open, rm, stat } from 'node:fs/promises';
 import { ApiError } from '../../../../packages/contracts/index.js';
 import type { Annotation } from '../../../../packages/contracts/guiers-experiments.js';
 import type { InteractiveAction, InteractiveArchive, InteractiveCommand, InteractiveInput, InteractiveReply,
-  InteractiveStep, InteractiveView } from '../../../../packages/contracts/guiers-interactive.js';
+  InteractiveSnapshot, InteractiveStep, InteractiveView } from '../../../../packages/contracts/guiers-interactive.js';
 import type { Engine } from './engine.js';
 import { guiersBudget } from './guiers-budget.js';
 import { archiveError, ExperimentStore, metadata, record, sha256, uuid } from './guiers-experiment-store.js';
@@ -26,11 +27,23 @@ const fields = (data: Record<string, unknown>, keys: string[]) => {
 export function scientificHash({ sessionId: _session, commandId: _command, calculationMs: _ms, ...reply }: InteractiveReply) {
   return hash(reply);
 }
-const policy = ({ policy, suspendedCycles, additionalCycles, ecologicalChanges }: InteractiveReply) =>
-  ({ policy, suspendedCycles, additionalCycles, ecologicalChanges });
+const policy = ({ policy, suspendedCycles, additionalCycles, ecologicalChanges, futureCycles, rateChanges }: InteractiveReply) =>
+  ({ policy, suspendedCycles, additionalCycles, ecologicalChanges,
+    ...(futureCycles === undefined ? {} : { futureCycles }), ...(rateChanges === undefined ? {} : { rateChanges }) });
 const stateHash = (reply: InteractiveReply) => hash({
   simulatedDay: reply.simulatedDay, frame: reply.frame, ...policy(reply),
 });
+const snapshotStateHash = (reply: InteractiveReply) => hash({
+  state: stateHash(reply), lastNativeDay: reply.lastNativeDay, nextNativeDay: reply.nextNativeDay,
+  horizonDay: reply.horizonDay, openHorizon: reply.openHorizon, activeBoats: reply.activeBoats,
+});
+function checkSnapshotHeader(bytes: Buffer, size: number, core: string) {
+  if (bytes.length < 92 || bytes.toString('ascii', 0, 4) !== 'IRTG' ||
+      bytes.readUInt32LE(4) !== 1 || bytes.readUInt32LE(8) !== 15 ||
+      bytes.toString('ascii', 28, 92) !== core ||
+      bytes.readBigUInt64LE(12) + bytes.readBigUInt64LE(20) + 92n !== BigInt(size))
+    throw archiveError('En-tête de l’instantané natif incomplet ou incompatible.', 409);
+}
 
 interface Decision { annotation: Annotation; provenance: string }
 type LiveSession = {
@@ -47,11 +60,32 @@ export function readInteractiveActions(value: unknown): InteractiveAction[] {
   if (!Array.isArray(value) || !value.length) throw archiveError('Au moins une action est nécessaire.', 400);
   return value.map(raw => {
     const data = record(raw);
-    if (data.kind === 'repeatCycle') {
-      fields(data, ['kind', 'net', 'startDay']);
+    if (data.kind === 'redistributeCycle') {
+      fields(data, ['kind', 'net', 'fromDay', 'destinationNet']);
+      if (![data.net, data.destinationNet].every(item => Number.isSafeInteger(item) && Number(item) >= 0))
+        throw archiveError('Indice de filet invalide.', 400);
+      return { kind: data.kind, net: Number(data.net), destinationNet: Number(data.destinationNet),
+        fromDay: number(data.fromDay, 0, limitDay, 'Départ programmé') };
+    }
+    if (data.kind === 'repeatCycle' || data.kind === 'moveCycle' || data.kind === 'extendCycle') {
+      fields(data, data.kind === 'repeatCycle' ? ['kind', 'net', 'startDay'] :
+        ['kind', 'net', 'fromDay', data.kind === 'moveCycle' ? 'startDay' : 'extraDay']);
       if (!Number.isSafeInteger(data.net) || Number(data.net) < 0)
         throw archiveError('Indice de filet invalide.', 400);
-      return { kind: data.kind, net: Number(data.net), startDay: number(data.startDay, 0, limitDay, 'Départ') };
+      const net = Number(data.net);
+      if (data.kind === 'repeatCycle')
+        return { kind: data.kind, net, startDay: number(data.startDay, 0, limitDay, 'Départ') };
+      const fromDay = number(data.fromDay, 0, limitDay, 'Départ programmé');
+      return data.kind === 'moveCycle'
+        ? { kind: data.kind, net, fromDay, startDay: number(data.startDay, 0, limitDay, 'Nouveau départ') }
+        : { kind: data.kind, net, fromDay, extraDay: number(data.extraDay, 0, limitDay, 'Prolongation') };
+    }
+    if (data.kind === 'diffusionFactor' || data.kind === 'catchability') {
+      fields(data, ['kind', 'index', 'value']);
+      if (!Number.isSafeInteger(data.index) || Number(data.index) < 0)
+        throw archiveError('Indice de paramètre écologique invalide.', 400);
+      return { kind: data.kind, index: Number(data.index), value: number(data.value, 0,
+        data.kind === 'catchability' ? 1 : Number.MAX_VALUE, 'Coefficient') };
     }
     if (data.kind === 'growth' || data.kind === 'capacity') {
       fields(data, ['kind', 'cell', 'value']);
@@ -90,14 +124,15 @@ export class InteractiveSessions {
     this.store.save('interactive', session.archive.id, session.archive);
   }
 
-  private async open(input: InteractiveInput, title: string, expectedRunner?: string) {
+  private async open(input: InteractiveInput, title: string, expectedRunner?: string, nativeSnapshot = false) {
     if (this.closing || !this.engine.openGuiersInteractive)
       throw archiveError('Moteur interactif indisponible.', 503);
     const { process, runnerSha256 } = await this.engine.openGuiersInteractive();
     if (expectedRunner && expectedRunner !== runnerSha256) {
       process.stop();
       await process.closed;
-      throw archiveError('Empreinte du moteur incompatible avec le rejeu contrôlé.', 409);
+      throw archiveError(nativeSnapshot ? 'Empreinte du moteur incompatible avec l’instantané natif.' :
+        'Empreinte du moteur incompatible avec le rejeu contrôlé.', 409);
     }
     const createdAt = now();
     try {
@@ -140,11 +175,12 @@ export class InteractiveSessions {
     archive.state = 'running';
     try {
       this.save(session);
-      const reply = await session.process.command(archive.id, command);
+      const reply = { ...await session.process.command(archive.id, command), sequence: archive.entries.length + 1 };
       if (session.cancelling) throw new ApiError('CANCELLED', 'Annulation pendant le calcul.', 499);
       const scientificSha256 = scientificHash(reply);
       const step: InteractiveStep = { command: command.type === 'initialize' ?
-        { ...command, parameters: { ...command.parameters, native: null } } : command, reply, scientificSha256 };
+        { ...command, parameters: { ...command.parameters, native: null } } : command.type === 'restoreSnapshot' ?
+          { ...command, parameters: { ...command.parameters, native: null, path: '' } } : command, reply, scientificSha256 };
       if (command.type === 'applyIntervention' && decision && last) {
         step.intervention = { schemaVersion: 1, id: randomUUID(), sequence: reply.sequence, decidedAt: now(),
           effectiveDay: reply.simulatedDay, actions: command.parameters.actions, ...decision, status: reply.status,
@@ -156,6 +192,7 @@ export class InteractiveSessions {
         biomassKg: reply.frame.mass[0], catchKg: reply.frame.mass[1], effectiveKmHours: reply.frame.effectiveKmHours,
         ...(step.intervention ? { intervention: step.intervention } : {}) });
       archive.state = reply.state;
+      if (reply.numericalProfile) archive.numericalProfile = reply.numericalProfile;
       delete archive.pending;
       this.save(session);
       session.last = reply;
@@ -248,9 +285,14 @@ export class InteractiveSessions {
     const input = session?.input ?? this.store.read<InteractiveInput>(archive.input);
     const ref = archive.entries.at(-1);
     const last = session?.last ?? (ref ? this.store.read<InteractiveStep>(ref).reply : undefined);
+    const native = input.native as { ecology?: { shares?: { net: number; cell: number }[];
+      recovery?: { netBoats?: number[] } } };
+    const netBoatIndices = native.ecology?.recovery?.netBoats;
     return { archive, live: session?.process.live === true, ...(last ? { last } : {}), history: archive.timeline,
       configuration: { cellIds: input.cellIds, boatIds: input.boatIds, name: input.document.configuration.name,
         netIds: input.netIds,
+        ...(native.ecology?.shares ? { shares: native.ecology.shares.map(({ net, cell }) => ({ net, cell })) } : {}),
+        ...(netBoatIndices ? { netBoatIndices } : {}),
         programEndDay: input.document.configuration.endDay, mode: input.target.mode,
         graphId: input.document.configuration.graphId } };
   }
@@ -275,7 +317,10 @@ export class InteractiveSessions {
     try {
       for (const ref of refs.slice(0, sequence)) {
         const archived = this.store.read<InteractiveStep>(ref);
-        const command = archived.command.type === 'initialize' ? this.initializeCommand(input) : archived.command;
+        const command = archived.command.type === 'initialize' ? this.initializeCommand(input) :
+          archived.command.type === 'restoreSnapshot' && parent.lineage?.kind === 'native-snapshot'
+            ? await this.restoreCommand(this.snapshot(parent.lineage.snapshotId), input)
+            : archived.command;
         const result = await this.send(session, command, archived.intervention);
         if (result?.scientificSha256 !== archived.scientificSha256)
           throw archiveError(`Le passé commun diverge à la séquence ${archived.reply.sequence}.`, 409);
@@ -292,6 +337,114 @@ export class InteractiveSessions {
       throw error;
     } finally { session.busy = false; }
     return this.view(session.archive.id);
+  }
+
+  private snapshot(id: string) {
+    const envelope = this.store.require<{ manifest: InteractiveSnapshot; manifestSha256: string }>('snapshots', id);
+    if (envelope.manifest.id !== id || hash(envelope.manifest) !== envelope.manifestSha256)
+      throw archiveError('Manifeste de l’instantané altéré.');
+    return envelope.manifest;
+  }
+
+  async snapshots() {
+    const runner = await this.engine.guiersWorkshopRunner?.().catch(() => undefined);
+    return this.store.list<{ manifest: InteractiveSnapshot; manifestSha256: string }>('snapshots')
+      .filter(entry => hash(entry.manifest) === entry.manifestSha256)
+      .map(({ manifest: { input: _input, entries: _entries, ...summary } }) =>
+        ({ ...summary, compatible: runner ? runner.sha256 === summary.runnerSha256 : null }))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+
+  async saveSnapshot(id: string, expectedSequence: unknown) {
+    const session = this.live.get(id);
+    const last = session?.last;
+    if (!session?.process.live || !last || session.busy || last.sequence !== expectedSequence)
+      throw archiveError('L’instantané doit viser la dernière date fermée d’une session active.', 409);
+    const path = this.store.staging();
+    session.busy = true;
+    try {
+      const reply = await session.process.command(id, { type: 'saveSnapshot', parameters: { path } });
+      if (reply.status !== 'accepted') throw archiveError(reply.diagnostic ?? 'Sauvegarde native refusée.', 409);
+      if (snapshotStateHash(reply) !== snapshotStateHash(last))
+        throw archiveError('L’état physique a changé pendant la sauvegarde de l’instantané.', 409);
+      const size = (await stat(path)).size;
+      if (size > this.store.archiveBytes) throw archiveError(
+        `Instantané natif · ${size} octets demandés, ${this.store.archiveBytes} disponibles.`, 413);
+      const file = await open(path, 'r');
+      try {
+        const header = Buffer.alloc(92);
+        await file.read(header, 0, header.length, 0);
+        checkSnapshotHeader(header, size, reply.coreSha256);
+      } finally { await file.close(); }
+      const { sha256: digest, bytes } = await this.store.adopt(path);
+      const { archive } = session;
+      const manifest: InteractiveSnapshot = { schemaVersion: 1, id: randomUUID(), title: archive.title, createdAt: now(),
+        sourceId: id, sequence: last.sequence, day: last.simulatedDay, runnerSha256: archive.runnerSha256,
+        coreSha256: last.coreSha256, engineVersion: last.engineVersion, numericalProfile: 'guiers-qss3-11g-2',
+        nativeSha256: archive.nativeSha256, dumpVersion: 15, externalFiles: [],
+        payload: { encoding: 'irtg-v1', sha256: digest, bytes }, input: archive.input,
+        entries: [...archive.entries], commonPastSha256: hash(archive.timeline.map(row => row.scientificSha256)),
+        stateSha256: snapshotStateHash(last) };
+      this.store.save('snapshots', manifest.id, { manifest, manifestSha256: hash(manifest) });
+      return manifest;
+    } finally {
+      session.busy = false;
+      await rm(path, { force: true });
+    }
+  }
+
+  private async restoreCommand(manifest: InteractiveSnapshot, input: InteractiveInput): Promise<InteractiveCommand> {
+    if (hash(input.native) !== manifest.nativeSha256) throw archiveError('Charge native de l’instantané altérée.');
+    const path = await this.store.checkedObjectPath(manifest.payload);
+    return { type: 'restoreSnapshot', parameters: { native: input.native,
+      horizonDay: input.horizonDay, manualHorizon: input.manualHorizon, path } };
+  }
+
+  async restoreSnapshot(id: string, mode: unknown) {
+    if (mode !== 'restore' && mode !== 'branch' && mode !== 'resume') throw archiveError('Mode de restauration inconnu.', 400);
+    const manifest = this.snapshot(id);
+    if (mode === 'resume' && this.live.get(manifest.sourceId)?.process.live)
+      throw archiveError('La session d’origine est active. Créer une variante pour poursuivre en parallèle.', 409);
+    const input = this.store.read<InteractiveInput>(manifest.input);
+    const command = await this.restoreCommand(manifest, input);
+    const label = { restore: 'restauration native', branch: 'variante native', resume: 'reprise native' }[mode];
+    const session = await this.open(input, `${manifest.title} · ${label}`.slice(0, 200), manifest.runnerSha256, true);
+    session.archive.lineage = { kind: 'native-snapshot', snapshotId: id, mode, executionId: manifest.sourceId,
+      branchDay: manifest.day, branchSequence: manifest.sequence, commonPastSha256: manifest.commonPastSha256 };
+    try {
+      const step = await this.send(session, command);
+      if (!step || step.reply.status !== 'accepted' || step.reply.coreSha256 !== manifest.coreSha256 ||
+          snapshotStateHash(step.reply) !== manifest.stateSha256)
+        throw archiveError('L’observation restaurée diffère de la date sauvegardée.', 409);
+    } catch (error) {
+      session.archive.state = 'failed';
+      session.archive.diagnostic = (error as Error).message;
+      session.process.stop();
+      this.save(session);
+      await session.process.closed;
+      throw error;
+    } finally { session.busy = false; }
+    return this.view(session.archive.id);
+  }
+
+  async interruptAtSnapshot(id: string, snapshotId: unknown) {
+    const session = this.live.get(id);
+    if (!session?.process.live || session.busy || !session.last || typeof snapshotId !== 'string')
+      throw archiveError('La session doit être suspendue à la dernière date sauvegardée.', 409);
+    const manifest = this.snapshot(snapshotId);
+    if (manifest.sourceId !== id || manifest.sequence !== session.last.sequence ||
+        manifest.stateSha256 !== snapshotStateHash(session.last))
+      throw archiveError('Sauvegarder la date courante avant de fermer le processus.', 409);
+    session.busy = true;
+    try {
+      await this.store.verify(manifest.payload);
+      session.process.stop();
+      await session.process.closed;
+      session.archive.state = 'interrupted';
+      session.archive.diagnostic = 'Processus arrêté après la sauvegarde de la date fermée.';
+      this.save(session);
+      return this.view(id);
+    } finally { session.busy = false; }
   }
 
   export(id: string) {

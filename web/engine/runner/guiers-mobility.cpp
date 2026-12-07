@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 #include "guiers-coupled.hpp"
+#include "guiers-checkpoint.hpp"
 #include "guiers-departure.hpp"
 #include "guiers-economy-native.hpp"
 #include "guiers-spatial-choice.hpp"
@@ -87,6 +88,7 @@ struct emission {
     unsigned boat;
     unsigned stage;
     irt::model_id native_id;
+    void checkpoint(auto& archive) { archive(day, boat, stage, native_id); }
 };
 
 double milliseconds(clock_type::duration duration)
@@ -148,6 +150,7 @@ void configure_pressure(guiers_coupled::configuration& config, const Value& inpu
         throw std::invalid_argument("Invalid native reserve count");
     struct interval { double start, end, coefficient; };
     std::vector<std::vector<interval>> by_cell(config.cells.size());
+    config.strict_intervals.resize(config.cells.size());
     std::set<std::string_view> ids;
     unsigned memberships = 0;
     for (const auto& rule : reserves.GetArray()) {
@@ -178,6 +181,8 @@ void configure_pressure(guiers_coupled::configuration& config, const Value& inpu
             if (!cell.IsUint() || cell.GetUint() >= by_cell.size() || !seen.insert(cell.GetUint()).second)
                 throw std::invalid_argument("Unknown or repeated native reserve cell");
             by_cell[cell.GetUint()].push_back({start, until, coefficient});
+            if (application == "strict")
+                config.strict_intervals[cell.GetUint()].emplace_back(start, until);
         }
         if (start <= end) config.observation_days.push_back(start);
         if (until <= end) config.observation_days.push_back(until);
@@ -920,6 +925,12 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
 
     auto config = coupled ? ecology_configuration(request, nets, end) : guiers_coupled::configuration{};
     config.interactive = interactive != nullptr;
+    if (coupled && request["ecology"].HasMember("bandDiagnostics")) {
+        const auto& diagnostics = request["ecology"]["bandDiagnostics"];
+        if (!diagnostics.IsBool())
+            throw std::invalid_argument("Invalid quantization band diagnostics request");
+        config.band_diagnostics = diagnostics.GetBool();
+    }
     if (interactive && request["ecology"].HasMember("observationProbeCell"))
         config.observation_probe_cell = index(request["ecology"], "observationProbeCell",
             static_cast<unsigned>(config.cells.size()));
@@ -1099,7 +1110,13 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
     }
     const auto construction_ms = milliseconds(clock_type::now() - started);
     const auto before_initialization = clock_type::now();
-    require_native(sim.initialize(), "INITIALIZATION_ERROR", "Initialize mobility fleet");
+    std::optional<guiers_checkpoint::dump> checkpoint;
+    if (interactive && guiers_interactive::text(interactive->command, "type") == "restoreSnapshot") {
+        checkpoint.emplace(guiers_interactive::snapshot_path(interactive->command["parameters"]));
+        checkpoint->restore(sim);
+    } else {
+        require_native(sim.initialize(), "INITIALIZATION_ERROR", "Initialize mobility fleet");
+    }
     const auto initialization_ms = milliseconds(clock_type::now() - before_initialization);
     if (ecology) ecology->start();
     if (accounts) accounts->start();
@@ -1113,18 +1130,15 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
     std::vector<emission> emissions;
     emissions.reserve(count);
     std::vector<emission> net_emissions;
-    unsigned steps = 0;
-    unsigned same_date_steps = 0;
-    unsigned maximum_date_steps = 0;
-    double previous_date = -1.;
-    bool operation_at_date = false;
+    guiers_interactive::mechanics native_clock;
+    auto& [steps, same_date_steps, maximum_date_steps, previous_date, operation_at_date, last_native_day] = native_clock;
     clock_type::duration collection{};
     clock_type::duration execution{}, protocol_collection{};
     const auto loop_start = clock_type::now();
-    const auto max_steps = capacity("GUIERS_PHYSICAL_STEPS", 500'000, 2'000'000);
+    const auto max_steps = capacity("GUIERS_PHYSICAL_STEPS", 500'000,
+                                    std::numeric_limits<unsigned>::max());
     std::vector<unsigned> emitted_stages(fleet.size(), 0);
     std::vector<bool> authorized(openings.size(), false);
-    std::optional<double> last_native_day;
     auto resolve = [&](unsigned branch, bool allowed) {
         authorized[branch] = allowed;
         accounts->verdict(branch, allowed);
@@ -1208,7 +1222,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
     };
     if (interactive) {
         return run_interactive_session(*interactive, sim, *ecology, config, fleet, emissions,
-            net_emissions, last_native_day, engine_end, advance, started);
+            net_emissions, native_clock, engine_end, advance, started, checkpoint ? &*checkpoint : nullptr);
     }
     advance(end, std::numeric_limits<unsigned>::max());
     const auto loop_ms = milliseconds(clock_type::now() - loop_start);
@@ -1336,10 +1350,14 @@ int run_guiers_interactive(std::size_t input_limit)
 {
     guiers_interactive::channel channel(input_limit);
     if (!channel.receive()) throw std::invalid_argument("Missing interactive initialization");
-    if (guiers_interactive::text(channel.command, "type") != "initialize")
+    const auto type = guiers_interactive::text(channel.command, "type");
+    if (type != "initialize" && type != "restoreSnapshot")
         throw std::invalid_argument("The first interactive command must initialize");
     const auto& parameters = field(channel.command, "parameters");
-    guiers_interactive::fields(parameters, {"native", "horizonDay", "manualHorizon"});
+    if (type == "restoreSnapshot")
+        guiers_interactive::fields(parameters, {"native", "horizonDay", "manualHorizon", "path"});
+    else
+        guiers_interactive::fields(parameters, {"native", "horizonDay", "manualHorizon"});
     return run_guiers_mobility(field(parameters, "native"), true, true, &channel);
 }
 

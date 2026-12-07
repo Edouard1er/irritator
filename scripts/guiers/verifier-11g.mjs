@@ -25,7 +25,7 @@ export function isolatedInput() {
       recovery: { boatCount: 1, netBoats: [0] } } };
 }
 
-export async function withRunner(exe, input, horizon, callback, manualHorizon = false) {
+export async function withRunner(exe, input, horizon, callback, manualHorizon = false, snapshot = {}) {
   const child = spawn(exe, ['--guiers-interactive'], { windowsHide: true });
   let stderr = '';
   child.stderr.setEncoding('utf8').on('data', value => { stderr += value; });
@@ -47,8 +47,15 @@ export async function withRunner(exe, input, horizon, callback, manualHorizon = 
     return row;
   }
   try {
-    await send('initialize', { native: input, horizonDay: horizon, manualHorizon });
+    const parameters = { native: input, horizonDay: horizon, manualHorizon };
+    if (snapshot.restore) await send('restoreSnapshot', { ...parameters, path: snapshot.restore });
+    else await send('initialize', parameters);
     await callback(send, rows, child.pid);
+    if (snapshot.stop) {
+      child.kill();
+      await exited;
+      return rows;
+    }
     await send('finish');
     child.stdin.end();
     assert.equal(await exited, 0, stderr);

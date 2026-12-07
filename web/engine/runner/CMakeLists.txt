@@ -41,6 +41,10 @@ set_property(SOURCE graph-generic.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CU
 set_property(SOURCE guiers-mobility.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-coupled.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-recovery.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-economy-native.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-departure.hpp")
 set_property(SOURCE guiers-mobility.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-spatial-choice.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-anticipation.hpp" "${CMAKE_CURRENT_SOURCE_DIR}/guiers-model-selection.hpp")
 set_property(SOURCE guiers-mobility.cpp APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guiers-budget.hpp")
+set_property(SOURCE guiers-mobility.cpp APPEND PROPERTY OBJECT_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/guiers-checkpoint.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/guiers-interactive.hpp"
+    "${IRRITATOR_ROOT}/lib/include/irritator/binary-simulation.hpp")
 add_executable(guiers-selection-fixtures guiers-selection-fixtures.cpp)
 target_include_directories(guiers-selection-fixtures PRIVATE "${IRRITATOR_ROOT}/external/rapidjson/include")
 target_link_libraries(guiers-selection-fixtures PRIVATE irritator-native-wrapper)

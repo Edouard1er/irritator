@@ -8,7 +8,7 @@ import { interactiveRequest, interactiveUrl } from '@/lib/api/guiers-interactive
 import { guiersColor, guiersPalettes, includeGuiersValue, type GuiersScale } from '@/lib/graph-lab/guiers-display';
 import { prepareGuiersReference, type GuiersReference } from '@/lib/graph-lab/guiers-native';
 import { defaultFleetTemplate, generateCampaignFleet } from '../../../../packages/contracts/guiers-campaign';
-import type { InteractiveAction, InteractiveFrame, InteractiveHistory, InteractiveState, InteractiveStep, InteractiveView } from '../../../../packages/contracts/guiers-interactive';
+import type { InteractiveAction, InteractiveFrame, InteractiveHistory, InteractiveSnapshot, InteractiveState, InteractiveStep, InteractiveView } from '../../../../packages/contracts/guiers-interactive';
 import geometries from '../../../../packages/contracts/guiers-fishing-geometries.json';
 import nativeTarget from '../../../../packages/contracts/guiers-native-reference.json';
 import { guiersSigView, useGuiersNativeSig } from './guiers-native-sig';
@@ -20,11 +20,13 @@ const names: Record<InteractiveState, string> = { initialized: 'Initialisée', r
   interrupted: 'Processus perdu' };
 const commandNames: Record<InteractiveHistory['type'], string> = { initialize: 'Initialisation', advanceUntil: 'Observation',
   advanceNextEvent: 'Événement physique', extendHorizon: 'Prolongation', validateIntervention: 'Vérification',
-  applyIntervention: 'Décision', finish: 'Clôture', cancel: 'Annulation', pause: 'Suspension', status: 'Statut', observe: 'Observation' };
+  applyIntervention: 'Décision', finish: 'Clôture', cancel: 'Annulation', pause: 'Suspension', status: 'Statut', observe: 'Observation',
+  restoreSnapshot: 'Restauration native', saveSnapshot: 'Sauvegarde native' };
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 6 });
 const date = (value: number | null) => value === null ? '—' : `J ${number.format(value)}`;
 const quantity = (value: number, unit: string) => `${number.format(value)} ${unit}`;
 type Summary = { id: string; title: string; state: InteractiveState };
+type SnapshotSummary = Omit<InteractiveSnapshot, 'input' | 'entries'> & { compatible: boolean | null };
 const pattern = /^[a-f0-9-]{36}$/;
 
 function demo(boatCount: number, endDay: number) {
@@ -84,6 +86,9 @@ function NumericalObservations({ frame, index, population, reference }: {
   const observations = frame.ecologyObservations;
   const state = observations?.stateDensityKgKm2[index];
   const quantized = frame.cells[6 * index + 1];
+  const quantum = observations?.stockQuantaKg?.[index];
+  const deadline = observations?.stockDeadlinesDay?.[index];
+  const minimum = observations?.minimumBiomassKg;
   const edges = reference?.request.edges;
   const fluxes = edges?.length === frame.fluxKgDay.length ? edges : [];
   return <details>
@@ -94,6 +99,13 @@ function NumericalObservations({ frame, index, population, reference }: {
         {state !== undefined && <div><dt>Densité issue du stock · {population}</dt><dd>{quantity(state, 'kg/km²')}</dd></div>}
         {quantized !== undefined && <div><dt>Signal quantifié au gain</dt><dd>{quantity(quantized, 'kg/km²')}</dd></div>}
         {state !== undefined && quantized !== undefined && <div><dt>Écart état − signal</dt><dd>{quantity(state - quantized, 'kg/km²')}</dd></div>}
+        {quantum !== undefined && <div><dt>Quantum de stock de référence</dt><dd>{quantity(quantum, 'kg')}</dd></div>}
+        {deadline !== undefined && <div><dt>Prochaine échéance du stock</dt><dd>{date(deadline)}</dd></div>}
+        {minimum !== undefined && <div><dt>Minimum de stock sur la simulation</dt><dd>{quantity(minimum, 'kg')}</dd></div>}
+        {minimum !== undefined && observations?.minimumDensityKgKm2 !== undefined &&
+          <div><dt>Positivité des stocks et des signaux</dt>
+            <dd>{minimum >= 0 && observations.minimumDensityKgKm2 >= 0 ? 'Vérifiée sur les segments parcourus' :
+              'Minimum négatif observé'}</dd></div>}
       </dl>
       {!observations && <p>Cette archive contient les observations natives du contrat historique.</p>}
       {fluxes.some(edge => edge.sourceId === population || edge.targetId === population) && <table className={styles.table}>
@@ -114,6 +126,8 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
   const [view, setView] = useState<InteractiveView>();
   const [other, setOther] = useState<InteractiveView>();
   const [archives, setArchives] = useState<Summary[]>([]);
+  const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
+  const [snapshotId, setSnapshotId] = useState('');
   const [archiveId, setArchiveId] = useState(initialSession);
   const [limit, setLimit] = useState(7);
   const [reference, setReference] = useState<GuiersReference>();
@@ -134,6 +148,13 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
   const [vesselAction, setVesselAction] = useState<'suspendBoat' | 'resumeBoat'>('suspendBoat');
   const [repeatNet, setRepeatNet] = useState('');
   const [repeatDay, setRepeatDay] = useState(8);
+  const [cycleChoice, setCycleChoice] = useState('');
+  const [cycleEdit, setCycleEdit] = useState<'moveCycle' | 'extendCycle' | 'redistributeCycle'>('moveCycle');
+  const [cycleValue, setCycleValue] = useState(0);
+  const [destinationNet, setDestinationNet] = useState('');
+  const [rateKind, setRateKind] = useState<'' | 'diffusionFactor' | 'catchability'>('');
+  const [rateIndex, setRateIndex] = useState('');
+  const [rateValue, setRateValue] = useState(1);
   const [parameter, setParameter] = useState<'' | 'growth' | 'capacity'>('');
   const [parameterValue, setParameterValue] = useState(0.05);
   const [note, setNote] = useState('');
@@ -147,8 +168,12 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
   const geography = guiersSigView(sig);
 
   async function refresh() {
-    const result = await interactiveRequest<{ sessions: Summary[]; horizonLimitDay: number }>();
+    const [result, catalog] = await Promise.all([
+      interactiveRequest<{ sessions: Summary[]; horizonLimitDay: number }>(),
+      interactiveRequest<{ snapshots: SnapshotSummary[] }>('/snapshots'),
+    ]);
     setArchives(result.sessions);
+    setSnapshots(catalog.snapshots);
     setLimit(result.horizonLimitDay);
   }
   function select(next: InteractiveView) {
@@ -159,6 +184,9 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
     setCells([]);
     setVessels('');
     setRepeatNet('');
+    setCycleChoice('');
+    setRateKind('');
+    setRateIndex('');
     setParameter('');
     window.history.replaceState(null, '', `${interactiveUrl}&session=${next.archive.id}`);
   }
@@ -192,6 +220,7 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
   const isAdvancing = busy === 'advanceUntil' || busy === 'advanceNextEvent';
   const actual = reading?.reply ?? last;
   const frame = actual?.frame;
+  const snapshot = snapshots.find(item => item.id === snapshotId);
   const selectedIndex = view?.configuration.cellIds.indexOf(selected) ?? -1;
   const densityByCell = new Map<string, number>();
   const densityScale: GuiersScale = { minPositive: undefined, max: 0 };
@@ -212,7 +241,25 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
   for (const boat of boatIndices) if (boat >= 0) actions.push({ kind: vesselAction, boat });
   const netIndex = view?.configuration.netIds?.indexOf(repeatNet) ?? -1;
   if (netIndex >= 0) actions.push({ kind: 'repeatCycle', net: netIndex, startDay: repeatDay });
+  const cycles = last?.futureCycles ?? [];
+  const future = cycles.find(([net, start]) => `${net}/${start}` === cycleChoice);
+  if (future && cycleEdit !== 'redistributeCycle' && Number.isFinite(cycleValue)) actions.push(cycleEdit === 'moveCycle'
+    ? { kind: cycleEdit, net: future[0], fromDay: future[1], startDay: cycleValue }
+    : { kind: cycleEdit, net: future[0], fromDay: future[1], extraDay: cycleValue });
+  const netBoatIndices = view?.configuration.netBoatIndices;
+  const destinationOptions = !future || !netBoatIndices ? [] : netBoatIndices.flatMap((owner, index) =>
+    index !== future[0] && owner === netBoatIndices[future[0]] ? [index] : []);
+  if (future && cycleEdit === 'redistributeCycle' && destinationNet !== '' &&
+      destinationOptions.includes(Number(destinationNet)))
+    actions.push({ kind: cycleEdit, net: future[0], fromDay: future[1], destinationNet: Number(destinationNet) });
   if (parameter && selectedIndex >= 0) actions.push({ kind: parameter, cell: selectedIndex, value: parameterValue });
+  const rateOptions = !view || !selected ? [] : rateKind === 'diffusionFactor'
+    ? (reference?.request.edges ?? []).flatMap(({ id, sourceId, targetId }, index) => sourceId === selected || targetId === selected
+      ? [{ index, label: `${id} · ${sourceId} – ${targetId}` }] : [])
+    : (view.configuration.shares ?? []).flatMap(({ net, cell }, index) => cell === selectedIndex
+      ? [{ index, label: view.configuration.netIds[net] ?? String(net + 1) }] : []);
+  if (rateKind && rateIndex && rateOptions.some(option => String(option.index) === rateIndex) && Number.isFinite(rateValue))
+    actions.push({ kind: rateKind, index: Number(rateIndex), value: rateValue });
   const decisionKey = JSON.stringify([last?.simulatedDay, actions]);
 
   async function command(type: InteractiveHistory['type'], parameters: Record<string, unknown> = {}) {
@@ -223,8 +270,23 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
       setView(next); setReading(undefined);
       if (next.last?.status === 'rejected') setError(next.last.diagnostic ?? 'Commande rejetée.');
       else if (type === 'validateIntervention') { setValidated(decisionKey); setMessage('Décision compatible à cette date.'); }
-      else if (type === 'applyIntervention') { setValidated(''); setMessage('Intervention appliquée et archivée.'); }
+      else if (type === 'applyIntervention') {
+        setValidated(''); setCycleChoice(''); setRateKind(''); setRateIndex('');
+        setMessage('Intervention appliquée et archivée.');
+      }
       if (!next.live) await refresh();
+    });
+  }
+
+  function restoreSnapshot(mode: 'restore' | 'branch' | 'resume') {
+    if (!snapshot) return;
+    void action('restoreSnapshot', async () => {
+      const previous = view;
+      const restored = await interactiveRequest<InteractiveView>(`/snapshots/${snapshot.id}/restore`, { mode });
+      select(restored);
+      if (mode === 'branch') setOther(previous);
+      setTarget(restored.last?.simulatedDay ?? 0);
+      await refresh();
     });
   }
 
@@ -292,6 +354,49 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
         })}>Exporter le journal et les observations</button>}
       </div>
     </section>
+    <section className={styles.panel} aria-label="Instantanés natifs">
+      <h2>Instantanés natifs</h2>
+      <div className={styles.toolbar}>
+        {view?.live && <button disabled={!canRun} onClick={() => void action('saveSnapshot', async () => {
+          if (!last) return;
+          const created = await interactiveRequest<{ id: string }>(`/${view.archive.id}/snapshots`,
+            { expectedSequence: last.sequence });
+          await refresh();
+          setSnapshotId(created.id);
+          setMessage(`Instantané sauvegardé à ${date(last.simulatedDay)}.`);
+        })}>Sauvegarder un instantané</button>}
+        <label>Instantané disponible <select value={snapshotId} onChange={event => setSnapshotId(event.currentTarget.value)}>
+          <option value="">Choisir</option>
+          {snapshots.map(item => <option key={item.id} value={item.id}>{item.title} · {date(item.day)} · {item.id.slice(0, 8)}</option>)}
+        </select></label>
+        <button disabled={!!busy || !snapshot || snapshot.compatible === false}
+          onClick={() => restoreSnapshot('restore')}>Restaurer un instantané</button>
+        <button disabled={!!busy || !snapshot || snapshot.compatible === false}
+          onClick={() => restoreSnapshot('branch')}>Créer une variante depuis cet instantané</button>
+        {view?.live && snapshot?.sourceId === view.archive.id && snapshot.sequence === last?.sequence &&
+          <button disabled={!!busy} onClick={() => void action('interrupt', async () => {
+            select(await interactiveRequest<InteractiveView>(`/${view.archive.id}/interrupt`, { snapshotId: snapshot.id }));
+            await refresh();
+          })}>Fermer le processus sauvegardé</button>}
+        {view?.archive.state === 'interrupted' && <button disabled={!!busy || !snapshot ||
+          snapshot.sourceId !== view.archive.id || snapshot.compatible === false}
+          onClick={() => restoreSnapshot('resume')}>Reprendre la session interrompue</button>}
+      </div>
+      {snapshot && <details>
+        <summary>Identité et intégrité de l’instantané</summary>
+        <dl className={styles.reading}>
+          <div><dt>Date simulée</dt><dd>{date(snapshot.day)}</dd></div>
+          <div><dt>Sauvegarde</dt><dd>{new Date(snapshot.createdAt).toLocaleString('fr-FR')}</dd></div>
+          <div><dt>Taille</dt><dd>{quantity(snapshot.payload.bytes / 2 ** 20, 'Mio')}</dd></div>
+          <div><dt>Profil numérique</dt><dd>QSS3 Guiers 11G.2</dd></div>
+          <div><dt>Moteur</dt><dd title={snapshot.runnerSha256}>{snapshot.engineVersion} · {snapshot.runnerSha256.slice(0, 12)}</dd></div>
+          <div><dt>Intégrité</dt><dd>Manifeste vérifié. Contrôle du dump à la restauration.</dd></div>
+          <div><dt>Compatibilité</dt><dd>{snapshot.compatible === null ? 'Moteur indisponible' :
+            snapshot.compatible ? 'Empreinte identique' : 'Empreinte incompatible'}</dd></div>
+          <div><dt>Session d’origine</dt><dd><a href={`${interactiveUrl}&session=${snapshot.sourceId}`}>{snapshot.title}</a></dd></div>
+        </dl>
+      </details>}
+    </section>
     {view && <section className={styles.panel} aria-label="Commandes du moteur">
       <h2>{view.archive.title}</h2>
       <dl className={styles.reading}>
@@ -301,6 +406,8 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
         <div><dt>Prochain événement natif</dt><dd>{date(last?.nextNativeDay ?? null)}</dd></div>
         <div><dt>Horizon courant</dt><dd>{last ? date(last.horizonDay) : '—'}{last?.openHorizon && ' · arrêt manuel'}</dd></div>
         <div><dt>Calcul cumulé</dt><dd>{last ? quantity(last.calculationMs / 1000, 's') : '—'}</dd></div>
+        {last?.frame.nominalKmHours !== undefined && <div><dt>Effort nominal</dt><dd>{quantity(last.frame.nominalKmHours, 'km·h')}</dd></div>}
+        {last?.frame.avoidedKmHours !== undefined && <div><dt>Effort évité</dt><dd>{quantity(last.frame.avoidedKmHours, 'km·h')}</dd></div>}
         <div><dt>Dernier acquittement (heure locale)</dt><dd>{new Date(view.archive.updatedAt).toLocaleTimeString('fr-FR')}</dd></div>
         <div><dt>Interventions appliquées</dt><dd>{view.history.filter(row => row.intervention?.status === 'accepted').length}</dd></div>
       </dl>
@@ -333,7 +440,9 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
           setOther(parent); await refresh();
         })}>Créer une variante par rejeu</button>
       </div>}
-      {view.archive.lineage && <p>Branchement vérifié à {date(view.archive.lineage.branchDay ?? null)} · séquence {view.archive.lineage.branchSequence}
+      {view.archive.lineage && <p>{view.archive.lineage.kind === 'native-snapshot'
+        ? { restore: 'Restauration native', branch: 'Variante native', resume: 'Reprise native' }[view.archive.lineage.mode]
+        : 'Branchement par rejeu'} à {date(view.archive.lineage.branchDay ?? null)} · séquence {view.archive.lineage.branchSequence}
         {' · '}<a href={`${interactiveUrl}&session=${view.archive.lineage.executionId}`}>Ouvrir la trajectoire parente</a></p>}
       {view.archive.diagnostic && <p className={styles.alert}>{view.archive.diagnostic}</p>}
     </section>}
@@ -408,6 +517,40 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
             <datalist id="interactive-vessels">{view.configuration.boatIds.map(id => <option key={id} value={id} />)}</datalist>
           </div>
           {invalidBoats && <p role="alert">Au moins un identifiant de pirogue est inconnu.</p>}
+          {cycles.length > 0 && <details>
+            <summary>Modifier le calendrier d’un cycle futur</summary>
+            <div className={styles.toolbar}>
+              <label>Cycle <select value={cycleChoice} onChange={event => {
+                const choice = event.currentTarget.value;
+                setCycleChoice(choice); setDestinationNet('');
+                const selectedCycle = cycles.find(([net, start]) => `${net}/${start}` === choice);
+                setCycleValue(cycleEdit === 'moveCycle' ? selectedCycle?.[1] ?? 0 : 0);
+              }}>
+                <option value="">Choisir</option>
+                {cycles.map(([net, start, remove, , suspended]) => <option key={`${net}/${start}`} value={`${net}/${start}`}>
+                  {view.configuration.netIds[net]} · {date(start)} → {date(remove)}{suspended ? ' · suspendu' : ''}
+                </option>)}
+              </select></label>
+              {future && <>
+                <label>Modification <select value={cycleEdit} onChange={event => {
+                  const kind = event.currentTarget.value as typeof cycleEdit;
+                  setCycleEdit(kind); setCycleValue(kind === 'moveCycle' ? future[1] : 0); setDestinationNet('');
+                }}>
+                  <option value="moveCycle">Décaler le départ</option>
+                  <option value="extendCycle">Prolonger l’immersion</option>
+                  <option value="redistributeCycle" disabled={!destinationOptions.length}>Changer de secteur</option>
+                </select></label>
+                {cycleEdit === 'redistributeCycle' ? <label>Filet de destination <select value={destinationNet}
+                  onChange={event => setDestinationNet(event.currentTarget.value)}>
+                  <option value="">Choisir</option>
+                  {destinationOptions.map(index => <option key={index} value={index}>{view.configuration.netIds[index]}</option>)}
+                </select></label> : <label>{cycleEdit === 'moveCycle' ? 'Nouveau départ (j)' : 'Durée ajoutée (j)'}
+                  <input type="number" min={cycleEdit === 'moveCycle' ? last?.simulatedDay : 0} max={last?.horizonDay}
+                    step="any" value={cycleValue} onChange={event => setCycleValue(event.currentTarget.valueAsNumber)} />
+                </label>}
+              </>}
+            </div>
+          </details>}
           <details>
             <summary>Programmer un cycle supplémentaire</summary>
             <p>Choisir le filet d’un cycle terminé et une date de départ. Le cycle reprend l’itinéraire validé et les durées du programme.</p>
@@ -434,6 +577,24 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
                 max={parameter === 'capacity' ? 100000 : 10} value={parameterValue}
                 onChange={event => setParameterValue(event.currentTarget.valueAsNumber)} /></label>}
             </div>
+            {selected && <div className={styles.toolbar}>
+              <label>Échanges ou prélèvement <select value={rateKind} onChange={event => {
+                const kind = event.currentTarget.value as typeof rateKind;
+                setRateKind(kind); setRateIndex(''); setRateValue(kind === 'catchability' ? 0.05 : 1);
+              }}>
+                <option value="">Choisir</option><option value="diffusionFactor">Facteur de diffusion</option>
+                <option value="catchability">Capturabilité (km/j)</option>
+              </select></label>
+              {rateKind && <>
+                <label>{rateKind === 'diffusionFactor' ? 'Interface' : 'Filet dans la maille'} <select value={rateIndex}
+                  onChange={event => setRateIndex(event.currentTarget.value)}>
+                  <option value="">Choisir</option>
+                  {rateOptions.map(option => <option key={option.index} value={option.index}>{option.label}</option>)}
+                </select></label>
+                <label>Valeur <input type="number" min="0" max={rateKind === 'catchability' ? 1 : undefined} step="any"
+                  value={rateValue} onChange={event => setRateValue(event.currentTarget.valueAsNumber)} /></label>
+              </>}
+            </div>}
           </details>
           <label>Proposition et justification <textarea value={note} maxLength={12000} onChange={event => setNote(event.currentTarget.value)} /></label>
           <div className={styles.toolbar}>

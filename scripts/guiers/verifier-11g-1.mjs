@@ -10,7 +10,7 @@ const advance = (send, day) => send('advanceUntil', { day, maxBags: 1_000_000 })
 const cell = (area, density, growth = 0) => ({ areaKm2: area, initialBiomassKg: area * density,
   growthPerDay: growth, capacityDensityKgKm2: 100 });
 
-async function verifyAnalytical(runner) {
+export async function verifyAnalytical(runner) {
   const input = isolatedInput();
   input.trips = [];
   input.netCount = 0;

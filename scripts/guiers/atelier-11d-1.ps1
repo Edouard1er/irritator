@@ -8,7 +8,7 @@ param(
     [string]$Runner,
     [string]$Node,
     [string]$SessionInterne,
-    [ValidateSet('11d1', '11e', '11f', '11g', '11g-1')][string]$Increment = '11d1'
+    [ValidateSet('11d1', '11e', '11f', '11g', '11g-1', '11g-2')][string]$Increment = '11d1'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,8 +20,9 @@ $verifyScript = "verifier-$suffix.mjs"
 $sessions = Join-Path $delivery 'sessions'
 $null = New-Item -ItemType Directory -Force -Path $sessions
 $reference = Join-Path $sessions "port-$PortWeb.json"
-$interactive = $Increment -in @('11g', '11g-1')
+$interactive = $Increment -in @('11g', '11g-1', '11g-2')
 $page = switch ($Increment) {
+    '11g-2' { '/guiers-natif?interactive=1' }
     '11g' { '/guiers-natif?interactive=1' }
     '11g-1' { '/guiers-natif?interactive=1' }
     '11f' { '/guiers-natif/experiences' }
@@ -106,7 +107,9 @@ function Set-AtelierBudget {
             [Environment]::SetEnvironmentVariable($variable, $settings[$name], 'Process')
         }
     }
-    $env:ENGINE_MAX_CONCURRENT = '1'
+    if ($Increment -ne '11g-2' -or !$env:ENGINE_MAX_CONCURRENT) {
+        $env:ENGINE_MAX_CONCURRENT = '1'
+    }
 }
 
 if ($Verifier) {
@@ -181,6 +184,6 @@ if ($interactive) {
 Write-Host "Arrêt : ./scripts/guiers/$entryPoint -Arreter -PortWeb $PortWeb"
 Write-Host "Redémarrage : ./scripts/guiers/$entryPoint -Redemarrer -PortWeb $PortWeb -PortApi $PortApi"
 if (!$SansNavigateur) {
-    $destination = if ($Increment -eq '11g-1') { "$($ready.web)&session=$($witness.id)" } else { $ready.web }
+    $destination = if ($Increment -in @('11g-1', '11g-2')) { "$($ready.web)&session=$($witness.id)" } else { $ready.web }
     Start-Process $destination
 }

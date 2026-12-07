@@ -42,6 +42,15 @@ export function guiersInteractiveRoutes(app: FastifyInstance, sessions: Interact
       async ({ params, body }) => sessions.command(params.id, body));
     local.post<Id>(interactiveApi + '/:id/replay', async ({ params, body }, reply) =>
       reply.code(201).send(await sessions.replay(params.id, record(body ?? {}).sequence)));
+    local.get(interactiveApi + '/snapshots', async () => ({ snapshots: await sessions.snapshots() }));
+    local.post<Id>(interactiveApi + '/:id/snapshots', async ({ params, body }, reply) => {
+      const snapshot = await sessions.saveSnapshot(params.id, record(body).expectedSequence);
+      return reply.code(201).send({ id: snapshot.id });
+    });
+    local.post<Id>(interactiveApi + '/snapshots/:id/restore', async ({ params, body }, reply) =>
+      reply.code(201).send(await sessions.restoreSnapshot(params.id, record(body).mode)));
+    local.post<Id>(interactiveApi + '/:id/interrupt', async ({ params, body }) =>
+      sessions.interruptAtSnapshot(params.id, record(body).snapshotId));
     // Exchange uses the same local origin checks as session creation. The
     // catalog validates hashes and refuses to replace a different archive.
     local.get<Id>(interactiveApi + '/:id/export', async ({ params }) => sessions.export(params.id));
