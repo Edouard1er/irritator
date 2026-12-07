@@ -6,8 +6,9 @@ export const metadata: Metadata = {
   description: 'Cartographie et lecture temporelle de la diffusion pure simulée par Irritator.',
 };
 
-export default async function GuiersNativePage({ searchParams }: { searchParams: Promise<{ atelier?: string }> }) {
-  const { atelier } = await searchParams;
+export default async function GuiersNativePage({ searchParams }: { searchParams: Promise<{ atelier?: string; campagne?: string }> }) {
+  const { atelier, campagne } = await searchParams;
   return <GuiersNativeWorkspace workshopOpen={atelier === '1'} archivesOnly={process.env.GUIERS_10F_ARCHIVES_ONLY === '1'}
+    campaignOpen={campagne === '1'}
     autoPresentation={process.env.GUIERS_11B_DISABLE_DEFAULT_SIG !== '1'} />;
 }

@@ -106,6 +106,16 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
     selectBoat(next.boats[0]?.id);
   }
 
+  function displayCampaign(next: FishingResult) {
+    setVisible(true);
+    setComparison({});
+    setCalculatedRevision(revision);
+    setError(undefined);
+    setConflict(undefined);
+    clock.pause();
+    display(next);
+  }
+
   async function simulate(programs: readonly { label: FishingPreset; configuration: FishingRequest }[]) {
     if (pending.current) return;
     const controller = new AbortController();
@@ -156,7 +166,7 @@ export function useGuiersFishing(cells?: readonly GuiersCell[], loadAssets = fal
     JSON.stringify(reserves) !== JSON.stringify(result.reserves?.configuration));
   return { visible, show, assets, result, comparison, selectedNetId, selectNet, selectedBoatId, selectBoat,
     clock, speed, setSpeed, edges, nodes, sites, geometries, mode, setMode, scales, dates, loading, error,
-    simulate, display, conflict, horizon, setHorizon, stale, edit: () => setRevision(current => current + 1),
+    simulate, display, displayCampaign, conflict, horizon, setHorizon, stale, edit: () => setRevision(current => current + 1),
     cancel: () => pending.current?.abort() };
 }
 

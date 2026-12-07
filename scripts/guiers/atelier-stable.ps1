@@ -9,7 +9,10 @@ param(
     [string]$Runner = 'build-graphe-10f-r/runner/irritator-runner.exe',
     [string]$RepertoireSessions,
     [string]$Node,
-    [string]$PythonSIG
+    [string]$PythonSIG,
+    [string]$Page,
+    [string]$SignalArret,
+    [string]$FichierPret
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,6 +42,7 @@ function Confirm-Port([int]$port) {
 function Wait-Http([string]$url, [Diagnostics.Process]$process, [string]$log, [int]$seconds) {
     $deadline = [Diagnostics.Stopwatch]::StartNew()
     do {
+        if ($SignalArret -and (Test-Path -LiteralPath $SignalArret)) { throw 'Arrêt demandé pendant le démarrage.' }
         if ($process.HasExited) { throw "Service arrêté ($($process.ExitCode)). Voir $log" }
         try {
             return Invoke-RestMethod -Uri $url -TimeoutSec 5 -ErrorAction Stop
@@ -99,10 +103,14 @@ try {
     $sessionBase = if ($RepertoireSessions) { $RepertoireSessions } else { Join-Path $web 'build-graphe-10f-r-sessions' }
     $session = Join-Path $sessionBase ("{0}-{1}-{2}" -f (Get-Date -Format yyyyMMdd-HHmmss), $PortWeb, $PID)
     $null = New-Item -ItemType Directory -Force -Path $session
-    $session = (Resolve-Path -LiteralPath $session).Path
+    # Next.js traces the physical path of its build. Keep the same path at startup,
+    # including when a Windows launcher reaches the workspace through a junction.
+    $session = & $Node -e "process.stdout.write(require('node:fs').realpathSync.native(process.argv[1]))" $session
+    if ($LASTEXITCODE -or !$session) { throw 'Impossible de déterminer le chemin de la session.' }
     Write-Host "Journaux : $session"
     if (!$ArchivesSeules) {
-        $probe = Join-Path $web 'apps/api/src/services/guiers-workshop-probe.json'
+        $probe = Join-Path $session 'sonde-entree.json'
+        Copy-Item -LiteralPath (Join-Path $web 'apps/api/src/services/guiers-workshop-probe.json') -Destination $probe
         $nativeProbe = Start-Process -FilePath $Runner -ArgumentList '--guiers-coupled' -WindowStyle Hidden -PassThru `
             -RedirectStandardInput $probe -RedirectStandardOutput "$session/sonde.json" -RedirectStandardError "$session/sonde.stderr"
         try {
@@ -159,17 +167,21 @@ try {
         }
     } finally { Pop-Location }
 
-    $path = if ($CarteAuDemarrage) { '/guiers-natif' } else { '/guiers-natif?atelier=1' }
+    $path = if ($Page) { $Page } elseif ($CarteAuDemarrage) { '/guiers-natif' } else { '/guiers-natif?atelier=1' }
     $url = "http://127.0.0.1:$PortWeb$path"
     $frontend = Start-Process -FilePath $Node -ArgumentList "node_modules/next/dist/bin/next $nextMode --hostname 127.0.0.1 --port $PortWeb" `
         -WorkingDirectory $staging -WindowStyle Hidden -PassThru -RedirectStandardOutput "$session/web.log" -RedirectStandardError "$session/web.stderr"
     $null = Wait-Http $url $frontend "$session/web.stderr" 100
+    if ($FichierPret) {
+        @{ web = $url; api = $env:IRRITATOR_API_URL; journaux = $session } | ConvertTo-Json |
+            Set-Content -LiteralPath $FichierPret -Encoding utf8
+    }
     Write-Host "Atelier prêt : $url"
     if (!$SansNavigateur) { Start-Process $url }
-    while (!$frontend.WaitForExit(500)) {
+    while ((!$SignalArret -or !(Test-Path -LiteralPath $SignalArret)) -and !$frontend.WaitForExit(500)) {
         if ($api -and $api.HasExited) { throw "API arrêtée. Voir $session/api.stderr." }
     }
-    if ($frontend.ExitCode) { throw "Frontend arrêté. Voir $session/web.stderr." }
+    if ($frontend.HasExited -and $frontend.ExitCode) { throw "Frontend arrêté. Voir $session/web.stderr." }
 } finally {
     try { Stop-OwnedProcess $frontend }
     finally {

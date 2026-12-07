@@ -1,0 +1,190 @@
+import type { CoupledRequest, CoupledResult } from './guiers-coupled.js';
+import type { EcologyConfiguration, EcologyResult } from './guiers-ecology.js';
+import type { FishingOperation, FishingRequest, FishingResult } from './guiers-fishing.js';
+import type { ReserveConfiguration } from './guiers-reserves.js';
+
+export const campaignLimits = { boats: 306, cycles: 306, equipment: 1000, bytes: 512 * 1024 };
+export const campaignRandomAlgorithm = 'mulberry32-v1';
+
+export type CampaignStrategy = { mode: 'fixed'; geometryId: string } | { mode: 'manual' } |
+  { mode: 'random'; candidates: string[]; seed: number } |
+  { mode: 'balanced'; candidates: string[] } |
+  { mode: 'weighted'; unit: 'percent' | 'count'; weights: Record<string, number> };
+
+export interface CampaignEquipment { id: string; lengthKm: number; meshMm?: number }
+
+export interface CampaignCycle {
+  id: string;
+  equipmentId: string;
+  departure: { startHour: number } | { restHours: number };
+  immersionHours: number;
+  haulHours: number[];
+  stayAtSite: boolean;
+  geometryId?: string;
+}
+
+export interface CampaignBoat {
+  id: string;
+  ownerId: string;
+  startSite: string;
+  returnSite: string;
+  speedKmh: number;
+  equipment: CampaignEquipment[];
+  cycles: CampaignCycle[];
+}
+
+export interface CampaignConfiguration {
+  schemaVersion: 1;
+  id: string;
+  name: string;
+  provenance: string;
+  epoch: string;
+  endDay: number;
+  graphId: string;
+  ecologicalGeometrySha256: string;
+  domainSha256: string;
+  blockedEdges: string[];
+  reserves?: ReserveConfiguration;
+  actors: string[];
+  boats: CampaignBoat[];
+  strategy: CampaignStrategy;
+}
+
+export type CampaignTarget = { mode: 'fishing' } |
+  { mode: 'coupled'; betaKmPerDay: number; sampleStepDay: CoupledRequest['sampleStepDay'] } |
+  { mode: 'ecology'; betaKmPerDay: number; sampleStepDay: CoupledRequest['sampleStepDay']; ecology: EcologyConfiguration };
+
+export interface CampaignAssignment {
+  boatId: string;
+  cycleId: string;
+  equipmentId: string;
+  nativeNetId: string;
+  geometryId: string;
+  zoneId: string;
+  candidates: string[];
+  requestedDeparture: CampaignCycle['departure'];
+  plannedEffortKmHours: number;
+  operations: { tripId: string; kind: FishingOperation; departureDay: number; operationDay: number;
+    finishDay: number; distanceKm: number }[];
+}
+
+export interface CampaignDocument {
+  format: 'guiers-campaign';
+  schemaVersion: 1;
+  sha256: string;
+  configuration: CampaignConfiguration;
+}
+
+export interface CampaignPreview {
+  token: string;
+  document: CampaignDocument;
+  program: FishingRequest;
+  native: { command: '--guiers-fishing' | '--guiers-coupled'; payload: unknown; sha256: string };
+  target: CampaignTarget;
+  assignmentAlgorithm: string;
+  assignments: CampaignAssignment[];
+  quotas?: Record<string, number>;
+  resources: { boats: number; activeBoats: number; actors: number; equipment: number; nets: number;
+    cycles: number; deploy: number; haul: number; remove: number; trips: number; stages: number; distanceKm: number;
+    contributions: number; nativeBytes: number; configurationBytes: number; estimatedObservationValues: number;
+    plannedEffortKmHours: number; routingMs: number; planningMs: number };
+}
+
+export type CampaignRun = { runnerSha256: string; nativeSha256: string; campaignSha256: string } & (
+  { mode: 'fishing'; result: FishingResult } | { mode: 'coupled'; result: CoupledResult } |
+  { mode: 'ecology'; result: EcologyResult });
+
+export function campaignIdentifier(prefix: string, index: number) {
+  return prefix + String(index + 1).padStart(3, '0');
+}
+
+export interface FleetTemplate {
+  boatCount: number;
+  activeCount: number;
+  ownerCount: number;
+  ownerAllocation: 'alternating' | 'grouped';
+  startSites: string[];
+  returnSite: string;
+  speedKmh: number;
+  equipmentCount: number;
+  lengthKm: number;
+  meshMm?: number;
+  count: number;
+  firstHour: number;
+  intervalHours: number;
+  restHours: number;
+  frequency: 'fixed' | 'regular' | 'calendar' | 'rest';
+  calendar: number[];
+  immersionHours: number;
+  haulHours: number[];
+  stayAtSite: boolean;
+  geometryId?: string;
+}
+
+export const defaultFleetTemplate: FleetTemplate = { boatCount: 1, ownerCount: 1, activeCount: 1,
+  ownerAllocation: 'alternating', startSites: ['X1'], returnSite: '', speedKmh: 6, equipmentCount: 1,
+  lengthKm: 2, count: 1, firstHour: 6, intervalHours: 48, restHours: 24, frequency: 'regular', calendar: [6, 54, 102],
+  immersionHours: 24, haulHours: [12], stayAtSite: false };
+
+export function generateCampaignFleet(template: FleetTemplate) {
+  const { boatCount, ownerCount, activeCount, equipmentCount, startSites, frequency, calendar } = template;
+  const count = frequency === 'calendar' ? calendar.length : template.count;
+  const limits = [[boatCount, 1, campaignLimits.boats], [ownerCount, 1, campaignLimits.boats],
+    [activeCount, 0, boatCount], [equipmentCount, 1, campaignLimits.equipment], [count, 0, campaignLimits.cycles]];
+  if (limits.some(([value, min, max]) => !Number.isInteger(value) || value! < min! || value! > max!) ||
+      !startSites.length || boatCount * equipmentCount > campaignLimits.equipment || activeCount * count > campaignLimits.cycles)
+    throw new Error(`Génération hors limites (préparation : ${campaignLimits.boats} pirogues, ${campaignLimits.cycles} cycles, ${campaignLimits.equipment} équipements).`);
+  const actors = Array.from({ length: ownerCount }, (_, index) => campaignIdentifier('U', index));
+  const boats: CampaignBoat[] = Array.from({ length: boatCount }, (_, index) => {
+    const startSite = startSites[index % startSites.length]!;
+    const equipment = Array.from({ length: equipmentCount }, (_, gear) => ({
+      id: campaignIdentifier('F', index * equipmentCount + gear), lengthKm: template.lengthKm,
+      ...(template.meshMm !== undefined ? { meshMm: template.meshMm } : {}),
+    }));
+    const cycles: CampaignCycle[] = Array.from({ length: index < activeCount ? count : 0 }, (_, cycle) => ({
+      id: campaignIdentifier('C', cycle), equipmentId: equipment[cycle % equipment.length]!.id,
+      departure: (frequency === 'rest' || frequency === 'fixed') && cycle > 0
+        ? { restHours: frequency === 'rest' ? template.restHours : 0 } : {
+        startHour: frequency === 'calendar' ? calendar[cycle]! : template.firstHour + cycle * template.intervalHours,
+      }, immersionHours: template.immersionHours, haulHours: [...template.haulHours], stayAtSite: template.stayAtSite,
+      ...(template.geometryId !== undefined ? { geometryId: template.geometryId } : {}),
+    }));
+    const owner = template.ownerAllocation === 'grouped' ? Math.floor(index * ownerCount / boatCount) : index % ownerCount;
+    return { id: campaignIdentifier('P', index), ownerId: actors[owner]!, speedKmh: template.speedKmh,
+      startSite, returnSite: template.returnSite || startSite, equipment, cycles };
+  });
+  return { actors, boats };
+}
+
+export function canonicalCampaignJson(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(canonicalCampaignJson).join(',') + ']';
+  if (value && typeof value === 'object') {
+    const fields = Object.entries(value).filter(([, item]) => item !== undefined);
+    return '{' + fields.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+      .map(([key, item]) => JSON.stringify(key) + ':' + canonicalCampaignJson(item)).join(',') + '}';
+  }
+  return JSON.stringify(value);
+}
+
+export function campaignQuotas(strategy: CampaignStrategy, total: number): Record<string, number> | undefined {
+  const weights = strategy.mode === 'balanced'
+    ? Object.fromEntries(strategy.candidates.map(id => [id, 1])) : strategy.mode === 'weighted' ? strategy.weights : undefined;
+  if (!weights) return undefined;
+  const entries = Object.entries(weights).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  const weight = entries.reduce((sum, [, value]) => sum + value, 0);
+  if (strategy.mode === 'weighted' && strategy.unit === 'count') {
+    if (weight !== total) throw new Error(`La somme des effectifs doit être égale aux ${total} affectations automatiques.`);
+    return Object.fromEntries(entries);
+  }
+  if (strategy.mode === 'weighted' && Math.abs(weight - 100) > 1e-9)
+    throw new Error('La somme des pourcentages doit être égale à 100.');
+  const shares = entries.map(([id, value]) => ({ id, exact: total * value / weight, count: Math.floor(total * value / weight) }));
+  let remaining = total - shares.reduce((sum, row) => sum + row.count, 0);
+  shares.sort((a, b) => (b.exact - b.count) - (a.exact - a.count) || (a.id < b.id ? -1 : 1));
+  for (const row of shares) {
+    if (!remaining) break;
+    row.count++;
+    remaining--;
+  }
+  return Object.fromEntries(shares.map(({ id, count }) => [id, count]));
+}

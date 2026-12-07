@@ -42,6 +42,8 @@ export interface FishingTrip {
   timing: { startDay: number } | { afterDeployHours: number };
   speedKmh: number;
   roundTrip: boolean;
+  /** Optional landing site of a returning trip. Historical trips return to origin. */
+  returnSite?: string;
 }
 
 export interface FishingBoat {

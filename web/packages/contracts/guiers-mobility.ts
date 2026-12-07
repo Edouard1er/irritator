@@ -87,6 +87,7 @@ export interface MobilitySegment {
 }
 
 export interface BoatResult extends BoatCommand {
+  returnSite?: string;
   finishDay: number;
   lengthM: number;
   events: MobilityEvent[];

@@ -23,6 +23,7 @@ import {
   GuiersReserveConflict, GuiersReserveControls, GuiersReserveReadings, reserveMapLayer, useReserveView, type Reserves,
 } from './guiers-reserves';
 import { GuiersFishingOverlay, GuiersFishingReading, useGuiersFishing } from './guiers-fishing';
+import { GuiersCampaignPanel, type CampaignDraft } from './guiers-campaign';
 import { GuiersReserveComparison } from './guiers-reserve-comparison';
 import { GuiersCatchCharts } from './guiers-recovery';
 import { GuiersLegend } from './guiers-native-readings';
@@ -35,7 +36,7 @@ import styles from './guiers-native.module.css';
 
 const presets = ['S0', 'S1', 'S2'] as const;
 const scenarios = { ...fishingPresets, manual: 'Sortie programmée vers Z1 ou Z2', rest: 'Repos de la flotte' };
-const scenarioNames = { ...scenarios, baseline: 'Même programme · sans réserve' };
+const scenarioNames = { ...scenarios, baseline: 'Même programme · sans réserve', campaign: 'Campagne personnalisée' };
 type Scenario = keyof typeof scenarios;
 type ScenarioResult = keyof typeof scenarioNames;
 const metricIndex = { biomass: 0, density: 1, effort: 2, harvest: 3 } as const;
@@ -116,8 +117,8 @@ function comparisonSummary(runs: readonly [ScenarioResult, CoupledResult][], cat
   });
 }
 
-export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports }: {
-  reference: GuiersReference; links: GuiersLink[] | undefined; sig: SigState; reserves: Reserves; ports: PortsState;
+export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports, campaign }: {
+  reference: GuiersReference; links: GuiersLink[] | undefined; sig: SigState; reserves: Reserves; ports: PortsState; campaign: CampaignDraft;
 }) {
   const fishing = useGuiersFishing(reference.cells, true);
   const [results, setResults] = useState<[ScenarioResult, CoupledResult][]>([]);
@@ -188,7 +189,7 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports 
     if (reset || !next.activity.boats.some(boat => boat.id === fishing.selectedBoatId)) fishing.selectBoat(next.activity.boats[0]?.id);
   }
 
-  async function simulate(keys: readonly ScenarioResult[]) {
+  async function simulate(keys: readonly Exclude<ScenarioResult, 'campaign'>[]) {
     if (pending.current || !fishing.assets || reserves.draft || !horizonValid) return;
     const catalog = fishing.assets.catalog;
     const controller = new AbortController();
@@ -263,6 +264,15 @@ export function GuiersCoupledWorkspace({ reference, links, sig, reserves, ports 
 
   return <SpatialFullscreen exclusive active={Boolean(result)} label="Espace de simulation" className={styles.fullWorkspace}
     toolbarClassName={styles.fullscreenToolbar}>
+    <GuiersCampaignPanel draft={campaign} assets={fishing.assets} reference={reference} ports={ports} reserves={reserves} sig={sig}
+      target={{ mode: 'coupled', betaKmPerDay: Number(beta), sampleStepDay }} onResult={run => {
+        if (run.mode !== 'coupled') return;
+        const next = indexGuiersCoupledResult(reference, run.result);
+        clock.pause(); clock.seek(0);
+        setResults([['campaign', next]]);
+        setCalculated(draft);
+        choose('campaign', next, true);
+      }} />
     <div className={styles.runControls}>
       <label>Scénario <select value={preset} onChange={event => setPreset(event.target.value as Scenario)}>
         {Object.entries(scenarios).map(([id, name]) => <option key={id} value={id}>{name}</option>)}

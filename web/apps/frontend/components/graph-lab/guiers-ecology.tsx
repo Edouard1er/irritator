@@ -15,6 +15,7 @@ import { biomassInKg, ecologyDistributions, ecologyProfiles, historicalInitialKg
 import { effortAt, fishingPresets, makeFishingPreset, type FishingPreset } from '../../../../packages/contracts/guiers-fishing';
 import type { ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
 import { GuiersFishingOverlay, GuiersFishingReading, useGuiersFishing } from './guiers-fishing';
+import { GuiersCampaignPanel, type CampaignDraft } from './guiers-campaign';
 import { GuiersLegend } from './guiers-native-readings';
 import { GuiersCellTypha, GuiersSigControls, GuiersSigInspection, GuiersSigLegend, guiersSigView, type SigState } from './guiers-native-sig';
 import { GuiersPortLayers, GuiersPortLegend, portMapLayer, type PortsState } from './guiers-ports';
@@ -61,8 +62,8 @@ function Measure({ title, value, unit }: { title: string; value: number; unit?: 
   return <div><dt>{title}</dt><dd><GuiersValue value={value} {...(unit ? { unit } : { count: true })} /></dd></div>;
 }
 
-export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports }: {
-  reference: GuiersReference; links: GuiersLink[] | undefined; sig: SigState; reserves: Reserves; ports: PortsState;
+export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports, campaign }: {
+  reference: GuiersReference; links: GuiersLink[] | undefined; sig: SigState; reserves: Reserves; ports: PortsState; campaign: CampaignDraft;
 }) {
   const [draft, setDraft] = useState<Draft>(historical);
   const [mechanisms, setMechanisms] = useState({ growth: true, diffusion: false, fishing: false });
@@ -87,7 +88,7 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports 
   const [conflict, setConflict] = useState<ReserveConflict>();
   const [loading, setLoading] = useState(false);
   const pending = useRef<AbortController | undefined>(undefined);
-  const fishing = useGuiersFishing(reference.cells, mechanisms.fishing);
+  const fishing = useGuiersFishing(reference.cells, true);
   const sigView = guiersSigView(sig, presentation);
   const reserveView = useReserveView(reserves, result?.activity.reserves?.configuration, Boolean(result));
   const clock = usePlayback(0, result?.activity.endDay ?? 0, 0.2 * speed);
@@ -236,6 +237,16 @@ export function GuiersEcologyWorkspace({ reference, links, sig, reserves, ports 
 
   return <section aria-labelledby="guiers-ecology-title">
     <header className={styles.header}><h1 id="guiers-ecology-title">Configuration écologique du lac</h1></header>
+    <GuiersCampaignPanel draft={campaign} assets={fishing.assets} reference={reference} ports={ports} reserves={reserves} sig={sig}
+      target={{ mode: 'ecology', ecology, betaKmPerDay, sampleStepDay }} onResult={run => {
+        if (run.mode !== 'ecology') return;
+        clock.pause(); clock.seek(0);
+        setResult(run.result);
+        setCalculated(current);
+        setShowInitial(false);
+        fishing.selectBoat(run.result.activity.boats[0]?.id);
+        fishing.selectNet(run.result.activity.nets[0]?.id);
+      }} />
     <details open={!presentation} className={styles.ecologyPanel}>
       <summary>Paramètres écologiques et temporels</summary>
       <div className={styles.ecologyFields}>

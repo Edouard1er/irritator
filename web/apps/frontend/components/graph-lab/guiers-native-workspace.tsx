@@ -14,10 +14,12 @@ import {
 import { fluxStyle, prepareGuiersLinks, type GuiersLink } from '@/lib/graph-lab/guiers-flux';
 import { usePlayback, type PlaybackSpeed } from '@/lib/graph-lab/use-playback';
 import type { GeoAtlasFeature } from '../../../../packages/contracts/geo-atlas';
+import type { CampaignConfiguration } from '../../../../packages/contracts/guiers-campaign';
 import nativeTarget from '../../../../packages/contracts/guiers-native-reference.json';
 import { PlaybackPanel } from './simulation-view';
 import { GuiersMobilityControls, GuiersMobilityOverlay, GuiersMobilityReading, useGuiersMobility } from './guiers-mobility';
 import { GuiersCoupledWorkspace } from './guiers-coupled';
+import { GuiersCampaignPanel } from './guiers-campaign';
 import {
   CellFishingReading, FishingLegend, FishingMapTools, fishingFill, GuiersFishingControls, GuiersFishingOverlay,
   GuiersFishingReading, useGuiersFishing,
@@ -48,8 +50,8 @@ function sha256Integrity(hex: string) {
 
 const GuiersWorkshop = dynamic(() => import('./guiers-workshop').then(module => module.GuiersWorkshop));
 
-export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = false, autoPresentation = true }: {
-  workshopOpen?: boolean; archivesOnly?: boolean; autoPresentation?: boolean;
+export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = false, autoPresentation = true, campaignOpen = false }: {
+  workshopOpen?: boolean; archivesOnly?: boolean; autoPresentation?: boolean; campaignOpen?: boolean;
 }) {
   const reserves = useGuiersReserves();
   const [portsOpen, setPortsOpen] = useState(false);
@@ -58,7 +60,9 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
   const [reference, setReference] = useState<GuiersReference>();
   const sig = useGuiersNativeSig(reference, autoPresentation);
   const sigView = guiersSigView(sig);
-  const fishing = useGuiersFishing(reference?.cells, false, reserves.configuration);
+  const fishing = useGuiersFishing(reference?.cells, !archivesOnly, reserves.configuration);
+  const [configuration, setConfiguration] = useState<CampaignConfiguration>();
+  const campaign = { configuration, setConfiguration };
   const observedActivity = (fishing.visible ? fishing.result : undefined) ?? (mobility.visible ? mobility.result : undefined);
   const reserveView = useReserveView(reserves, observedActivity?.reserves?.configuration, Boolean(observedActivity));
   const reserveDay = fishing.visible && fishing.result ? fishing.clock.day :
@@ -226,7 +230,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
           setShowEconomy(value => !value);
         }}>Économie de la pêche</button>
       </div>
-      {showEcology && reference && <GuiersEcologyWorkspace reference={reference} links={links} sig={sig} reserves={reserves} ports={ports} />}
+      {showEcology && reference && <GuiersEcologyWorkspace reference={reference} links={links} sig={sig} reserves={reserves} ports={ports} campaign={campaign} />}
       {showArchives && reference && <GuiersArchiveWorkspace reference={reference} links={links} economyOpen={showEconomy} sig={sig} ports={ports} />}
       {workshopVisited && reference && <div hidden={!showWorkshop}>
         <GuiersWorkshop reference={reference} links={links} sig={sig} ports={ports} archivesOnly={archivesOnly} />
@@ -276,8 +280,13 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
           setCoupled(event.target.checked);
         }} /> Diffusion et pêche couplées
       </label>
-      {reference && coupled && <GuiersCoupledWorkspace reference={reference} links={links} sig={sig} reserves={reserves} ports={ports} />}
+      {reference && coupled && <GuiersCoupledWorkspace reference={reference} links={links} sig={sig} reserves={reserves} ports={ports} campaign={campaign} />}
       {!coupled && <>
+      {reference && !archivesOnly && !showEcology && !showArchives && !showWorkshop &&
+        <GuiersCampaignPanel draft={campaign} assets={fishing.assets} reference={reference} ports={ports} reserves={reserves} sig={sig}
+          target={{ mode: 'fishing' }} initiallyOpen={campaignOpen} onResult={run => {
+            if (run.mode === 'fishing') fishing.displayCampaign(run.result);
+          }} />}
       {!horizonValid && <p role="alert">Saisissez un horizon entier de 1 à {guiersReferenceHorizon} jours.</p>}
       {runError && <p className={graph.notice} role="alert">Simulation indisponible. {runError}
         {run && ' Le dernier résultat valide reste affiché.'}</p>}

@@ -1,14 +1,12 @@
 """Rejeu Windows du runner de production face à la référence BDF 7D.2."""
 
 import argparse
-import ctypes
 import json
-import os
-import subprocess
 import sys
 from pathlib import Path
 
 import numpy as np
+from native_benchmark import run_native
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -23,32 +21,6 @@ STRICT = dict(density=0.01, rms=0.003, stock=0.01, flux=0.001,
 
 def maximum(values):
     return float(np.max(np.abs(values), initial=0))
-
-
-def run_native(runner, encoded):
-    with subprocess.Popen([runner, "--guiers-coupled"], stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
-        try:
-            stdout, stderr = process.communicate(encoded, timeout=35)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            stdout, stderr = process.communicate()
-            return 124, stdout, stderr, None
-        peak = None
-        if os.name == "nt":
-            from ctypes import wintypes
-
-            class Counters(ctypes.Structure):
-                _fields_ = [("size", wintypes.DWORD), ("faults", wintypes.DWORD),
-                            ("peak_working_set", ctypes.c_size_t), ("other", ctypes.c_size_t * 7)]
-
-            info = Counters()
-            info.size = ctypes.sizeof(info)
-            query = ctypes.WinDLL("psapi").GetProcessMemoryInfo
-            query.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
-            if query(int(process._handle), ctypes.byref(info), info.size):
-                peak = info.peak_working_set
-        return process.returncode, stdout, stderr, peak
 
 
 def verify(name, request, runner, output):

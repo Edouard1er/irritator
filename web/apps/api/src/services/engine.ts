@@ -1,5 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { nativeRequest, attachResultUnits } from '../../../../packages/contracts/units.js';
 import { isDeepStrictEqual } from 'node:util';
@@ -16,6 +16,8 @@ import { planFishing, readFishingResult } from './guiers-fishing.js';
 import type { CoupledRequest, CoupledResult } from '../../../../packages/contracts/guiers-coupled.js';
 import { planCoupled, readCoupledResult, readEcologyResult } from './guiers-coupled.js';
 import { planEcology } from './guiers-ecology.js';
+import type { PreparedCampaign } from './guiers-campaign.js';
+import type { CampaignRun } from '../../../../packages/contracts/guiers-campaign.js';
 import type { EcologyRequest, EcologyResult } from '../../../../packages/contracts/guiers-ecology.js';
 import { planWorkshop, readWorkshopNative } from './guiers-workshop.js';
 import workshopProbe from './guiers-workshop-probe.json' with { type: 'json' };
@@ -100,6 +102,8 @@ export interface Engine {
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<CoupledResult, 'runId'>>;
   runGuiersEcology?(configuration: EcologyRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<EcologyResult, 'runId'>>;
+  runGuiersCampaign?(prepared: PreparedCampaign, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<CampaignRun>;
   guiersWorkshopRunner?(): Promise<{ sha256: string }>;
   runGuiersWorkshop?(configuration: WorkshopRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<WorkshopResult, 'source' | 'physical'> &
@@ -284,6 +288,28 @@ export class ProcessEngine implements Engine {
     const plan = planEcology(configuration);
     return this.runNativeProject('--guiers-coupled', plan.nativeRequest, fishingLimits.responseBytes, 'Guiers 11C',
       value => readEcologyResult(value, plan), signal, reportFailure);
+  }
+  async runGuiersCampaign({ preview, simulation }: PreparedCampaign, signal?: AbortSignal,
+    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<CampaignRun> {
+    const runner = await this.guiersWorkshopRunner();
+    const provenance = { runnerSha256: runner.sha256, nativeSha256: preview.native.sha256,
+      campaignSha256: preview.document.sha256 };
+    const runId = randomUUID();
+    const { payload, command } = preview.native;
+    const { mode, plan } = simulation;
+    if (mode === 'fishing') {
+      const result = await this.runNativeProject(command, payload, fishingLimits.responseBytes, 'Guiers campaign',
+        value => readFishingResult(value, plan), signal, reportFailure);
+      return { ...provenance, mode, result: { ...result, runId } };
+    }
+    if (mode === 'ecology') {
+      const result = await this.runNativeProject(command, payload, fishingLimits.responseBytes, 'Guiers campaign 11C',
+        value => readEcologyResult(value, plan), signal, reportFailure);
+      return { ...provenance, mode, result: { ...result, runId } };
+    }
+    const result = await this.runNativeProject(command, payload, fishingLimits.responseBytes, 'Guiers coupled campaign',
+      value => readCoupledResult(value, plan), signal, reportFailure);
+    return { ...provenance, mode, result: { ...result, runId } };
   }
   guiersWorkshopRunner() {
     return this.workshopHandshake ??= this.checkWorkshopRunner().catch(error => {

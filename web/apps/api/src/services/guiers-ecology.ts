@@ -4,7 +4,7 @@ import { coupledSampleSteps, experimentalBetaKmPerDay } from '../../../../packag
 import { ecologyDistributions, ecologyProfiles, historicalInitialKg, prepareEcology, viablab,
   type Distribution, type EcologyRequest } from '../../../../packages/contracts/guiers-ecology.js';
 import { fishingPresets, makeFishingPreset, type FishingPreset } from '../../../../packages/contracts/guiers-fishing.js';
-import { fishingCatalog, parseFishingRequest } from './guiers-fishing.js';
+import { fishingCatalog, parseFishingRequest, type planFishing } from './guiers-fishing.js';
 import { planCoupled } from './guiers-coupled.js';
 
 const invalid = (message: string): never => { throw new ApiError('INVALID_MODEL', message, 400); };
@@ -95,7 +95,7 @@ export function parseEcologyRequest(value: unknown): EcologyRequest {
   return { ...common, preset: row.preset as FishingPreset };
 }
 
-export function planEcology(requested: EcologyRequest) {
+export function planEcology(requested: EcologyRequest, preparedFishing?: ReturnType<typeof planFishing>) {
   const began = performance.now();
   const { ecology, endDay, sampleStepDay, betaKmPerDay } = requested;
   const initial = (() => {
@@ -113,8 +113,9 @@ export function planEcology(requested: EcologyRequest) {
     blockedEdges: [], boats: [], nets: [] };
   const program = !ecology.mechanisms.fishing ? empty :
     requested.program ?? { ...makeFishingPreset(fishingCatalog, requested.preset!), endDay };
-  if (ecology.mechanisms.fishing && !program.nets.length) invalid('Le programme actif doit définir des filets.');
+  if (ecology.mechanisms.fishing && !program.nets.length && !preparedFishing)
+    invalid('Le programme actif doit définir des filets.');
   const plan = planCoupled({ schemaVersion: 1, sampleStepDay, betaKmPerDay,
-    ...(ecology.mechanisms.fishing ? { nativeRecovery: true } : {}), program }, { requested, initial });
+    ...(ecology.mechanisms.fishing ? { nativeRecovery: true } : {}), program }, { requested, initial }, preparedFishing);
   return { ...plan, preparationMs: performance.now() - began };
 }

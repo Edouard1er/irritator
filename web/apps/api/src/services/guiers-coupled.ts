@@ -64,9 +64,9 @@ const shareWidth = coupledShareColumns.length;
 const balanceWidth = coupledBalanceColumns.length;
 
 export function planCoupled(configuration: CoupledRequest,
-  extension?: { requested: EcologyRequest; initial: PreparedEcology }) {
+  extension?: { requested: EcologyRequest; initial: PreparedEcology }, preparedFishing?: ReturnType<typeof planFishing>) {
   const started = performance.now();
-  const fishing = planFishing(programFor(configuration));
+  const fishing = preparedFishing ?? planFishing(programFor(configuration));
   const ecologyConfiguration = extension?.requested.ecology;
   const growthPerDay = ecologyConfiguration?.mechanisms.growth ? ecologyConfiguration.growthPerDay : 0;
   const factor = !ecologyConfiguration ? 1 :
@@ -105,10 +105,16 @@ export function planCoupled(configuration: CoupledRequest,
   const nativeRequest = { ...fishing.nativeRequest, ecology };
   const recoveryWidth = recovery ? recovery.boatCount + recovery.netBoats.length + coupledRecoveryColumns.length : 0;
   const reactionWidth = extension ? 1 + cells.length + edges.length : 0;
-  if (count * (1 + balanceWidth + cellWidth * cells.length + edges.length + shareWidth * shares.length + recoveryWidth + reactionWidth) > 1_000_000 ||
-      Buffer.byteLength(JSON.stringify(nativeRequest)) > fishingLimits.configurationBytes)
-    throw new ApiError('COMPUTATION_LIMIT', 'Budget de collecte couplée dépassé.', 422);
-  return { fishing, configuration, nativeRequest, cells, edges, extension, growthPerDay, factor,
+  const estimatedObservationValues = count * (1 + balanceWidth + cellWidth * cells.length + edges.length +
+    shareWidth * shares.length + recoveryWidth + reactionWidth);
+  if (shares.length > 1000)
+    throw new ApiError('COMPUTATION_LIMIT', `Contributions spatiales de filet : ${shares.length}, maximum 1000.`, 422);
+  if (estimatedObservationValues > 1_000_000)
+    throw new ApiError('COMPUTATION_LIMIT', `Budget de collecte : ${estimatedObservationValues} valeurs, maximum 1000000.`, 422);
+  const bytes = Buffer.byteLength(JSON.stringify(nativeRequest));
+  if (bytes > fishingLimits.configurationBytes)
+    throw new ApiError('COMPUTATION_LIMIT', `Configuration couplée : ${bytes} octets, maximum ${fishingLimits.configurationBytes}.`, 422);
+  return { fishing, configuration, nativeRequest, cells, edges, extension, growthPerDay, factor, estimatedObservationValues,
     preparationMs: performance.now() - started };
 }
 
