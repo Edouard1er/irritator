@@ -35,7 +35,7 @@ def pressure_at(ecology, day):
     return factors
 
 
-def integrate(ecology, dates, events, net_count, step_factor):
+def integrate(ecology, dates, events, net_count, step_factor, *, unweighted_density=False):
     area, initial, rate, capacity = np.asarray([
         [c['areaKm2'], c['initialBiomassKg'], c.get('growthPerDay', 0), c.get('capacityDensityKgKm2', 100)]
         for c in ecology['cells']]).T
@@ -62,7 +62,8 @@ def integrate(ecology, dates, events, net_count, step_factor):
         flux = conductance * (density[a] - density[b])
         diffusion = (np.bincount(b, weights=flux, minlength=n) - np.bincount(a, weights=flux, minlength=n)) / area
         growth = rate * density * (1 - density / capacity)
-        return np.array([growth + diffusion - harvest * density, growth * area, pressure * density])
+        return np.array([growth + diffusion - harvest * density, growth * area,
+                         density if unweighted_density else pressure * density])
 
     previous = 0.
     for frame, day in enumerate(dates):

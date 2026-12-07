@@ -8,7 +8,7 @@ param(
     [string]$Runner,
     [string]$Node,
     [string]$SessionInterne,
-    [ValidateSet('11d1', '11e', '11f', '11g')][string]$Increment = '11d1'
+    [ValidateSet('11d1', '11e', '11f', '11g', '11g-1')][string]$Increment = '11d1'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,8 +20,10 @@ $verifyScript = "verifier-$suffix.mjs"
 $sessions = Join-Path $delivery 'sessions'
 $null = New-Item -ItemType Directory -Force -Path $sessions
 $reference = Join-Path $sessions "port-$PortWeb.json"
+$interactive = $Increment -in @('11g', '11g-1')
 $page = switch ($Increment) {
     '11g' { '/guiers-natif?interactive=1' }
+    '11g-1' { '/guiers-natif?interactive=1' }
     '11f' { '/guiers-natif/experiences' }
     '11e' { '/guiers-natif?pression=1' }
     '11d1' { '/guiers-natif?campagne=1' }
@@ -71,7 +73,7 @@ function Set-AtelierBudget {
         NETS = '4000'; OPERATIONS = '12000'; CONTRIBUTIONS = '12000'; PREPARED_BOATS = '1500'
         PREPARED_CYCLES = '12000'; PREPARED_EQUIPMENT = '4000'; PREVIEW_COUNT = '4'; ECOLOGY_END_DAY = '30'
     }
-    if ($Increment -in @('11f', '11g')) {
+    if ($Increment -eq '11f' -or $interactive) {
         $settings.PROCESS_MEMORY_BYTES = '1610612736'
         $settings.NATIVE_BYTES = '33554432'
         $settings.NAVIGATION_MODELS = '900000'
@@ -94,7 +96,7 @@ function Set-AtelierBudget {
             }
         }
     }
-    if ($Increment -eq '11g') {
+    if ($interactive) {
         $env:GUIERS_INTERACTIVE_LOCAL = '1'
         $env:GUIERS_INTERACTIVE_WEB_ORIGIN = "http://127.0.0.1:$PortWeb"
     }
@@ -122,7 +124,7 @@ if ($SessionInterne) {
     & "$PSScriptRoot/atelier-stable.ps1" -Production -SansNavigateur -PortWeb $PortWeb -PortApi $PortApi `
         -Runner $Runner -Node $Node -Page $page -RepertoireSessions $sessions `
         -SignalArret (Join-Path $sessions "$SessionInterne.stop") -FichierPret (Join-Path $sessions "$SessionInterne.ready.json") `
-        -ArretApiPropre:($Increment -in @('11f', '11g'))
+        -ArretApiPropre:($Increment -eq '11f' -or $interactive)
     return
 }
 
@@ -172,10 +174,13 @@ if ($Increment -eq '11f') {
     Write-Host "Données : $data"
     Write-Host "Témoin : $($witness.id) · session d’atelier $($witness.sessionId)"
 }
-if ($Increment -eq '11g') {
+if ($interactive) {
     $witness = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
     Write-Host "Témoin interactif : $($witness.id) · runner SHA-256 $($witness.runnerSha256)"
 }
 Write-Host "Arrêt : ./scripts/guiers/$entryPoint -Arreter -PortWeb $PortWeb"
 Write-Host "Redémarrage : ./scripts/guiers/$entryPoint -Redemarrer -PortWeb $PortWeb -PortApi $PortApi"
-if (!$SansNavigateur) { Start-Process $ready.web }
+if (!$SansNavigateur) {
+    $destination = if ($Increment -eq '11g-1') { "$($ready.web)&session=$($witness.id)" } else { $ready.web }
+    Start-Process $destination
+}

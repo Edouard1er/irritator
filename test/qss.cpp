@@ -226,6 +226,25 @@ int main()
 {
     using namespace boost::ut;
 
+    "qss3-recovers-monotone-crossing-near-band-edge"_test = [] {
+        for (const double sign : { 1., -1. }) {
+            irt::qss3_integrator stock;
+            stock.dQ = 0.00011875415705397748;
+            stock.X = sign * 9.500451318475253;
+            stock.q = sign * 9.5003325643182;
+            stock.u = stock.mu = stock.pu = stock.mq = stock.pq = 0.;
+            stock.sigma = irt::time_domain<irt::time>::infinity;
+            const irt::message derivative{sign * 0.7600434492417258,
+                sign * 2 * 0.05390130975070578, sign * 3 * 0.00043026922950571727};
+            expect(!stock.external(0., derivative, true).has_error());
+            expect(stock.sigma > 0. && stock.sigma < 2e-15);
+            const auto gap = stock.dQ - sign * (stock.X - stock.q);
+            const auto increment = sign * stock.sigma *
+              (stock.u + stock.sigma * (stock.mu / 2. + stock.sigma * stock.pu / 3.));
+            expect(std::abs(increment / gap - 1.) < 1e-13);
+        }
+    };
+
     "new-qss3-lambda"_test = [] {
         const double v0 = 1.3, v1 = 0.7, v2 = 0.2;
         const double a0 = 1.3, a1 = 0.7, a2 = 0.2, b0 = 0.9, b1 = -0.4,

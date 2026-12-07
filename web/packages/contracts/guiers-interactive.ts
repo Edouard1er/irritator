@@ -22,9 +22,17 @@ export interface InteractiveFrame {
   transitions: number;
   messages: number;
   physicalTrace: string;
+  /** Six values per population. Offset 0 is X(t), offset 1 is the native QSS density gain. */
   cells: number[];
   shares: number[];
+  /** Native instantaneous flux, in the orientation of each native interface. */
   fluxKgDay: number[];
+  /** Diagnostics reconstructed from continuous stock and the archived native geometry. */
+  ecologyObservations?: {
+    version: 1;
+    stateDensityKgKm2: number[];
+    stateReconstructedFluxKgDay: number[];
+  };
   mass: [biomassKg: number, catchKg: number, residualKg: number];
   productionKg?: [number];
   edgeIntegralsKg?: number[];

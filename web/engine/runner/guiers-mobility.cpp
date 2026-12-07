@@ -211,7 +211,7 @@ guiers_coupled::configuration ecology_configuration(const Value& request, unsign
     const bool reaction = input.HasMember("reactionVersion");
     if (reaction) number(input, "reactionVersion", 1., 1.);
     guiers_coupled::configuration config{
-        number(input, "quantumDensity", reaction ? 0.00025 : 0.001, 0.1),
+        number(input, "quantumDensity", std::numeric_limits<double>::denorm_min(), 0.1),
         number(input, "sampleStepDay", 0.001, 1.)};
     config.reaction_observation = reaction;
     // At most 256 MiB of raw doubles, before growth and JSON serialization.
@@ -920,6 +920,9 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
 
     auto config = coupled ? ecology_configuration(request, nets, end) : guiers_coupled::configuration{};
     config.interactive = interactive != nullptr;
+    if (interactive && request["ecology"].HasMember("observationProbeCell"))
+        config.observation_probe_cell = index(request["ecology"], "observationProbeCell",
+            static_cast<unsigned>(config.cells.size()));
     if (interactive && (!config.recovery || request.HasMember("economy") ||
         request.HasMember("departurePolicy") || request.HasMember("spatialChoice")))
         throw std::invalid_argument("Interactive sessions require native recovery and a fixed initial programme");

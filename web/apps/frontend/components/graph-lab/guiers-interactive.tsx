@@ -5,9 +5,10 @@ import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
 import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
 import { errorText } from '@/lib/api/client';
 import { interactiveRequest, interactiveUrl } from '@/lib/api/guiers-interactive';
+import { guiersColor, guiersPalettes, includeGuiersValue, type GuiersScale } from '@/lib/graph-lab/guiers-display';
 import { prepareGuiersReference, type GuiersReference } from '@/lib/graph-lab/guiers-native';
 import { defaultFleetTemplate, generateCampaignFleet } from '../../../../packages/contracts/guiers-campaign';
-import type { InteractiveAction, InteractiveHistory, InteractiveState, InteractiveStep, InteractiveView } from '../../../../packages/contracts/guiers-interactive';
+import type { InteractiveAction, InteractiveFrame, InteractiveHistory, InteractiveState, InteractiveStep, InteractiveView } from '../../../../packages/contracts/guiers-interactive';
 import geometries from '../../../../packages/contracts/guiers-fishing-geometries.json';
 import nativeTarget from '../../../../packages/contracts/guiers-native-reference.json';
 import { guiersSigView, useGuiersNativeSig } from './guiers-native-sig';
@@ -77,6 +78,38 @@ function Trajectories({ view, other }: { view: InteractiveView; other?: Interact
   </>;
 }
 
+function NumericalObservations({ frame, index, population, reference }: {
+  frame: InteractiveFrame; index: number; population: string; reference: GuiersReference | undefined;
+}) {
+  const observations = frame.ecologyObservations;
+  const state = observations?.stateDensityKgKm2[index];
+  const quantized = frame.cells[6 * index + 1];
+  const edges = reference?.request.edges;
+  const fluxes = edges?.length === frame.fluxKgDay.length ? edges : [];
+  return <details>
+    <summary>Observations scientifiques</summary>
+    <p>Trajectoire exploratoire. La précision est évaluée sur les configurations de qualification.</p>
+    {index < 0 ? <p>Sélectionnez une maille pour lire sa densité et ses flux.</p> : <>
+      <dl className={styles.reading}>
+        {state !== undefined && <div><dt>Densité issue du stock · {population}</dt><dd>{quantity(state, 'kg/km²')}</dd></div>}
+        {quantized !== undefined && <div><dt>Signal quantifié au gain</dt><dd>{quantity(quantized, 'kg/km²')}</dd></div>}
+        {state !== undefined && quantized !== undefined && <div><dt>Écart état − signal</dt><dd>{quantity(state - quantized, 'kg/km²')}</dd></div>}
+      </dl>
+      {!observations && <p>Cette archive contient les observations natives du contrat historique.</p>}
+      {fluxes.some(edge => edge.sourceId === population || edge.targetId === population) && <table className={styles.table}>
+        <thead><tr><th scope="col">Interface orientée</th><th scope="col">Flux natif (kg/j)</th>
+          {observations && <th scope="col">Flux issu du stock (kg/j)</th>}
+        </tr></thead>
+        <tbody>{fluxes.map((edge, i) => (edge.sourceId === population || edge.targetId === population) &&
+          <tr key={edge.id}><th scope="row">{edge.sourceId} → {edge.targetId}</th>
+            <td>{number.format(frame.fluxKgDay[i]!)}</td>
+            {observations && <td>{number.format(observations.stateReconstructedFluxKgDay[i]!)}</td>}
+          </tr>)}</tbody>
+      </table>}
+    </>}
+  </details>;
+}
+
 export function GuiersInteractive({ initialSession, campaignToken }: { initialSession: string; campaignToken: string }) {
   const [view, setView] = useState<InteractiveView>();
   const [other, setOther] = useState<InteractiveView>();
@@ -108,6 +141,7 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
   const [validated, setValidated] = useState('');
   const [branchSequence, setBranchSequence] = useState('');
   const [reading, setReading] = useState<InteractiveStep>();
+  const [showDensity, setShowDensity] = useState(false);
   const sig = useGuiersNativeSig(reference, true);
   const ports = useGuiersPorts();
   const geography = guiersSigView(sig);
@@ -159,6 +193,14 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
   const actual = reading?.reply ?? last;
   const frame = actual?.frame;
   const selectedIndex = view?.configuration.cellIds.indexOf(selected) ?? -1;
+  const densityByCell = new Map<string, number>();
+  const densityScale: GuiersScale = { minPositive: undefined, max: 0 };
+  frame?.ecologyObservations?.stateDensityKgKm2.forEach((value, i) => {
+    const id = view?.configuration.cellIds[i];
+    if (id) densityByCell.set(id, value);
+    includeGuiersValue(densityScale, value);
+  });
+  const densityLayer = showDensity && densityByCell.size > 0;
   const livePolicy = new Map(actual?.policy.map(([cell, coefficient, strict]) => [view?.configuration.cellIds[cell], { coefficient, strict }]));
   const actions: InteractiveAction[] = [];
   const selectedIndices = cells.map(id => view?.configuration.cellIds.indexOf(id) ?? -1).filter(index => index >= 0);
@@ -301,21 +343,29 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
         {mapError && <p role="alert">{mapError}</p>}
         {reference && <SpatialFullscreen className={styles.map} exclusive active label="Carte interactive">
           <GuiersPortLayers ports={ports} />
+          {densityByCell.size > 0 && <label><input type="checkbox" checked={showDensity}
+            onChange={event => setShowDensity(event.currentTarget.checked)} /> Densité issue du stock</label>}
           <GeoAtlasMap features={[]} selected={selected} onSelect={chooseCell} simulation={{
             cells: reference.cells, showBoundaries: true, geography: geography.geography, geographyRestricted: geography.restricted,
             ports: portMapLayer(ports), fill: id => {
               const active = livePolicy.get(id);
               if (cells.includes(id)) return '#ffe18d';
+              if (densityLayer) return guiersColor(densityByCell.get(id), densityScale, 'density') ?? '#add6e2';
               if (active?.strict) return '#aa3726';
               if (active) return '#8761a0';
               return '#add6e2';
             },
           }} />
-          <div className={styles.swatches} aria-label="Légende des interventions">
+          {densityLayer ? <div className={styles.swatches} aria-label="Légende de densité">
+            <span><i style={{ background: '#f7fbfa' }} /> 0 kg/km²</span>
+            <span><i style={{ background: guiersPalettes.density[0] }} /> {quantity(densityScale.minPositive ?? 0, 'kg/km²')}</span>
+            <span><i style={{ background: guiersPalettes.density.at(-1) }} /> {quantity(densityScale.max, 'kg/km²')}</span>
+            <span><i style={{ background: '#ffe18d' }} /> Mailles sélectionnées</span>
+          </div> : <div className={styles.swatches} aria-label="Légende des interventions">
             <span><i style={{ background: '#ffe18d' }} /> Mailles sélectionnées</span>
             <span><i style={{ background: '#8761a0' }} /> Pression résiduelle</span>
             <span><i style={{ background: '#aa3726' }} /> Fermeture stricte de la pêche</span>
-          </div>
+          </div>}
           <GuiersPortLegend ports={ports} />
           <p>Référentiel H · HydroLAKES · Villages de présentation, positions indicatives.</p>
         </SpatialFullscreen>}
@@ -330,6 +380,7 @@ export function GuiersInteractive({ initialSession, campaignToken }: { initialSe
           <div><dt>Bilan de masse</dt><dd>{frame.recovery[2].toExponential(2)} kg</dd></div>
           {selectedIndex >= 0 && <div><dt>Biomasse · {selected}</dt><dd>{quantity(frame.cells[6 * selectedIndex] ?? 0, 'kg')}</dd></div>}
         </dl>}
+        {frame && <NumericalObservations frame={frame} index={selectedIndex} population={selected} reference={reference} />}
       </section>
       <div>
         {view?.live && <section className={styles.panel} aria-label="Intervention participative">

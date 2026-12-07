@@ -41,6 +41,7 @@ struct configuration {
     bool pressure_version = false;
     std::vector<pressure_schedule> pressure;
     bool interactive = false;
+    std::optional<unsigned> observation_probe_cell;
 
     unsigned model_budget() const
     {
@@ -236,6 +237,10 @@ public:
     void start()
     {
         if (m_recovery) m_recovery->start();
+        if (m_config.observation_probe_cell) {
+            const auto stock = m_cells[*m_config.observation_probe_cell].stock;
+            m_probe_port = irt::get_dyn<irt::qss3_integrator>(m_sim.models.get(stock)).y[0];
+        }
         for (unsigned i = 0; i < m_cells.size(); ++i) {
             const auto& cell = m_cells[i];
             if (m_config.reaction_observation) {
@@ -299,6 +304,8 @@ public:
             }
             if (const auto found = m_flux_ports.find(port); found != m_flux_ports.end())
                 m_edges[found->second].transfer.replace(date, message);
+            if (irt::is_defined(m_probe_port) && port == m_probe_port)
+                m_probe_emission.replace(date, message);
             if (m_config.interactive)
                 if (const auto found = m_effort_ports.find(port); found != m_effort_ports.end())
                     m_efforts[found->second].replace(date, message);
@@ -361,6 +368,17 @@ public:
         };
         tail("cells", m_values, 6 * m_cells.size());
         tail("fluxKgDay", m_flux, m_edges.size());
+        writer.Key("ecologyObservations"); writer.StartObject();
+        writer.Key("version"); writer.Uint(1);
+        const auto cells = std::span(m_values).last(6 * m_cells.size());
+        const auto state_density = [&](std::size_t i) { return cells[6 * i] / m_config.cells[i].area; };
+        writer.Key("stateDensityKgKm2"); writer.StartArray();
+        for (std::size_t i = 0; i < m_cells.size(); ++i) writer.Double(state_density(i));
+        writer.EndArray();
+        writer.Key("stateReconstructedFluxKgDay"); writer.StartArray();
+        for (const auto& edge : m_config.edges)
+            writer.Double(edge.conductance * (state_density(edge.from) - state_density(edge.to)));
+        writer.EndArray(); writer.EndObject();
         tail("shares", m_captures, 3 * m_shares.size());
         tail("mass", m_mass, 3);
         if (m_config.reaction_observation) {
@@ -371,6 +389,7 @@ public:
         double effort = 0.;
         for (const auto& jet : m_efforts) effort += 24. * jet.integrated(day);
         writer.Double(effort);
+        if (m_config.observation_probe_cell) write_probe(writer);
         if (m_recovery) m_recovery->write_frame(writer, day);
         writer.EndObject();
     }
@@ -484,6 +503,37 @@ public:
     unsigned model_count = 0, connection_count = 0;
 
 private:
+    template<class Writer>
+    void write_probe(Writer& writer) const
+    {
+        const auto index = *m_config.observation_probe_cell;
+        const auto& cell = m_cells[index];
+        const auto& model = m_sim.models.get(cell.stock);
+        const auto& stock = irt::get_dyn<irt::qss3_integrator>(model);
+        const auto density = native_segment(cell.density);
+        const auto continuous = native_segment(cell.stock);
+        const auto jet = [&](const char* key, double origin, const auto& coefficients) {
+            writer.Key(key); writer.StartArray(); writer.Double(origin);
+            for (const auto value : coefficients) writer.Double(value);
+            writer.EndArray();
+        };
+        const auto deadline = [&](const char* key, double value) {
+            writer.Key(key);
+            if (std::isfinite(value)) writer.Double(value); else writer.Null();
+        };
+        writer.Key("qss3Probe"); writer.StartObject();
+        writer.Key("cell"); writer.Uint(index);
+        writer.Key("areaKm2"); writer.Double(m_config.cells[index].area);
+        writer.Key("quantumKg"); writer.Double(stock.dQ);
+        deadline("lastTransitionDay", model.tl);
+        deadline("nextPhysicalTransitionDay", stock.physical_deadline);
+        jet("continuousStock", continuous.origin, continuous.coefficients);
+        jet("quantizedStock", stock.physical_origin, std::array{stock.q, stock.mq, stock.pq});
+        jet("emittedStock", m_probe_emission.origin, m_probe_emission.jet);
+        jet("densityGain", density.origin, density.coefficients);
+        writer.EndObject();
+    }
+
     void trace(std::uint64_t word)
     {
         m_trace ^= word;
@@ -594,7 +644,8 @@ private:
     model_id integrator(double initial, double quantum)
     {
         const auto id = alloc<irt::qss3_integrator>();
-        m_sim.parameters[id].set_integrator(initial, quantum);
+        auto& parameters = m_sim.parameters[id].set_integrator(initial, quantum);
+        parameters.integers[irt::qss3_integrator::check_monotone_crossing_parameter] = 1;
         return id;
     }
 
@@ -669,6 +720,8 @@ private:
     std::vector<share> m_shares;
     std::optional<recovery> m_recovery;
     std::unordered_map<irt::output_port_id, unsigned> m_flux_ports;
+    irt::output_port_id m_probe_port{};
+    integrated_jet m_probe_emission;
     struct pressure_control { model_id source{}, signal{}; };
     std::vector<pressure_control> m_controls;
     std::map<unsigned, std::pair<model_id, model_id>> m_reaction_controls;

@@ -65,7 +65,7 @@ function physical(rows) {
     mobility: rows.flatMap(row => row.mobility), operations: rows.flatMap(row => row.operations) };
 }
 
-async function qualifyNative(runner) {
+export async function qualifyNative(runner) {
   const version = JSON.parse(execFileSync(runner, ['--guiers-interactive-version'], { encoding: 'utf8' }));
   assert.deepEqual(version, { schemaVersion: 1, protocol: 'guiers-interactive' });
   const input = isolatedInput();
@@ -200,10 +200,10 @@ export async function localJson(api, path, data) {
   return body;
 }
 
-export async function qualifyHttp(api, runnerSha256, count, { replay = true } = {}) {
+export async function qualifyHttp(api, runnerSha256, count, { replay = true, earlyDay, increment = '11G' } = {}) {
   const started = performance.now();
   const input = scenario(count, 3);
-  input.configuration.name = `Qualification 11G · ${count} pirogues`;
+  input.configuration.name = `Qualification ${increment} · ${count} pirogues`;
   const initialized = await localJson(api, '', { ...input, horizonDay: 2 });
   const { id } = initialized.archive;
   assert.equal(initialized.archive.runnerSha256, runnerSha256);
@@ -218,9 +218,20 @@ export async function qualifyHttp(api, runnerSha256, count, { replay = true } = 
   }
   const intervene = coefficient => send('applyIntervention', { ...actions(pressure(coefficient,
     initialized.configuration.cellIds.map((_, index) => index))),
-  provenance: 'Protocole de qualification 11G', annotation: { kind: 'reported', subject: 'proposal',
+  provenance: `Protocole de qualification ${increment}`, annotation: { kind: 'reported', subject: 'proposal',
     text: `Appliquer ${coefficient * 100} % de pression résiduelle dans les mailles H.`, private: false } });
   try {
+    const early = earlyDay === undefined ? undefined : await send('advanceUntil', { day: earlyDay });
+    if (early) {
+      const diagnostic = early.frame.ecologyObservations;
+      assert.equal(early.simulatedDay, earlyDay);
+      assert.equal(early.frame.mass[1], 0);
+      assert.equal(diagnostic?.version, 1);
+      assert.equal(diagnostic.stateDensityKgKm2.length, initialized.configuration.cellIds.length);
+      assert.equal(diagnostic.stateReconstructedFluxKgDay.length, early.frame.fluxKgDay.length);
+      assert.ok(diagnostic.stateDensityKgKm2.every(Number.isFinite));
+      assert.ok(early.frame.fluxKgDay.every(Number.isFinite));
+    }
     const before = await send('advanceUntil', { day: 0.75 });
     assert.equal(before.frame.immersedNets.length, count);
     const stopped = await send('pause');
@@ -257,7 +268,7 @@ export async function qualifyHttp(api, runnerSha256, count, { replay = true } = 
       const branchChange = await localJson(api, `/${replayed.archive.id}/commands`, {
         type: 'applyIntervention', expectedSequence: replayed.last.sequence,
         ...actions(pressure(0.75, initialized.configuration.cellIds.map((_, index) => index))),
-        provenance: 'Protocole de qualification 11G', annotation: { kind: 'reported', subject: 'proposal',
+        provenance: `Protocole de qualification ${increment}`, annotation: { kind: 'reported', subject: 'proposal',
           text: 'Comparer une pression résiduelle de 75 % à la branche parente.', private: false },
       });
       const branchEnd = await localJson(api, `/${branchChange.archive.id}/commands`, {
@@ -271,7 +282,13 @@ export async function qualifyHttp(api, runnerSha256, count, { replay = true } = 
       assert.equal(cancelled.live, false);
       branch = { id: replayed.archive.id, ...replayed.archive.lineage, elapsedMs: performance.now() - began };
     }
+    const cell = initialized.configuration.cellIds.indexOf('C0190');
     return { id, runnerSha256, count, nativeSha256: saved.archive.nativeSha256, timings, branch,
+      earlyObservation: early && { day: early.simulatedDay, population: 'C0190',
+        stateDensityKgKm2: early.frame.ecologyObservations.stateDensityKgKm2[cell],
+        quantizedDensityKgKm2: early.frame.cells[6 * cell + 1],
+        nativeFluxKgDay: early.frame.fluxKgDay[632],
+        stateReconstructedFluxKgDay: early.frame.ecologyObservations.stateReconstructedFluxKgDay[632] },
       archivedBytes: Buffer.byteLength(JSON.stringify(packaged)), elapsedMs: performance.now() - started,
       biomassKg: final.frame.mass[0], catchKg: final.frame.mass[1], recovery: final.frame.recovery,
       effectiveKmHours: final.frame.effectiveKmHours, physicalSteps: final.frame.physicalSteps, calculationMs: final.calculationMs };

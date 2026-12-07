@@ -33,6 +33,13 @@ for (const [width, height] of desktop) test(`11G simulation native · bureau ${w
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await expect(page.getByText('1 mailles', { exact: true })).toBeVisible();
+    await page.getByRole('checkbox', { name: 'Densité issue du stock' }).check();
+    await expect(page.getByLabel('Légende de densité')).toBeVisible();
+    await page.getByText('Observations scientifiques', { exact: true }).click();
+    await expect(page.getByText('Signal quantifié au gain', { exact: true })).toBeVisible();
+    await expect(page.getByText('Écart état − signal', { exact: true })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Flux natif (kg/j)', exact: true })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Flux issu du stock (kg/j)', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Tout le lac' }).click();
     await page.getByLabel('Régime').selectOption('strict');
     await page.getByRole('button', { name: 'Examiner les conflits' }).click();

@@ -104,9 +104,28 @@ test('8J successful static runs retain historical complete reuse, including a se
 test('8J two coupled wrapper occurrences own independent child budgets and scenario identities',async()=>{
   const a=faultMinimal(),scope={id:'Experiment',name:'Independent execution',inputs:[],outputs:[],components:a.model.components,connections:a.model.connections};
   const m={...a,model:{id:'two-safe-occurrences',definitions:[...a.model.definitions,scope],components:['a','b'].map(id=>({id,type:'coupled',definition:scope.id,parameters:{}})),connections:[],observations:[]}};
-  const r=await run(m,'two-occurrences');for(const id of ['a/forecast','b/forecast']){
-    assert.deepEqual(r.resultEvents.filter(e=>e.component===id&&e.port===7).map(e=>e.value),[[1,2,1],[1,2,2]]);
-    assert.deepEqual(r.resultEvents.filter(e=>e.component===id&&e.port===11).map(e=>e.value),[[10,0,1],[10,0,2]]);
+  // A constant sends u in the initial bag. The criterion emits in the next
+  // bag at t=0. X reaches its first quantum at dQ/u and then Q(t)=X(t).
+  // One last run exits the child at its horizon. Validity is assessed after
+  // that call, so overflow does not shorten the second child's calendar.
+  const experiment = wrapper(a).experiment;
+  const quantum = a.model.definitions[0].components.find(c=>c.id==='X').parameters.dQ;
+  const candidates = experiment.factors[1].values.map((value, key)=>({
+    key, dates:[0,0,quantum/value,experiment.simulation.end],
+    outcome:Number.isFinite(value ** 2000) ? 1 : 2,
+  }));
+  const decisions = [1,3];
+  const calls = candidates.reduce((sum, candidate)=>sum+candidate.dates.length,0);
+  for (const [result, occurrences] of [[await run(a,'single-occurrence'),['forecast']],
+    [await run(m,'two-occurrences'),['a/forecast','b/forecast']]]) for (const id of occurrences) {
+    const eventsAt = port=>result.resultEvents.filter(e=>e.component===id&&e.port===port);
+    assert.deepEqual(eventsAt(7).map(e=>[e.time,...e.value]),
+      decisions.map((day,index)=>[day,candidates.filter(candidate=>candidate.outcome===1).length,candidates.length,index+1]));
+    assert.deepEqual(eventsAt(8).map(e=>e.value),
+      decisions.flatMap((_,index)=>candidates.map(candidate=>[candidate.outcome,candidate.key,index+1])));
+    assert.deepEqual(eventsAt(9).map(e=>e.value),
+      decisions.flatMap((_,index)=>candidates.map(candidate=>[candidate.dates.length,candidate.key,index+1])));
+    assert.deepEqual(eventsAt(11).map(e=>e.value),decisions.map((_,index)=>[calls,0,index+1]));
   }
 });
 test('8J entirely valid Schaefer preserves exact 8I criteria, decisions and Plant trajectories',async()=>{

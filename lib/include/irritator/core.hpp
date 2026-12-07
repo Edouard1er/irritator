@@ -10,6 +10,7 @@
 #include <irritator/macros.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -3407,6 +3408,7 @@ struct abstract_integrator<3> {
     output_port_id y[2] = {};
     static constexpr port_type x_types[] = { port_type::qss, port_type::scalar, port_type::observation_request };
     static constexpr port_type y_types[] = { port_type::qss, port_type::observation_reply };
+    static constexpr sz check_monotone_crossing_parameter = 0;
 
     real dQ;
     real X;
@@ -3472,7 +3474,74 @@ struct abstract_integrator<3> {
         return success();
     }
 
-    status external(const time e, const message& msg) noexcept
+    // QSS-7 monotone crossing: pu*s^3 + 3*a*s^2 + 3*b*s = 3*gap.
+    // All four quantities are finite, with pu and gap strictly positive.
+    // The sign is decisive only outside the rounding envelope.
+    static time monotone_crossing(real pu, real a, real b, real gap,
+                                  time historical) noexcept
+    {
+        constexpr real smallest = std::numeric_limits<real>::denorm_min();
+        constexpr real largest = std::numeric_limits<real>::max();
+        constexpr real tolerance = 8 * std::numeric_limits<real>::epsilon();
+
+        int ep, ea, eb, eg;
+        const real mp = std::frexp(pu, &ep);
+        const real ma = std::frexp(a, &ea);
+        const real mb = std::frexp(b, &eb);
+        const real mg = std::frexp(gap, &eg);
+        const auto residual = [&](real s) {
+            int es;
+            const real ms = std::frexp(s, &es);
+            const int p = ep + 3 * es;
+            const int q = ea + 2 * es;
+            const int l = eb + es;
+            int scale = std::max(p, eg);
+            if (ma != 0.) scale = std::max(scale, q);
+            if (mb != 0.) scale = std::max(scale, l);
+            const auto scaled = [scale](real mantissa, int exponent) {
+                const int shift = exponent - scale;
+                return mantissa == 0. || shift < -64 ? 0. :
+                                                           std::ldexp(mantissa, shift);
+            };
+            const real square = ms * ms;
+            const real cubic = scaled(mp * square * ms, p);
+            const real quadratic = scaled(3. * ma * square, q);
+            const real linear = scaled(3. * mb * ms, l);
+            const real target = scaled(3. * mg, eg);
+            const real sum = (cubic + quadratic) + linear;
+            return (sum - target) / std::max(sum, target);
+        };
+
+        // An interior, accurate historical result avoids changing valid dates.
+        // Relative error certification also keeps this shortcut away from the
+        // two range boundaries, where range classification takes precedence.
+        if (historical >= 2. * smallest && historical <= largest / 2. &&
+            std::abs(residual(historical)) <= tolerance)
+            return historical;
+
+        if (residual(smallest) >= -tolerance || residual(largest) <= tolerance)
+            return historical;
+
+        // Unsigned binary64 encodings are ordered on the positive real axis.
+        // The first probes reduce the exponent range as well as the mantissa
+        // range. Each decisive sign strictly reduces the integer interval.
+        auto low = std::bit_cast<std::uint64_t>(smallest);
+        auto high = std::bit_cast<std::uint64_t>(largest);
+        while (high - low > 1) {
+            const auto middle = low + (high - low) / 2;
+            const auto s = std::bit_cast<real>(middle);
+            const auto value = residual(s);
+            if (std::abs(value) <= tolerance)
+                return s;
+            if (value < 0.)
+                low = middle;
+            else
+                high = middle;
+        }
+        return std::bit_cast<real>(high);
+    }
+
+    status external(const time e, const message& msg, bool check_monotone_crossing = false) noexcept
     {
         constexpr real pi_div_3 = 1.0471975511965976;
         const auto     e_2      = e * e;
@@ -3654,7 +3723,22 @@ struct abstract_integrator<3> {
                 }
             }
 
-            if ((std::abs(X - q)) > dQ)
+            const auto difference = X - q;
+            const auto direction = std::copysign(one, pu);
+            const auto gap = dQ - direction * difference;
+            const auto linear = direction * (u - mq);
+            const auto quadratic = direction * (mu / two - pq);
+            // The signed error is increasing on this branch, so there is a
+            // unique outward crossing. Cardano can lose it by cancellation.
+            if (check_monotone_crossing && std::isfinite(gap) &&
+                pu != zero && std::isfinite(pu) && linear >= zero &&
+                std::isfinite(linear) && quadratic >= zero &&
+                std::isfinite(quadratic) && std::abs(difference) <= dQ) {
+                sigma = gap == zero ? zero :
+                  monotone_crossing(std::abs(pu), quadratic, linear, gap, sigma);
+            }
+
+            if (std::abs(difference) > dQ)
                 sigma = time_domain<time>::zero;
         }
 
@@ -3724,7 +3808,11 @@ struct abstract_integrator<3> {
         }
 
         if (have_x_dot_msg) {
-            irt_check(external(e, get_qss_message<3>(lst_x_dot)));
+            // The numerical profile is a model parameter. Snapshot restoration
+            // therefore uses the same choice when restoring equivalent models.
+            const bool check_monotone_crossing =
+              sim.parameters[sim.get_id(*this)].integers[check_monotone_crossing_parameter] == 1;
+            irt_check(external(e, get_qss_message<3>(lst_x_dot), check_monotone_crossing));
             physical_schedule(t);
             return success();
         }
