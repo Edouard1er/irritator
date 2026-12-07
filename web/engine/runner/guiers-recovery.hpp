@@ -82,6 +82,26 @@ public:
     }
 
     model_id transfer_source(unsigned net) const { return m_nets.at(net).difference; }
+    std::size_t transfer_count() const { return m_transfers.size(); }
+
+    bool valid_checkpoint(std::size_t samples, double day) const
+    {
+        return m_net_stock.size() == samples * m_nets.size() &&
+               m_boat_stock.size() == samples * m_boats.size() &&
+               m_mass.size() == samples * 3 &&
+               std::ranges::none_of(m_nets, [](const net_account& net) { return net.pending; }) &&
+               std::ranges::all_of(m_transfers, [&](const transfer& entry) {
+                   return entry.net < m_nets.size() && entry.day >= 0. && entry.day <= day &&
+                          std::isfinite(entry.kg) && entry.kg >= 0.;
+               });
+    }
+
+    void checkpoint(auto& archive)
+    {
+        for (auto& net : m_nets)
+            archive(net.last_operation_day, net.last_transfer_day, net.active, net.pending);
+        archive(m_transfers, m_net_stock, m_boat_stock, m_mass, transfer_steps, m_roundoff);
+    }
 
     void operation(unsigned net, unsigned port, double day)
     {
@@ -227,7 +247,12 @@ private:
         double last_operation_day = -1., last_transfer_day = -1.;
         bool active = false, pending = false;
     };
-    struct transfer { double day; unsigned net; double kg; };
+    struct transfer {
+        double day;
+        unsigned net;
+        double kg;
+        void checkpoint(auto& archive) { archive(day, net, kg); }
+    };
 
     template<class Dynamics>
     model_id alloc()

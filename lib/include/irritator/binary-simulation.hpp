@@ -100,7 +100,8 @@ status write_simulation(binary_writer& w, const simulation& sim) noexcept;
 
 /// Reads a dump in @c sim. The previous content of @c sim (models, external
 /// sources, state machines) is replaced. After an error @c sim is cleared.
-status read_simulation(binary_reader& r, simulation& sim) noexcept;
+status read_simulation(binary_reader& r, simulation& sim,
+                       bool allow_file_sources = true) noexcept;
 
 /// Writes the dump of the simulation in the file @c p.
 status save_simulation(const path& p, const simulation& sim) noexcept;

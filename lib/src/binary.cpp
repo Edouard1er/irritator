@@ -199,6 +199,7 @@ struct binary_context {
     /// are not opened for the original simulation of an embedded simulation:
     /// it is never run, its copies are run.
     bool open_files = true;
+    bool allow_file_sources = true;
 
     /// The error of the opening of a file (the reader only knows that it
     /// fails).
@@ -1989,6 +1990,12 @@ struct binary_access {
                 return;
             }
 
+            if (!ctx->allow_file_sources &&
+                (!sim.srcs.binary_file_sources.empty() || !sim.srcs.text_file_sources.empty())) {
+                ar.fail();
+                return;
+            }
+
             if (ctx->open_files) {
                 if (auto ret = prepare_files(sim.srcs); not ret) {
                     if (not ctx->error)
@@ -2295,7 +2302,7 @@ status write_simulation(binary_writer& w, const simulation& sim) noexcept
     return success();
 }
 
-status read_simulation(binary_reader& r, simulation& sim) noexcept
+status read_simulation(binary_reader& r, simulation& sim, bool allow_file_sources) noexcept
 {
     const auto fail = [&sim](const error_code ec) noexcept -> status {
         sim.clear();
@@ -2311,6 +2318,7 @@ status read_simulation(binary_reader& r, simulation& sim) noexcept
 
     binary_context ctx;
     ctx.srcs = &sim.srcs;
+    ctx.allow_file_sources = allow_file_sources;
     r.set_context(&ctx);
 
     const auto ret = [&]() noexcept -> status {
