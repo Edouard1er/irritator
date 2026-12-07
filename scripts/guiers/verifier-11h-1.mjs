@@ -32,7 +32,7 @@ if (!api) {
   assert.equal(created.status, 202, JSON.stringify(created.json.error));
   const { id } = created.json.manifest;
   let { manifest } = created.json;
-  const deadline = performance.now() + Number(process.env.GUIERS_TIMEOUT_MS) + 30_000;
+  const deadline = performance.now() + (manifest.provenance.budgets.timeoutMs ?? 180_000) + 30_000;
   while (['prepared', 'running'].includes(manifest.status) && performance.now() < deadline) {
     await pause(1000);
     ({ manifest } = await get(`guiers-experiments/runs/${id}`));

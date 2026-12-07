@@ -210,7 +210,7 @@ Write-Host "Arrêt : ./scripts/guiers/$entryPoint -Arreter -PortWeb $PortWeb"
 Write-Host "Redémarrage : ./scripts/guiers/$entryPoint -Redemarrer -PortWeb $PortWeb -PortApi $PortApi"
 if (!$SansNavigateur) {
     $destination = if ($Increment -in @('11g-1', '11g-2')) { "$($ready.web)&session=$($witness.id)" }
-        elseif ($Increment -eq '11h-1') { $ready.web.Replace('#comparaison', "&archives=$($witness.runs[0].id)#comparaison") }
+        elseif ($Increment -eq '11h-1') { $ready.web.Replace('#comparaison', "&comparaison=$($witness.runs[0].id)#comparaison") }
         else { $ready.web }
     Start-Process $destination
 }

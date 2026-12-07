@@ -390,14 +390,21 @@ int main(int argc,char** argv) {
             const bool guarded = mobility && std::getenv("GUIERS_PROCESS_MEMORY_BYTES");
             if (guarded) {
                 const auto* experiment = std::getenv("GUIERS_MEMORY_EXPERIMENT");
-                const bool h50 = coupled && experiment && std::string_view(experiment) == "H1-06";
+#ifdef IRRITATOR_QUALIFY_H1_04
+                const bool fleet_trial = coupled && experiment && std::string_view(experiment) == "H1-04";
+                const bool qualified_trial = fleet_trial || (coupled && experiment && std::string_view(experiment) == "H1-06");
+                const auto resource = fleet_trial ? "available memory and commit for H1-04" : "available memory and commit for H1-06";
+#else
+                const bool qualified_trial = coupled && experiment && std::string_view(experiment) == "H1-06";
+                const auto resource = "available memory and commit for H1-06";
+#endif
                 const auto historic = 1536U * 1024 * 1024;
                 const auto experimental = 2048U * 1024 * 1024;
-                const auto budget = guiers_budget::read("GUIERS_PROCESS_MEMORY_BYTES", 0, h50 ? experimental : historic);
+                const auto budget = guiers_budget::read("GUIERS_PROCESS_MEMORY_BYTES", 0, qualified_trial ? experimental : historic);
                 if (budget > historic) {
                     const auto available = guiers_h50_memory_available();
                     if (budget != experimental || budget > available)
-                        fail("MEMORY_LIMIT", guiers_budget::exceeded("available memory and commit for H1-06", budget,
+                        fail("MEMORY_LIMIT", guiers_budget::exceeded(resource, budget,
                             available, "GUIERS_PROCESS_MEMORY_BYTES"));
                 }
                 if (!limit_guiers_process_memory(budget))

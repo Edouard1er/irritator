@@ -25,7 +25,8 @@ function input(count, cycles, endDay) {
   return value;
 }
 if (mode === 'snapshot') {
-  const value = input(1, 3, 7);
+  const count = Number(counts[0] ?? 1);
+  const value = input(count, 3, 7);
   let view = await localJson(api, '', { ...value, horizonDay: 7 });
   const sourceId = view.archive.id;
   async function command(type, parameters = {}) {
@@ -50,7 +51,7 @@ if (mode === 'snapshot') {
   assert.equal(view.last.nextNativeDay, oldFrame.nextNativeDay);
   const final = await command('advanceUntil', { day: 1 });
   await command('finish');
-  proof({ mesh, sourceId, snapshotId, restoredId, restoreMs, saveMs,
+  proof({ mesh, count, sourceId, snapshotId, restoredId, restoreMs, saveMs,
     finalDay: final.simulatedDay, finalMass: final.frame.mass, finalRecovery: final.frame.recovery });
 } else if (mode === 'growth' || mode === 'viablab') {
   const documentary = mode === 'viablab';
@@ -100,6 +101,10 @@ if (mode === 'snapshot') {
       }
       const preview = prepared.json;
       writeFileSync(join(out, `${mesh}-${count}-native.json`), JSON.stringify(preview.native.payload));
+      if (mode === 'preview') {
+        proof({ mesh, count, status: prepared.status, inputSha256: preview.native.sha256, resources: preview.resources });
+        continue;
+      }
       if (mode === 'archive') {
         const created = await request(api, 'guiers-experiments/runs', { token: preview.token, title: value.configuration.name });
         if (created.status !== 202) {
@@ -107,8 +112,10 @@ if (mode === 'snapshot') {
           continue;
         }
         const runId = created.json.manifest.id;
+        proof({ mesh, count, stage: 'accepted', runId, inputSha256: preview.native.sha256 });
         let archived = created.json;
-        for (let i = 0; i < 100 && ['prepared', 'running'].includes(archived.manifest.status); i++) {
+        const deadline = performance.now() + archived.manifest.provenance.budgets.timeoutMs + 60_000;
+        while (['prepared', 'running'].includes(archived.manifest.status) && performance.now() < deadline) {
           await delay(2000);
           archived = await (await fetch(`${api}/api/v2/guiers-experiments/runs/${runId}`)).json();
         }

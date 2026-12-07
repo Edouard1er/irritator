@@ -15,6 +15,7 @@ DELIVERY_BUDGET = dict(NATIVE_BYTES=33554432, NAVIGATION_MODELS=900000,
                        NAVIGATION_STAGES=850000, CONTRIBUTIONS=120000,
                        OBSERVATION_VALUES=8000000, END_DAY=365, BOATS=1100,
                        NETS=4000, OPERATIONS=12000)
+FLEET_500_SHA256 = '208147988141f0c2350792eb51c004f0b9391c3bc7ba1a4e8766c1b6e7a553a0'
 
 
 class MemoryCounters(ctypes.Structure):
@@ -64,20 +65,25 @@ def main():
     parser.add_argument('--steps', type=int, default=20_000_000)
     parser.add_argument('--progress', type=int, default=1_000_000)
     parser.add_argument('--memory-mib', type=int, choices=(1200, 1536, 2048), default=1536)
+    parser.add_argument('--fleet-500-memory-trial', action='store_true',
+                        help='Use the H1-04 runner compiled specifically for the unchanged 500-boat workload.')
     args = parser.parse_args()
 
     if args.timeout <= 0 or args.steps < 1 or args.progress < 0:
         parser.error('positive budgets and a nonnegative progress interval are required')
+    input_sha256 = digest(args.payload)
+    if args.fleet_500_memory_trial and (args.memory_mib != 2048 or input_sha256 != FLEET_500_SHA256):
+        parser.error('H1-04 requires the retained H-100 / 500 payload and the qualified 2048 MiB trial budget')
     env = {key: value for key, value in os.environ.items() if not key.startswith('GUIERS_')}
     budget = dict(DELIVERY_BUDGET, PROCESS_MEMORY_BYTES=args.memory_mib * 1024**2, PHYSICAL_STEPS=args.steps)
     if args.progress:
         budget['PROGRESS_STEPS'] = args.progress
     if args.memory_mib == 2048:
-        budget['MEMORY_EXPERIMENT'] = 'H1-06'
+        budget['MEMORY_EXPERIMENT'] = 'H1-04' if args.fleet_500_memory_trial else 'H1-06'
     env.update({f'GUIERS_{key}': str(value) for key, value in budget.items()})
     args.output.mkdir(parents=True, exist_ok=False)
     summary = dict(runner=str(args.runner), runnerSha256=digest(args.runner), input=str(args.payload),
-                   inputSha256=digest(args.payload), budgets=budget, deadlineSeconds=args.timeout,
+                   inputSha256=input_sha256, budgets=budget, deadlineSeconds=args.timeout,
                    hostAtStart=host_memory())
     (args.output / 'request.json').write_text(json.dumps(summary, indent=2), encoding='utf-8')
     with args.payload.open('rb') as source, (args.output / 'native.json').open('xb') as output, \

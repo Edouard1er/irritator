@@ -20,7 +20,7 @@ import { planFishing, readFishingResult } from './guiers-fishing.js';
 import type { CoupledRequest, CoupledResult } from '../../../../packages/contracts/guiers-coupled.js';
 import { planCoupled, readCoupledResult, readEcologyResult } from './guiers-coupled.js';
 import { planEcology } from './guiers-ecology.js';
-import { checkGuiersArchiveMemory, checkGuiersAvailableMemory, guiersBudget } from './guiers-budget.js';
+import { checkGuiersArchiveMemory, checkGuiersAvailableMemory, guiersBudget, guiersFineArchiveTimeout } from './guiers-budget.js';
 import type { PreparedCampaign } from './guiers-campaign.js';
 import type { CampaignRun } from '../../../../packages/contracts/guiers-campaign.js';
 import type { EcologyRequest, EcologyResult } from '../../../../packages/contracts/guiers-ecology.js';
@@ -341,13 +341,8 @@ export class ProcessEngine implements Engine {
     const { payload, command } = preview.native;
     const { mode, plan } = simulation;
     const { responseBytes } = guiersBudget;
-    // The H-100 seven-day archival witness took 522 s on the qualification
-    // workstation. Opt in only for its archival workload and keep the same
-    // runner memory, cancellation and output guards.
-    const fineArchive = options?.nativeOutputPath && process.env.GUIERS_11H1_FINE_ARCHIVE === '1' &&
-      preview.target.mode === 'ecology' && preview.target.reference?.id === 'H-100' &&
-      preview.document.configuration.endDay === 7 && preview.resources.boats === 100;
-    const timeout = fineArchive ? 900_000 : this.guiersTimeout();
+    const archiveTimeout = options?.nativeOutputPath ? guiersFineArchiveTimeout(preview) : undefined;
+    const timeout = archiveTimeout ?? this.guiersTimeout();
     if (mode === 'fishing') {
       const result = await this.runNativeProject(command, payload, responseBytes, 'Guiers campaign',
         value => readFishingResult(value, plan), signal, reportFailure, timeout, options);

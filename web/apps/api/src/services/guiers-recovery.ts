@@ -87,8 +87,11 @@ export function readNativeRecovery(value: unknown, activity: Activity, series: C
       const retainedBefore = retainedKg + moved;
       const recoveredBefore = sum(previousCredits);
       const residualBefore = freeKg + retainedBefore + recoveredBefore - netProduction - initial;
+      // Reconcile the amounts posted to individual accounts. Subtracting two
+      // fleet totals compounds their rounding errors when many transfers share a date.
+      const credited = recovered.reduce((kg, stock, i) => kg + (stock - previousCredits[i]!), 0);
       if (Math.abs(residualBefore) > massTolerance ||
-          Math.abs(recoveredKg - recoveredBefore - moved) > transferTolerance(recoveredKg)) throw invalid();
+          Math.abs(credited - moved) > transferTolerance(recoveredKg)) throw invalid();
       operationBalances.push({ day, before: { freeKg, retainedKg: retainedBefore, recoveredKg: recoveredBefore,
         residualKg: residualBefore }, after: { freeKg, retainedKg, recoveredKg, residualKg } });
     }

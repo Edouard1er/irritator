@@ -37,6 +37,14 @@ export const guiersBudget = {
   previewTtlMs: budget('PREVIEW_TTL_MS', 30 * 60_000, 2 * 60 * 60_000),
 };
 
+export function guiersFineArchiveTimeout({ target, document, resources }: CampaignPreview): number | undefined {
+  // The exact seven-day H-100 witness completed in 522 s during qualification.
+  // This workstation allowance uses the regular memory, output and cancellation guards.
+  if (process.env.GUIERS_11H1_FINE_ARCHIVE === '1' && target.mode === 'ecology' &&
+      target.reference?.id === 'H-100' && document.configuration.endDay === 7 && resources.boats === 100)
+    return 900_000;
+}
+
 export function checkGuiersAvailableMemory() {
   if (!guarded) return;
   // Reserve space for the child, decoded data and a margin for the workstation.

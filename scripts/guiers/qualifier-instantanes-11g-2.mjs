@@ -10,10 +10,15 @@ const input = inputPath ? JSON.parse(readFileSync(inputPath)) : isolatedInput();
 mkdirSync(output, { recursive: true });
 const at = day => ({ day, maxBags: 500_000 });
 const advance = async (send, day) => {
-  const row = await send('advanceUntil', at(day));
-  assert.equal(row.status, 'accepted', row.diagnostic);
-  assert.equal(row.simulatedDay, day);
-  return row;
+  let previousDay = -Infinity;
+  for (;;) {
+    const row = await send('advanceUntil', at(day));
+    assert.equal(row.status, 'accepted', row.diagnostic);
+    if (row.simulatedDay === day) return row;
+    assert.ok(row.simulatedDay > previousDay && row.simulatedDay < day,
+      `Avancement vers J${day} bloqué à J${row.simulatedDay}`);
+    previousDay = row.simulatedDay;
+  }
 };
 const physical = ({ simulatedDay, lastNativeDay, nextNativeDay, frame, policy,
   suspendedCycles, additionalCycles, ecologicalChanges, activeBoats, mobility, operations, transfers }) =>

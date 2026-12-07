@@ -31,7 +31,8 @@ def load_graph(folder, name):
     return dict(cells=cells, nets=FISHING['geometries'], edges=[{
         'from': indices[edge['sourceId']], 'to': indices[edge['targetId']],
         'conductancePerDiffusivity': edge['conductanceKm2PerDay'] / .05,
-        'lengthM': edge.get('interfaceLengthKm', edge['conductanceKm2PerDay'] / (.05 * .05)) * 1000,
+        # The historical calibration uses G = 0.05 km/day × wet length in km.
+        'lengthM': edge['conductanceKm2PerDay'] / .05 * 1000,
     } for edge in raw['edges']])
 
 
@@ -142,7 +143,8 @@ def synthetic(resolution, width):
 
 def fishing(runner, resolution, width):
     lengths, area, exact, support, total = synthetic(resolution, width)
-    cells = [dict(areaKm2=area, initialBiomassKg=10 * area) for _ in lengths]
+    cells = [dict(areaKm2=area, initialBiomassKg=10 * area, growthPerDay=0,
+                  capacityDensityKgKm2=100) for _ in lengths]
     shares = [dict(net=0, cell=i, beta=.05, lengthKm=length) for i, length in enumerate(lengths) if length > 0]
     trips = [dict(startDay=day, speedKmh=6, stages=[], net=0, operation=op, arrivalStage=0)
              for day, op in ((0, 0), (1, 2))]

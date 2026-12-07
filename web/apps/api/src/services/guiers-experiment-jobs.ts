@@ -6,7 +6,7 @@ import type { ExperimentEntry, ExperimentLineage, ExperimentManifest,
   ScenarioRecord, WorkshopSession } from '../../../../packages/contracts/guiers-experiments.js';
 import type { FishingReserve } from '../../../../packages/contracts/guiers-reserves.js';
 import type { Engine, Graph6dFailure } from './engine.js';
-import { guiersBudget } from './guiers-budget.js';
+import { guiersBudget, guiersFineArchiveTimeout } from './guiers-budget.js';
 import type { PreparedCampaign } from './guiers-campaign.js';
 import { archiveError, ExperimentStore, metadataDefaults } from './guiers-experiment-store.js';
 import { pressureSummary, scientificReplayEqual, storeResult, summarizeCampaign, summarizeResult } from './guiers-experiment-results.js';
@@ -67,7 +67,8 @@ export class ExperimentJobs {
         gitCommit: process.env.GUIERS_BUILD_COMMIT ?? null, gitDirty: process.env.GUIERS_BUILD_DIRTY === undefined ? null :
           process.env.GUIERS_BUILD_DIRTY === '1', build: process.env.GUIERS_BUILD_ENVIRONMENT ?? null,
         runtime: process.version, platform: `${process.platform}-${process.arch}`,
-        budgets: { ...guiersBudget, archiveBytes: this.store.archiveBytes }, reference: { graphId, domainSha256, ecologicalGeometrySha256 },
+        budgets: { ...guiersBudget, timeoutMs: guiersFineArchiveTimeout(preview) ?? guiersBudget.timeoutMs,
+          archiveBytes: this.store.archiveBytes }, reference: { graphId, domainSha256, ecologicalGeometrySha256 },
         ...(ecologicalReference ? { ecologicalReference } : {}) } };
     this.store.save('metadata', id, metadataDefaults(title));
     const entry = this.store.saveRun(manifest);
