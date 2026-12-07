@@ -9,6 +9,144 @@
 
 namespace irt {
 
+namespace {
+
+// The positive stationary dates of the error polynomial divide it into
+// monotone intervals. Use the product of the derivative's roots to recover
+// the smaller date without subtracting nearly equal terms.
+std::array<time, 2> error_extrema(real cubic, real quadratic, real linear) noexcept
+{
+    constexpr auto infinity = time_domain<time>::infinity;
+    const auto positive = [](time t) { return t > zero ? t : infinity; };
+    if (cubic == zero)
+        return { quadratic == zero ? infinity : positive((-linear / two) / quadratic),
+                 infinity };
+
+    int ea, eb, ec;
+    const auto a = std::frexp(cubic, &ea) * three;
+    const auto b = std::frexp(quadratic, &eb);
+    const auto c = std::frexp(linear, &ec);
+    const auto product_exponent = ea + ec;
+    const auto square_exponent = 2 * eb;
+    auto scale = b == zero ? product_exponent :
+                 c == zero ? square_exponent : std::max(product_exponent, square_exponent);
+    if (scale % 2 != 0)
+        ++scale;
+    const auto square = b * std::scalbn(b, square_exponent - scale);
+    const auto product = a * std::scalbn(c, product_exponent - scale);
+    const auto discriminant = square - product;
+    if (discriminant < zero || (b == zero && discriminant == zero))
+        return { infinity, infinity };
+
+    // Form the numerator at the same scale as sqrt(discriminant).
+    const auto numerator = -std::scalbn(b, eb - scale / 2) -
+                           std::copysign(std::sqrt(discriminant), b);
+    auto first = positive(std::scalbn(numerator / a, scale / 2 - ea));
+    auto second = positive(std::scalbn(c / numerator, ec - scale / 2));
+    if (second < first)
+        std::swap(first, second);
+    return { first, second };
+}
+
+real crossing_residual(real cubic, real quadratic, real linear, real gap,
+                       time t, real direction) noexcept
+{
+    const auto a = ((cubic * t) * t) * t;
+    const auto b = (quadratic * t) * t;
+    const auto c = linear * t;
+    const auto scale = std::max({ std::abs(a), std::abs(b), std::abs(c), gap });
+    if (std::isnormal(scale) && scale <= std::numeric_limits<real>::max() / four)
+        return (direction * ((a + b) + c) - gap) / scale;
+
+    // In the exponent tails, align the four terms before adding. This also
+    // lets the search examine durations near the endpoints of binary64.
+    int ea, eb, ec, eg, et;
+    const auto ma = std::frexp(cubic, &ea);
+    const auto mb = std::frexp(quadratic, &eb);
+    const auto mc = std::frexp(linear, &ec);
+    const auto mg = std::frexp(gap, &eg);
+    const auto mt = std::frexp(t, &et);
+    ea += 3 * et;
+    eb += 2 * et;
+    ec += et;
+    auto exponent = std::numeric_limits<int>::min();
+    if (ma != zero) exponent = std::max(exponent, ea);
+    if (mb != zero) exponent = std::max(exponent, eb);
+    if (mc != zero) exponent = std::max(exponent, ec);
+    if (mg != zero) exponent = std::max(exponent, eg);
+    if (exponent == std::numeric_limits<int>::min()) return zero;
+    const auto term = [exponent](real mantissa, int power) {
+        return mantissa == zero ? zero : std::scalbn(mantissa, power - exponent);
+    };
+    return direction * ((term(ma * mt * mt * mt, ea) + term(mb * mt * mt, eb)) +
+                        term(mc * mt, ec)) - term(mg, eg);
+}
+
+} // namespace
+
+time abstract_integrator<3>::outward_crossing(real cubic, real quadratic,
+                                              real linear, real gap,
+                                              real lower_gap, time historical) noexcept
+{
+    constexpr auto infinity = time_domain<time>::infinity;
+    constexpr auto largest = std::numeric_limits<time>::max();
+    constexpr auto envelope = 8 * std::numeric_limits<real>::epsilon();
+    if (!(std::isfinite(cubic) && std::isfinite(quadratic) &&
+          std::isfinite(linear) && std::isfinite(gap)))
+        return historical;
+
+    const auto first_term = linear != zero ? linear : quadratic != zero ? quadratic : cubic;
+    if ((gap == zero && first_term > zero) || (lower_gap == zero && first_term < zero))
+        return zero;
+    if (first_term == zero)
+        return infinity;
+    if (quadratic == zero && cubic == zero) {
+        const auto duration = (linear > zero ? gap : lower_gap) / std::abs(linear);
+        return std::max(duration, std::numeric_limits<real>::denorm_min());
+    }
+
+    const auto [first, second] = error_extrema(cubic, quadratic, linear);
+    const auto upper = [&](time t) {
+        return crossing_residual(cubic, quadratic, linear, gap, t, one);
+    };
+    const auto lower = [&](time t) {
+        return crossing_residual(cubic, quadratic, linear, lower_gap, t, -one);
+    };
+    // A double zero of the derivative is a stationary inflection.
+    if (first == second && std::isfinite(first) &&
+        ((cubic > zero && upper(first) == zero) ||
+         (cubic < zero && std::isfinite(lower_gap) && lower(first) == zero)))
+        return first;
+
+    time start = zero;
+    for (const auto end : { first, second, largest }) {
+        if (!std::isfinite(end) || end <= start)
+            continue;
+        const auto bound = end == largest ? zero : envelope;
+        const auto exits_above = upper(end) > bound;
+        const auto exits_below = !exits_above && std::isfinite(lower_gap) && lower(end) > bound;
+        if (exits_above || exits_below) {
+            const auto residual = [&](time t) { return exits_above ? upper(t) : lower(t); };
+            if (historical > start && historical <= end &&
+                std::abs(residual(historical)) <= envelope)
+                return historical;
+
+            auto low = std::bit_cast<std::uint64_t>(start);
+            auto high = std::bit_cast<std::uint64_t>(end);
+            while (high - low > 1) {
+                const auto middle = low + (high - low) / 2;
+                if (residual(std::bit_cast<time>(middle)) >= zero)
+                    high = middle;
+                else
+                    low = middle;
+            }
+            return std::bit_cast<time>(high);
+        }
+        start = end;
+    }
+    return infinity;
+}
+
 status simulation::watch(const model_id id) noexcept
 {
     auto* mdl = models.try_to_get(id);

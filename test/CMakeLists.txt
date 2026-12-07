@@ -77,6 +77,7 @@ irritator_add_test(test-node-editor node-editor.cpp)
 target_include_directories(test-node-editor PRIVATE
   ${PROJECT_SOURCE_DIR}/../app/gui)
 irritator_add_test(test-qss qss.cpp)
+irritator_add_test(test-qss-crossings qss-crossings.cpp)
 irritator_add_test(test-request-buffer request-buffer.cpp)
 irritator_add_test(test-shared-buffer shared-buffer.cpp)
 irritator_add_test(test-simulations simulations.cpp)

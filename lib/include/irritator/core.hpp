@@ -3409,6 +3409,9 @@ struct abstract_integrator<3> {
     static constexpr port_type x_types[] = { port_type::qss, port_type::scalar, port_type::observation_request };
     static constexpr port_type y_types[] = { port_type::qss, port_type::observation_reply };
     static constexpr sz check_monotone_crossing_parameter = 0;
+    static constexpr sz positive_stock_parameter = 1;
+    static constexpr sz relative_stock_quantum_parameter = 2;
+    static constexpr i64 isolate_crossings = 2;
 
     real dQ;
     real X;
@@ -3430,7 +3433,7 @@ struct abstract_integrator<3> {
         physical_origin = t;
         physical_deadline = t + sigma;
         if (sigma != 0 and physical_deadline == t)
-            physical_deadline = std::nextafter(t, t + one);
+            physical_deadline = std::nextafter(t, time_domain<time>::infinity);
     }
 
     enum port_name : u8 { port_x_dot, port_reset, port_probe };
@@ -3541,7 +3544,34 @@ struct abstract_integrator<3> {
         return std::bit_cast<real>(high);
     }
 
-    status external(const time e, const message& msg, bool check_monotone_crossing = false) noexcept
+    // Solve s * (linear + s * (quadratic + s * cubic)) = gap
+    // for the first outward crossing of the upper boundary. An optional
+    // lower gap gives the distance to the other side of the same band.
+    static time outward_crossing(real cubic, real quadratic, real linear,
+                                 real gap, real lower_gap, time historical) noexcept;
+
+    real stock_quantum(bool positive_stock, real relative) const noexcept
+    {
+        if (!positive_stock || q <= zero)
+            return dQ;
+        const auto fraction = relative > zero ? std::min(relative, one / four) : one / four;
+        return std::min(dQ, std::max(q * fraction, std::numeric_limits<real>::denorm_min()));
+    }
+
+    void schedule_stock_refresh(bool positive_stock) noexcept
+    {
+        if (!positive_stock || q <= zero || (mq >= zero && pq >= zero))
+            return;
+
+        // Far from zero, Q >= 2*dQ and |X-Q| <= dQ imply X >= dQ.
+        // Near zero, Q >= q/2 and |X-Q| <= q/4 imply X >= q/4.
+        const auto gap = q > four * dQ ? q - two * dQ : q / two;
+        sigma = std::min(sigma, outward_crossing(zero, -pq, -mq, gap,
+          time_domain<time>::infinity, time_domain<time>::infinity));
+    }
+
+    status external(const time e, const message& msg, i64 crossing_profile = 0,
+                    bool positive_stock = false, real relative = zero) noexcept
     {
         constexpr real pi_div_3 = 1.0471975511965976;
         const auto     e_2      = e * e;
@@ -3730,7 +3760,8 @@ struct abstract_integrator<3> {
             const auto quadratic = direction * (mu / two - pq);
             // The signed error is increasing on this branch, so there is a
             // unique outward crossing. Cardano can lose it by cancellation.
-            if (check_monotone_crossing && std::isfinite(gap) &&
+            if ((crossing_profile == 1 || crossing_profile == isolate_crossings) &&
+                std::isfinite(gap) &&
                 pu != zero && std::isfinite(pu) && linear >= zero &&
                 std::isfinite(linear) && quadratic >= zero &&
                 std::isfinite(quadratic) && std::abs(difference) <= dQ) {
@@ -3738,14 +3769,23 @@ struct abstract_integrator<3> {
                   monotone_crossing(std::abs(pu), quadratic, linear, gap, sigma);
             }
 
-            if (std::abs(difference) > dQ)
+            const auto quantum = stock_quantum(positive_stock, relative);
+            if (std::abs(difference) > quantum) {
                 sigma = time_domain<time>::zero;
+            } else if (crossing_profile == isolate_crossings &&
+                       (quantum != dQ || pu == zero || linear < zero ||
+                        quadratic < zero || (gap > zero && sigma == zero))) {
+                sigma = outward_crossing(pu / three, mu / two - pq, u - mq,
+                                         quantum - difference, quantum + difference,
+                                         sigma);
+            }
+            schedule_stock_refresh(positive_stock);
         }
 
         return success();
     }
 
-    status internal() noexcept
+    status internal(bool positive_stock = false, real relative = zero) noexcept
     {
         const auto sigma_2 = sigma * sigma;
         const auto sigma_3 = sigma_2 * sigma;
@@ -3758,7 +3798,8 @@ struct abstract_integrator<3> {
         pq = mu / two;
 
         sigma = is_zero(pu) ? time_domain<time>::infinity
-                            : std::cbrt(std::abs(three * dQ / pu));
+                            : std::cbrt(std::abs(three * stock_quantum(positive_stock, relative) / pu));
+        schedule_stock_refresh(positive_stock);
 
         return success();
     }
@@ -3784,12 +3825,16 @@ struct abstract_integrator<3> {
         const auto have_x_dot_msg = not lst_x_dot.empty();
         const auto have_reset_msg = not lst_reset.empty();
         const auto have_msg       = have_x_dot_msg or have_reset_msg;
+        const auto& parameters = sim.parameters[sim.get_id(*this)];
+        const auto crossing_profile = parameters.integers[check_monotone_crossing_parameter];
+        const auto positive_stock = parameters.integers[positive_stock_parameter] == 1;
+        const auto relative = parameters.reals[relative_stock_quantum_parameter];
 
         // Control transitions never advance the physical polynomial.
         // Physical transitions keep the exact historical arithmetic.
         e = t - physical_origin;
         if (not have_msg) {
-            irt_check(internal());
+            irt_check(internal(positive_stock, relative));
             physical_schedule(t);
             return success();
         }
@@ -3803,16 +3848,15 @@ struct abstract_integrator<3> {
         }
 
         if (t == physical_deadline) {
-            irt_check(internal());
+            irt_check(internal(positive_stock, relative));
             e = zero;
         }
 
         if (have_x_dot_msg) {
             // The numerical profile is a model parameter. Snapshot restoration
             // therefore uses the same choice when restoring equivalent models.
-            const bool check_monotone_crossing =
-              sim.parameters[sim.get_id(*this)].integers[check_monotone_crossing_parameter] == 1;
-            irt_check(external(e, get_qss_message<3>(lst_x_dot), check_monotone_crossing));
+            irt_check(external(e, get_qss_message<3>(lst_x_dot), crossing_profile,
+                               positive_stock, relative));
             physical_schedule(t);
             return success();
         }
@@ -3954,6 +3998,7 @@ using qss3_power = abstract_power<3>;
 template<std::size_t QssLevel>
 struct abstract_square {
     static_assert(1 <= QssLevel && QssLevel <= 3, "Only for Qss1, 2 and 3");
+    static constexpr sz discarded_terms_budget_parameter = 0;
 
     input_port     x[1] = {};
     output_port_id y[1] = {};
@@ -3986,17 +4031,24 @@ struct abstract_square {
             return send_message(sim, y[0], value[0] * value[0],
                                 two * value[0] * value[1]);
 
-        if constexpr (QssLevel == 3)
+        if constexpr (QssLevel == 3) {
+            if (sigma > zero && std::isfinite(sigma)) {
+                const auto v = value[0] + sigma * (value[1] + sigma * value[2]);
+                const auto m = value[1] + two * sigma * value[2];
+                return send_message(
+                  sim, y[0], v * v, two * v * m, (two * v * value[2]) + (m * m));
+            }
             return send_message(
               sim, y[0], value[0] * value[0], two * value[0] * value[1],
               (two * value[0] * value[2]) + (value[1] * value[1]));
+        }
 
         return success();
     }
 
     status transition(simulation& sim,
-                      time /*t*/,
-                      time /*e*/,
+                      [[maybe_unused]] time t,
+                      [[maybe_unused]] time e,
                       time /*r*/) noexcept
     {
         const auto lst = get_message(sim, x[0]);
@@ -4006,6 +4058,24 @@ struct abstract_square {
             sigma = time_domain<time>::zero;
         } else {
             sigma = time_domain<time>::infinity;
+            if constexpr (QssLevel == 3) {
+                const auto budget = sim.parameters[sim.get_id(*this)]
+                                      .reals[discarded_terms_budget_parameter];
+                const auto curvature = value[2];
+                if (budget > zero && curvature != zero) {
+                    value[0] += e * (value[1] + e * curvature);
+                    value[1] += two * e * curvature;
+                    // Q^2 drops 2*m*p*h^3 and p*p*h^4. Allocate half
+                    // the error budget to each term for the next jet.
+                    const auto cubic = four * std::abs(value[1] * curvature);
+                    const auto quartic = two * curvature * curvature;
+                    const auto h3 = std::cbrt(budget / cubic);
+                    const auto h4 = std::sqrt(std::sqrt(budget / quartic));
+                    const auto delay = std::min(h3, h4);
+                    const auto next = std::max(t + delay, std::nextafter(t, time_domain<time>::infinity));
+                    sigma = next - t;
+                }
+            }
         }
 
         return success();

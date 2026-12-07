@@ -86,7 +86,7 @@ def integrate(ecology, dates, events, net_count, step_factor, *, unweighted_dens
     return result, area, a, b, conductance, net, cell, intensity
 
 
-def check(request, native):
+def check(request, native, *, step_factor=.20):
     data = native['coupled']
     dates = np.asarray(data['dates'])
     events = operations(request)
@@ -99,8 +99,8 @@ def check(request, native):
     if not boundaries.issubset(dates):
         raise ValueError('Date réglementaire absente de la collecte.')
     args = request['ecology'], dates, events, request['netCount']
-    fine, area, a, b, g, net, cell, intensity = integrate(*args, 0.20)
-    coarse = integrate(*args, 0.40)[0]
+    fine, area, a, b, g, net, cell, intensity = integrate(*args, step_factor)
+    coarse = integrate(*args, 2 * step_factor)[0]
     density, production, integral = fine.transpose(1, 0, 2)
     flux = g * (density[:, a] - density[:, b])
     cells = np.asarray(data['cells']).reshape(len(dates), len(area), 6)
