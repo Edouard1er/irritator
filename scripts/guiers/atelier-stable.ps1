@@ -12,7 +12,8 @@ param(
     [string]$PythonSIG,
     [string]$Page,
     [string]$SignalArret,
-    [string]$FichierPret
+    [string]$FichierPret,
+    [switch]$ArretApiPropre
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,10 +24,11 @@ $historicalNode = Join-Path $root 'build-guiers-tools/node.exe'
 $tsc = Join-Path $web 'node_modules/typescript/bin/tsc'
 $next = Join-Path $front 'node_modules/next/dist/bin/next'
 $api = $null
+$apiStop = $null
 $frontend = $null
 $environment = @{}
 $settings = @('GUIERS_10F_ARCHIVES_ONLY', 'IRRITATOR_API_URL', 'NEXT_TELEMETRY_DISABLED', 'HOST', 'PORT',
-    'IRRITATOR_RUNNER', 'IRRITATOR_SPATIAL_NATIVE_OBSERVATION', 'IRRITATOR_GUIERS_7A_BIS', 'ENGINE_TIMEOUT_MS')
+    'IRRITATOR_RUNNER', 'IRRITATOR_SPATIAL_NATIVE_OBSERVATION', 'IRRITATOR_GUIERS_7A_BIS', 'ENGINE_TIMEOUT_MS', 'GUIERS_API_STOP_FILE')
 foreach ($name in $settings) { $environment[$name] = [Environment]::GetEnvironmentVariable($name) }
 
 function Confirm-Port([int]$port) {
@@ -142,6 +144,10 @@ try {
         $env:IRRITATOR_SPATIAL_NATIVE_OBSERVATION = '1'
         $env:IRRITATOR_GUIERS_7A_BIS = '1'
         $env:ENGINE_TIMEOUT_MS = '35000'
+        if ($ArretApiPropre) {
+            $apiStop = Join-Path $session 'api.stop'
+            $env:GUIERS_API_STOP_FILE = $apiStop
+        }
         $api = Start-Process -FilePath $Node -ArgumentList ('"{0}"' -f "$session/api/apps/api/src/server.js") -WorkingDirectory $web `
             -WindowStyle Hidden -PassThru -RedirectStandardOutput "$session/api.log" -RedirectStandardError "$session/api.stderr"
         $status = Wait-Http "$env:IRRITATOR_API_URL/api/v2/guiers-atelier/status" $api "$session/api.stderr" 20
@@ -187,7 +193,13 @@ try {
 } finally {
     try { Stop-OwnedProcess $frontend }
     finally {
-        try { Stop-OwnedProcess $api }
+        try {
+            if ($apiStop -and $api -and !$api.HasExited) {
+                $null = New-Item -ItemType File -Path $apiStop -Force
+                $null = $api.WaitForExit(15000)
+            }
+            Stop-OwnedProcess $api
+        }
         finally {
             foreach ($name in $settings) { [Environment]::SetEnvironmentVariable($name, $environment[$name]) }
             Pop-Location

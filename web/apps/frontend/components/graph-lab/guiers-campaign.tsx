@@ -4,6 +4,8 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import { SpatialFullscreen } from '@/components/simulation/spatial-fullscreen';
 import { GeoAtlasMap } from '@/components/territory/geo-atlas-map';
 import { errorText, requestApiJson } from '@/lib/api/client';
+import { experiments, libraryUrl, selectedWorkshop, waitForArchivedRun } from '@/lib/api/guiers-experiments';
+import type { ExperimentComparison, ExperimentEntry } from '../../../../packages/contracts/guiers-experiments';
 import type { GuiersReference } from '@/lib/graph-lab/guiers-native';
 import {
   campaignIdentifier, campaignLimits, defaultFleetTemplate, generateCampaignFleet,
@@ -437,6 +439,8 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
   const [busy, setBusy] = useState(false);
   const budgets = useGuiersCampaignBudgets();
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState<{ id: string; title: string }>();
+  const [archiveJob, setArchiveJob] = useState('');
   const [validated, setValidated] = useState<{ preview: CampaignPreview; key: string }>();
   const [observed, setObserved] = useState<{ run: CampaignRun; preview: CampaignPreview }>();
   const [comparison, setComparison] = useState<{ campaignSha256: string; nativeSha256: string; rows: CampaignPressureComparison[] }>();
@@ -482,13 +486,22 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
     } catch (failure) { setError(errorText(failure)); }
   }
 
-  async function send(action: 'preview' | 'run' | 'import' | 'export', body: unknown) {
+  async function send(action: 'preview' | 'run' | 'import' | 'export' | 'archive', body: unknown) {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
     setError('');
     try {
+      if ((action === 'run' || action === 'archive') && preview) {
+        const workshop = await selectedWorkshop();
+        if (action === 'archive' || workshop?.autoSave) {
+          const entry = await experiments<ExperimentEntry>('/runs', { token: preview.token, sessionId: workshop?.id });
+          setSaved({ id: entry.manifest.id, title: 'Ouvrir l’exécution dans la bibliothèque' });
+          window.location.assign(`${libraryUrl}?run=${entry.manifest.id}`);
+          return;
+        }
+      }
       const response = await requestApiJson(`/api/v2/guiers-campaign/${action}`, {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(Math.max(65000, (budgets?.execution.timeoutMs ?? 0) + 30000))]),
@@ -511,7 +524,19 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
     finally { request.current = undefined; setBusy(false); }
   }
 
-  async function comparePressure() {
+  async function saveDraft() {
+    if (!configuration) return;
+    setBusy(true);
+    setError('');
+    try {
+      const workshop = await selectedWorkshop();
+      await experiments('/scenarios', { configuration, target, sessionId: workshop?.id });
+      setSaved({ id: '', title: 'Brouillon enregistré · Ouvrir la bibliothèque' });
+    } catch (failure) { setError(errorText(failure)); }
+    finally { setBusy(false); }
+  }
+
+  async function comparePressure(archive = false) {
     if (!preview || comparisonCoefficient === undefined || request.current) return;
     const controller = new AbortController();
     request.current = controller;
@@ -522,6 +547,26 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
     const rows = comparison?.campaignSha256 === campaignSha256 && comparison.nativeSha256 === nativeSha256 ? [...comparison.rows] : [];
     const variants = [null, ...new Set([...residualPressurePresets.map(value => value / 100), comparisonCoefficient])];
     try {
+      const workshop = await selectedWorkshop();
+      if (archive || workshop?.autoSave) {
+        const group = await experiments<ExperimentComparison>('/comparisons', { kind: 'pressure', token: preview.token,
+          title: `${configuration?.name ?? 'Campagne'} · pressions résiduelles`.slice(0, 200), sessionId: workshop?.id });
+        setSaved({ id: '', title: 'Comparaison enregistrée · Ouvrir la bibliothèque' });
+        const archived: CampaignPressureComparison[] = [];
+        for (const coefficient of variants) {
+          if (controller.signal.aborted) break;
+          const row = await experiments<ExperimentEntry>(`/comparisons/${group.id}/variant`, { coefficient, token: preview.token });
+          setArchiveJob(row.manifest.id);
+          if (controller.signal.aborted) { await experiments(`/runs/${row.manifest.id}/cancel`, {}); break; }
+          const result = await waitForArchivedRun(row.manifest.id, controller.signal);
+          setArchiveJob('');
+          if (result.manifest.status !== 'completed' || !result.manifest.summary.pressure)
+            throw new Error(result.manifest.diagnostic?.message ?? 'Variante archivée sans résultat complet.');
+          archived.push(result.manifest.summary.pressure);
+          setComparison({ campaignSha256, nativeSha256, rows: [...archived] });
+        }
+        return;
+      }
       for (const coefficient of variants) {
         if (rows.some(row => row.coefficient === coefficient)) continue;
         try {
@@ -540,7 +585,8 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
           break;
         }
       }
-    } finally { request.current = undefined; setBusy(false); }
+    } catch (failure) { if (!controller.signal.aborted) setError(errorText(failure)); }
+    finally { request.current = undefined; setArchiveJob(''); setBusy(false); }
   }
 
   const ecologyHorizon = budgets?.execution.ecologyEndDay ?? 7;
@@ -615,7 +661,13 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
           onClick={() => void send('preview', { configuration, target })}>Valider et afficher l’aperçu</button>
         <button type="button" disabled={busy || !preview || Boolean(reserves.draft) || ports.placing}
           onClick={() => void send('run', { token: preview!.token })}>Lancer la campagne native</button>
-        {busy && <button type="button" onClick={() => request.current?.abort()}>Annuler la requête de campagne</button>}
+        <button type="button" disabled={busy} onClick={() => void saveDraft()}>Sauvegarder le brouillon</button>
+        <button type="button" disabled={busy || !preview || scopeInvalid || Boolean(reserves.draft) || ports.placing}
+          onClick={() => void send('archive', { token: preview!.token })}>Exécuter et archiver</button>
+        {busy && <button type="button" onClick={() => {
+          request.current?.abort();
+          if (archiveJob) void experiments(`/runs/${archiveJob}/cancel`, {}).catch(failure => setError(errorText(failure)));
+        }}>Annuler la requête de campagne</button>}
         <button type="button" disabled={busy} onClick={() => void send('export', configuration)}>Exporter la configuration</button>
         <button type="button" disabled={!preview} onClick={() => preview && save(`${configuration.id}.${target.mode}.natif.json`, {
           format: 'guiers-campaign-native', schemaVersion: 1, campaignSha256: preview.document.sha256, target: preview.target,
@@ -632,6 +684,7 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
         }} /></label>
       </div>
       {error && <p role="alert">{error}</p>}
+      {saved && <p role="status"><a href={saved.id ? `${libraryUrl}?run=${saved.id}` : libraryUrl}>{saved.title}</a></p>}
       {busy && <p role="status">Traitement de la campagne en cours…</p>}
       {validated && !preview && <p role="status">Paramètres modifiés. Validez de nouveau avant de lancer la campagne.</p>}
       {preview && <section aria-label="Aperçu du programme de campagne">
@@ -643,6 +696,8 @@ export function GuiersCampaignPanel({ draft, assets, reference, ports, reserves,
         </p>}
         {comparisonCoefficient !== undefined && <button type="button" disabled={busy || Boolean(reserves.draft) || ports.placing}
           onClick={() => void comparePressure()}>Comparer les pressions de pêche</button>}
+        {comparisonCoefficient !== undefined && <button type="button" disabled={busy || Boolean(reserves.draft) || ports.placing}
+          onClick={() => void comparePressure(true)}>Comparer et archiver les variantes</button>}
         <Metrics entries={[
           ['Pêcheurs', preview.resources.actors], ['Pirogues enregistrées', preview.resources.boats], ['Pirogues actives', preview.resources.activeBoats],
           ['Filets physiques', preview.resources.equipment], ['Instances natives', preview.resources.nets], ['Cycles', preview.resources.cycles],

@@ -11,7 +11,8 @@ export function simulatedTime(day: number) {
   return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
 }
 
-export function segmentGeometry(edge: NavigationEdge, segment: MobilitySegment, part = 1): Position[] {
+export function segmentGeometry(edge: Pick<NavigationEdge, 'coordinates' | 'legLengthsM' | 'lengthM'>,
+  segment: Pick<MobilitySegment, 'reversed'>, part = 1): Position[] {
   const coordinates = segment.reversed ? [...edge.coordinates].reverse() : edge.coordinates;
   const lengths = segment.reversed ? [...edge.legLengthsM].reverse() : edge.legLengthsM;
   if (part >= 1) return coordinates;

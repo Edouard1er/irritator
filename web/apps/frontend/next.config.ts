@@ -25,6 +25,7 @@ const config: NextConfig = {
       { source: '/api/v2/guiers-coupled/run', destination: `${api}/api/v2/guiers-coupled/run` },
       { source: '/api/v2/guiers-ecology/run', destination: `${api}/api/v2/guiers-ecology/run` },
       { source: '/api/v2/guiers-campaign/:path*', destination: `${api}/api/v2/guiers-campaign/:path*` },
+      { source: '/api/v2/guiers-experiments/:path*', destination: `${api}/api/v2/guiers-experiments/:path*` },
       { source: '/api/v2/guiers-atelier/:path*', destination: `${api}/api/v2/guiers-atelier/:path*` },
     ];
   },

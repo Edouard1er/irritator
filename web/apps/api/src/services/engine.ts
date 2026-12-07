@@ -1,6 +1,9 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { nativeRequest, attachResultUnits } from '../../../../packages/contracts/units.js';
 import { isDeepStrictEqual } from 'node:util';
 import { ApiError, catalog, runnerCapabilities, parseResult, parseWrapperResult, validateRequest, type RunRequest, type RunResult, type RunResultV2 } from '../../../../packages/contracts/index.js';
@@ -16,7 +19,7 @@ import { planFishing, readFishingResult } from './guiers-fishing.js';
 import type { CoupledRequest, CoupledResult } from '../../../../packages/contracts/guiers-coupled.js';
 import { planCoupled, readCoupledResult, readEcologyResult } from './guiers-coupled.js';
 import { planEcology } from './guiers-ecology.js';
-import { checkGuiersAvailableMemory, guiersBudget } from './guiers-budget.js';
+import { checkGuiersArchiveMemory, checkGuiersAvailableMemory, guiersBudget } from './guiers-budget.js';
 import type { PreparedCampaign } from './guiers-campaign.js';
 import type { CampaignRun } from '../../../../packages/contracts/guiers-campaign.js';
 import type { EcologyRequest, EcologyResult } from '../../../../packages/contracts/guiers-ecology.js';
@@ -29,6 +32,7 @@ const graph6dStdoutLimit = 24 * 1024 * 1024;
 const configuredGraph6dCommand = '--graph6d-configured';
 
 type RunnerResult = { value: unknown; exitCode: number | null; stderr: string };
+export type CampaignExecutionOptions = { runId: string; nativeOutputPath: string; input?: string };
 export type Graph6dFailure = {
   runnerPath: string; command: string; exitCode: number | null; code: string;
   nativeCode?: string; nativeMessage?: string; engineCategory?: number; engineCode?: number;
@@ -104,7 +108,7 @@ export interface Engine {
   runGuiersEcology?(configuration: EcologyRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<EcologyResult, 'runId'>>;
   runGuiersCampaign?(prepared: PreparedCampaign, signal?: AbortSignal,
-    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<CampaignRun>;
+    reportFailure?: (diagnostic: Graph6dFailure) => void, options?: CampaignExecutionOptions): Promise<CampaignRun>;
   guiersWorkshopRunner?(): Promise<{ sha256: string }>;
   runGuiersWorkshop?(configuration: WorkshopRequest, signal?: AbortSignal,
     reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<Omit<WorkshopResult, 'source' | 'physical'> &
@@ -120,7 +124,8 @@ export class ProcessEngine implements Engine {
   private closed = false;
   constructor(private readonly config: Config, private readonly launch: LaunchProcess = launchRunner) {}
   private async invoke(args: string[], input: string, signal?: AbortSignal,
-    maxStdoutBytes = this.config.maxStdoutBytes, timeoutMs = this.config.timeoutMs): Promise<RunnerResult> {
+    maxStdoutBytes = this.config.maxStdoutBytes, timeoutMs = this.config.timeoutMs,
+    nativeOutputPath?: string): Promise<RunnerResult> {
     if (this.closed) throw new ApiError('ENGINE_UNAVAILABLE','Engine service is closing',503);
     if (this.children.size >= this.config.maxConcurrent) throw new ApiError('ENGINE_BUSY','Maximum simultaneous simulations reached',503);
     if (signal?.aborted) throw new ApiError('CANCELLED','Execution cancelled',499);
@@ -144,11 +149,18 @@ export class ProcessEngine implements Engine {
       signal?.addEventListener('abort',abort,{once:true});
       child.on('error',()=>{error ??= new ApiError('ENGINE_UNAVAILABLE','Cannot start configured runner',503);});
       child.stdin.on('error',()=>{inputFailed = true;});
-      child.stdout.on('data',(chunk: Buffer)=>{
+      const collect = (chunk: Buffer) => {
         stdoutBytes+=chunk.length;
-        if(stdoutBytes>maxStdoutBytes) stop(new ApiError('OUTPUT_LIMIT','Runner stdout limit exceeded',502));
-        else if(!error) out.push(chunk);
+        if (stdoutBytes > maxStdoutBytes) stop(new ApiError('OUTPUT_LIMIT',
+          `Runner stdout: ${stdoutBytes} octets demandés, ${maxStdoutBytes} disponibles.`, 502));
+        return !error;
+      };
+      const spool = nativeOutputPath && pipeline(child.stdout, new Transform({
+        transform(chunk: Buffer, _encoding, done) { done(null, collect(chunk) ? chunk : undefined); },
+      }), createWriteStream(nativeOutputPath, { flags: 'wx' })).catch(() => {
+        stop(new ApiError('GUIERS_ARCHIVE_WRITE', 'Échec de l’écriture de la sortie native.', 507));
       });
+      if (!nativeOutputPath) child.stdout.on('data', (chunk: Buffer) => { if (collect(chunk)) out.push(chunk); });
       // stderr is diagnostic data, never parsed as JSON or returned as a success.
       child.stderr.on('data',(chunk: Buffer)=>{
         const remaining = this.config.maxStderrBytes - stderrBytes;
@@ -156,15 +168,16 @@ export class ProcessEngine implements Engine {
         stderrBytes+=chunk.length;
         if(stderrBytes>this.config.maxStderrBytes) stop(new ApiError('OUTPUT_LIMIT','Runner stderr limit exceeded',502));
       });
-      child.once('close',(code)=>{
+      child.once('close', async (code)=>{
         clearTimeout(timer); signal?.removeEventListener('abort',abort); this.children.delete(child);
+        await spool;
         const stderr = Buffer.concat(diagnostics).toString('utf8');
         if(error) return reject(new RunnerProcessError(error, code, stderr));
         const protocolError = (message: string) =>
           reject(new RunnerProcessError(new ApiError('RUNNER_PROTOCOL_ERROR', message, 502), code, stderr));
         if (inputFailed && code === 0) return protocolError('Runner input stream failed');
         let value: unknown;
-        try { value=JSON.parse(Buffer.concat(out).toString('utf8')); }
+        try { value=JSON.parse(nativeOutputPath ? await readFile(nativeOutputPath, 'utf8') : Buffer.concat(out).toString('utf8')); }
         catch { return protocolError(inputFailed ? 'Runner input stream failed' : 'Runner returned invalid JSON'); }
         resolve({value,exitCode:code,stderr});
       });
@@ -298,28 +311,29 @@ export class ProcessEngine implements Engine {
     return guiersBudget.processMemoryBytes ? guiersBudget.timeoutMs : this.config.timeoutMs;
   }
   async runGuiersCampaign({ preview, simulation }: PreparedCampaign, signal?: AbortSignal,
-    reportFailure?: (diagnostic: Graph6dFailure) => void): Promise<CampaignRun> {
-    checkGuiersAvailableMemory();
+    reportFailure?: (diagnostic: Graph6dFailure) => void, options?: CampaignExecutionOptions): Promise<CampaignRun> {
+    if (options) checkGuiersArchiveMemory(preview.resources);
+    else checkGuiersAvailableMemory();
     const runner = await this.guiersWorkshopRunner();
     const provenance = { runnerSha256: runner.sha256, nativeSha256: preview.native.sha256,
       campaignSha256: preview.document.sha256 };
-    const runId = randomUUID();
+    const runId = options?.runId ?? randomUUID();
     const { payload, command } = preview.native;
     const { mode, plan } = simulation;
     const { responseBytes } = guiersBudget;
     const timeout = this.guiersTimeout();
     if (mode === 'fishing') {
       const result = await this.runNativeProject(command, payload, responseBytes, 'Guiers campaign',
-        value => readFishingResult(value, plan), signal, reportFailure, timeout);
+        value => readFishingResult(value, plan), signal, reportFailure, timeout, options);
       return { ...provenance, mode, result: { ...result, runId } };
     }
     if (mode === 'ecology') {
       const result = await this.runNativeProject(command, payload, responseBytes, 'Guiers campaign 11C',
-        value => readEcologyResult(value, plan), signal, reportFailure, timeout);
+        value => readEcologyResult(value, plan), signal, reportFailure, timeout, options);
       return { ...provenance, mode, result: { ...result, runId } };
     }
     const result = await this.runNativeProject(command, payload, responseBytes, 'Guiers coupled campaign',
-      value => readCoupledResult(value, plan), signal, reportFailure, timeout);
+      value => readCoupledResult(value, plan), signal, reportFailure, timeout, options);
     return { ...provenance, mode, result: { ...result, runId } };
   }
   guiersWorkshopRunner() {
@@ -355,10 +369,11 @@ export class ProcessEngine implements Engine {
   }
   private async runNativeProject<Result>(command: string, effective: unknown, stdoutLimit: number, label: string,
     parse: (value: unknown) => Result, signal?: AbortSignal,
-    reportFailure?: (diagnostic: Graph6dFailure) => void, timeoutMs?: number): Promise<Result> {
+    reportFailure?: (diagnostic: Graph6dFailure) => void, timeoutMs?: number, options?: CampaignExecutionOptions): Promise<Result> {
     let result: RunnerResult | undefined;
     try {
-      result = await this.invoke([command], JSON.stringify(effective), signal, stdoutLimit, timeoutMs);
+      result = await this.invoke([command], options?.input ?? JSON.stringify(effective), signal, stdoutLimit, timeoutMs,
+        options?.nativeOutputPath);
       if (result.exitCode !== 0) {
         const failure = graph6dNativeError(result);
         if (label.startsWith('Guiers') && failure?.nativeCode && failure.nativeMessage &&

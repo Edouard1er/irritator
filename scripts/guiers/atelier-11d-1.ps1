@@ -8,18 +8,23 @@ param(
     [string]$Runner,
     [string]$Node,
     [string]$SessionInterne,
-    [ValidateSet('11d1', '11e')][string]$Increment = '11d1'
+    [ValidateSet('11d1', '11e', '11f')][string]$Increment = '11d1'
 )
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
-$delivery = Join-Path $root $(if ($Increment -eq '11e') { 'build-atelier-11e' } else { 'build-atelier-11d-1' })
-$entryPoint = if ($Increment -eq '11e') { 'atelier-11e.ps1' } else { 'atelier-11d-1.ps1' }
-$verifyScript = if ($Increment -eq '11e') { 'verifier-11e.mjs' } else { 'verifier-11d-1.mjs' }
+$suffix = if ($Increment -eq '11d1') { '11d-1' } else { $Increment }
+$delivery = Join-Path $root "build-atelier-$suffix"
+$entryPoint = "atelier-$suffix.ps1"
+$verifyScript = "verifier-$suffix.mjs"
 $sessions = Join-Path $delivery 'sessions'
 $null = New-Item -ItemType Directory -Force -Path $sessions
 $reference = Join-Path $sessions "port-$PortWeb.json"
-$page = if ($Increment -eq '11e') { '/guiers-natif?pression=1' } else { '/guiers-natif?campagne=1' }
+$page = switch ($Increment) {
+    '11f' { '/guiers-natif/experiences' }
+    '11e' { '/guiers-natif?pression=1' }
+    '11d1' { '/guiers-natif?campagne=1' }
+}
 
 function Get-Session {
     if (!(Test-Path -LiteralPath $reference)) { return }
@@ -65,6 +70,29 @@ function Set-AtelierBudget {
         NETS = '4000'; OPERATIONS = '12000'; CONTRIBUTIONS = '12000'; PREPARED_BOATS = '1500'
         PREPARED_CYCLES = '12000'; PREPARED_EQUIPMENT = '4000'; PREVIEW_COUNT = '4'; ECOLOGY_END_DAY = '30'
     }
+    if ($Increment -eq '11f') {
+        $settings.PROCESS_MEMORY_BYTES = '1610612736'
+        $settings.NATIVE_BYTES = '33554432'
+        $settings.NAVIGATION_MODELS = '900000'
+        $settings.NAVIGATION_STAGES = '850000'
+        $settings.PREVIEW_BYTES = '67108864'
+        if (!$env:GUIERS_EXPERIMENTS_DIR) { $env:GUIERS_EXPERIMENTS_DIR = Join-Path $root '.guiers-experiments' }
+        $env:GUIERS_BUILD_COMMIT = (& git -C $root rev-parse HEAD)
+        if ($LASTEXITCODE) { Remove-Item Env:GUIERS_BUILD_COMMIT -ErrorAction SilentlyContinue }
+        $dirty = & git -C $root status --porcelain --untracked-files=normal 2>$null
+        if (!$LASTEXITCODE) { $env:GUIERS_BUILD_DIRTY = if ($dirty) { '1' } else { '0' } }
+        $env:GUIERS_CONTRACTS_SHA256 = & $Node "$PSScriptRoot/fingerprint-11f.mjs" (Join-Path $root 'web/packages/contracts')
+        $cache = Join-Path (Split-Path $Runner) 'CMakeCache.txt'
+        if (Test-Path -LiteralPath $cache) {
+            $buildType = (Get-Content -LiteralPath $cache | Select-String '^CMAKE_BUILD_TYPE:STRING=(.*)').Matches.Groups[1].Value
+            $compilerFile = Get-ChildItem -LiteralPath (Join-Path (Split-Path $Runner) 'CMakeFiles') -Recurse -Filter CMakeCXXCompiler.cmake |
+                Select-Object -First 1
+            if ($compilerFile) {
+                $compiler = (Get-Content -LiteralPath $compilerFile.FullName | Select-String '^set\(CMAKE_CXX_COMPILER_VERSION "([^"]+)"\)').Matches.Groups[1].Value
+                $env:GUIERS_BUILD_ENVIRONMENT = "CMake $buildType / C++ $compiler"
+            }
+        }
+    }
     foreach ($name in $settings.Keys) {
         $variable = "GUIERS_$name"
         if (![Environment]::GetEnvironmentVariable($variable, 'Process')) {
@@ -88,7 +116,8 @@ if ($SessionInterne) {
     Set-AtelierBudget
     & "$PSScriptRoot/atelier-stable.ps1" -Production -SansNavigateur -PortWeb $PortWeb -PortApi $PortApi `
         -Runner $Runner -Node $Node -Page $page -RepertoireSessions $sessions `
-        -SignalArret (Join-Path $sessions "$SessionInterne.stop") -FichierPret (Join-Path $sessions "$SessionInterne.ready.json")
+        -SignalArret (Join-Path $sessions "$SessionInterne.stop") -FichierPret (Join-Path $sessions "$SessionInterne.ready.json") `
+        -ArretApiPropre:($Increment -eq '11f')
     return
 }
 
@@ -116,12 +145,28 @@ $ready = Get-Content -LiteralPath $yes -Raw | ConvertFrom-Json
 $health = Invoke-RestMethod -TimeoutSec 10 -Uri "$($ready.api)/api/v1/health"
 if ($health.status -ne 'ok' -or !$health.runner.available) { throw 'Le statut de disponibilité du moteur est invalide.' }
 if ((Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Uri $ready.web).StatusCode -ne 200) { throw 'Le frontend est indisponible.' }
-& $Node "$PSScriptRoot/$verifyScript" $Runner $ready.api "$($ready.journaux)/campagne-temoin.json"
+$evidence = "$($ready.journaux)/campagne-temoin.json"
+if ($Increment -eq '11f') {
+    $previous = Join-Path $sessions "temoin-port-$PortWeb.json"
+    if ($Redemarrer -and (Test-Path -LiteralPath $previous)) {
+        & $Node "$PSScriptRoot/$verifyScript" $Runner $ready.api $previous reopen
+        if (!$LASTEXITCODE) { Copy-Item -LiteralPath $previous -Destination $evidence }
+    } else {
+        & $Node "$PSScriptRoot/$verifyScript" $Runner $ready.api $evidence
+        if (!$LASTEXITCODE) { Copy-Item -LiteralPath $evidence -Destination $previous }
+    }
+} else { & $Node "$PSScriptRoot/$verifyScript" $Runner $ready.api $evidence }
 if ($LASTEXITCODE) { throw "La campagne native témoin a échoué. Voir $($ready.journaux)." }
 Write-Host "Web : $($ready.web)"
 Write-Host "API : $($ready.api)"
 Write-Host "Session : $sessionId"
 Write-Host "Journaux : $($ready.journaux)"
+if ($Increment -eq '11f') {
+    $witness = Get-Content -LiteralPath $evidence -Raw | ConvertFrom-Json
+    $data = if ($env:GUIERS_EXPERIMENTS_DIR) { $env:GUIERS_EXPERIMENTS_DIR } else { Join-Path $root '.guiers-experiments' }
+    Write-Host "Données : $data"
+    Write-Host "Témoin : $($witness.id) · session d’atelier $($witness.sessionId)"
+}
 Write-Host "Arrêt : ./scripts/guiers/$entryPoint -Arreter -PortWeb $PortWeb"
 Write-Host "Redémarrage : ./scripts/guiers/$entryPoint -Redemarrer -PortWeb $PortWeb -PortApi $PortApi"
 if (!$SansNavigateur) { Start-Process $ready.web }

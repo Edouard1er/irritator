@@ -190,6 +190,7 @@ export function GuiersNativeWorkspace({ workshopOpen = false, archivesOnly = fal
   return <main className={graph.surface}>
     <div className={`${graph.workspace} ${styles.workspace}`}>
       <div className={archiveStyles.access}>
+        {!archivesOnly && <a href="/guiers-natif/experiences">Bibliothèque des expériences</a>}
         <button type="button" aria-pressed={showEcology} disabled={!reference || archivesOnly || ports.placing || Boolean(reserves.draft)}
           onClick={() => {
             clock.pause();

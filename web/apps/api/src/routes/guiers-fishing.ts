@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { ApiError } from '../../../../packages/contracts/index.js';
-import type { CampaignPressureComparison, CampaignRun } from '../../../../packages/contracts/guiers-campaign.js';
-import { effortAt } from '../../../../packages/contracts/guiers-fishing.js';
-import { reserveScienceAt } from '../../../../packages/contracts/guiers-reserve-observations.js';
+import type { CampaignRun } from '../../../../packages/contracts/guiers-campaign.js';
 import { checkGuiersAvailableMemory, checkGuiersBudget, guiersBudget } from '../services/guiers-budget.js';
 import type { Engine } from '../services/engine.js';
 import { fishingCatalog, parseFishingRequest } from '../services/guiers-fishing.js';
@@ -11,6 +9,8 @@ import { parseCoupledRequest } from '../services/guiers-coupled.js';
 import { parseEcologyRequest } from '../services/guiers-ecology.js';
 import { exportCampaign, importCampaign, prepareCampaign, preparePressureVariant, type PreparedCampaign } from '../services/guiers-campaign.js';
 import { withClientSignal } from './v1.js';
+import { guiersExperimentRoutes } from './guiers-experiments.js';
+import { pressureSummary } from '../services/guiers-experiment-results.js';
 
 function campaignResponseVolumes(run: CampaignRun) {
   const activity = run.mode === 'fishing' ? run.result : run.result.activity;
@@ -75,6 +75,14 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
     for (const [key, entry] of prepared) if (entry.expires <= now) prepared.delete(key);
     return now;
   };
+  const tokenLookup = (token: unknown) => {
+    if (typeof token !== 'string') throw new ApiError('INVALID_MODEL', 'Un identifiant d’aperçu est requis.', 400);
+    clearExpired();
+    const entry = prepared.get(token);
+    if (!entry) throw new ApiError('INVALID_FISHING_PLAN', 'Aperçu absent ou expiré. Validez à nouveau la campagne.', 422);
+    return entry.campaign;
+  };
+  guiersExperimentRoutes(app, engine, tokenLookup);
   app.post(campaigns + '/import', { bodyLimit: guiersBudget.requestBytes }, async (request, reply) =>
     reply.header('cache-control', 'no-store').send(importCampaign(request.body)));
   app.post(campaigns + '/export', { bodyLimit: guiersBudget.requestBytes }, async (request, reply) =>
@@ -128,19 +136,6 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
     const { variant, reserve, coefficient } = preparePressureVariant(entry.campaign, body.coefficient);
     const run = await withClientSignal(request, reply, signal => engine.runGuiersCampaign!(variant, signal,
       diagnostic => request.log.error({ requestId: request.id, ...diagnostic }, 'Native Guiers pressure variant failed')));
-    if (run.mode === 'fishing') throw new Error('La comparaison exige un résultat couplé.');
-    const { result } = run;
-    const frame = result.series.dates.length - 1;
-    const [biomassKg, catchesKg, residualKg] = result.series.mass.slice(-3) as [number, number, number];
-    const nominalKmHours = effortAt(result.activity.effort.lake, result.activity.endDay).cumulativeKmHours;
-    const effectiveKmHours = result.activity.pressure?.total.effectiveKmHours ?? nominalKmHours;
-    const summary: CampaignPressureComparison = { coefficient, originalCampaignSha256: entry.campaign.preview.document.sha256,
-      originalNativeSha256: entry.campaign.preview.native.sha256,
-      campaignSha256: run.campaignSha256, nativeSha256: run.nativeSha256, runnerSha256: run.runnerSha256, runId: result.runId,
-      nominalKmHours, effectiveKmHours, avoidedKmHours: nominalKmHours - effectiveKmHours, biomassKg, catchesKg, residualKg,
-      retainedKg: result.recovery?.series.mass.at(-3) ?? null, recoveredKg: result.recovery?.series.mass.at(-2) ?? null,
-      productionKg: result.kind === 'guiers-ecology' ? result.series.productionTotalKg[frame]! : 0,
-      reserve: reserveScienceAt(result, frame, reserve) };
-    return reply.header('cache-control', 'no-store').send(summary);
+    return reply.header('cache-control', 'no-store').send(pressureSummary(run, entry.campaign.preview, reserve, coefficient));
   });
 }
