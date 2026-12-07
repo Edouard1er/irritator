@@ -11,12 +11,16 @@ for (const [width, height, boats] of [[1366, 768, 200], [1920, 1080, 100], [2560
     await configuredBudget;
     await page.getByRole('button', { name: 'Configuration écologique du lac', exact: true }).click();
     const ecology = page.getByRole('region', { name: 'Configuration écologique du lac', exact: true });
+    await ecology.getByLabel('Croissance biologique', { exact: true }).check();
+    await ecology.getByLabel('Diffusion', { exact: true }).check();
     await ecology.getByLabel('Pêcherie', { exact: true }).check();
     const summary = ecology.getByText('Campagne de pêche personnalisée', { exact: true });
     const fleetSize = ecology.getByLabel('Nombre de pirogues', { exact: true });
     if (!await fleetSize.isVisible()) await summary.click();
     await fleetSize.fill(String(boats));
     await ecology.getByLabel('Cycles par pirogue active', { exact: true }).fill('3');
+    await ecology.getByRole('group', { name: 'Modèle collectif' }).locator('select')
+      .filter({ has: page.locator('option[value="fixed"]') }).selectOption('fixed', { timeout: 8000 });
     await ecology.getByRole('button', { name: 'Générer la flotte' }).click();
     await ecology.getByRole('button', { name: 'Valider et afficher l’aperçu' }).click();
     const preview = ecology.getByRole('region', { name: 'Aperçu du programme de campagne' });
@@ -34,7 +38,7 @@ for (const [width, height, boats] of [[1366, 768, 200], [1920, 1080, 100], [2560
       const launch = ecology.getByRole('button', { name: 'Lancer la campagne native' });
       await launch.click();
       const result = ecology.getByRole('region', { name: 'Résultats natifs de la campagne' });
-      await expect(result).toBeVisible({ timeout: 120_000 });
+      await expect(result).toBeVisible({ timeout: 45_000 });
       await expect(result.getByText('Production nette cumulée')).toBeVisible();
       const slider = result.getByRole('slider');
       const reading = await slider.evaluate(async element => {

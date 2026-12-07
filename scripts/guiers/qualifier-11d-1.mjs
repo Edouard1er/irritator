@@ -68,16 +68,18 @@ if (selection === 'prioritaire') {
       await campaign(`C-site-releves-${count}`, count, 3, 'ecology', { stayAtSite: true });
     }
   }
-} else if (selection === 'variantes') {
-  for (const count of [1, 10, 50, 100])
+} else if (selection === 'variantes' || selection === 'spatial') {
+  const spatial = selection === 'spatial';
+  const calendar = spatial ? { endDay: 14, stayAtSite: true } : {};
+  for (const count of spatial ? [] : [1, 10, 50, 100])
     await campaign(`M-${count}`, count, 1, 'ecology', { immersion: 96, hauls: [24, 48, 72] });
   for (const [index, strategy] of [{ mode: 'fixed', geometryId: 'G1' }, { mode: 'balanced', candidates: ['G1', 'G2'] },
     { mode: 'random', candidates: ['G1', 'G2'], seed: 42 }, { mode: 'manual' },
     { mode: 'weighted', unit: 'percent', weights: { G1: 60, G2: 40 } }].entries())
-    await campaign(`D-${index + 1}`, 25, 3, 'ecology', { strategy });
-  for (const cycles of [7, 15, 30])
+    await campaign(`D-${index + 1}`, 25, 3, 'ecology', { ...calendar, strategy });
+  for (const cycles of spatial ? [] : [7, 15, 30])
     await campaign(`H-cycles-${cycles}`, 10, cycles, 'fishing', { endDay: 2 * cycles + 1 });
-  await campaign('H-30-TCP', 1, 3, 'ecology', { endDay: 30 });
+  if (!spatial) await campaign('H-30-TCP', 1, 3, 'ecology', { endDay: 30 });
   const cellIds = catalog.geometries[0].portions.filter(portion => portion.cellId).map(portion => portion.cellId);
   const protectedArea = { id: 'R1', name: 'Témoin strict', provenance: 'Recette 11D.1', status: 'experimental',
     cellIds: [cellIds[0]], startDay: 0, endDay: 0.2, pattern: 'diagonal', policy: 'fishing' };
@@ -85,6 +87,7 @@ if (selection === 'prioritaire') {
     ['temporaire', [protectedArea]], ['totale', [{ ...protectedArea, cellIds: pure.populations.map(cell => cell.id), endDay: null }]],
     ['navigation', [{ ...protectedArea, policy: 'fishing-and-navigation', cellIds: pure.populations.map(cell => cell.id), endDay: null }]]]) {
     const reserve = rules.length ? { schemaVersion: 1, partsSha256: geography.partsSha256, reserves: rules } : undefined;
-    await campaign(`R-${name}`, 10, 3, 'ecology', { reserve, strategy: { mode: 'random', candidates: ['G1', 'G2'], seed: 42 } });
+    await campaign(`R-${name}`, 10, 3, 'ecology', { ...calendar, reserve,
+      strategy: { mode: 'random', candidates: ['G1', 'G2'], seed: 42 } });
   }
 }
