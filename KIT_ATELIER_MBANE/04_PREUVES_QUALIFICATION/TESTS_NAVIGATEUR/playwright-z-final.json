@@ -1,0 +1,930 @@
+{
+  "config": {
+    "argv": [
+      "D:\\these\\irritator\\build-guiers-tools\\node.exe",
+      "D:\\these\\irritator\\web\\apps\\frontend\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "atelier-mbane-finale.spec.ts",
+      "atelier-mbane-03.spec.ts",
+      "atelier-mbane-05.spec.ts",
+      "guiers-11b.spec.ts",
+      "--grep",
+      "Bibliothèque, clavier|Le lac, trois distributions|La flotte, le calendrier|Réserves, port de rive|I01, session|S01–S03|31 fichiers|11B bureau|05H|05G|création, usages|coexistence inspectable",
+      "--output",
+      "D:\\these\\irritator\\build-atelier-mbane\\finale/chromium-zz-final"
+    ],
+    "configFile": "D:\\these\\irritator\\web\\apps\\frontend\\playwright.config.ts",
+    "rootDir": "D:/these/irritator/web/apps/frontend/tests/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "D:/these/irritator/build-atelier-mbane/finale/chromium-zz-final",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "D:/these/irritator/web/apps/frontend/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-zz-final",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "",
+        "testDir": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e",
+        "snapshotDir": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 60000,
+        "use": {
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Safari/537.36",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "chromium",
+          "channel": "chrome",
+          "baseURL": "http://127.0.0.1:4420",
+          "trace": "retain-on-failure",
+          "screenshot": "only-on-failure",
+          "acceptDownloads": true
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": ""
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "D:\\these\\irritator\\build-atelier-mbane\\finale/playwright-z-final.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "atelier-mbane-03.spec.ts",
+      "file": "atelier-mbane-03.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "03D · création, usages, renommage et suppression des ports de rive",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 8616,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:33:42.651Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f3f3fcd8944414991a9a-ee584240291ab9a4e5fb",
+          "file": "atelier-mbane-03.spec.ts",
+          "line": 104,
+          "column": 1
+        },
+        {
+          "title": "03A, 03C · coexistence inspectable et restitution des campagnes natives",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6079,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:33:52.323Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f3f3fcd8944414991a9a-f0dae520f76676b840f8",
+          "file": "atelier-mbane-03.spec.ts",
+          "line": 165,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "atelier-mbane-05.spec.ts",
+      "file": "atelier-mbane-05.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "05H · génération et projection 1366 × 768",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2662,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:33:58.436Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fcabdd5cb5bf744a5787-ac2df8f0352ef82aab1a",
+          "file": "atelier-mbane-05.spec.ts",
+          "line": 8,
+          "column": 3
+        },
+        {
+          "title": "05H · génération et projection 1920 × 1080",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2963,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:34:01.112Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fcabdd5cb5bf744a5787-9b41edf7f27cb5bac468",
+          "file": "atelier-mbane-05.spec.ts",
+          "line": 8,
+          "column": 3
+        },
+        {
+          "title": "05H · génération et projection 2560 × 1440",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3111,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:34:04.088Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fcabdd5cb5bf744a5787-183b3a6252bf174819e9",
+          "file": "atelier-mbane-05.spec.ts",
+          "line": 8,
+          "column": 3
+        },
+        {
+          "title": "05H · une flotte partielle conserve les pirogues et les diagnostics dans l’export",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3637,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:34:07.214Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fcabdd5cb5bf744a5787-a73cca29b19814453766",
+          "file": "atelier-mbane-05.spec.ts",
+          "line": 35,
+          "column": 1
+        },
+        {
+          "title": "05G · capacité par défaut et conservation d’une valeur personnalisée",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1483,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:34:10.869Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fcabdd5cb5bf744a5787-9969253216e916776fcb",
+          "file": "atelier-mbane-05.spec.ts",
+          "line": 63,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "atelier-mbane-finale.spec.ts",
+      "file": "atelier-mbane-finale.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Bibliothèque, clavier et projection · 1366 × 768",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3394,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:34:12.410Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-2766f59ff38f32cbe69b",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 36,
+          "column": 3
+        },
+        {
+          "title": "Bibliothèque, clavier et projection · 1920 × 1080",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4866,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:34:15.827Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-fd900f2f72be1c2581ec",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 36,
+          "column": 3
+        },
+        {
+          "title": "Bibliothèque, clavier et projection · 2560 × 1440",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4488,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:34:20.713Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-2283daeccd3d6dd5740b",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 36,
+          "column": 3
+        },
+        {
+          "title": "Le lac, trois distributions et lecture locale après un calcul témoin",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7167,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:34:25.227Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-3d1a0ad0600bc7dd48bd",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 76,
+          "column": 1
+        },
+        {
+          "title": "La flotte, le calendrier et les événements natifs à des dates infrajournalières",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 10150,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:34:32.414Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-8b3a37d31ab763479646",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 119,
+          "column": 1
+        },
+        {
+          "title": "Réserves, port de rive et comptes à la date lue",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 12077,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:34:42.582Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-b8049dcb659bc77f1fae",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 175,
+          "column": 1
+        },
+        {
+          "title": "I01, session native portable et intervention après lecture d’une date passée",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7690,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:34:54.678Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-7837e1e01686d43ce16b",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 257,
+          "column": 1
+        },
+        {
+          "title": "S01–S03 · sauvegarde, duplication, export, import dans un profil propre et rejeu",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 8603,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:35:02.386Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-5a46307a1b8789f25057",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 314,
+          "column": 1
+        },
+        {
+          "title": "Les 31 fichiers de référence sont importables avec leurs résultats",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 70570,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "steps": [
+                    {
+                      "title": "L01",
+                      "duration": 662
+                    },
+                    {
+                      "title": "L02",
+                      "duration": 590
+                    },
+                    {
+                      "title": "L03",
+                      "duration": 363
+                    },
+                    {
+                      "title": "L04",
+                      "duration": 435
+                    },
+                    {
+                      "title": "L05",
+                      "duration": 1611
+                    },
+                    {
+                      "title": "P01",
+                      "duration": 1106
+                    },
+                    {
+                      "title": "P02",
+                      "duration": 2883
+                    },
+                    {
+                      "title": "P03",
+                      "duration": 3164
+                    },
+                    {
+                      "title": "P04",
+                      "duration": 703
+                    },
+                    {
+                      "title": "P05",
+                      "duration": 1144
+                    },
+                    {
+                      "title": "P06",
+                      "duration": 1296
+                    },
+                    {
+                      "title": "D01",
+                      "duration": 3727
+                    },
+                    {
+                      "title": "D02",
+                      "duration": 3234
+                    },
+                    {
+                      "title": "D03",
+                      "duration": 3968
+                    },
+                    {
+                      "title": "R00",
+                      "duration": 2175
+                    },
+                    {
+                      "title": "R01",
+                      "duration": 2256
+                    },
+                    {
+                      "title": "R02",
+                      "duration": 2268
+                    },
+                    {
+                      "title": "R03",
+                      "duration": 2539
+                    },
+                    {
+                      "title": "R04",
+                      "duration": 2282
+                    },
+                    {
+                      "title": "R05",
+                      "duration": 2930
+                    },
+                    {
+                      "title": "R06",
+                      "duration": 2523
+                    },
+                    {
+                      "title": "R07",
+                      "duration": 2118
+                    },
+                    {
+                      "title": "R08",
+                      "duration": 2481
+                    },
+                    {
+                      "title": "T01",
+                      "duration": 2299
+                    },
+                    {
+                      "title": "T02",
+                      "duration": 2487
+                    },
+                    {
+                      "title": "E01",
+                      "duration": 2397
+                    },
+                    {
+                      "title": "E02",
+                      "duration": 2360
+                    },
+                    {
+                      "title": "E03",
+                      "duration": 1908
+                    },
+                    {
+                      "title": "I01",
+                      "duration": 3725
+                    },
+                    {
+                      "title": "I02",
+                      "duration": 3880
+                    },
+                    {
+                      "title": "I03",
+                      "duration": 4036
+                    }
+                  ],
+                  "startTime": "2026-12-08T06:35:11.010Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-d53291f73e20d4916663",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 368,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "guiers-11b.spec.ts",
+      "file": "guiers-11b.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "11B bureau 1366 × 768 · carte, clavier et projection sans Internet",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2771,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:36:21.627Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "af0f0de611c2d9e91bfd-2e1a96e06f14de8ae1ef",
+          "file": "guiers-11b.spec.ts",
+          "line": 50,
+          "column": 3
+        },
+        {
+          "title": "11B bureau 1920 × 1080 · carte, clavier et projection sans Internet",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 5303,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:36:24.412Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "af0f0de611c2d9e91bfd-9e069c2d632745610f69",
+          "file": "guiers-11b.spec.ts",
+          "line": 50,
+          "column": 3
+        },
+        {
+          "title": "11B bureau 2560 × 1440 · carte, clavier et projection sans Internet",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2827,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:36:29.728Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "af0f0de611c2d9e91bfd-064a38ad3cfc23c9af91",
+          "file": "guiers-11b.spec.ts",
+          "line": 50,
+          "column": 3
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-08T06:33:41.726Z",
+    "duration": 172171.177,
+    "expected": 19,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  }
+}

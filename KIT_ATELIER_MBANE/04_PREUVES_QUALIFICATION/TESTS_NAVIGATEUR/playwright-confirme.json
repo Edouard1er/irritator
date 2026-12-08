@@ -1,0 +1,564 @@
+{
+  "config": {
+    "argv": [
+      "D:\\these\\irritator\\build-guiers-tools\\node.exe",
+      "D:\\these\\irritator\\web\\apps\\frontend\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "atelier-mbane-finale.spec.ts",
+      "atelier-mbane-03.spec.ts",
+      "atelier-mbane-05.spec.ts",
+      "guiers-11b.spec.ts",
+      "--grep",
+      "Réserves, port de rive|11B bureau|05H|05G|création, usages|coexistence inspectable",
+      "--output",
+      "D:\\these\\irritator\\build-atelier-mbane\\finale/chromium-validation"
+    ],
+    "configFile": "D:\\these\\irritator\\web\\apps\\frontend\\playwright.config.ts",
+    "rootDir": "D:/these/irritator/web/apps/frontend/tests/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "D:/these/irritator/build-atelier-mbane/finale/chromium-validation",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "D:/these/irritator/web/apps/frontend/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-validation",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "",
+        "testDir": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e",
+        "snapshotDir": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 60000,
+        "use": {
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Safari/537.36",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "chromium",
+          "channel": "chrome",
+          "baseURL": "http://127.0.0.1:4420",
+          "trace": "retain-on-failure",
+          "screenshot": "only-on-failure",
+          "acceptDownloads": true
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": ""
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "D:\\these\\irritator\\build-atelier-mbane\\finale/playwright-confirme.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "atelier-mbane-03.spec.ts",
+      "file": "atelier-mbane-03.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "03D · création, usages, renommage et suppression des ports de rive",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 5989,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:26:25.312Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f3f3fcd8944414991a9a-ee584240291ab9a4e5fb",
+          "file": "atelier-mbane-03.spec.ts",
+          "line": 104,
+          "column": 1
+        },
+        {
+          "title": "03A, 03C · coexistence inspectable et restitution des campagnes natives",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4760,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:26:32.017Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "f3f3fcd8944414991a9a-f0dae520f76676b840f8",
+          "file": "atelier-mbane-03.spec.ts",
+          "line": 165,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "atelier-mbane-05.spec.ts",
+      "file": "atelier-mbane-05.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "05H · génération et projection 1366 × 768",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2438,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:26:36.824Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fcabdd5cb5bf744a5787-ac2df8f0352ef82aab1a",
+          "file": "atelier-mbane-05.spec.ts",
+          "line": 8,
+          "column": 3
+        },
+        {
+          "title": "05H · génération et projection 1920 × 1080",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2726,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:26:39.275Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fcabdd5cb5bf744a5787-9b41edf7f27cb5bac468",
+          "file": "atelier-mbane-05.spec.ts",
+          "line": 8,
+          "column": 3
+        },
+        {
+          "title": "05H · génération et projection 2560 × 1440",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3361,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:26:42.018Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fcabdd5cb5bf744a5787-183b3a6252bf174819e9",
+          "file": "atelier-mbane-05.spec.ts",
+          "line": 8,
+          "column": 3
+        },
+        {
+          "title": "05H · une flotte partielle conserve les pirogues et les diagnostics dans l’export",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3384,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:26:45.396Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fcabdd5cb5bf744a5787-a73cca29b19814453766",
+          "file": "atelier-mbane-05.spec.ts",
+          "line": 35,
+          "column": 1
+        },
+        {
+          "title": "05G · capacité par défaut et conservation d’une valeur personnalisée",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 1696,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:26:48.799Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "fcabdd5cb5bf744a5787-9969253216e916776fcb",
+          "file": "atelier-mbane-05.spec.ts",
+          "line": 63,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "atelier-mbane-finale.spec.ts",
+      "file": "atelier-mbane-finale.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Réserves, port de rive et comptes à la date lue",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "timedOut",
+                  "duration": 60828,
+                  "error": {
+                    "message": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m",
+                    "stack": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "message": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m"
+                    },
+                    {
+                      "location": {
+                        "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                        "column": 38,
+                        "line": 23
+                      },
+                      "message": "Error: locator.click: Test timeout of 60000ms exceeded.\nBrowser logs:\n\n<launching> C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,AvoidCorsURLLoaderRestartOnRedirect,Translate,AutoDeElevate,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=C:\\Users\\cedouard\\AppData\\Local\\Temp\\playwright_chromiumdev_profile-uSoy14 --remote-debugging-pipe --no-startup-window\n<launched> pid=10992\n[pid=10992][err] [10992:5088:1208/072625.883:ERROR:chrome\\installer\\util\\google_update_settings_win.cc:272] Failed opening key Software\\Google\\Update\\ClientStateMedium\\{8A69D345-D564-463c-AFF1-A69D9E530F96} to set usagestats; result: 5\n[pid=10992][err] [10992:26464:1208/072647.132:ERROR:chrome\\browser\\download\\download_status_updater_win.cc:36] Failed initializing an ITaskbarList3 interface.\n[pid=10992][err] [10992:26464:1208/072647.174:ERROR:chrome\\browser\\download\\download_status_updater_win.cc:36] Failed initializing an ITaskbarList3 interface.\n[pid=10992][err] [10992:26464:1208/072647.176:ERROR:chrome\\browser\\download\\download_status_updater_win.cc:36] Failed initializing an ITaskbarList3 interface.\n[pid=10992][err] [10992:26464:1208/072647.176:ERROR:chrome\\browser\\download\\download_status_updater_win.cc:36] Failed initializing an ITaskbarList3 interface.\n[pid=10992][err] [10992:26464:1208/072647.194:ERROR:chrome\\browser\\download\\download_status_updater_win.cc:36] Failed initializing an ITaskbarList3 interface.\n[pid=10992][err] [10992:26464:1208/072647.313:ERROR:chrome\\browser\\download\\download_status_updater_win.cc:36] Failed initializing an ITaskbarList3 interface.\n[pid=10992][err] [10992:26464:1208/072647.355:ERROR:chrome\\browser\\download\\download_status_updater_win.cc:36] Failed initializing an ITaskbarList3 interface.\n[pid=10992][err] [10992:23032:1208/072656.848:ERROR:services\\device\\public\\cpp\\geolocation\\system_geolocation_source_win.cc:124] Failed to create IAppCapability: Accès refusé. (0x80070005)\n[pid=10992] <gracefully close start>\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Ouvrir T01', exact: true })\u001b[22m\n\u001b[2m    - locator resolved to <button disabled type=\"button\">Ouvrir T01</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    108 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m        - element is not enabled\u001b[22m\n\u001b[2m      - retrying click action\u001b[22m\n\u001b[2m        - waiting 500ms\u001b[22m\n\u001b[2m    - waiting for element to be visible, enabled and stable\u001b[22m\n\n\n  21 |   });\n  22 |   if (await section.getAttribute('open') === null) await section.locator('summary').click();\n> 23 |   await button(page, 'Ouvrir ' + id).click();\n     |                                      ^\n  24 |   await expect(page.getByText('Scénario chargé.', { exact: true })).toBeVisible();\n  25 |   if (name) await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');\n  26 | }\n    at open (D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:23:38)\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:206:3"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:26:50.544Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-validation\\atelier-mbane-finale-Réser-45651-ve-et-comptes-à-la-date-lue\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-validation\\atelier-mbane-finale-Réser-45651-ve-et-comptes-à-la-date-lue\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-validation\\atelier-mbane-finale-Réser-45651-ve-et-comptes-à-la-date-lue\\trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-b8049dcb659bc77f1fae",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 175,
+          "column": 1
+        }
+      ]
+    },
+    {
+      "title": "guiers-11b.spec.ts",
+      "file": "guiers-11b.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "11B bureau 1366 × 768 · carte, clavier et projection sans Internet",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3615,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:27:53.031Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "af0f0de611c2d9e91bfd-2e1a96e06f14de8ae1ef",
+          "file": "guiers-11b.spec.ts",
+          "line": 50,
+          "column": 3
+        },
+        {
+          "title": "11B bureau 1920 × 1080 · carte, clavier et projection sans Internet",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 5604,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:27:57.348Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "af0f0de611c2d9e91bfd-9e069c2d632745610f69",
+          "file": "guiers-11b.spec.ts",
+          "line": 50,
+          "column": 3
+        },
+        {
+          "title": "11B bureau 2560 × 1440 · carte, clavier et projection sans Internet",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3020,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:28:02.967Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "af0f0de611c2d9e91bfd-064a38ad3cfc23c9af91",
+          "file": "guiers-11b.spec.ts",
+          "line": 50,
+          "column": 3
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-08T06:26:24.400Z",
+    "duration": 101892.963,
+    "expected": 10,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}

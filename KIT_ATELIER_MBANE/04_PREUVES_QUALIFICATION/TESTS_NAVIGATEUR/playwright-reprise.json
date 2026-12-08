@@ -1,0 +1,459 @@
+{
+  "config": {
+    "argv": [
+      "D:\\these\\irritator\\build-guiers-tools\\node.exe",
+      "D:\\these\\irritator\\web\\apps\\frontend\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "atelier-mbane-finale.spec.ts",
+      "--grep",
+      "La flotte|Réserves, port|I01, session|S01–S03|31 fichiers",
+      "--output",
+      "D:\\these\\irritator\\build-atelier-mbane\\finale/chromium-reprise"
+    ],
+    "configFile": "D:\\these\\irritator\\web\\apps\\frontend\\playwright.config.ts",
+    "rootDir": "D:/these/irritator/web/apps/frontend/tests/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "D:/these/irritator/build-atelier-mbane/finale/chromium-reprise",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "D:/these/irritator/web/apps/frontend/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-reprise",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "",
+        "testDir": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e",
+        "snapshotDir": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 60000,
+        "use": {
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Safari/537.36",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "chromium",
+          "channel": "chrome",
+          "baseURL": "http://127.0.0.1:4420",
+          "trace": "retain-on-failure",
+          "screenshot": "only-on-failure",
+          "acceptDownloads": true
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": ""
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "D:\\these\\irritator\\build-atelier-mbane\\finale/playwright-reprise.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "atelier-mbane-finale.spec.ts",
+      "file": "atelier-mbane-finale.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "La flotte, le calendrier et les événements natifs à des dates infrajournalières",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 7805,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:22:13.576Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-8b3a37d31ab763479646",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 119,
+          "column": 1
+        },
+        {
+          "title": "Réserves, port de rive et comptes à la date lue",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "timedOut",
+                  "duration": 60903,
+                  "error": {
+                    "message": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m",
+                    "stack": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "message": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m"
+                    },
+                    {
+                      "location": {
+                        "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                        "column": 55,
+                        "line": 200
+                      },
+                      "message": "Error: locator.selectOption: Test timeout of 60000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByLabel('Fermeture', { exact: true })\u001b[22m\n\n\n  198 |   await button(page, '50 %').click();\n  199 |   await shot('R04_Configuration_fraude');\n> 200 |   await page.getByLabel('Fermeture', { exact: true }).selectOption('temporary');\n      |                                                       ^\n  201 |   await page.getByLabel('Début (jour simulé)').fill('7');\n  202 |   await page.getByLabel('Durée (jours)').fill('14');\n  203 |   await shot('R05_Reserve_temporaire');\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:200:55"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:22:22.478Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-reprise\\atelier-mbane-finale-Réser-45651-ve-et-comptes-à-la-date-lue\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-reprise\\atelier-mbane-finale-Réser-45651-ve-et-comptes-à-la-date-lue\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-reprise\\atelier-mbane-finale-Réser-45651-ve-et-comptes-à-la-date-lue\\trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-b8049dcb659bc77f1fae",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 175,
+          "column": 1
+        },
+        {
+          "title": "I01, session native portable et intervention après lecture d’une date passée",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 6723,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:23:24.789Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-7837e1e01686d43ce16b",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 239,
+          "column": 1
+        },
+        {
+          "title": "S01–S03 · sauvegarde, duplication, export, import dans un profil propre et rejeu",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 8938,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:23:32.103Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-5a46307a1b8789f25057",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 295,
+          "column": 1
+        },
+        {
+          "title": "Les 31 fichiers de référence sont importables avec leurs résultats",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 68268,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "steps": [
+                    {
+                      "title": "L01",
+                      "duration": 663
+                    },
+                    {
+                      "title": "L02",
+                      "duration": 551
+                    },
+                    {
+                      "title": "L03",
+                      "duration": 352
+                    },
+                    {
+                      "title": "L04",
+                      "duration": 483
+                    },
+                    {
+                      "title": "L05",
+                      "duration": 1450
+                    },
+                    {
+                      "title": "P01",
+                      "duration": 980
+                    },
+                    {
+                      "title": "P02",
+                      "duration": 2883
+                    },
+                    {
+                      "title": "P03",
+                      "duration": 3081
+                    },
+                    {
+                      "title": "P04",
+                      "duration": 647
+                    },
+                    {
+                      "title": "P05",
+                      "duration": 1043
+                    },
+                    {
+                      "title": "P06",
+                      "duration": 1404
+                    },
+                    {
+                      "title": "D01",
+                      "duration": 3946
+                    },
+                    {
+                      "title": "D02",
+                      "duration": 3180
+                    },
+                    {
+                      "title": "D03",
+                      "duration": 3447
+                    },
+                    {
+                      "title": "R00",
+                      "duration": 1990
+                    },
+                    {
+                      "title": "R01",
+                      "duration": 1996
+                    },
+                    {
+                      "title": "R02",
+                      "duration": 2241
+                    },
+                    {
+                      "title": "R03",
+                      "duration": 2399
+                    },
+                    {
+                      "title": "R04",
+                      "duration": 2183
+                    },
+                    {
+                      "title": "R05",
+                      "duration": 2981
+                    },
+                    {
+                      "title": "R06",
+                      "duration": 2596
+                    },
+                    {
+                      "title": "R07",
+                      "duration": 2194
+                    },
+                    {
+                      "title": "R08",
+                      "duration": 2448
+                    },
+                    {
+                      "title": "T01",
+                      "duration": 2908
+                    },
+                    {
+                      "title": "T02",
+                      "duration": 2170
+                    },
+                    {
+                      "title": "E01",
+                      "duration": 2157
+                    },
+                    {
+                      "title": "E02",
+                      "duration": 2109
+                    },
+                    {
+                      "title": "E03",
+                      "duration": 3046
+                    },
+                    {
+                      "title": "I01",
+                      "duration": 3877
+                    },
+                    {
+                      "title": "I02",
+                      "duration": 3720
+                    },
+                    {
+                      "title": "I03",
+                      "duration": 2029
+                    }
+                  ],
+                  "startTime": "2026-12-08T06:23:41.065Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-d53291f73e20d4916663",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 349,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-08T06:22:12.758Z",
+    "duration": 157697.08200000002,
+    "expected": 4,
+    "skipped": 0,
+    "unexpected": 1,
+    "flaky": 0
+  }
+}

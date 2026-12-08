@@ -1,5 +1,4 @@
 import { parameterValue, validateEconomicParameters, type EconomicParameters } from './guiers-economy-parameters.js';
-import { mobilityLimits } from './guiers-mobility.js';
 
 export type EconomicPhysicalEvent = {
   id: string;
@@ -136,7 +135,7 @@ export function evaluateEconomy(trace: EconomicTrace, input: EconomicParameters,
   const parameters = validateEconomicParameters(input);
   checkQuantity(trace.endDay, 'durée de la trace');
   checkQuantity(horizon, 'horizon');
-  if (horizon > trace.endDay || horizon > mobilityLimits.days) throw new Error('Horizon économique au-delà de la trace physique ou du domaine temporel Guiers.');
+  if (horizon > trace.endDay) throw new Error('Horizon économique au-delà de la trace physique.');
   if (orders.length && parameters.sales.value !== 'explicit') throw new Error('Le jeu de paramètres doit autoriser les ventes explicites.');
   const initial = parameterValue(parameters.initialCash);
   const price = parameterValue(parameters.fishPrice);

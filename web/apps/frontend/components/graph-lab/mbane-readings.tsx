@@ -21,7 +21,7 @@ export function useMbaneEconomy(run: MbaneResult | undefined, day: number, setti
   const trace = useMemo(() => {
     if (run?.kind !== 'fishing') return;
     try { return { trace: economicTraceFromCoupled(run.result, run.nativeSha256 ?? '', 'completed', run.result.runId,
-      useCampaignPorts ? 'campaign-ports' : true) }; }
+      useCampaignPorts ? 'campaign-ports' : true, run.campaignDocument?.configuration.boats.some(boat => boat.recurrence) ? 'leg' : 'segment') }; }
     catch (failure) { return { error: errorText(failure) }; }
   }, [run, useCampaignPorts]);
   return useMemo(() => {
@@ -164,10 +164,10 @@ export function MbaneFleetTable({ boats, live, economy, choose, portName, select
   </section>;
 }
 
-export function MbaneBoat({ boat, actual, reading, nets, assignments, economy, portName, useCampaignPorts, day, seek }: {
+export function MbaneBoat({ boat, actual, reading, nets, assignments, economy, portName, useCampaignPorts, day, seek, compact }: {
   boat?: CampaignBoat; actual?: FishingResult['boats'][number]; reading?: FleetBoat; nets: FleetNet[];
   assignments?: CampaignPreview['assignments']; economy: Economy; day: number; seek: (day: number) => void;
-  portName: (id: string) => string; useCampaignPorts: boolean;
+  portName: (id: string) => string; useCampaignPorts: boolean; compact?: boolean;
 }) {
   if (!boat) return null;
   const rows = assignments?.filter(row => row.boatId === boat.id);
@@ -182,8 +182,9 @@ export function MbaneBoat({ boat, actual, reading, nets, assignments, economy, p
     <p>{reading?.phase ?? 'Au port'} · Pêcheur {boat.ownerId}</p>
     <p>Embarquement initial à {portName(boat.startSite)} · Débarquement à {portName(boat.returnSite)}</p>
     {current && <p>Séance {current.sessionId ?? current.cycleId} · Zone {current.zoneId}</p>}
+    <div hidden={compact}>
     <dl className={styles.metrics}>
-      <div><dt>Cycles</dt><dd>{boat.cycles.length}</dd></div><div><dt>Filets</dt><dd>{boat.equipment.length}</dd></div>
+      <div><dt>Cycles</dt><dd>{rows?.length ?? boat.cycles.length}</dd></div><div><dt>Filets</dt><dd>{boat.equipment.length}</dd></div>
       <div><dt>Capture de la période</dt><dd><GuiersValue value={economy.period?.get(boat.id)} unit="kg" /></dd></div>
       <div><dt>Captures cumulées</dt><dd><GuiersValue value={economy.caught?.get(boat.id)} unit="kg" /></dd></div>
       <div><dt>À bord</dt><dd><GuiersValue value={account?.aboardKg} unit="kg" /></dd></div>
@@ -220,5 +221,6 @@ export function MbaneBoat({ boat, actual, reading, nets, assignments, economy, p
         return <li key={row.id}>J<GuiersValue value={row.day} /> · {portName(boat.cycles[index]?.landingSite ?? boat.returnSite)} ·{' '}
           <GuiersValue value={row.quantity} unit="kg" /></li>;
       })}</ol></details>}
+    </div>
   </section>;
 }

@@ -1,0 +1,719 @@
+{
+  "config": {
+    "argv": [
+      "D:\\these\\irritator\\build-guiers-tools\\node.exe",
+      "D:\\these\\irritator\\web\\apps\\frontend\\node_modules\\@playwright\\test\\cli.js",
+      "test",
+      "atelier-mbane-finale.spec.ts",
+      "--output",
+      "D:\\these\\irritator\\build-atelier-mbane\\finale/chromium-finale"
+    ],
+    "configFile": "D:\\these\\irritator\\web\\apps\\frontend\\playwright.config.ts",
+    "rootDir": "D:/these/irritator/web/apps/frontend/tests/e2e",
+    "failOnFlakyTests": false,
+    "forbidOnly": false,
+    "fullyParallel": false,
+    "globalSetup": null,
+    "globalTeardown": null,
+    "globalTimeout": 0,
+    "grep": {},
+    "grepInvert": null,
+    "maxFailures": 0,
+    "metadata": {
+      "actualWorkers": 1
+    },
+    "preserveOutput": "always",
+    "projects": [
+      {
+        "outputDir": "D:/these/irritator/build-atelier-mbane/finale/chromium-finale",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "id": "",
+        "name": "",
+        "testDir": "D:/these/irritator/web/apps/frontend/tests/e2e",
+        "testIgnore": [],
+        "testMatch": [
+          "**/*.@(spec|test).?(c|m)[jt]s?(x)"
+        ],
+        "timeout": 60000
+      }
+    ],
+    "filteredProjects": [
+      {
+        "grep": {},
+        "grepInvert": null,
+        "outputDir": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale",
+        "repeatEach": 1,
+        "retries": 0,
+        "metadata": {
+          "actualWorkers": 1
+        },
+        "name": "",
+        "testDir": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e",
+        "snapshotDir": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e",
+        "testIgnore": [],
+        "testMatch": "**/*.@(spec|test).?(c|m)[jt]s?(x)",
+        "timeout": 60000,
+        "use": {
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.8078.4 Safari/537.36",
+          "viewport": {
+            "width": 1920,
+            "height": 1080
+          },
+          "screen": {
+            "width": 1920,
+            "height": 1080
+          },
+          "deviceScaleFactor": 1,
+          "isMobile": false,
+          "hasTouch": false,
+          "defaultBrowserType": "chromium",
+          "channel": "chrome",
+          "baseURL": "http://127.0.0.1:4420",
+          "trace": "retain-on-failure",
+          "screenshot": "only-on-failure",
+          "acceptDownloads": true
+        },
+        "dependencies": [],
+        "ignoreSnapshots": false,
+        "__projectId": ""
+      }
+    ],
+    "quiet": false,
+    "reporter": [
+      [
+        "list",
+        null
+      ],
+      [
+        "json",
+        {
+          "outputFile": "D:\\these\\irritator\\build-atelier-mbane\\finale/playwright-finale.json"
+        }
+      ]
+    ],
+    "reportSlowTests": {
+      "max": 5,
+      "threshold": 300000
+    },
+    "shard": null,
+    "tags": [],
+    "updateSnapshots": "default",
+    "updateSourceMethod": "patch",
+    "version": "1.64.1",
+    "workers": 1,
+    "webServer": null
+  },
+  "suites": [
+    {
+      "title": "atelier-mbane-finale.spec.ts",
+      "file": "atelier-mbane-finale.spec.ts",
+      "column": 0,
+      "line": 0,
+      "specs": [
+        {
+          "title": "Bibliothèque, clavier et projection · 1366 × 768",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2912,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:13:41.733Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-2766f59ff38f32cbe69b",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 36,
+          "column": 3
+        },
+        {
+          "title": "Bibliothèque, clavier et projection · 1920 × 1080",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2817,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:13:45.989Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-fd900f2f72be1c2581ec",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 36,
+          "column": 3
+        },
+        {
+          "title": "Bibliothèque, clavier et projection · 2560 × 1440",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 3077,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:13:48.821Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-2283daeccd3d6dd5740b",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 36,
+          "column": 3
+        },
+        {
+          "title": "Le lac, trois distributions et lecture locale après un calcul témoin",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4785,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:13:51.910Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-3d1a0ad0600bc7dd48bd",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 76,
+          "column": 1
+        },
+        {
+          "title": "La flotte, le calendrier et les événements natifs à des dates infrajournalières",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "timedOut",
+                  "duration": 60387,
+                  "error": {
+                    "message": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m",
+                    "stack": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "message": "\u001b[31mTest timeout of 60000ms exceeded.\u001b[39m"
+                    },
+                    {
+                      "location": {
+                        "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                        "column": 75,
+                        "line": 128
+                      },
+                      "message": "Error: locator.scrollIntoViewIfNeeded: Test timeout of 60000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByText('Affectation des ports').first()\u001b[22m\n\n\n  126 |   await page.getByLabel('Mode des zones de pêche').scrollIntoViewIfNeeded();\n  127 |   await shot('P03_Choix_zones_peche');\n> 128 |   await page.getByText('Affectation des ports', { exact: false }).first().scrollIntoViewIfNeeded();\n      |                                                                           ^\n  129 |   await shot('P02_Choix_ports_aleatoires');\n  130 |   await button(page, 'Générer la flotte').click();\n  131 |   await expect(page.getByText('20 pirogues générées.')).toBeVisible();\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:128:75"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:13:56.707Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-La-fl-6d10f-des-dates-infrajournalières\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-La-fl-6d10f-des-dates-infrajournalières\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-La-fl-6d10f-des-dates-infrajournalières\\trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-8b3a37d31ab763479646",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 119,
+          "column": 1
+        },
+        {
+          "title": "Réserves, port de rive et comptes à la date lue",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 60000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 1,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 16608,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('Scénario chargé.', { exact: true })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('Scénario chargé.', { exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByText('Scénario chargé.', { exact: true })\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('Scénario chargé.', { exact: true })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('Scénario chargé.', { exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByText('Scénario chargé.', { exact: true })\u001b[22m\n\n    at open (D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:24:69)\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:178:3",
+                    "location": {
+                      "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                      "column": 69,
+                      "line": 24
+                    },
+                    "snippet": "  22 |   if (await section.getAttribute('open') === null) await section.locator('summary').click();\n  23 |   await button(page, 'Ouvrir ' + id).click();\n> 24 |   await expect(page.getByText('Scénario chargé.', { exact: true })).toBeVisible();\n     |                                                                     ^\n  25 |   if (name) await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');\n  26 | }\n  27 |"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                        "column": 69,
+                        "line": 24
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('Scénario chargé.', { exact: true })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('Scénario chargé.', { exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByText('Scénario chargé.', { exact: true })\u001b[22m\n\n\n  22 |   if (await section.getAttribute('open') === null) await section.locator('summary').click();\n  23 |   await button(page, 'Ouvrir ' + id).click();\n> 24 |   await expect(page.getByText('Scénario chargé.', { exact: true })).toBeVisible();\n     |                                                                     ^\n  25 |   if (name) await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');\n  26 | }\n  27 |\n    at open (D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:24:69)\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:178:3"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:14:58.122Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-Réser-45651-ve-et-comptes-à-la-date-lue\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-Réser-45651-ve-et-comptes-à-la-date-lue\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-Réser-45651-ve-et-comptes-à-la-date-lue\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                    "column": 69,
+                    "line": 24
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-b8049dcb659bc77f1fae",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 175,
+          "column": 1
+        },
+        {
+          "title": "I01, session native portable et intervention après lecture d’une date passée",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 2,
+                  "parallelIndex": 0,
+                  "status": "timedOut",
+                  "duration": 121140,
+                  "error": {
+                    "message": "\u001b[31mTest timeout of 120000ms exceeded.\u001b[39m",
+                    "stack": "\u001b[31mTest timeout of 120000ms exceeded.\u001b[39m"
+                  },
+                  "errors": [
+                    {
+                      "message": "\u001b[31mTest timeout of 120000ms exceeded.\u001b[39m"
+                    },
+                    {
+                      "location": {
+                        "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                        "column": 35,
+                        "line": 258
+                      },
+                      "message": "Error: locator.click: Test timeout of 120000ms exceeded.\nBrowser logs:\n\n<launching> C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-component-update --no-default-browser-check --disable-default-apps --disable-dev-shm-usage --disable-edgeupdater --disable-extensions --disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,AvoidCorsURLLoaderRestartOnRedirect,Translate,AutoDeElevate,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled,msForceBrowserSignIn,msEdgeUpdateLaunchServicesPreferredVersion --enable-features=CDPScreenshotNewSurface --allow-pre-commit-input --disable-hang-monitor --disable-ipc-flooding-protection --disable-popup-blocking --disable-prompt-on-repost --disable-renderer-backgrounding --disable-updater-scheduler --force-color-profile=srgb --metrics-recording-only --no-first-run --password-store=basic --use-mock-keychain --no-service-autorun --export-tagged-pdf --disable-search-engine-choice-screen --unsafely-disable-devtools-self-xss-warnings --edge-skip-compat-layer-relaunch --disable-infobars --disable-search-engine-choice-screen --disable-sync --enable-unsafe-swiftshader --headless --hide-scrollbars --mute-audio --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 --no-sandbox --user-data-dir=C:\\Users\\cedouard\\AppData\\Local\\Temp\\playwright_chromiumdev_profile-TUKSv0 --remote-debugging-pipe --no-startup-window\n<launched> pid=24256\n[pid=24256][err] [24256:25108:1208/071517.138:ERROR:chrome\\installer\\util\\google_update_settings_win.cc:272] Failed opening key Software\\Google\\Update\\ClientStateMedium\\{8A69D345-D564-463c-AFF1-A69D9E530F96} to set usagestats; result: 5\n[pid=24256][err] [24256:26104:1208/071522.542:ERROR:services\\device\\public\\cpp\\geolocation\\system_geolocation_source_win.cc:124] Failed to create IAppCapability: Accès refusé. (0x80070005)\n[pid=24256] <gracefully close start>\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: 'Reprendre', exact: true })\u001b[22m\n\u001b[2m    - locator resolved to <button disabled type=\"button\" class=\"mbane-workshop_primary__ZNtUm\">Reprendre</button>\u001b[22m\n\u001b[2m  - attempting click action\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m    - waiting 20ms\u001b[22m\n\u001b[2m    2 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m      - element is not enabled\u001b[22m\n\u001b[2m    - retrying click action\u001b[22m\n\u001b[2m      - waiting 100ms\u001b[22m\n\u001b[2m    223 × waiting for element to be visible, enabled and stable\u001b[22m\n\u001b[2m        - element is not enabled\u001b[22m\n\u001b[2m      - retrying click action\u001b[22m\n\u001b[2m        - waiting 500ms\u001b[22m\n\u001b[2m    - waiting for element to be visible, enabled and stable\u001b[22m\n\n\n  256 |   await shot('I02_Demarrer_session');\n  257 |   await expect(page.getByRole('slider', { name: 'Curseur temporel interactif' })).not.toBeDisabled();\n> 258 |   await button(page, 'Pause').click();\n      |                                   ^\n  259 |   await expect(page.getByText('En pause', { exact: true })).toBeVisible();\n  260 |   await shot('I03_Mettre_en_pause');\n  261 |   await tab(page, 'Revenus').click();\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:258:35"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:15:16.641Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-I01-s-4e678-s-lecture-d’une-date-passée\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-I01-s-4e678-s-lecture-d’une-date-passée\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-I01-s-4e678-s-lecture-d’une-date-passée\\trace.zip"
+                    }
+                  ]
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-7837e1e01686d43ce16b",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 239,
+          "column": 1
+        },
+        {
+          "title": "S01–S03 · sauvegarde, duplication, export, import dans un profil propre et rejeu",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 120000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 3,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 38449,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:308:32",
+                    "location": {
+                      "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                      "column": 32,
+                      "line": 308
+                    },
+                    "snippet": "  306 |   expect((await variant).ok()).toBe(true);\n  307 |   await expect(page.getByText('Simulation de biomasse terminée.')).toBeVisible();\n> 308 |   await open(page, 'L01', 'Le lac');\n      |                                ^\n  309 |   await button(page, 'Paramètres de biomasse').click();\n  310 |   await expect(page.getByLabel('Pas d’observation (j)')).toHaveValue('1');\n  311 |   const exporting = page.waitForEvent('download');"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                        "column": 32,
+                        "line": 308
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32mtrue\u001b[39m\nReceived: \u001b[31mfalse\u001b[39m\n\n  306 |   expect((await variant).ok()).toBe(true);\n  307 |   await expect(page.getByText('Simulation de biomasse terminée.')).toBeVisible();\n> 308 |   await open(page, 'L01', 'Le lac');\n      |                                ^\n  309 |   await button(page, 'Paramètres de biomasse').click();\n  310 |   await expect(page.getByLabel('Pas d’observation (j)')).toHaveValue('1');\n  311 |   const exporting = page.waitForEvent('download');\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:308:32"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-08T06:17:20.343Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-S01–S-a78a3-s-un-profil-propre-et-rejeu\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-S01–S-a78a3-s-un-profil-propre-et-rejeu\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-S01–S-a78a3-s-un-profil-propre-et-rejeu\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                    "column": 32,
+                    "line": 308
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-5a46307a1b8789f25057",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 285,
+          "column": 1
+        },
+        {
+          "title": "Les 31 fichiers de référence sont importables avec leurs résultats",
+          "ok": false,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 240000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "",
+              "projectName": "",
+              "results": [
+                {
+                  "workerIndex": 4,
+                  "parallelIndex": 0,
+                  "status": "failed",
+                  "duration": 47404,
+                  "error": {
+                    "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('Scénario chargé.', { exact: true })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('Scénario chargé.', { exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByText('Scénario chargé.', { exact: true })\u001b[22m\n",
+                    "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('Scénario chargé.', { exact: true })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('Scénario chargé.', { exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByText('Scénario chargé.', { exact: true })\u001b[22m\n\n    at open (D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:24:69)\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:347:7\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:346:5",
+                    "location": {
+                      "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                      "column": 69,
+                      "line": 24
+                    },
+                    "snippet": "  22 |   if (await section.getAttribute('open') === null) await section.locator('summary').click();\n  23 |   await button(page, 'Ouvrir ' + id).click();\n> 24 |   await expect(page.getByText('Scénario chargé.', { exact: true })).toBeVisible();\n     |                                                                     ^\n  25 |   if (name) await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');\n  26 | }\n  27 |"
+                  },
+                  "errors": [
+                    {
+                      "location": {
+                        "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                        "column": 69,
+                        "line": 24
+                      },
+                      "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('Scénario chargé.', { exact: true })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('Scénario chargé.', { exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByText('Scénario chargé.', { exact: true })\u001b[22m\n\n\n  22 |   if (await section.getAttribute('open') === null) await section.locator('summary').click();\n  23 |   await button(page, 'Ouvrir ' + id).click();\n> 24 |   await expect(page.getByText('Scénario chargé.', { exact: true })).toBeVisible();\n     |                                                                     ^\n  25 |   if (name) await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');\n  26 | }\n  27 |\n    at open (D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:24:69)\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:347:7\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:346:5"
+                    }
+                  ],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "steps": [
+                    {
+                      "title": "L01",
+                      "duration": 579
+                    },
+                    {
+                      "title": "L02",
+                      "duration": 595
+                    },
+                    {
+                      "title": "L03",
+                      "duration": 387
+                    },
+                    {
+                      "title": "L04",
+                      "duration": 450
+                    },
+                    {
+                      "title": "L05",
+                      "duration": 1170
+                    },
+                    {
+                      "title": "P01",
+                      "duration": 868
+                    },
+                    {
+                      "title": "P02",
+                      "duration": 1582
+                    },
+                    {
+                      "title": "P03",
+                      "duration": 2397
+                    },
+                    {
+                      "title": "P04",
+                      "duration": 466
+                    },
+                    {
+                      "title": "P05",
+                      "duration": 749
+                    },
+                    {
+                      "title": "P06",
+                      "duration": 846
+                    },
+                    {
+                      "title": "D01",
+                      "duration": 2098
+                    },
+                    {
+                      "title": "D02",
+                      "duration": 2238
+                    },
+                    {
+                      "title": "D03",
+                      "duration": 1891
+                    },
+                    {
+                      "title": "R00",
+                      "duration": 1320
+                    },
+                    {
+                      "title": "R01",
+                      "duration": 1271
+                    },
+                    {
+                      "title": "R02",
+                      "duration": 1438
+                    },
+                    {
+                      "title": "R03",
+                      "duration": 1488
+                    },
+                    {
+                      "title": "R04",
+                      "duration": 1405
+                    },
+                    {
+                      "title": "R05",
+                      "duration": 1418
+                    },
+                    {
+                      "title": "R06",
+                      "duration": 1640
+                    },
+                    {
+                      "title": "R07",
+                      "duration": 16473,
+                      "error": {
+                        "message": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('Scénario chargé.', { exact: true })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('Scénario chargé.', { exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByText('Scénario chargé.', { exact: true })\u001b[22m\n",
+                        "stack": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoBeVisible\u001b[2m(\u001b[22m\u001b[2m)\u001b[22m failed\n\nLocator: getByText('Scénario chargé.', { exact: true })\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:\n\u001b[2m  - Expect \"toBeVisible\" getByText('Scénario chargé.', { exact: true }) with timeout 15000ms\u001b[22m\n\u001b[2m  - waiting for getByText('Scénario chargé.', { exact: true })\u001b[22m\n\n    at open (D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:24:69)\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:347:7\n    at D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts:346:5",
+                        "location": {
+                          "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                          "column": 69,
+                          "line": 24
+                        },
+                        "snippet": "  22 |   if (await section.getAttribute('open') === null) await section.locator('summary').click();\n  23 |   await button(page, 'Ouvrir ' + id).click();\n> 24 |   await expect(page.getByText('Scénario chargé.', { exact: true })).toBeVisible();\n     |                                                                     ^\n  25 |   if (name) await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');\n  26 | }\n  27 |"
+                      }
+                    }
+                  ],
+                  "startTime": "2026-12-08T06:18:01.095Z",
+                  "annotations": [],
+                  "attachments": [
+                    {
+                      "name": "screenshot",
+                      "contentType": "image/png",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-Les-3-3ff2b-tables-avec-leurs-résultats\\test-failed-1.png"
+                    },
+                    {
+                      "name": "error-context",
+                      "contentType": "text/markdown",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-Les-3-3ff2b-tables-avec-leurs-résultats\\error-context.md"
+                    },
+                    {
+                      "name": "trace",
+                      "contentType": "application/zip",
+                      "path": "D:\\these\\irritator\\build-atelier-mbane\\finale\\chromium-finale\\atelier-mbane-finale-Les-3-3ff2b-tables-avec-leurs-résultats\\trace.zip"
+                    }
+                  ],
+                  "errorLocation": {
+                    "file": "D:\\these\\irritator\\web\\apps\\frontend\\tests\\e2e\\atelier-mbane-finale.spec.ts",
+                    "column": 69,
+                    "line": 24
+                  }
+                }
+              ],
+              "status": "unexpected"
+            }
+          ],
+          "id": "deffee1175726f9706b0-d53291f73e20d4916663",
+          "file": "atelier-mbane-finale.spec.ts",
+          "line": 339,
+          "column": 1
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "stats": {
+    "startTime": "2026-12-08T06:13:40.818Z",
+    "duration": 311691.359,
+    "expected": 4,
+    "skipped": 0,
+    "unexpected": 5,
+    "flaky": 0
+  }
+}

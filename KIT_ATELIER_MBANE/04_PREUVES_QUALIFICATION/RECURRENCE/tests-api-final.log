@@ -1,0 +1,25 @@
+✔ Génération, répartition et imports vérifiables (44.6973ms)
+✔ Collecte de campagne · dates simultanées et dates distinctes (37.7412ms)
+✔ Planification des heures, disponibilité et débarquement distinct (21.821ms)
+✔ D6–D8 · graine canonique, réserve temporaire sur l’immersion et fermeture totale (47.3416ms)
+✔ TCP D1–D5 et D9 · effort natif, captures, transferts et bilan écologique (4797.9285ms)
+ℹ {"d4":{"transfers":[0.48961875836326435,0.4708490507950848,0.45460123448837986,0.44042517565726835],"free":3491.903743853489,"caught":1.8554942193039974,"residual":0},"d5":[{"variant":"concentration","free":5911.489822240505,"caught":8.221155895917914,"recovered":8.221155895917914,"production":2425.951740063637,"effort":960,"cpue":0.008563704058247827,"zones":{"Z1":960}},{"variant":"réduction","free":5916.862737309428,"caught":4.915023913593652,"recovered":4.915023913593653,"production":2428.0185231502364,"effort":480,"cpue":0.010239633153320108,"zones":{"Z1":480}},{"variant":"redistribution","free":5891.4743425174465,"caught":25.764891437076884,"recovered":25.764891437076894,"production":2423.479995881735,"effort":960,"cpue":0.02683842858028842,"zones":{"Z1":480,"Z2":480}}]}
+✔ TCP D10 · montée en charge par parcours et limites propres (14054.3449ms)
+✔ H uses wet areas and preserves historical stocks, including small components (6.9017ms)
+✔ zones, deterministic order and manually weighted populations (8.3935ms)
+✔ large explicit meshes retain the initial mass and capacity tolerance (72.5918ms)
+✔ TCP 11C serves native biological production, preserves historical diffusion-fishing and rejects unsupported scale (2785.6158ms)
+✔ F01–F07, F11–F12, F14–F16 · catalogue TCP, restart, intégrité, rejeu et objets partagés (3132.3387ms)
+✔ F08 et F09 · statut réel en cas d’annulation et d’échec de publication (1164.2635ms)
+✔ le référentiel local est désactivé hors développement (135.044ms)
+Référentiel SIG local refusé. ENOENT
+Référentiel SIG local refusé. ENOENT
+✔ le profil local refuse les fichiers non valides et un dossier hors de la racine SIG (62.2305ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 30413.9146

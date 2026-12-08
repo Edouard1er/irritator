@@ -75,6 +75,38 @@ export interface CampaignBoat {
   speedKmh: number;
   equipment: CampaignEquipment[];
   cycles: CampaignCycle[];
+  recurrence?: CampaignRecurrence;
+}
+
+/** The cycles of the last session are repeated. Earlier sessions are an explicit prefix. */
+export type CampaignRecurrence = ({ frequency: 'regular'; intervalHours: number } |
+  { frequency: 'weekly'; weeklyHours: number[] } | { frequency: 'rest'; restHours: number }) & {
+    missed: 'cancel' | 'postpone';
+    destinations: 'stable' | 'vary';
+  };
+
+export function campaignDepartureHours(recurrence: Exclude<CampaignRecurrence, { frequency: 'rest' }>,
+  firstHour: number, epoch: string, endHour: number): { count: number; at: (index: number) => number } {
+  if (recurrence.frequency === 'regular') {
+    const { intervalHours } = recurrence;
+    const at = (index: number) => firstHour + index * intervalHours;
+    let count = Math.max(0, Math.ceil((endHour - firstHour) / intervalHours));
+    if (Number.isSafeInteger(count) && count > 0 && at(count - 1) >= endHour) count--;
+    if (Number.isSafeInteger(count) && at(count) < endHour) count++;
+    return { count, at };
+  }
+  const { weeklyHours } = recurrence;
+  const monday = -24 * ((new Date(epoch).getUTCDay() + 6) % 7);
+  const before = (hour: number) => {
+    const week = Math.floor((hour - monday) / 168);
+    return week * weeklyHours.length + weeklyHours.filter(slot => monday + week * 168 + slot < hour).length;
+  };
+  const start = before(firstHour);
+  return { count: Math.max(0, before(endHour) - start), at: index => {
+    const offset = start + index;
+    const week = Math.floor(offset / weeklyHours.length);
+    return monday + week * 168 + weeklyHours[offset - week * weeklyHours.length]!;
+  } };
 }
 
 export type CampaignPortRule = { mode: 'common'; site: string } |
@@ -308,6 +340,7 @@ export interface CampaignBoatResolution {
   diagnostics: CampaignConflict[];
   cancelledCycleIds: string[];
   sessions: { id: string; state: 'planned' | 'cancelled' | 'in-progress' }[];
+  theoreticalDepartures?: number;
 }
 
 export interface CampaignResolution {
@@ -390,7 +423,11 @@ export interface FleetTemplate {
   firstHour: number;
   intervalHours: number;
   restHours: number;
-  frequency: 'fixed' | 'regular' | 'calendar' | 'rest';
+  frequency: 'fixed' | 'regular' | 'calendar' | 'rest' | 'weekly';
+  duration?: 'fixed' | 'horizon';
+  weeklyHours?: number[];
+  missed?: CampaignRecurrence['missed'];
+  destinations?: CampaignRecurrence['destinations'];
   calendar: number[];
   immersionHours: number;
   haulHours: number[];
@@ -415,9 +452,16 @@ export const defaultFleetTemplate: FleetTemplate = { boatCount: 1, ownerCount: 1
   lengthKm: 2, count: 1, firstHour: 6, intervalHours: 48, restHours: 24, frequency: 'regular', calendar: [6, 54, 102],
   immersionHours: 24, haulHours: [12], stayAtSite: false };
 
+export const defaultWeeklyHours = [6, 48, 90, 132];
+
+export function validWeeklyHours(hours: number[]) {
+  return hours.length > 0 && hours.every((hour, index) => Number.isFinite(hour) && hour >= 0 && hour < 168 &&
+    (index === 0 || hour > hours[index - 1]!));
+}
+
 export function campaignFleetIssues(template: FleetTemplate, budget: CampaignPreparationBudget = campaignLimits) {
   const { boatCount, ownerCount, activeCount, equipmentCount, frequency, calendar } = template;
-  const count = frequency === 'calendar' ? calendar.length : template.count;
+  const count = frequency === 'calendar' ? calendar.length : template.duration === 'horizon' ? 1 : template.count;
   const cyclesPerSession = frequency === 'calendar' ? 1 : template.cyclesPerSession ?? 1;
   const bounded = (value: number, min: number, max: number, label: string) =>
     !Number.isSafeInteger(value) || value < min || value > max ? `${label} entre ${min} et ${max}.` : undefined;
@@ -434,6 +478,8 @@ export function campaignFleetIssues(template: FleetTemplate, budget: CampaignPre
     cyclesPerSession: bounded(cyclesPerSession, 1, budget.cycles, 'Nombre entier de cycles par séance'),
     calendar: frequency === 'calendar' && calendar.some((hour, i) => !Number.isFinite(hour) || hour < 0 ||
       (i > 0 && hour <= calendar[i - 1]!)) ? 'Saisissez des départs positifs ou nuls et strictement croissants.' : undefined,
+    weeklyHours: frequency === 'weekly' && (template.duration !== 'horizon' || !validWeeklyHours(template.weeklyHours ?? defaultWeeklyHours))
+      ? 'Saisissez des heures de semaine strictement croissantes entre 0 h (lundi) et 168 h exclues.' : undefined,
     firstHour: frequency !== 'calendar' && !(Number.isFinite(template.firstHour) && template.firstHour >= 0)
       ? 'Saisissez une heure de départ positive ou nulle.' : undefined,
     intervalHours: frequency === 'regular' && !(Number.isFinite(template.intervalHours) && template.intervalHours > 0)
@@ -450,7 +496,8 @@ export function campaignFleetIssues(template: FleetTemplate, budget: CampaignPre
 
 export function generateCampaignFleet(template: FleetTemplate, budget: CampaignPreparationBudget = campaignLimits) {
   const { boatCount, ownerCount, activeCount, equipmentCount, startSites, frequency, calendar, keepInactiveCycles } = template;
-  const count = frequency === 'calendar' ? calendar.length : template.count;
+  const recurring = template.duration === 'horizon' && frequency !== 'calendar';
+  const count = frequency === 'calendar' ? calendar.length : recurring ? 1 : template.count;
   const cyclesPerSession = frequency === 'calendar' ? 1 : template.cyclesPerSession ?? 1;
   const limits = [[boatCount, 1, budget.boats], [ownerCount, 1, budget.boats],
     [activeCount, 0, boatCount], [equipmentCount, 1, budget.equipment], [count, 0, budget.cycles],
@@ -460,6 +507,12 @@ export function generateCampaignFleet(template: FleetTemplate, budget: CampaignP
       (keepInactiveCycles ? boatCount : activeCount) * count * cyclesPerSession > budget.cycles)
     throw new Error(`Budget de préparation : ${budget.boats} pirogues, ${budget.cycles} cycles et ${budget.equipment} équipements disponibles.`);
   const variation = template.variation;
+  const recurrence: CampaignRecurrence | undefined = recurring ? {
+    ...(frequency === 'weekly' ? { frequency, weeklyHours: [...(template.weeklyHours ?? defaultWeeklyHours)] } :
+      frequency === 'fixed' || frequency === 'rest' ? { frequency: 'rest', restHours: frequency === 'fixed' ? 0 : template.restHours } :
+        { frequency, intervalHours: template.intervalHours }),
+    missed: template.missed ?? 'cancel', destinations: template.destinations ?? 'stable',
+  } : undefined;
   const random = campaignRandom(variation?.seed ?? 0);
   if (variation && (!Number.isFinite(variation.departureSpreadHours) || variation.departureSpreadHours < 0 ||
       !Number.isFinite(variation.maximumSpeedKmh) || variation.maximumSpeedKmh < template.speedKmh || variation.maximumSpeedKmh > 100 ||
@@ -490,7 +543,7 @@ export function generateCampaignFleet(template: FleetTemplate, budget: CampaignP
       const session = Math.floor(cycle / cyclesPerSession);
       return {
       id: campaignIdentifier('C', cycle), equipmentId: equipment[cycle % equipment.length]!.id,
-      ...(template.cyclesPerSession !== undefined && { sessionId: campaignIdentifier('S', session) }),
+      ...((recurring || template.cyclesPerSession !== undefined) && { sessionId: campaignIdentifier('S', session) }),
       departure: cycle % cyclesPerSession ? { restHours: 0 } : (frequency === 'rest' || frequency === 'fixed') && session > 0
         ? { restHours: frequency === 'rest' ? template.restHours : 0 } : {
         startHour: (frequency === 'calendar' ? calendar[session]! : template.firstHour + session * template.intervalHours) + offset,
@@ -502,6 +555,7 @@ export function generateCampaignFleet(template: FleetTemplate, budget: CampaignP
     const owner = template.ownerAllocation === 'grouped' ? Math.floor(index * ownerCount / boatCount) : index % ownerCount;
     return { id: campaignIdentifier('P', index), ownerId: actors[owner]!, speedKmh,
       startSite, returnSite, equipment, cycles,
+      ...(recurrence && cycles.length > 0 && { recurrence }),
       ...(keepInactiveCycles ? { active: index < activeCount } : {}) };
   });
   return { actors, boats };

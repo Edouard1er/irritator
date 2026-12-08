@@ -1,0 +1,5 @@
+{"runnerSha256":"6bc78c4d0ca80404266fda6567dbaf5a4ef75ddb6e3a31a965d96dd1f1b3bf8d","native":{"runnerSha256":"6bc78c4d0ca80404266fda6567dbaf5a4ef75ddb6e3a31a965d96dd1f1b3bf8d","protocol":{"schemaVersion":1,"protocol":"guiers-interactive"},"analytic":{"expectedMass":89.35973471085157,"observedMass":89.35972942870151,"tolerance":0.002,"expectedEffort":108,"observedEffort":108},"witnesses":["G01","G02","G03","G04","G05","G06","G08","G09","G10","G17","G18"],"repeatedEffortKmHours":384,"logisticBiomassKg":42.82824899286407,"openHorizonDay":30,"steps":139,"interventions":8},"resolutions":["H-500","H-250","H-100","H-50"]}
+Node : v24.22.3 (D:\these\irritator\build-guiers-tools\node.exe)
+Runner SHA-256 : 6bc78c4d0ca80404266fda6567dbaf5a4ef75ddb6e3a31a965d96dd1f1b3bf8d (D:\these\irritator\build-atelier-mbane\correctif-02\runner-02f\irritator-runner.exe)
+Ressources H, paquet collectif v1, 8 cartes et 24 archives de croissance vérifiés.
+Journaux : D:\these\irritator\build-atelier-mbane\sessions\20261208-073642-4420-16488

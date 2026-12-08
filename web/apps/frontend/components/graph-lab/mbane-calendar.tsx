@@ -72,10 +72,11 @@ function SuggestionDetails({ suggestion, epoch }: { suggestion: CampaignSuggesti
     ].filter(Boolean).join(' · ')}</li>)}</ul>;
 }
 
-export function MbaneCalendar({ assignments, conflicts, suggestions, epoch, endDay, blocked, disabled, open, apply }: {
+export function MbaneCalendar({ assignments, conflicts, suggestions, epoch, endDay, blocked, disabled, open, apply, panel }: {
   assignments: CampaignAssignment[]; conflicts: CampaignConflict[]; suggestions: CampaignSuggestion[];
   epoch: string; endDay: number; blocked: boolean; disabled: boolean;
   open: (boat: string, cycle?: string) => void; apply: (suggestion: CampaignSuggestion) => void;
+  panel: (id: 'calendar' | 'validation' | 'suggestions', title: string, content: React.ReactNode, initiallyOpen?: boolean) => React.ReactNode;
 }) {
   const [selected, select] = useState('');
   const boats = [...new Set([...assignments.map(row => row.boatId), ...conflicts.flatMap(row => row.boatId ? [row.boatId] : [])])];
@@ -97,11 +98,11 @@ export function MbaneCalendar({ assignments, conflicts, suggestions, epoch, endD
   const finalDay = assignments.reduce((last, row) => Math.max(last, row.operations.at(-1)?.finishDay ?? 0), 0);
   const conflictGroups = Map.groupBy(conflicts, row => [row.boatId, row.cycleId].filter(Boolean).join(' · '));
   const candidateGroups = new Map(assignments.map(row => [`${row.boatId} · ${row.cycleId}`, row.candidates]));
-  return <section className={`${styles.panel} ${styles.calendar}`} aria-label="Calendrier de campagne">
-    <h2>Calendrier de campagne</h2>
-    <p>{blocked ? 'Planification à corriger' : 'Programme admissible'} · {assignments.length} cycles planifiés · {boats.length} pirogues affichées
-      {finalDay > 0 && ` · Dernière fin planifiée ${at(epoch, finalDay)} UTC`}</p>
-    {conflicts.length > 0 && <div className={styles.calendarConflicts} aria-label="Diagnostics de campagne">
+  return <>
+    {panel('validation', 'Bilan de validation', <>
+      <p>{blocked ? 'Planification à corriger' : 'Programme admissible'} · {assignments.length} cycles planifiés · {boats.length} pirogues affichées
+        {finalDay > 0 && ` · Dernière fin planifiée ${at(epoch, finalDay)} UTC`}</p>
+      {conflicts.length > 0 && <div className={styles.calendarConflicts} aria-label="Diagnostics de campagne">
       {Array.from(conflictGroups, ([group, entries], i) => {
         const candidates = candidateGroups.get(group);
         return <details key={group} open={i === 0 && blocked ? true : undefined}>
@@ -110,14 +111,14 @@ export function MbaneCalendar({ assignments, conflicts, suggestions, epoch, endD
           <ul>{entries.map((row, j) => <ConflictLine key={j} row={row} epoch={epoch} assignments={assignments} open={open} />)}</ul>
         </details>;
       })}
-    </div>}
-    {suggestions.length > 0 && <details open>
-      <summary>Corrections vérifiées sur la campagne entière</summary>
+      </div>}
+    </>, blocked || conflicts.length > 0)}
+    {suggestions.length > 0 && panel('suggestions', 'Suggestions de correction',
       <div className={styles.suggestions}>{suggestions.map(row => <div key={row.kind}>
         <strong>{names[row.kind]}</strong><SuggestionDetails suggestion={row} epoch={epoch} />
         <button type="button" disabled={disabled} onClick={() => apply(row)}>Appliquer · {names[row.kind]}</button>
-      </div>)}</div>
-    </details>}
+      </div>)}</div>)}
+    {panel('calendar', 'Calendrier de campagne', <section className={styles.calendar} aria-label="Calendrier de campagne">
     {bars.length > 0 && <>
       <label>Vue du calendrier <select value={active} onChange={event => select(event.currentTarget.value)}>
         <option value="">Toute la flotte</option>{boats.map(boat => <option key={boat}>{boat}</option>)}
@@ -159,5 +160,6 @@ export function MbaneCalendar({ assignments, conflicts, suggestions, epoch, endD
         })}</tbody></table></div>
       </details>)}
     </>}
-  </section>;
+    </section>, true)}
+  </>;
 }

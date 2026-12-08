@@ -8,5 +8,5 @@ export const metadata: Metadata = {
 
 export default async function MbanePage({ searchParams }: { searchParams: Promise<{ demo?: string }> }) {
   const { demo } = await searchParams;
-  return <MbaneWorkshop demo={demo === '02' || demo === '03' || demo === '04' || demo === '05' ? demo : undefined} />;
+  return <MbaneWorkshop demo={demo === '02' || demo === '03' || demo === '04' || demo === '05' || demo === 'atelier' ? demo : undefined} />;
 }

@@ -1,0 +1,154 @@
+{
+  "geos": "3.14.1-CAPI-1.20.5",
+  "crs": "EPSG:32628",
+  "waterToleranceM": 1e-05,
+  "edgeTimeDistanceToleranceM": 0.001,
+  "distinctEdges": 176,
+  "cases": {
+    "P01": {
+      "segments": 156,
+      "edges": 26,
+      "deployments": 1
+    },
+    "P02": {
+      "segments": 23400,
+      "edges": 26,
+      "deployments": 150
+    },
+    "P03": {
+      "segments": 27450,
+      "edges": 39,
+      "deployments": 150
+    },
+    "P04": {
+      "segments": 104,
+      "edges": 26,
+      "deployments": 2
+    },
+    "P05": {
+      "segments": 312,
+      "edges": 26,
+      "deployments": 2
+    },
+    "P06": {
+      "segments": 1680,
+      "edges": 7,
+      "deployments": 40
+    },
+    "P07": {
+      "segments": 23400,
+      "edges": 26,
+      "deployments": 150
+    },
+    "P08": {
+      "segments": 78000,
+      "edges": 26,
+      "deployments": 500
+    },
+    "P09": {
+      "segments": 24960,
+      "edges": 26,
+      "deployments": 160
+    },
+    "P10": {
+      "segments": 156000,
+      "edges": 26,
+      "deployments": 1000
+    },
+    "P11": {
+      "segments": 149760,
+      "edges": 26,
+      "deployments": 960
+    },
+    "D01": {
+      "segments": 23400,
+      "edges": 26,
+      "deployments": 150
+    },
+    "D02": {
+      "segments": 17160,
+      "edges": 26,
+      "deployments": 110
+    },
+    "D03": {
+      "segments": 25560,
+      "edges": 39,
+      "deployments": 150
+    },
+    "R00": {
+      "segments": 6240,
+      "edges": 52,
+      "deployments": 40
+    },
+    "R01": {
+      "segments": 3120,
+      "edges": 26,
+      "deployments": 20
+    },
+    "R02": {
+      "segments": 6240,
+      "edges": 52,
+      "deployments": 40
+    },
+    "R03": {
+      "segments": 6240,
+      "edges": 52,
+      "deployments": 40
+    },
+    "R04": {
+      "segments": 6240,
+      "edges": 52,
+      "deployments": 40
+    },
+    "R05": {
+      "segments": 6240,
+      "edges": 52,
+      "deployments": 40
+    },
+    "R06": {
+      "segments": 3588,
+      "edges": 52,
+      "deployments": 23
+    },
+    "R07": {
+      "segments": 720,
+      "edges": 60,
+      "deployments": 8
+    },
+    "R08": {
+      "segments": 3060,
+      "edges": 15,
+      "deployments": 34
+    },
+    "T01": {
+      "segments": 72,
+      "edges": 36,
+      "deployments": 1
+    },
+    "T02": {
+      "segments": 950,
+      "edges": 65,
+      "deployments": 4
+    },
+    "E01": {
+      "segments": 156,
+      "edges": 26,
+      "deployments": 1
+    },
+    "E02": {
+      "segments": 156,
+      "edges": 26,
+      "deployments": 1
+    },
+    "E03": {
+      "segments": 156,
+      "edges": 26,
+      "deployments": 1
+    },
+    "I03": {
+      "segments": 3588,
+      "edges": 52,
+      "deployments": 23
+    }
+  }
+}

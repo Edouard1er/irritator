@@ -16,7 +16,7 @@ for (const [width, height] of [[1366, 768], [1920, 1080], [2560, 1440]] as const
     await expect(page.getByLabel('Mode de sélection')).toHaveValue('proximity');
     await page.getByRole('button', { name: 'Générer la flotte' }).click();
     await expect(page.getByText('20 pirogues générées.')).toBeVisible();
-    await expect(summary).toContainText('Séances réalisables40');
+    await expect(summary).toContainText('Séances retenues40');
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
     await summary.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath(`bilan-${width}.png`) });

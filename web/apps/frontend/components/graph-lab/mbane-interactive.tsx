@@ -162,7 +162,7 @@ export function MbaneInteractiveTime({ live }: { live: MbaneInteractive }) {
     <button type="button" disabled={index >= history.length - 1} onClick={() => go(history.length - 1)}>
       Dernière date calculée
     </button>
-    <output>Jour <GuiersValue value={history[index]?.day ?? 0} /></output>
+    <output>Jour <GuiersValue value={history[index]?.day ?? 0} /> / <GuiersValue value={live.session?.last?.horizonDay} /></output>
   </div>;
 }
 

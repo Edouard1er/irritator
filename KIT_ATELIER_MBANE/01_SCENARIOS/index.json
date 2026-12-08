@@ -1,0 +1,362 @@
+[
+  {
+    "id": "L01",
+    "name": "Croissance naturelle sans pêche",
+    "question": "Que devient la biomasse si la pêche s’arrête ?",
+    "reference": "H-1000",
+    "file": "A_LE_LAC/L01_Croissance_naturelle_sans_peche.mbane.json",
+    "boats": 0,
+    "status": "Calcul natif vérifié",
+    "runId": "48d90310-0c0d-4066-8084-3c709a266bdd"
+  },
+  {
+    "id": "L02",
+    "name": "Poissons répartis inégalement",
+    "question": "Toutes les parties du lac ont-elles la même densité ?",
+    "reference": "H-1000",
+    "file": "A_LE_LAC/L02_Poissons_repartis_inegalement.mbane.json",
+    "boats": 0,
+    "status": "Calcul natif vérifié",
+    "runId": "e09c8c8b-130a-4f08-8f82-6ffb6540ef3f"
+  },
+  {
+    "id": "L03",
+    "name": "Poissons concentrés sans déplacement",
+    "question": "Comment évoluent les poissons au-delà du secteur initial ?",
+    "reference": "H-1000",
+    "file": "A_LE_LAC/L03_Poissons_concentres_sans_deplacement.mbane.json",
+    "boats": 0,
+    "status": "Calcul natif vérifié",
+    "runId": "b15e3a6a-b749-439c-b0e1-d8732244c629"
+  },
+  {
+    "id": "L04",
+    "name": "Poissons concentrés avec diffusion",
+    "question": "Comment évoluent les poissons au-delà du secteur initial ?",
+    "reference": "H-1000",
+    "file": "A_LE_LAC/L04_Poissons_concentres_avec_diffusion.mbane.json",
+    "boats": 0,
+    "status": "Calcul natif vérifié",
+    "runId": "0a0ef652-76bc-4bef-b426-f369e745914b"
+  },
+  {
+    "id": "L05",
+    "name": "Croissance naturelle sur le maillage fin",
+    "question": "Le changement de grille modifie-t-il le cas uniforme ?",
+    "reference": "H-500",
+    "file": "A_LE_LAC/L05_Croissance_naturelle_sur_le_maillage_fin.mbane.json",
+    "boats": 0,
+    "status": "Calcul natif vérifié",
+    "runId": "38c35622-0af9-49d1-aa79-3b15b53675fa"
+  },
+  {
+    "id": "P01",
+    "name": "Une pirogue, une séance",
+    "question": "Où sont les poissons entre la pose et le débarquement ?",
+    "reference": "H-1000",
+    "file": "B_ACTIVITES_DE_PECHE/P01_Une_pirogue_une_seance.mbane.json",
+    "boats": 1,
+    "status": "Calcul natif vérifié",
+    "runId": "293b65c6-3821-4aff-bb18-d53b947eff81"
+  },
+  {
+    "name": "Dix pirogues dans la même zone",
+    "question": "Quel effet a la concentration des filets ?",
+    "reference": "H-1000",
+    "file": "B_ACTIVITES_DE_PECHE/P02_Dix_pirogues_dans_la_meme_zone.mbane.json",
+    "boats": 10,
+    "runId": "f38d92a5-8849-4d02-9a34-4d13e48063cf",
+    "id": "P02",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Dix pirogues en deux zones",
+    "question": "Quel effet a la concentration des filets ?",
+    "reference": "H-1000",
+    "file": "B_ACTIVITES_DE_PECHE/P03_Dix_pirogues_en_deux_zones.mbane.json",
+    "boats": 10,
+    "runId": "15228c32-716e-4735-a719-467cdff4b234",
+    "id": "P03",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "id": "P04",
+    "name": "Attendre auprès du filet",
+    "question": "Combien de trajets et de sorties sont réellement comptés ?",
+    "reference": "H-1000",
+    "file": "B_ACTIVITES_DE_PECHE/P04_Attendre_aupres_du_filet.mbane.json",
+    "boats": 1,
+    "status": "Calcul natif vérifié",
+    "runId": "2aab8cee-02e1-4370-b445-321e482a5b56"
+  },
+  {
+    "id": "P05",
+    "name": "Retourner au port entre les relèves",
+    "question": "Combien de trajets et de sorties sont réellement comptés ?",
+    "reference": "H-1000",
+    "file": "B_ACTIVITES_DE_PECHE/P05_Retourner_au_port_entre_les_releves.mbane.json",
+    "boats": 1,
+    "status": "Calcul natif vérifié",
+    "runId": "3a627b21-da52-4484-a2aa-c0464dde8a54"
+  },
+  {
+    "name": "Vingt pirogues et des affectations aléatoires",
+    "question": "La proximité change-t-elle les trajets proposés ?",
+    "reference": "H-1000",
+    "file": "B_ACTIVITES_DE_PECHE/P06_Vingt_pirogues_et_des_affectations_aleatoires.mbane.json",
+    "boats": 20,
+    "runId": "2a081453-17d0-43a4-98ab-0e0bd26e82bf",
+    "id": "P06",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Pêche régulière pendant 30 jours",
+    "question": "Comment évoluent la biomasse et les captures quand les départs se poursuivent ?",
+    "reference": "H-1000",
+    "file": "B_ACTIVITES_DE_PECHE/P07_Peche_reguliere_pendant_30_jours.mbane.json",
+    "boats": 10,
+    "runId": "2156f311-ed65-4952-beb0-49833251b8e1",
+    "id": "P07",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Pêche régulière pendant 100 jours",
+    "question": "Comment évoluent la biomasse et les captures quand les départs se poursuivent ?",
+    "reference": "H-1000",
+    "file": "B_ACTIVITES_DE_PECHE/P08_Peche_reguliere_pendant_100_jours.mbane.json",
+    "boats": 10,
+    "runId": "df68a199-0b64-4d50-8969-227eb0db5ad2",
+    "id": "P08",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Pêche quatre fois par semaine",
+    "question": "Comment évoluent la biomasse et les captures quand les départs se poursuivent ?",
+    "reference": "H-1000",
+    "file": "B_ACTIVITES_DE_PECHE/P09_Peche_quatre_fois_par_semaine.mbane.json",
+    "boats": 10,
+    "runId": "d71e2143-97e3-48ba-b56e-7f2c46486b45",
+    "id": "P09",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Vingt pirogues pendant cent jours",
+    "question": "Comment évoluent la biomasse et les captures quand les départs se poursuivent ?",
+    "reference": "H-1000",
+    "file": "B_ACTIVITES_DE_PECHE/P10_Vingt_pirogues_pendant_cent_jours.mbane.json",
+    "boats": 20,
+    "runId": "271e43ad-9809-4f61-9e8c-20b33a6bb222",
+    "id": "P10",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Quarante pirogues pendant 120 jours",
+    "question": "Comment évoluent la biomasse et les captures quand les départs se poursuivent ?",
+    "reference": "H-1000",
+    "file": "B_ACTIVITES_DE_PECHE/P11_Quarante_pirogues_pendant_120_jours.mbane.json",
+    "boats": 40,
+    "runId": "5ba8f0f2-a4ec-41e3-9bd0-8d2a88a1ab9e",
+    "id": "P11",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Maintenir les dix pirogues",
+    "question": "Quelle décision prendre quand les captures diminuent ?",
+    "reference": "H-1000",
+    "file": "C_DECISIONS_DES_PECHEURS/D01_Maintenir_les_dix_pirogues.mbane.json",
+    "boats": 10,
+    "runId": "8b85a8f4-c2b2-4a3a-ac7f-50f17cba933a",
+    "id": "D01",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Laisser cinq pirogues au port",
+    "question": "Quelle décision prendre quand les captures diminuent ?",
+    "reference": "H-1000",
+    "file": "C_DECISIONS_DES_PECHEURS/D02_Laisser_cinq_pirogues_au_port.mbane.json",
+    "boats": 10,
+    "runId": "504be1a9-f978-42c5-9943-4566114168d5",
+    "id": "D02",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Déplacer cinq pirogues vers le secteur B",
+    "question": "Quelle décision prendre quand les captures diminuent ?",
+    "reference": "H-1000",
+    "file": "C_DECISIONS_DES_PECHEURS/D03_Deplacer_cinq_pirogues_vers_le_secteur_B.mbane.json",
+    "boats": 10,
+    "runId": "8941dbe1-79a6-4a34-8048-dbb5fc92ab6d",
+    "id": "D03",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Pêche sans restriction",
+    "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+    "reference": "H-1000",
+    "file": "D_RESERVES/R00_Peche_sans_restriction.mbane.json",
+    "boats": 20,
+    "runId": "829860ec-aabe-4072-9609-364f7d106386",
+    "id": "R00",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Réserve stricte de pêche",
+    "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+    "reference": "H-1000",
+    "file": "D_RESERVES/R01_Reserve_stricte_de_peche.mbane.json",
+    "boats": 10,
+    "runId": "5dc4f636-b373-4c03-93ff-8dc03ab20371",
+    "id": "R01",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Réserve avec pression résiduelle de 25 %",
+    "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+    "reference": "H-1000",
+    "file": "D_RESERVES/R02_Reserve_avec_pression_residuelle_de_25.mbane.json",
+    "boats": 20,
+    "runId": "635c1ee5-a3d5-4618-9420-391e64b685f2",
+    "id": "R02",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Réserve avec pression résiduelle de 50 %",
+    "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+    "reference": "H-1000",
+    "file": "D_RESERVES/R03_Reserve_avec_pression_residuelle_de_50.mbane.json",
+    "boats": 20,
+    "runId": "d82f896a-db94-4196-b3d1-897439be4232",
+    "id": "R03",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Réserve avec pression résiduelle de 75 %",
+    "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+    "reference": "H-1000",
+    "file": "D_RESERVES/R04_Reserve_avec_pression_residuelle_de_75.mbane.json",
+    "boats": 20,
+    "runId": "28984ab5-9de4-44e1-8dea-25721c2e9acb",
+    "id": "R04",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Réserve avec pression résiduelle de 100 %",
+    "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+    "reference": "H-1000",
+    "file": "D_RESERVES/R05_Reserve_avec_pression_residuelle_de_100.mbane.json",
+    "boats": 20,
+    "runId": "5fec8e9d-0355-407f-80f3-2bf25f1fced2",
+    "id": "R05",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "name": "Fermeture temporaire puis réouverture",
+    "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+    "reference": "H-1000",
+    "file": "D_RESERVES/R06_Fermeture_temporaire_puis_reouverture.mbane.json",
+    "boats": 2,
+    "runId": "689c833d-50b4-4d93-8c6d-ffe11e13eb7f",
+    "id": "R06",
+    "status": "Calcul natif vérifié"
+  },
+  {
+    "id": "R07",
+    "name": "Contourner une réserve nautique",
+    "question": "Peut-on traverser une réserve sans y pêcher ?",
+    "reference": "H-1000",
+    "file": "D_RESERVES/R07_Contourner_une_reserve_nautique.mbane.json",
+    "boats": 4,
+    "status": "Calcul natif vérifié",
+    "runId": "5256a25b-8529-4eca-82af-c3b643127bcd"
+  },
+  {
+    "id": "R08",
+    "name": "Trois pirogues restent au port",
+    "question": "Que deviennent les pêcheurs dont le port est fermé ?",
+    "reference": "H-1000",
+    "file": "D_RESERVES/R08_Trois_pirogues_restent_au_port.mbane.json",
+    "boats": 17,
+    "status": "Calcul natif vérifié",
+    "runId": "a8038271-6b3f-479c-8879-0e850285fd46"
+  },
+  {
+    "id": "T01",
+    "name": "Créer un port de pêche expérimental",
+    "question": "Quel point de rive utiliseriez-vous ?",
+    "reference": "H-1000",
+    "file": "E_PORTS/T01_Creer_un_port_de_peche_experimental.mbane.json",
+    "boats": 1,
+    "status": "Calcul natif vérifié",
+    "runId": "304027a4-e910-4b1e-a541-badf723a0916"
+  },
+  {
+    "id": "T02",
+    "name": "Embarquer et débarquer dans deux ports différents",
+    "question": "Que coûte le déplacement entre villages ?",
+    "reference": "H-1000",
+    "file": "E_PORTS/T02_Embarquer_et_debarquer_dans_deux_ports_differents.mbane.json",
+    "boats": 2,
+    "status": "Calcul natif vérifié",
+    "runId": "bf8b5406-3d60-4922-9a4d-d640bd64291c"
+  },
+  {
+    "id": "E01",
+    "name": "Revenus et coûts de la campagne",
+    "question": "À partir de quelle quantité débarquée une sortie rapporte-t-elle ?",
+    "reference": "H-1000",
+    "file": "F_REVENUS/E01_Revenus_et_couts_de_la_campagne.mbane.json",
+    "boats": 0,
+    "status": "Variante comptable",
+    "runId": "293b65c6-3821-4aff-bb18-d53b947eff81"
+  },
+  {
+    "id": "E02",
+    "name": "Prix du poisson à 2 300 FCFA par kg",
+    "question": "À partir de quelle quantité débarquée une sortie rapporte-t-elle ?",
+    "reference": "H-1000",
+    "file": "F_REVENUS/E02_Prix_du_poisson_a_2_300_FCFA_par_kg.mbane.json",
+    "boats": 0,
+    "status": "Variante comptable",
+    "runId": "293b65c6-3821-4aff-bb18-d53b947eff81"
+  },
+  {
+    "id": "E03",
+    "name": "Sortie à 2 500 FCFA",
+    "question": "À partir de quelle quantité débarquée une sortie rapporte-t-elle ?",
+    "reference": "H-1000",
+    "file": "F_REVENUS/E03_Sortie_a_2_500_FCFA.mbane.json",
+    "boats": 0,
+    "status": "Variante comptable",
+    "runId": "293b65c6-3821-4aff-bb18-d53b947eff81"
+  },
+  {
+    "id": "I01",
+    "name": "Observer la baisse et suspendre une pirogue",
+    "question": "À quelle date et pour qui faut-il réduire l’effort ?",
+    "reference": "H-1000",
+    "file": "G_SIMULATION_INTERACTIVE/I01_Observer_la_baisse_et_suspendre_une_pirogue.mbane.json",
+    "boats": 0,
+    "status": "Session native · revenus en campagne",
+    "runId": "cfb872b0-4263-470f-a178-c21985ed0457"
+  },
+  {
+    "id": "I02",
+    "name": "Suspendre un départ futur sans effacer les captures",
+    "question": "À quelle date et pour qui faut-il réduire l’effort ?",
+    "reference": "H-1000",
+    "file": "G_SIMULATION_INTERACTIVE/I02_Suspendre_un_depart_futur_sans_effacer_les_captures.mbane.json",
+    "boats": 0,
+    "status": "Session native vérifiée",
+    "runId": "1a50dd22-6045-463c-b599-28a3e08fb833"
+  },
+  {
+    "id": "I03",
+    "name": "Règle temporaire en mode campagne",
+    "question": "À quelle date fermer puis rouvrir une zone ?",
+    "reference": "H-1000",
+    "file": "G_SIMULATION_INTERACTIVE/I03_Regle_temporaire_en_mode_campagne.mbane.json",
+    "boats": 0,
+    "status": "Campagne de remplacement",
+    "runId": "f6d8e6a3-2bbe-4cc1-bf2c-c5a12a58b2b2"
+  }
+]

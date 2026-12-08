@@ -88,6 +88,16 @@
   font-weight: 600;
 }
 .tabs button[aria-selected="true"] { color: #074f44; border-bottom-color: #197b68; background: #e5f1ed; }
+.observationBar, .observationSummary { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 5px 8px; }
+.observationBar { background: #eef5f2; border-bottom: 1px solid var(--line); }
+.observationBar button[aria-pressed] { font-weight: 650; }
+.observationBar [data-blocking] { color: #8c3528; }
+.observationSummary { border-top: 1px solid var(--line); font-size: 14px; }
+.observationContext { display: none; }
+.tabpanel { min-width: 0; }
+.disclosure h2 > button { width: 100%; text-align: start; font-weight: 650; }
+.disclosure > div { padding-top: 8px; }
+.disclosure:not(:has(> div:not([hidden]))) { padding-block: 4px; }
 .workspace button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 650; }
 .workspace button.primary:hover:not(:disabled) { background: #0e5149; color: #fff; }
 
@@ -176,7 +186,8 @@
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(162px, 1fr)); gap: 8px 12px; align-items: end; }
 .fieldNote { grid-column: 1 / -1; }
 .panel .fields { margin-bottom: 7px; }
-.configuration { display: grid; gap: 8px; }
+.configuration { display: grid; gap: 3px; padding: 0; border: 0 !important; }
+.configuration > section { margin: 0; }
 .configuration > label { justify-self: start; }
 .portRules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .portFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 6px 10px; }
@@ -200,6 +211,48 @@
 .mapCard:fullscreen .layerbar { padding-right: 195px; }
 .mapCard:fullscreen :global(.geo-map) { display: flex; flex-direction: column; flex: 1; min-height: 280px; }
 .mapCard:fullscreen :global(.geo-map) > svg { height: auto; flex: 1; min-height: 230px; }
+
+.workspace[data-observation] {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  max-width: none;
+  margin: 0;
+  padding: 5px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+.workspace[data-observation] .header,
+.workspace[data-observation] .scenario,
+.workspace[data-observation] .tabpanel > :not(.mapLayout, .feedback),
+.workspace[data-observation] .feedback > :not([role="alert"]),
+.workspace[data-observation] .mapLayout > .details { display: none; }
+.workspace[data-observation] .sticky { display: flex; flex-wrap: wrap; align-items: center; }
+.workspace[data-observation] .tabs { flex: 1; padding-top: 0; }
+.workspace[data-observation] .observationBar { border: 0; }
+.workspace[data-observation] .progress { flex-basis: 100%; }
+.workspace[data-observation] .tabpanel { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.workspace[data-observation] .mapLayout { flex: 1; min-height: 0; margin: 5px 0 0; align-items: stretch; grid-template-columns: minmax(0, 1fr); }
+.workspace[data-observation] .mapCard { display: flex; flex-direction: column; min-height: 0; }
+.workspace[data-observation] .mapCard :global(.geo-map) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.workspace[data-observation] .mapCard :global(.geo-map) > svg { flex: 1; min-height: 0; height: auto; }
+.workspace[data-observation] .mapCard > :not(:global(.geo-map)) { flex-shrink: 0; }
+.workspace[data-observation] .mapCard:fullscreen .layerbar { padding-right: 330px; }
+.workspace[data-observation] .observationContext, .mapCard:fullscreen .observationContext {
+  display: block;
+  position: absolute;
+  z-index: 2;
+  right: 10px;
+  top: 87px;
+  width: min(255px, 23%);
+  max-height: 53%;
+  overflow: auto;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 9px;
+}
 
 .calendar { display: grid; gap: 8px; overflow-wrap: anywhere; }
 .calendar label { justify-self: start; }

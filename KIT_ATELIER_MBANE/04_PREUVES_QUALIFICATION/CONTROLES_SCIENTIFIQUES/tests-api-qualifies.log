@@ -1,0 +1,21 @@
+✔ Génération, répartition et imports vérifiables (41.3692ms)
+✔ Collecte de campagne · dates simultanées et dates distinctes (44.2116ms)
+✔ Planification des heures, disponibilité et débarquement distinct (12.6028ms)
+✔ D6–D8 · graine canonique, réserve temporaire sur l’immersion et fermeture totale (45.606ms)
+✔ TCP D1–D5 et D9 · effort natif, captures, transferts et bilan écologique (4511.1311ms)
+ℹ {"d4":{"transfers":[0.48961875836326435,0.4708490507950848,0.45460123448837986,0.44042517565726835],"free":3491.903743853489,"caught":1.8554942193039974,"residual":0},"d5":[{"variant":"concentration","free":5911.489822240505,"caught":8.221155895917914,"recovered":8.221155895917914,"production":2425.951740063637,"effort":960,"cpue":0.008563704058247827,"zones":{"Z1":960}},{"variant":"réduction","free":5916.862737309428,"caught":4.915023913593652,"recovered":4.915023913593653,"production":2428.0185231502364,"effort":480,"cpue":0.010239633153320108,"zones":{"Z1":480}},{"variant":"redistribution","free":5891.4743425174465,"caught":25.764891437076884,"recovered":25.764891437076894,"production":2423.479995881735,"effort":960,"cpue":0.02683842858028842,"zones":{"Z1":480,"Z2":480}}]}
+✔ TCP D10 · montée en charge par parcours et limites propres (12575.0012ms)
+✔ H uses wet areas and preserves historical stocks, including small components (4.1145ms)
+✔ zones, deterministic order and manually weighted populations (7.5011ms)
+✔ large explicit meshes retain the initial mass and capacity tolerance (67.0556ms)
+✔ TCP 11C serves native biological production, preserves historical diffusion-fishing and rejects unsupported scale (1875.316ms)
+✔ F01–F07, F11–F12, F14–F16 · catalogue TCP, restart, intégrité, rejeu et objets partagés (2613.911ms)
+✔ F08 et F09 · statut réel en cas d’annulation et d’échec de publication (832.3592ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 26527.3831

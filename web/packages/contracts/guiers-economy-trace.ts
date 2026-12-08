@@ -5,9 +5,20 @@ import type { EconomicEvaluation, EconomicTrace, FishStocks } from './guiers-eco
 
 type Activity = Omit<FishingResult, 'diagnostics' | 'runId'>;
 type LandingPolicy = boolean | 'campaign-ports';
+type NavigationDetail = 'segment' | 'leg';
 
-function traceFromActivity(physical: EconomicTrace['physical'], endDay: number, activity: Activity | null, landingAtReturnSite: LandingPolicy = false) {
+function traceFromActivity(physical: EconomicTrace['physical'], endDay: number, activity: Activity | null,
+  landingAtReturnSite: LandingPolicy = false, navigationDetail: NavigationDetail = 'segment') {
   const trace: EconomicTrace = { physical, endDay, boats: [], events: [], effort: [], trips: [] };
+  // Consecutive stages at the trip's constant speed admit the same partial-distance calculation.
+  const navigation = (event: Extract<EconomicTrace['events'][number], { kind: 'navigation' }>) => {
+    const previous = trace.events.at(-1);
+    if (navigationDetail === 'leg' && previous?.kind === 'navigation' && previous.tripId === event.tripId &&
+        previous.boatId === event.boatId && previous.leg === event.leg && previous.day === event.fromDay) {
+      trace.events[trace.events.length - 1] = { ...event, entryId: previous.entryId, fromDay: previous.fromDay,
+        distanceKm: previous.distanceKm + event.distanceKm };
+    } else trace.events.push(event);
+  };
   for (const boat of activity?.boats ?? []) {
     trace.boats.push({ id: boat.id, ownerId: boat.ownerId });
     const landingByNet = landingAtReturnSite === 'campaign-ports' ? new Map(boat.trips
@@ -34,7 +45,7 @@ function traceFromActivity(physical: EconomicTrace['physical'], endDay: number, 
         if (entry && !exit && trip.completed === false && segment.fromDay === entry.day &&
             segment.fromDay < endDay && endDay < segment.toDay) {
           const fraction = (endDay - segment.fromDay) / (segment.toDay - segment.fromDay);
-          trace.events.push({ ...common, kind: 'navigation', id: `${entry.nativeId}/horizon`, entryId: entry.nativeId,
+          navigation({ ...common, kind: 'navigation', id: `${entry.nativeId}/horizon`, entryId: entry.nativeId,
             day: endDay, fromDay: entry.day, distanceKm: fraction * (segment.toM - segment.fromM) / 1000,
             leg: entry.after === 'returning' ? 'return' : 'outbound' });
           return;
@@ -43,7 +54,7 @@ function traceFromActivity(physical: EconomicTrace['physical'], endDay: number, 
         if (!entry || !exit || entry.day !== segment.fromDay || exit.day !== segment.toDay) {
           throw new Error(`Segment sans émissions natives concordantes · ${trip.tripId}/${i}.`);
         }
-        trace.events.push({ ...common, kind: 'navigation', id: exit.nativeId, entryId: entry.nativeId,
+        navigation({ ...common, kind: 'navigation', id: exit.nativeId, entryId: entry.nativeId,
           day: exit.day, fromDay: entry.day, distanceKm: (segment.toM - segment.fromM) / 1000,
           leg: entry.after === 'returning' ? 'return' : 'outbound' });
       });
@@ -80,12 +91,12 @@ export function economicTraceFromArchive(bundle: ArchiveBundle, entry: ArchiveEn
 
 export function economicTraceFromCoupled(result: Pick<CoupledResult, 'runId' | 'recovery' | 'provenance' | 'activity'> &
   { parameters: Pick<CoupledResult['parameters'], 'quantumDensityKgKm2'> },
-  sha256: string, status: string, id = result.runId, landingAtReturnSite: LandingPolicy = false) {
+  sha256: string, status: string, id = result.runId, landingAtReturnSite: LandingPolicy = false, navigationDetail: NavigationDetail = 'segment') {
   if (!result.recovery || result.provenance.recovery !== 'native-hsm-dated-qss3-transfer') {
     throw new Error('Les transferts natifs 8C.2 sont requis pour évaluer ce résultat.');
   }
   const trace = traceFromActivity({ id, sha256, status, profile: '8C.2 sans croissance',
-    quantumDensityKgKm2: result.parameters.quantumDensityKgKm2 }, result.activity.endDay, result.activity, landingAtReturnSite);
+    quantumDensityKgKm2: result.parameters.quantumDensityKgKm2 }, result.activity.endDay, result.activity, landingAtReturnSite, navigationDetail);
   for (const row of result.recovery.transfers) {
     trace.events.push({ kind: 'recovery', id: row.id, day: row.day, boatId: row.boatId,
       tripId: row.operationId, netId: row.netId, quantityKg: row.quantityKg });

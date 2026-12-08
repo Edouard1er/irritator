@@ -9,7 +9,8 @@ import { interactiveUrl } from '@/lib/api/guiers-interactive';
 import type { ExperimentComparison, ExperimentEntry } from '../../../../packages/contracts/guiers-experiments';
 import type { GuiersReference } from '@/lib/graph-lab/guiers-native';
 import {
-  campaignFleetIssues, campaignHaulError, campaignIdentifier, campaignLimits, defaultFleetTemplate, generateCampaignFleet,
+  campaignDepartureHours, campaignFleetIssues, campaignHaulError, campaignIdentifier, campaignLimits, defaultFleetTemplate,
+  defaultWeeklyHours, generateCampaignFleet,
   type CampaignBoat, type CampaignConfiguration, type CampaignConflict, type CampaignCycle, type CampaignDocument,
   type CampaignPreparationBudget, type CampaignPreview, type CampaignPressureComparison, type CampaignRun, type CampaignStrategy,
   type CampaignTarget, type CampaignZone, type FleetTemplate,
@@ -37,7 +38,7 @@ const operationLabels = { deploy: 'Pose', haul: 'Relève', remove: 'Retrait' };
 const strategyLabels = { fixed: 'Destination fixe', manual: 'Destination manuelle', random: 'Tirage reproductible',
   balanced: 'Répartition équilibrée', weighted: 'Répartition personnalisée', spatial: 'Flotte individualisée par zones' };
 const frequencyLabels = { fixed: 'Nombre fixe · enchaînement dès le retour', regular: 'Intervalle régulier',
-  calendar: 'Calendrier explicite', rest: 'Après retour et repos' };
+  calendar: 'Calendrier explicite', rest: 'Après retour et repos', weekly: 'Calendrier hebdomadaire récurrent' };
 const displayNumber = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 5 });
 type CampaignBudgets = { preparation: CampaignPreparationBudget;
   execution: { boats: number; nets: number; operations: number; observationValues: number; timeoutMs: number;
@@ -172,12 +173,20 @@ export function StrategyEditor({ strategy, change, catalog, cycleBudget, zones, 
   </fieldset>;
 }
 
-export function FleetEditor({ template, setTemplate, assets, ports, generate, seed, showSessions = false, budget, lengthError }: { template: FleetTemplate;
+export function FleetEditor({ template, setTemplate, assets, ports, generate, seed, showSessions = false, budget, lengthError, horizon }: { template: FleetTemplate;
   setTemplate: (settings: FleetTemplate) => void; assets: Assets; ports: PortsState; generate?: () => void; seed?: number;
-  showSessions?: boolean; budget?: CampaignPreparationBudget; lengthError?: string }) {
+  showSessions?: boolean; budget?: CampaignPreparationBudget; lengthError?: string; horizon?: { days: number; epoch: string } }) {
   const edit = (changes: Partial<FleetTemplate>) => setTemplate({ ...template, ...changes });
   const variation = template.variation;
   const issues = showSessions ? campaignFleetIssues({ ...template, keepInactiveCycles: true }, budget) : undefined;
+  const recurring = horizon && template.duration === 'horizon';
+  const weekly = template.weeklyHours ?? defaultWeeklyHours;
+  const recurrence = template.frequency === 'weekly' && !issues?.weeklyHours ? {
+    frequency: 'weekly' as const, weeklyHours: weekly,
+  } : template.frequency === 'regular' && !issues?.intervalHours ? { frequency: 'regular' as const, intervalHours: template.intervalHours } : undefined;
+  const scheduled = horizon && recurring && recurrence && !issues?.firstHour
+    ? campaignDepartureHours({ ...recurrence, destinations: 'stable', missed: 'cancel' }, template.firstHour, horizon.epoch, horizon.days * 24)
+    : undefined;
   const validPorts = (usage: 'boarding' | 'landing') =>
     campaignPortOptions(ports.items, usage, assets.network, assets.catalog.sites);
   return <fieldset><legend>Modèle collectif</legend>
@@ -201,12 +210,18 @@ export function FleetEditor({ template, setTemplate, assets, ports, generate, se
         const { meshMm: _mesh, ...rest } = template;
         setTemplate(rest);
       }} />
-      <label>Fréquence<select value={template.frequency} onChange={event => edit({ frequency: event.currentTarget.value as FleetTemplate['frequency'] })}>
-        {Object.entries(frequencyLabels).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
+      {horizon && <label><span>Répéter jusqu’à la fin de la simulation</span><input type="checkbox" checked={Boolean(recurring)}
+        onChange={event => edit(event.currentTarget.checked ? { duration: 'horizon',
+          ...(template.frequency === 'calendar' || template.frequency === 'fixed' ? { frequency: 'regular' } : {}) }
+          : { duration: 'fixed', ...(template.frequency === 'weekly' ? { frequency: 'regular' } : {}) })} /></label>}
+      <label>{horizon ? 'Organisation des départs' : 'Fréquence'}<select value={template.frequency}
+        onChange={event => edit({ frequency: event.currentTarget.value as FleetTemplate['frequency'] })}>
+        {Object.entries(frequencyLabels).filter(([id]) => recurring ? id !== 'calendar' && id !== 'fixed' : id !== 'weekly')
+          .map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
       {template.frequency === 'calendar' ? <HoursList label="Calendrier (heures depuis la date de référence)" values={template.calendar}
         change={calendar => edit({ calendar })} error={issues?.calendar ?? issues?.count} /> : <>
-        <Field label={showSessions ? 'Séances par pirogue active' : 'Cycles par pirogue active'}
-          value={template.count} step={1} onChange={count => edit({ count })} error={issues?.count} />
+        {!recurring && <Field label={showSessions ? 'Séances par pirogue active' : 'Cycles par pirogue active'}
+          value={template.count} step={1} onChange={count => edit({ count })} error={issues?.count} />}
         {showSessions && <Field label="Cycles par séance" value={template.cyclesPerSession ?? 1} min={1} step={1}
           onChange={cyclesPerSession => edit({ cyclesPerSession })} error={issues?.cyclesPerSession} />}
         <Field label="Premier départ (h depuis la date de référence)" value={template.firstHour} onChange={firstHour => edit({ firstHour })} error={issues?.firstHour} />
@@ -214,6 +229,33 @@ export function FleetEditor({ template, setTemplate, assets, ports, generate, se
       {template.frequency === 'regular' && <Field label="Intervalle entre départs (h)" value={template.intervalHours} onChange={intervalHours => edit({ intervalHours })}
         error={issues?.intervalHours} help={showSessions ? 'Inclut l’immersion, les trajets et le retour.' : undefined} />}
       {template.frequency === 'rest' && <Field label="Repos après le retour (h)" value={template.restHours} onChange={restHours => edit({ restHours })} error={issues?.restHours} />}
+      {recurring && template.frequency === 'weekly' && <>
+        <Field label="Séances par semaine" value={weekly.length} min={1} max={168} step={1} onChange={count => {
+          if (Number.isInteger(count) && count >= 1 && count <= 168)
+            edit({ weeklyHours: Array.from({ length: count }, (_, index) => (6 + index * 168 / count) % 168).sort((a, b) => a - b) });
+        }} />
+        <HoursList label="Créneaux (h depuis lundi 0 h, séparés par ;)" values={weekly}
+          change={weeklyHours => edit({ weeklyHours })} error={issues?.weeklyHours} />
+        {!issues?.weeklyHours && <small>{weekly.map(hour => {
+          const base = Date.UTC(2026, 0, 5);
+          return new Intl.DateTimeFormat('fr-FR', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })
+            .format(base + hour * 3_600_000);
+        }).join(' · ')} UTC</small>}
+      </>}
+      {recurring && <>
+        <label>Si le départ est impossible<select value={template.missed ?? 'cancel'}
+          onChange={event => edit({ missed: event.currentTarget.value as FleetTemplate['missed'] })}>
+          <option value="cancel">Annuler la séance et poursuivre le calendrier</option>
+          <option value="postpone">Tenter un report avant le prochain départ</option>
+        </select></label>
+        <label>Destinations au fil des séances<select value={template.destinations ?? 'stable'}
+          onChange={event => edit({ destinations: event.currentTarget.value as FleetTemplate['destinations'] })}>
+          <option value="stable">Conserver les destinations admissibles</option>
+          <option value="vary">Faire varier les destinations admissibles</option>
+        </select></label>
+        <p className={styles.fieldNote}>{scheduled ? `${scheduled.count} départs théoriques par pirogue sans décalage individuel.` :
+          'Départs calculés après les retours effectifs et le repos.'} Horizon de {horizon.days} jours.</p>
+      </>}
       <Field label="Immersion (h)" value={template.immersionHours} onChange={immersionHours => edit({ immersionHours })} error={issues?.immersionHours} />
       <HoursList label="Relèves (h après pose, séparées par ;)" values={template.haulHours} change={haulHours => edit({ haulHours })}
         error={issues?.haulHours} help={showSessions ? 'Par exemple 6 ; 12 pour deux relèves, à 6 h et 12 h après la pose.' : undefined} />

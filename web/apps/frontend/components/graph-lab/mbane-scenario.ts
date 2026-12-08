@@ -1,7 +1,7 @@
 import { requestApiJson } from '@/lib/api/client';
 import { downloadFile } from '@/lib/serialization/workspace';
 import { assignCampaignPorts, assignCampaignZone, campaignIdentifier, campaignPortCandidates, defaultFleetTemplate,
-  parseCampaignPortAssignments, parseCampaignZoneAssignment,
+  parseCampaignPortAssignments, parseCampaignZoneAssignment, validWeeklyHours,
   type CampaignConfiguration, type CampaignDocument, type CampaignPortAssignments,
   type CampaignPreview, type CampaignStrategy, type CampaignZoneAssignment, type FleetTemplate } from '../../../../packages/contracts/guiers-campaign';
 import { ecologySampleSteps } from '../../../../packages/contracts/guiers-coupled';
@@ -12,6 +12,7 @@ import type { EcologicalCatalogEntry, EcologicalTopology } from '../../../../pac
 import type { GuiersReference } from '@/lib/graph-lab/guiers-native';
 import { parseGuiersPorts, serializeGuiersPorts, type GuiersPort } from '../../../../packages/contracts/guiers-ports';
 import { reserveLimits, type FishingReserve } from '../../../../packages/contracts/guiers-reserves';
+import { serializeMbaneScenario } from '../../../../packages/contracts/mbane-scenario-file';
 
 export const mbaneResolutions = ['H-1000', 'H-500', 'H-250'] as const;
 export const mbaneTabs = ['Biomasse du lac', 'Activités de pêche', 'Réserves', 'Ports', 'Revenus',
@@ -53,6 +54,7 @@ export const initialSettings: MbaneSettings = {
   growth: .1, diffusion: .05, quantum: .001, step: 1, beta: .05, price: 1500, tripCost: 1000,
 };
 export const mbaneTemplate: FleetTemplate = { ...defaultFleetTemplate, boatCount: 3, activeCount: 3, ownerCount: 3, count: 2,
+  duration: 'horizon',
   portAssignments: { boarding: { mode: 'common', site: 'X1' }, landing: { mode: 'common', site: '' } } };
 export const mbaneStrategy: CampaignStrategy = { mode: 'fixed', geometryId: 'G1' };
 
@@ -191,7 +193,7 @@ export function deleteMbane(id: string) { return scenarioStore('readwrite', stor
 
 export function exportMbane(row: MbaneScenario) {
   const filename = row.settings.name.trim().replace(/[^\p{L}\p{N}-]+/gu, '-') || 'scenario';
-  downloadFile(JSON.stringify({ format: 'irritator-atelier-mbane', scenario: row }), `${filename}.mbane.json`);
+  downloadFile(serializeMbaneScenario(row), `${filename}.mbane.json`);
 }
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -219,7 +221,12 @@ export function parseMbane(value: unknown): MbaneScenario {
   parseGuiersPorts(serializeGuiersPorts(row.ports));
   if (!Array.isArray(template.startSites) || !template.startSites.every(id => typeof id === 'string') ||
       !Array.isArray(template.calendar) || !Array.isArray(template.haulHours) ||
-      !['fixed', 'regular', 'calendar', 'rest'].some(mode => mode === template.frequency) ||
+      !['fixed', 'regular', 'calendar', 'rest', 'weekly'].some(mode => mode === template.frequency) ||
+      (template.duration !== undefined && template.duration !== 'fixed' && template.duration !== 'horizon') ||
+      (template.frequency === 'weekly' && template.duration !== 'horizon') ||
+      (template.weeklyHours !== undefined && (!Array.isArray(template.weeklyHours) || !validWeeklyHours(template.weeklyHours))) ||
+      (template.missed !== undefined && template.missed !== 'cancel' && template.missed !== 'postpone') ||
+      (template.destinations !== undefined && template.destinations !== 'stable' && template.destinations !== 'vary') ||
       !['fixed', 'manual', 'random', 'balanced', 'weighted', 'spatial'].some(mode => mode === strategy.mode) ||
       (row.campaignKey !== undefined && typeof row.campaignKey !== 'string')) return fail();
   if (template.portAssignments !== undefined) parseCampaignPortAssignments(template.portAssignments);

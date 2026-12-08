@@ -31,7 +31,7 @@ type Layers = { boundaries: boolean; boats: boolean; nets: boolean; routes: bool
 
 export function MbaneMap({ cells, loading, colors, selection, choose, sig, ports, sites, reserveOverlay,
   boats, nets, fleetController, edges, routes, detourEdges, placements, fishingZones, fishingZoneId, selectFishingZone,
-  zone, layers, setLayers, timeline, legend, reserveVertices, placeReserveVertex }: {
+  zone, layers, setLayers, timeline, legend, reserveVertices, placeReserveVertex, observation, projectionControls, summary, context }: {
   cells: Cells; loading: boolean; colors: (id: string) => string | undefined; selection?: MbaneSelection;
   choose: (value: MbaneSelection) => void; sig: SigState; ports: PortsState; sites: NavigationSite[];
   reserveOverlay: ReturnType<typeof reserveMapLayer>; boats: FleetBoat[]; nets: FleetNet[]; fleetController: FleetController;
@@ -39,6 +39,7 @@ export function MbaneMap({ cells, loading, colors, selection, choose, sig, ports
   fishingZones: CampaignZone[]; fishingZoneId: string; selectFishingZone: (zoneId: string) => void;
   reserveVertices?: Position[]; placeReserveVertex: (point: Position) => void;
   layers: Layers; setLayers: (layers: Layers) => void; timeline: ReactNode; legend: ReactNode;
+  observation?: boolean; projectionControls?: ReactNode; summary?: ReactNode; context?: ReactNode;
 }) {
   const [tools, setTools] = useState(false);
   const [cellQuery, setCellQuery] = useState('');
@@ -47,10 +48,15 @@ export function MbaneMap({ cells, loading, colors, selection, choose, sig, ports
   const toggle = (label: string, value: boolean, change: (value: boolean) => void, disabled = false) =>
     <label><input type="checkbox" checked={value} disabled={disabled} onChange={event => change(event.currentTarget.checked)} />{label}</label>;
   return <SpatialFullscreen as="section" exclusive active={cells.length > 0} label="Carte de l’atelier"
-    aria-label="Carte de l’atelier" className={styles.mapCard} toolbarClassName={styles.fullscreen}>
+    aria-label="Carte de l’atelier" className={styles.mapCard} toolbarClassName={styles.fullscreen} controls={projectionControls}>
     <div className={styles.layerbar}>
       <button type="button" aria-expanded={tools} aria-controls="mbane-layers" onClick={() => setTools(!tools)}>Couches de la carte</button>
       <span>Lac de Guiers</span>
+      {layers.zones && fishingZones.length > 0 && <label>Zone sur la carte <select value={fishingZoneId}
+        onChange={event => selectFishingZone(event.currentTarget.value)}>
+        <option value="">Toutes les zones</option>
+        {fishingZones.map(row => <option key={row.id} value={row.id}>{row.id} · {row.name}</option>)}
+      </select></label>}
       <div hidden={!tools} id="mbane-layers" className={styles.layerOptions}>
         {toggle('Cellules', layers.boundaries, boundaries => setLayers({ ...layers, boundaries }))}
         {toggle('Villages', sig.showPoints, sig.setShowPoints, !geography.active?.villages)}
@@ -74,12 +80,6 @@ export function MbaneMap({ cells, loading, colors, selection, choose, sig, ports
         </form>
       </div>
     </div>
-    {layers.zones && fishingZones.length > 0 && <div className={styles.layerbar}>
-      <label>Zone sur la carte <select value={fishingZoneId} onChange={event => selectFishingZone(event.currentTarget.value)}>
-        <option value="">Toutes les zones</option>
-        {fishingZones.map(row => <option key={row.id} value={row.id}>{row.id} · {row.name}</option>)}
-      </select></label>
-    </div>}
     {geography.restricted && <p role="status">Le paquet SIG local exige une autorisation de présentation.</p>}
     {loading ? <p className={styles.empty} role="status">Chargement du référentiel aquatique…</p> : cells.length ? <GeoAtlasMap
       features={emptyFeatures} selected={selection?.kind === 'cell' ? selection.id : undefined}
@@ -126,6 +126,8 @@ export function MbaneMap({ cells, loading, colors, selection, choose, sig, ports
       {layers.boats && boats.some(boat => boat.prevented) && <span className={styles.preventedKey}>Pirogues orange · maintenues au port</span>}
     </div>
     {timeline}
+    {observation && summary}
+    {context && <aside className={styles.observationContext} aria-label="Sélection sur la carte">{context}</aside>}
   </SpatialFullscreen>;
 }
 
@@ -244,9 +246,9 @@ function CaptureRows({ value }: { value?: Capture }) {
   </>;
 }
 
-export function MbaneCell({ id, day, readings, liveSamples, choose, showLake }: {
+export function MbaneCell({ id, day, readings, liveSamples, choose, showLake, compact }: {
   id: string; day: number; readings: ReturnType<typeof useMbaneReadings>;
-  liveSamples?: { day: number; kg: number }[]; choose: (id: string) => void; showLake: () => void;
+  liveSamples?: { day: number; kg: number }[]; choose: (id: string) => void; showLake: () => void; compact?: boolean;
 }) {
   const detail = readings.cellDetails(id);
   if (!detail) return null;
@@ -259,13 +261,13 @@ export function MbaneCell({ id, day, readings, liveSamples, choose, showLake }: 
       <div><dt>Densité</dt><dd><GuiersValue value={readings.read(id, 'density')} unit="kg/km²" /></dd></div>
       <CaptureRows value={detail.capture} />
     </dl>
-    {detail.outgoing !== undefined && <details><summary>Diagnostics scientifiques</summary>
+    {!compact && detail.outgoing !== undefined && <details><summary>Diagnostics scientifiques</summary>
       <dl className={styles.metrics}><div><dt>Flux net sortant</dt><dd><GuiersValue value={detail.outgoing} unit="kg/j" /></dd></div></dl>
     </details>}
-    {!!samples.length && <GuiersMassChart label="Biomasse de la cellule" samples={samples} day={day} color="#16756a" />}
-    <details><summary>Cellules voisines · {detail.neighbors.length}</summary>
+    {!compact && !!samples.length && <GuiersMassChart label="Biomasse de la cellule" samples={samples} day={day} color="#16756a" />}
+    {!compact && <details><summary>Cellules voisines · {detail.neighbors.length}</summary>
       <div className={styles.actions}>{detail.neighbors.map(neighbor => <button key={neighbor}
-        type="button" onClick={() => choose(neighbor)}>{neighbor}</button>)}</div></details>
+        type="button" onClick={() => choose(neighbor)}>{neighbor}</button>)}</div></details>}
   </section>;
 }
 

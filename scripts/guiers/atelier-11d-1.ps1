@@ -23,7 +23,7 @@ $reference = Join-Path $sessions "port-$PortWeb.json"
 $multiresolution = $Increment -in @('11h', '11h-1', 'mbane')
 $interactive = $multiresolution -or $Increment -in @('11g', '11g-1', '11g-2')
 $page = switch ($Increment) {
-    'mbane' { '/guiers-natif/atelier-mbane?demo=05' }
+    'mbane' { '/guiers-natif/atelier-mbane?demo=atelier' }
     '11h-1' { '/guiers-natif?resolution=H-250#comparaison' }
     '11h' { '/guiers-natif?resolution=H-500' }
     '11g-2' { '/guiers-natif?interactive=1' }
@@ -132,6 +132,9 @@ function Set-AtelierBudget {
     }
     if ($Increment -eq 'mbane' -and !$env:GUIERS_MBANE_05_REFERENCE_DIR) {
         $env:GUIERS_MBANE_05_REFERENCE_DIR = Join-Path $root 'build-atelier-mbane/correctif-05/scenarios'
+    }
+    if ($Increment -eq 'mbane' -and !$env:GUIERS_MBANE_WORKSHOP_LIBRARY) {
+        $env:GUIERS_MBANE_WORKSHOP_LIBRARY = Join-Path $root 'KIT_ATELIER_MBANE/01_SCENARIOS'
     }
     foreach ($name in $settings.Keys) {
         $variable = "GUIERS_$name"

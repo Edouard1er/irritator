@@ -1,0 +1,1 @@
+{"schemaVersion":1,"status":"failed","error":{"code":"COMPUTATION_LIMIT","message":"API · budget opérationnel (cycles du calendrier) : 23940 demandés, 12000 disponibles. Réglage GUIERS_PREPARED_CYCLES."},"requestId":"req-82"}

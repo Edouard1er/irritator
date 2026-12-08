@@ -1,0 +1,1536 @@
+{
+  "version": 1,
+  "commit": "09ae69328531251b45de8244ba278a21c5f5311f",
+  "runnerSha256": "6bc78c4d0ca80404266fda6567dbaf5a4ef75ddb6e3a31a965d96dd1f1b3bf8d",
+  "protocoles": {
+    "runner": 1,
+    "requetesNatives": [
+      1,
+      2,
+      3
+    ],
+    "atelierMbane": 1,
+    "campagne": 1,
+    "sessionInteractive": 1
+  },
+  "archive": "KIT_ATELIER_MBANE.zip",
+  "fichiers": 187,
+  "scenarios": [
+    {
+      "id": "L01",
+      "name": "Croissance naturelle sans pêche",
+      "question": "Que devient la biomasse si la pêche s’arrête ?",
+      "reference": "H-1000",
+      "file": "A_LE_LAC/L01_Croissance_naturelle_sans_peche.mbane.json",
+      "boats": 0,
+      "status": "Calcul natif vérifié",
+      "runId": "48d90310-0c0d-4066-8084-3c709a266bdd"
+    },
+    {
+      "id": "L02",
+      "name": "Poissons répartis inégalement",
+      "question": "Toutes les parties du lac ont-elles la même densité ?",
+      "reference": "H-1000",
+      "file": "A_LE_LAC/L02_Poissons_repartis_inegalement.mbane.json",
+      "boats": 0,
+      "status": "Calcul natif vérifié",
+      "runId": "e09c8c8b-130a-4f08-8f82-6ffb6540ef3f"
+    },
+    {
+      "id": "L03",
+      "name": "Poissons concentrés sans déplacement",
+      "question": "Comment évoluent les poissons au-delà du secteur initial ?",
+      "reference": "H-1000",
+      "file": "A_LE_LAC/L03_Poissons_concentres_sans_deplacement.mbane.json",
+      "boats": 0,
+      "status": "Calcul natif vérifié",
+      "runId": "b15e3a6a-b749-439c-b0e1-d8732244c629"
+    },
+    {
+      "id": "L04",
+      "name": "Poissons concentrés avec diffusion",
+      "question": "Comment évoluent les poissons au-delà du secteur initial ?",
+      "reference": "H-1000",
+      "file": "A_LE_LAC/L04_Poissons_concentres_avec_diffusion.mbane.json",
+      "boats": 0,
+      "status": "Calcul natif vérifié",
+      "runId": "0a0ef652-76bc-4bef-b426-f369e745914b"
+    },
+    {
+      "id": "L05",
+      "name": "Croissance naturelle sur le maillage fin",
+      "question": "Le changement de grille modifie-t-il le cas uniforme ?",
+      "reference": "H-500",
+      "file": "A_LE_LAC/L05_Croissance_naturelle_sur_le_maillage_fin.mbane.json",
+      "boats": 0,
+      "status": "Calcul natif vérifié",
+      "runId": "38c35622-0af9-49d1-aa79-3b15b53675fa"
+    },
+    {
+      "id": "P01",
+      "name": "Une pirogue, une séance",
+      "question": "Où sont les poissons entre la pose et le débarquement ?",
+      "reference": "H-1000",
+      "file": "B_ACTIVITES_DE_PECHE/P01_Une_pirogue_une_seance.mbane.json",
+      "boats": 1,
+      "status": "Calcul natif vérifié",
+      "runId": "293b65c6-3821-4aff-bb18-d53b947eff81"
+    },
+    {
+      "id": "P02",
+      "name": "Dix pirogues dans la même zone",
+      "question": "Quel effet a la concentration des filets ?",
+      "reference": "H-1000",
+      "file": "B_ACTIVITES_DE_PECHE/P02_Dix_pirogues_dans_la_meme_zone.mbane.json",
+      "boats": 10,
+      "status": "Calcul natif vérifié",
+      "runId": "daa79156-17c8-41cf-b5cb-a919e9dc3d6a"
+    },
+    {
+      "id": "P03",
+      "name": "Dix pirogues en deux zones",
+      "question": "Quel effet a la concentration des filets ?",
+      "reference": "H-1000",
+      "file": "B_ACTIVITES_DE_PECHE/P03_Dix_pirogues_en_deux_zones.mbane.json",
+      "boats": 10,
+      "status": "Calcul natif vérifié",
+      "runId": "2aeea36c-f63d-4c85-a14c-49878e9426cb"
+    },
+    {
+      "id": "P04",
+      "name": "Attendre auprès du filet",
+      "question": "Combien de trajets et de sorties sont réellement comptés ?",
+      "reference": "H-1000",
+      "file": "B_ACTIVITES_DE_PECHE/P04_Attendre_aupres_du_filet.mbane.json",
+      "boats": 1,
+      "status": "Calcul natif vérifié",
+      "runId": "2aab8cee-02e1-4370-b445-321e482a5b56"
+    },
+    {
+      "id": "P05",
+      "name": "Retourner au port entre les relèves",
+      "question": "Combien de trajets et de sorties sont réellement comptés ?",
+      "reference": "H-1000",
+      "file": "B_ACTIVITES_DE_PECHE/P05_Retourner_au_port_entre_les_releves.mbane.json",
+      "boats": 1,
+      "status": "Calcul natif vérifié",
+      "runId": "3a627b21-da52-4484-a2aa-c0464dde8a54"
+    },
+    {
+      "id": "P06",
+      "name": "Vingt pirogues et des affectations aléatoires",
+      "question": "La proximité change-t-elle les trajets proposés ?",
+      "reference": "H-1000",
+      "file": "B_ACTIVITES_DE_PECHE/P06_Vingt_pirogues_et_des_affectations_aleatoires.mbane.json",
+      "boats": 20,
+      "status": "Calcul natif vérifié",
+      "runId": "f01551fe-6590-4fa8-aff0-0f713fc368cd"
+    },
+    {
+      "id": "D01",
+      "name": "Maintenir les dix pirogues",
+      "question": "Quelle décision prendre quand les captures diminuent ?",
+      "reference": "H-1000",
+      "file": "C_DECISIONS_DES_PECHEURS/D01_Maintenir_les_dix_pirogues.mbane.json",
+      "boats": 10,
+      "status": "Calcul natif vérifié",
+      "runId": "2bd3011c-760f-4d50-a89e-270321dffaee"
+    },
+    {
+      "id": "D02",
+      "name": "Laisser cinq pirogues au port",
+      "question": "Quelle décision prendre quand les captures diminuent ?",
+      "reference": "H-1000",
+      "file": "C_DECISIONS_DES_PECHEURS/D02_Laisser_cinq_pirogues_au_port.mbane.json",
+      "boats": 10,
+      "status": "Calcul natif vérifié",
+      "runId": "9d9efb0b-6da8-4bee-ac1f-b911b246b0c5"
+    },
+    {
+      "id": "D03",
+      "name": "Déplacer cinq pirogues vers le secteur B",
+      "question": "Quelle décision prendre quand les captures diminuent ?",
+      "reference": "H-1000",
+      "file": "C_DECISIONS_DES_PECHEURS/D03_Deplacer_cinq_pirogues_vers_le_secteur_B.mbane.json",
+      "boats": 10,
+      "status": "Calcul natif vérifié",
+      "runId": "26735dd1-f489-41e0-82bb-848cfb748dc0"
+    },
+    {
+      "id": "R00",
+      "name": "Pêche sans restriction",
+      "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+      "reference": "H-1000",
+      "file": "D_RESERVES/R00_Peche_sans_restriction.mbane.json",
+      "boats": 20,
+      "status": "Calcul natif vérifié",
+      "runId": "f00ad4bb-5b94-402c-befa-8c3fc4a9b3c1"
+    },
+    {
+      "id": "R01",
+      "name": "Réserve stricte de pêche",
+      "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+      "reference": "H-1000",
+      "file": "D_RESERVES/R01_Reserve_stricte_de_peche.mbane.json",
+      "boats": 10,
+      "status": "Calcul natif vérifié",
+      "runId": "4cf8d930-65e8-4fe0-9c06-ddccce62b598"
+    },
+    {
+      "id": "R02",
+      "name": "Réserve avec pression résiduelle de 25 %",
+      "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+      "reference": "H-1000",
+      "file": "D_RESERVES/R02_Reserve_avec_pression_residuelle_de_25.mbane.json",
+      "boats": 20,
+      "status": "Calcul natif vérifié",
+      "runId": "b92688b9-deb3-4c83-a65f-4c181bdd18bb"
+    },
+    {
+      "id": "R03",
+      "name": "Réserve avec pression résiduelle de 50 %",
+      "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+      "reference": "H-1000",
+      "file": "D_RESERVES/R03_Reserve_avec_pression_residuelle_de_50.mbane.json",
+      "boats": 20,
+      "status": "Calcul natif vérifié",
+      "runId": "e657eba2-0f01-401d-84aa-3ae09e183e78"
+    },
+    {
+      "id": "R04",
+      "name": "Réserve avec pression résiduelle de 75 %",
+      "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+      "reference": "H-1000",
+      "file": "D_RESERVES/R04_Reserve_avec_pression_residuelle_de_75.mbane.json",
+      "boats": 20,
+      "status": "Calcul natif vérifié",
+      "runId": "14dae0e3-6757-4159-b2b7-154d242a87e4"
+    },
+    {
+      "id": "R05",
+      "name": "Réserve avec pression résiduelle de 100 %",
+      "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+      "reference": "H-1000",
+      "file": "D_RESERVES/R05_Reserve_avec_pression_residuelle_de_100.mbane.json",
+      "boats": 20,
+      "status": "Calcul natif vérifié",
+      "runId": "4e7aa536-e6ad-432e-862f-57867cbda5dd"
+    },
+    {
+      "id": "R06",
+      "name": "Fermeture temporaire puis réouverture",
+      "question": "Que deviennent la biomasse, les pirogues et leurs revenus pendant une fermeture ?",
+      "reference": "H-1000",
+      "file": "D_RESERVES/R06_Fermeture_temporaire_puis_reouverture.mbane.json",
+      "boats": 2,
+      "status": "Calcul natif vérifié",
+      "runId": "f6d8e6a3-2bbe-4cc1-bf2c-c5a12a58b2b2"
+    },
+    {
+      "id": "R07",
+      "name": "Contourner une réserve nautique",
+      "question": "Peut-on traverser une réserve sans y pêcher ?",
+      "reference": "H-1000",
+      "file": "D_RESERVES/R07_Contourner_une_reserve_nautique.mbane.json",
+      "boats": 4,
+      "status": "Calcul natif vérifié",
+      "runId": "5256a25b-8529-4eca-82af-c3b643127bcd"
+    },
+    {
+      "id": "R08",
+      "name": "Trois pirogues restent au port",
+      "question": "Que deviennent les pêcheurs dont le port est fermé ?",
+      "reference": "H-1000",
+      "file": "D_RESERVES/R08_Trois_pirogues_restent_au_port.mbane.json",
+      "boats": 17,
+      "status": "Calcul natif vérifié",
+      "runId": "a8038271-6b3f-479c-8879-0e850285fd46"
+    },
+    {
+      "id": "T01",
+      "name": "Créer un port de pêche expérimental",
+      "question": "Quel point de rive utiliseriez-vous ?",
+      "reference": "H-1000",
+      "file": "E_PORTS/T01_Creer_un_port_de_peche_experimental.mbane.json",
+      "boats": 1,
+      "status": "Calcul natif vérifié",
+      "runId": "304027a4-e910-4b1e-a541-badf723a0916"
+    },
+    {
+      "id": "T02",
+      "name": "Embarquer et débarquer dans deux ports différents",
+      "question": "Que coûte le déplacement entre villages ?",
+      "reference": "H-1000",
+      "file": "E_PORTS/T02_Embarquer_et_debarquer_dans_deux_ports_differents.mbane.json",
+      "boats": 2,
+      "status": "Calcul natif vérifié",
+      "runId": "bf8b5406-3d60-4922-9a4d-d640bd64291c"
+    },
+    {
+      "id": "E01",
+      "name": "Revenus et coûts de la campagne",
+      "question": "À partir de quelle quantité débarquée une sortie rapporte-t-elle ?",
+      "reference": "H-1000",
+      "file": "F_REVENUS/E01_Revenus_et_couts_de_la_campagne.mbane.json",
+      "boats": 0,
+      "status": "Variante comptable",
+      "runId": "293b65c6-3821-4aff-bb18-d53b947eff81"
+    },
+    {
+      "id": "E02",
+      "name": "Prix du poisson à 2 300 FCFA par kg",
+      "question": "À partir de quelle quantité débarquée une sortie rapporte-t-elle ?",
+      "reference": "H-1000",
+      "file": "F_REVENUS/E02_Prix_du_poisson_a_2_300_FCFA_par_kg.mbane.json",
+      "boats": 0,
+      "status": "Variante comptable",
+      "runId": "293b65c6-3821-4aff-bb18-d53b947eff81"
+    },
+    {
+      "id": "E03",
+      "name": "Sortie à 2 500 FCFA",
+      "question": "À partir de quelle quantité débarquée une sortie rapporte-t-elle ?",
+      "reference": "H-1000",
+      "file": "F_REVENUS/E03_Sortie_a_2_500_FCFA.mbane.json",
+      "boats": 0,
+      "status": "Variante comptable",
+      "runId": "293b65c6-3821-4aff-bb18-d53b947eff81"
+    },
+    {
+      "id": "I01",
+      "name": "Observer la baisse et suspendre une pirogue",
+      "question": "À quelle date et pour qui faut-il réduire l’effort ?",
+      "reference": "H-1000",
+      "file": "G_SIMULATION_INTERACTIVE/I01_Observer_la_baisse_et_suspendre_une_pirogue.mbane.json",
+      "boats": 0,
+      "status": "Session native · revenus en campagne",
+      "runId": "cfb872b0-4263-470f-a178-c21985ed0457"
+    },
+    {
+      "id": "I02",
+      "name": "Suspendre un départ futur sans effacer les captures",
+      "question": "À quelle date et pour qui faut-il réduire l’effort ?",
+      "reference": "H-1000",
+      "file": "G_SIMULATION_INTERACTIVE/I02_Suspendre_un_depart_futur_sans_effacer_les_captures.mbane.json",
+      "boats": 0,
+      "status": "Session native vérifiée",
+      "runId": "1a50dd22-6045-463c-b599-28a3e08fb833"
+    },
+    {
+      "id": "I03",
+      "name": "Règle temporaire en mode campagne",
+      "question": "À quelle date fermer puis rouvrir une zone ?",
+      "reference": "H-1000",
+      "file": "G_SIMULATION_INTERACTIVE/I03_Regle_temporaire_en_mode_campagne.mbane.json",
+      "boats": 0,
+      "status": "Campagne de remplacement",
+      "runId": "f6d8e6a3-2bbe-4cc1-bf2c-c5a12a58b2b2"
+    }
+  ],
+  "rejeux": [
+    {
+      "id": "L01",
+      "status": "ok",
+      "runId": "d52c927d-7f6a-40f8-8168-ddaaf02b627b",
+      "original": "48d90310-0c0d-4066-8084-3c709a266bdd",
+      "physicalSteps": 324127,
+      "elapsedMs": 1249.3157999999999
+    },
+    {
+      "id": "L02",
+      "status": "ok",
+      "runId": "e9a78f56-54b3-47fa-9b24-7545cb3bebb0",
+      "original": "e09c8c8b-130a-4f08-8f82-6ffb6540ef3f",
+      "physicalSteps": 502816,
+      "elapsedMs": 1657.4207
+    },
+    {
+      "id": "L03",
+      "status": "ok",
+      "runId": "40555005-735d-4a8e-9406-b641db41490e",
+      "original": "b15e3a6a-b749-439c-b0e1-d8732244c629",
+      "physicalSteps": 34998,
+      "elapsedMs": 437.70719999999983
+    },
+    {
+      "id": "L04",
+      "status": "ok",
+      "runId": "bd7b302b-913d-45f3-bd44-c6e8401dfae5",
+      "original": "0a0ef652-76bc-4bef-b426-f369e745914b",
+      "physicalSteps": 62747,
+      "elapsedMs": 498.5884000000001
+    },
+    {
+      "id": "L05",
+      "status": "ok",
+      "runId": "043ed152-28e0-4db9-8f8c-6524650eb24d",
+      "original": "38c35622-0af9-49d1-aa79-3b15b53675fa",
+      "physicalSteps": 3289904,
+      "elapsedMs": 4961.745199999999
+    },
+    {
+      "id": "P01",
+      "status": "ok",
+      "runId": "a7e3b7be-931f-442d-b76c-a1755e28c6e5",
+      "original": "293b65c6-3821-4aff-bb18-d53b947eff81",
+      "nativeSha256": "1339b95bd779519b0f02c73fb32c2c0fc396007bd31afbbb7ca0c21f60e98dc0",
+      "physicalSteps": 325318,
+      "elapsedMs": 944.3081000000002
+    },
+    {
+      "id": "P02",
+      "status": "ok",
+      "runId": "62809473-7138-43e8-a6fe-50254f97def0",
+      "original": "daa79156-17c8-41cf-b5cb-a919e9dc3d6a",
+      "nativeSha256": "9b300de5fddeb89e877b43fa85556fc6def69395711822ef5e663ab580ad8a9c",
+      "physicalSteps": 360394,
+      "elapsedMs": 2230.4259999999995
+    },
+    {
+      "id": "P03",
+      "status": "ok",
+      "runId": "97a58c2a-67fc-4e8c-8c9d-2a41f2dcda48",
+      "original": "2aeea36c-f63d-4c85-a14c-49878e9426cb",
+      "nativeSha256": "fd610788e9dc9bd6e58a40cfe143be42eb05d7ea6d9c16c265cbd8e475a9cc94",
+      "physicalSteps": 373885,
+      "elapsedMs": 2583.2722999999987
+    },
+    {
+      "id": "P04",
+      "status": "ok",
+      "runId": "887aa047-2961-4161-93fd-82310ad9c6d0",
+      "original": "2aab8cee-02e1-4370-b445-321e482a5b56",
+      "nativeSha256": "a6819df0c1c6ec472143983c15bb084aa3a55da7baee50be1b075d157ef58996",
+      "physicalSteps": 69383,
+      "elapsedMs": 462.9344999999994
+    },
+    {
+      "id": "P05",
+      "status": "ok",
+      "runId": "ca1f53d4-aeea-4721-9719-0bbcfbd35691",
+      "original": "3a627b21-da52-4484-a2aa-c0464dde8a54",
+      "nativeSha256": "9cd83ee65b986616b35cd11da857a27849782162bc2e0ffae064322098987fab",
+      "physicalSteps": 69591,
+      "elapsedMs": 511.52429999999913
+    },
+    {
+      "id": "P06",
+      "status": "ok",
+      "runId": "64b5726a-e398-481c-8a1d-535bbc624491",
+      "original": "f01551fe-6590-4fa8-aff0-0f713fc368cd",
+      "nativeSha256": "688a335211f9cfdd63ec653123c4f148657196cc2765a0e6f6e252fe7eb25046",
+      "physicalSteps": 72982,
+      "elapsedMs": 600.3216000000011
+    },
+    {
+      "id": "D01",
+      "status": "ok",
+      "runId": "5df0f9c3-d6c5-44cd-8426-2323ca873fef",
+      "original": "2bd3011c-760f-4d50-a89e-270321dffaee",
+      "nativeSha256": "9b300de5fddeb89e877b43fa85556fc6def69395711822ef5e663ab580ad8a9c",
+      "physicalSteps": 360394,
+      "elapsedMs": 2247.4604999999992
+    },
+    {
+      "id": "D02",
+      "status": "ok",
+      "runId": "419e1412-99a8-41af-a59e-e974e0abb6f9",
+      "original": "9d9efb0b-6da8-4bee-ac1f-b911b246b0c5",
+      "nativeSha256": "69cfedd97d520a369722a8a0b247febc1d6ec56671208af0af0c2e4ecf655f5d",
+      "physicalSteps": 354440,
+      "elapsedMs": 1980.3021999999983
+    },
+    {
+      "id": "D03",
+      "status": "ok",
+      "runId": "7d8b6615-3aaf-4488-b200-3b4c5cf57f55",
+      "original": "26735dd1-f489-41e0-82bb-848cfb748dc0",
+      "nativeSha256": "49f03c996c58377cebd187372fd9ff4faa2c70d0ed3d9e85b9559f588ee18f53",
+      "physicalSteps": 367647,
+      "elapsedMs": 2690.8924000000006
+    },
+    {
+      "id": "R00",
+      "status": "ok",
+      "runId": "119946d7-8f8d-4012-8474-acece679c090",
+      "original": "f00ad4bb-5b94-402c-befa-8c3fc4a9b3c1",
+      "nativeSha256": "bebbd16b7f29d427ad8fad51a841db4c839b8cee779d814e729b2594f156b0d1",
+      "physicalSteps": 76427,
+      "elapsedMs": 790.1130999999987
+    },
+    {
+      "id": "R01",
+      "status": "ok",
+      "runId": "26a87594-da90-4ed6-a247-8fbdcad59c59",
+      "original": "4cf8d930-65e8-4fe0-9c06-ddccce62b598",
+      "nativeSha256": "97e2a2c6ca8a4b9ee5cba614e2835fcef4f3c198c0447cb21088817cc78a4f12",
+      "physicalSteps": 71722,
+      "elapsedMs": 598.2609999999986
+    },
+    {
+      "id": "R02",
+      "status": "ok",
+      "runId": "194cbc4f-6c6d-4d03-90da-2b5f2bd2e22c",
+      "original": "b92688b9-deb3-4c83-a65f-4c181bdd18bb",
+      "nativeSha256": "9aaa22161d719dd5a2adad35ce7573c3350f41b85be6105f7e4311278e88b018",
+      "physicalSteps": 73992,
+      "elapsedMs": 702.953300000001
+    },
+    {
+      "id": "R03",
+      "status": "ok",
+      "runId": "09fda032-1ebf-4dad-85ac-cb18a6fef9b2",
+      "original": "e657eba2-0f01-401d-84aa-3ae09e183e78",
+      "nativeSha256": "d3074adab8ee035957a67c498c73708c7e8a361e1d1392b56ddda8f3ddd020f0",
+      "physicalSteps": 75037,
+      "elapsedMs": 687.9586999999992
+    },
+    {
+      "id": "R04",
+      "status": "ok",
+      "runId": "a0d72160-62f0-4f4f-9d6c-974d98eb7c2b",
+      "original": "14dae0e3-6757-4159-b2b7-154d242a87e4",
+      "nativeSha256": "837f3f1f8cf38e19e7596e09125d46839c2ede46b6485c0d64bee27e2ae124a4",
+      "physicalSteps": 75934,
+      "elapsedMs": 699.7898999999998
+    },
+    {
+      "id": "R05",
+      "status": "ok",
+      "runId": "687e96e6-7d07-4a1a-a938-13f24487a162",
+      "original": "4e7aa536-e6ad-432e-862f-57867cbda5dd",
+      "nativeSha256": "226728fc9a4d99bc06e469a15647e84f65f44842db07f33c9eec6ccfb43620c7",
+      "physicalSteps": 76427,
+      "elapsedMs": 695.1278999999995
+    },
+    {
+      "id": "R06",
+      "status": "ok",
+      "runId": "38292fed-f433-4bf2-bd0e-b2c40f6293ba",
+      "original": "f6d8e6a3-2bbe-4cc1-bf2c-c5a12a58b2b2",
+      "nativeSha256": "2b29a5674460ffa872e4b04e71378f78a4b1d557eacc911aa33cbfc8886263e3",
+      "physicalSteps": 341758,
+      "elapsedMs": 1227.326799999999
+    },
+    {
+      "id": "R07",
+      "status": "ok",
+      "runId": "d9379801-8e88-4e2f-86ff-8a1c44f0b7e7",
+      "original": "5256a25b-8529-4eca-82af-c3b643127bcd",
+      "nativeSha256": "265b36923ff0deee34fc3b360adfd239ef0ba59245556650efb055b63f6991af",
+      "physicalSteps": 71406,
+      "elapsedMs": 824.1999000000001
+    },
+    {
+      "id": "R08",
+      "status": "ok",
+      "runId": "66657d5d-7569-429d-a5da-a25a7f6c803c",
+      "original": "a8038271-6b3f-479c-8879-0e850285fd46",
+      "nativeSha256": "1b37c9071cdef30ada2b10009a460469129b5cd2d3c2c8a4bb572cc486a381a8",
+      "physicalSteps": 74601,
+      "elapsedMs": 757.3335
+    },
+    {
+      "id": "T01",
+      "status": "ok",
+      "runId": "b92a0d46-8c02-4ca2-b923-fcd35290f8b9",
+      "original": "304027a4-e910-4b1e-a541-badf723a0916",
+      "nativeSha256": "c6ec3a3765f2b03fe8975ed1d2566371d6714522fa03508ae25382b88288e695",
+      "physicalSteps": 68642,
+      "elapsedMs": 481.90330000000176
+    },
+    {
+      "id": "T02",
+      "status": "ok",
+      "runId": "e67f21c5-256a-4b1c-bc39-7e50d29bc3aa",
+      "original": "bf8b5406-3d60-4922-9a4d-d640bd64291c",
+      "nativeSha256": "23b6660e5a2edd861cdb66edc7b7e18f7a86bdc208f1117cbbd1cbb9c5adadaf",
+      "physicalSteps": 71387,
+      "elapsedMs": 702.7819000000001
+    },
+    {
+      "id": "E01",
+      "status": "ok",
+      "runId": "b063ca06-c084-4d26-b93f-1088e9f39301",
+      "original": "293b65c6-3821-4aff-bb18-d53b947eff81",
+      "nativeSha256": "1339b95bd779519b0f02c73fb32c2c0fc396007bd31afbbb7ca0c21f60e98dc0",
+      "physicalSteps": 325318,
+      "elapsedMs": 915.4406999999992
+    },
+    {
+      "id": "E02",
+      "status": "ok",
+      "runId": "e70a3a20-c37a-4617-87dc-209a1779b571",
+      "original": "293b65c6-3821-4aff-bb18-d53b947eff81",
+      "nativeSha256": "1339b95bd779519b0f02c73fb32c2c0fc396007bd31afbbb7ca0c21f60e98dc0",
+      "physicalSteps": 325318,
+      "elapsedMs": 895.0311999999976
+    },
+    {
+      "id": "E03",
+      "status": "ok",
+      "runId": "19f3b26d-3113-4f19-9d0e-eb49aa9a1c04",
+      "original": "293b65c6-3821-4aff-bb18-d53b947eff81",
+      "nativeSha256": "1339b95bd779519b0f02c73fb32c2c0fc396007bd31afbbb7ca0c21f60e98dc0",
+      "physicalSteps": 325318,
+      "elapsedMs": 915.541699999998
+    },
+    {
+      "id": "I01",
+      "status": "ok",
+      "runId": "ad259053-96fe-45f8-95cd-cc125f936299",
+      "archive": "cfb872b0-4263-470f-a178-c21985ed0457",
+      "sequence": 53,
+      "elapsedMs": 1747.056199999999
+    },
+    {
+      "id": "I02",
+      "status": "ok",
+      "runId": "68305d03-dd62-4cdf-9f1a-a447f4877ce4",
+      "archive": "1a50dd22-6045-463c-b599-28a3e08fb833",
+      "sequence": 52,
+      "elapsedMs": 1613.150099999999
+    },
+    {
+      "id": "I03",
+      "status": "ok",
+      "runId": "8c05773e-2d6a-4798-8812-6e3874f66f4d",
+      "original": "f6d8e6a3-2bbe-4cc1-bf2c-c5a12a58b2b2",
+      "nativeSha256": "2b29a5674460ffa872e4b04e71378f78a4b1d557eacc911aa33cbfc8886263e3",
+      "physicalSteps": 341758,
+      "elapsedMs": 1238.8968000000023
+    }
+  ],
+  "inventaire": [
+    {
+      "chemin": "00_LISEZ_MOI.md",
+      "octets": 2038,
+      "sha256": "c737ef7fb1e0448a1c511419e1ecbdb4dfbb8a3c40cfa5370065b2b99f149839"
+    },
+    {
+      "chemin": "01_SCENARIOS/A_LE_LAC/L01_Croissance_naturelle_sans_peche.mbane.json",
+      "octets": 2479456,
+      "sha256": "ccfe626da7b9d08977064ba18fd995f6eb8622e16c482e16350f7e2fc7864b98"
+    },
+    {
+      "chemin": "01_SCENARIOS/A_LE_LAC/L02_Poissons_repartis_inegalement.mbane.json",
+      "octets": 2249167,
+      "sha256": "4a1cb723557d584fd361b1fc9f1d6b1542abab405b1b9060ca8b327f1750110f"
+    },
+    {
+      "chemin": "01_SCENARIOS/A_LE_LAC/L03_Poissons_concentres_sans_deplacement.mbane.json",
+      "octets": 383081,
+      "sha256": "1a8b16bb7af98c77286f7e39f17242bb188252651919e5124f0b2911b67230ee"
+    },
+    {
+      "chemin": "01_SCENARIOS/A_LE_LAC/L04_Poissons_concentres_avec_diffusion.mbane.json",
+      "octets": 890013,
+      "sha256": "c6d02fe8573e05b91b7402d97ff00bf094d075c69c11270ba8ad50d31d541b29"
+    },
+    {
+      "chemin": "01_SCENARIOS/A_LE_LAC/L05_Croissance_naturelle_sur_le_maillage_fin.mbane.json",
+      "octets": 7741106,
+      "sha256": "33e37cc0882ddc72d5ae5935c74ad55133eff0a603fa838eff75334adf3d57ae"
+    },
+    {
+      "chemin": "01_SCENARIOS/B_ACTIVITES_DE_PECHE/P01_Une_pirogue_une_seance.mbane.json",
+      "octets": 2842717,
+      "sha256": "9d60a39bd4674b61603b92b62e8aeb084b6dbb77f8d07184eb3fb29471df00e6"
+    },
+    {
+      "chemin": "01_SCENARIOS/B_ACTIVITES_DE_PECHE/P02_Dix_pirogues_dans_la_meme_zone.mbane.json",
+      "octets": 22499957,
+      "sha256": "d1cb0f8c9f68d1ef6c70022998d50c93b2eaf1193405022e67ae2fd35d480828"
+    },
+    {
+      "chemin": "01_SCENARIOS/B_ACTIVITES_DE_PECHE/P03_Dix_pirogues_en_deux_zones.mbane.json",
+      "octets": 28718458,
+      "sha256": "4e9c74de2e5142a5809acad50f025b9301792100d5023c82bb3be725b4bbafef"
+    },
+    {
+      "chemin": "01_SCENARIOS/B_ACTIVITES_DE_PECHE/P04_Attendre_aupres_du_filet.mbane.json",
+      "octets": 1095164,
+      "sha256": "7602c614ae7dcb2a7988758ad5b8f0c65dbf1e4eb20207628d403726b3dac6e0"
+    },
+    {
+      "chemin": "01_SCENARIOS/B_ACTIVITES_DE_PECHE/P05_Retourner_au_port_entre_les_releves.mbane.json",
+      "octets": 1218325,
+      "sha256": "058ae36cbf71aa75f0bee2b06e7942716226849059c5f8630c507e83c30d9d53"
+    },
+    {
+      "chemin": "01_SCENARIOS/B_ACTIVITES_DE_PECHE/P06_Vingt_pirogues_et_des_affectations_aleatoires.mbane.json",
+      "octets": 2569580,
+      "sha256": "cd46a3054805b324d0da05426d4629200c5ac9127da594547a408d96c4b16cf9"
+    },
+    {
+      "chemin": "01_SCENARIOS/C_DECISIONS_DES_PECHEURS/D01_Maintenir_les_dix_pirogues.mbane.json",
+      "octets": 22507574,
+      "sha256": "d5ec5126059f2f5947bba89dee0f0c60b1b6033977d29200bcabf70f7db68723"
+    },
+    {
+      "chemin": "01_SCENARIOS/C_DECISIONS_DES_PECHEURS/D02_Laisser_cinq_pirogues_au_port.mbane.json",
+      "octets": 18161650,
+      "sha256": "5b70c6f681575e4c3b28c9f92747e665e139459046cc73d37e10090f899b23b7"
+    },
+    {
+      "chemin": "01_SCENARIOS/C_DECISIONS_DES_PECHEURS/D03_Deplacer_cinq_pirogues_vers_le_secteur_B.mbane.json",
+      "octets": 25913547,
+      "sha256": "fddc345b3ebeb6ae13b8154f2e59b9b9b1c2210d7c591d3e49c92c3d338714a6"
+    },
+    {
+      "chemin": "01_SCENARIOS/D_RESERVES/R00_Peche_sans_restriction.mbane.json",
+      "octets": 5805048,
+      "sha256": "203370da69d5bcbe97570bfd37a527f601e8ba110f24a2d7db77f4dee638b4f7"
+    },
+    {
+      "chemin": "01_SCENARIOS/D_RESERVES/R01_Reserve_stricte_de_peche.mbane.json",
+      "octets": 3211747,
+      "sha256": "fba9eee3700f22a92f27b8e4c55cefdf7852319bbbfe69fef1d07c99550bdb0f"
+    },
+    {
+      "chemin": "01_SCENARIOS/D_RESERVES/R02_Reserve_avec_pression_residuelle_de_25.mbane.json",
+      "octets": 5815466,
+      "sha256": "07f245beeacbc98318cff4155cd663f43cddf965a497541d07fc517ed5054df2"
+    },
+    {
+      "chemin": "01_SCENARIOS/D_RESERVES/R03_Reserve_avec_pression_residuelle_de_50.mbane.json",
+      "octets": 5814553,
+      "sha256": "52636fa3fb4de1b298481a34f1e3e3bf0ee8df1d584e2f733898c00af2d0feef"
+    },
+    {
+      "chemin": "01_SCENARIOS/D_RESERVES/R04_Reserve_avec_pression_residuelle_de_75.mbane.json",
+      "octets": 5813982,
+      "sha256": "48148ed9e9acb4a632035c9ac82605742a657d9c74f7f3476d0c20446ace8056"
+    },
+    {
+      "chemin": "01_SCENARIOS/D_RESERVES/R05_Reserve_avec_pression_residuelle_de_100.mbane.json",
+      "octets": 5810473,
+      "sha256": "ae5d1071719e72119294f0b3cc2b06f530cf05a998fee2251a2b6614529824f4"
+    },
+    {
+      "chemin": "01_SCENARIOS/D_RESERVES/R06_Fermeture_temporaire_puis_reouverture.mbane.json",
+      "octets": 10494028,
+      "sha256": "7faa7617dafa85873d7250ae203598676c30a86a1316a4e6c116324cf5bf4191"
+    },
+    {
+      "chemin": "01_SCENARIOS/D_RESERVES/R07_Contourner_une_reserve_nautique.mbane.json",
+      "octets": 2025997,
+      "sha256": "5ee187c753b4e0a5123a0033ad300035faf4c17037e9bff0dd9ee3f34e2fd179"
+    },
+    {
+      "chemin": "01_SCENARIOS/D_RESERVES/R08_Trois_pirogues_restent_au_port.mbane.json",
+      "octets": 3380046,
+      "sha256": "f38ca7a15a5337fcd15bbca5763540b618d3c13e40bb1937ebd4b2c856a49cf4"
+    },
+    {
+      "chemin": "01_SCENARIOS/E_PORTS/T01_Creer_un_port_de_peche_experimental.mbane.json",
+      "octets": 827940,
+      "sha256": "e47ce7ad8c34355e0eff6999f0c23a5270e73a3163283ec2f28e3f2fc2eaa056"
+    },
+    {
+      "chemin": "01_SCENARIOS/E_PORTS/T02_Embarquer_et_debarquer_dans_deux_ports_differents.mbane.json",
+      "octets": 2101172,
+      "sha256": "1f0f907b52ce85ddcdda17ff9b08c8182cbbbc86e4b477f343c4272fcd597651"
+    },
+    {
+      "chemin": "01_SCENARIOS/F_REVENUS/E01_Revenus_et_couts_de_la_campagne.mbane.json",
+      "octets": 2842725,
+      "sha256": "574adfcb11709d4b570bfc8f4b022bc33553bf9baf7e4723787ab51c1e02ae2c"
+    },
+    {
+      "chemin": "01_SCENARIOS/F_REVENUS/E02_Prix_du_poisson_a_2_300_FCFA_par_kg.mbane.json",
+      "octets": 2842729,
+      "sha256": "7d787ccf7663f3a2425794accce1fc03296bb242a4c96d07a36f6b31f15cd5eb"
+    },
+    {
+      "chemin": "01_SCENARIOS/F_REVENUS/E03_Sortie_a_2_500_FCFA.mbane.json",
+      "octets": 2842713,
+      "sha256": "be4756ffeab57dcb123648faa339a647553b9ec3f7b947a06545f6b9677d1f66"
+    },
+    {
+      "chemin": "01_SCENARIOS/G_SIMULATION_INTERACTIVE/I01_Observer_la_baisse_et_suspendre_une_pirogue.mbane.json",
+      "octets": 7065234,
+      "sha256": "af1e2d0a471c232ceec94d2416b76b529760e9318ca69e83eb8f0dfb451ff86c"
+    },
+    {
+      "chemin": "01_SCENARIOS/G_SIMULATION_INTERACTIVE/I02_Suspendre_un_depart_futur_sans_effacer_les_captures.mbane.json",
+      "octets": 6281983,
+      "sha256": "ee8273ffac3f4409a13c3e055c0f315ec2bcec8d4d067a9987fabd27bfb9e771"
+    },
+    {
+      "chemin": "01_SCENARIOS/G_SIMULATION_INTERACTIVE/I03_Regle_temporaire_en_mode_campagne.mbane.json",
+      "octets": 10493988,
+      "sha256": "1fc780532733ccb63fee302555824e6633fa592abb9fdf8b7c4401a26cc625a5"
+    },
+    {
+      "chemin": "01_SCENARIOS/index.json",
+      "octets": 11552,
+      "sha256": "ad5e298d6666bb157e0ff9560b5a2b9b3ccb9f5d5f005bbc8d7885d003ac8e30"
+    },
+    {
+      "chemin": "02_CAPTURES/00_ACCUEIL/A01_Accueil_Sept_onglets.png",
+      "octets": 113349,
+      "sha256": "7c50b3dbad7cb08a4cf61b66923d8250b3af97ea640a6e84b793d9fc59aebc5f"
+    },
+    {
+      "chemin": "02_CAPTURES/00_ACCUEIL/Projection_1366x768.png",
+      "octets": 69696,
+      "sha256": "f569dee370c7e41a722cf1fcd8535c3e9143f6fe9fdf323ec8c04d72209e6aa2"
+    },
+    {
+      "chemin": "02_CAPTURES/00_ACCUEIL/Projection_1920x1080.png",
+      "octets": 86469,
+      "sha256": "25151d931864724d874bcdcc24bacd0d1880c9f348d6041d30dce5d78796c6c7"
+    },
+    {
+      "chemin": "02_CAPTURES/00_ACCUEIL/Projection_2560x1440.png",
+      "octets": 108984,
+      "sha256": "92a85700378a418a139b3d30c8ff4b4c8b00567f8705e89e44ca8bdb04da69a3"
+    },
+    {
+      "chemin": "02_CAPTURES/01_LE_LAC/L01_Configuration_initiale.png",
+      "octets": 133490,
+      "sha256": "d97528db7df3227510a8afe7e9dbdf604f772bb6e31fb69a8b329ec6e28a5da9"
+    },
+    {
+      "chemin": "02_CAPTURES/01_LE_LAC/L02_Choix_distribution.png",
+      "octets": 130375,
+      "sha256": "1ae6fc6629b415c880f292df959d61c37c6aa503823305d9f8cc470c9c4a8eb2"
+    },
+    {
+      "chemin": "02_CAPTURES/01_LE_LAC/L03_Selection_zone_initiale.png",
+      "octets": 135649,
+      "sha256": "c5be24dffa8eabdd0a567cd09fc6f6b17aaad5b648802e0021eeebd26f283d64"
+    },
+    {
+      "chemin": "02_CAPTURES/01_LE_LAC/L04_Lancement_simulation.png",
+      "octets": 129147,
+      "sha256": "c6a30593cf6a345af71ad7cf4895388ea4fbb11f24859d8fe83aed502829ffee"
+    },
+    {
+      "chemin": "02_CAPTURES/01_LE_LAC/L05_Simulation_chargee.png",
+      "octets": 128745,
+      "sha256": "4f72b8003bc68470c10769cbd0b82554721ed6fb969b2cb87d236a7f858a7e5f"
+    },
+    {
+      "chemin": "02_CAPTURES/01_LE_LAC/L06_Resultats_globaux.png",
+      "octets": 136236,
+      "sha256": "5ed531a9d2a139d3b61c404a14fa6e6cd7a8d4d04288c01f188c871fdfb18ed4"
+    },
+    {
+      "chemin": "02_CAPTURES/01_LE_LAC/L07_Details_cellule_et_courbe.png",
+      "octets": 141405,
+      "sha256": "48d3048801ba49227f2041d4404fca22ff0a6725f82f1ec158f0e388ae06132e"
+    },
+    {
+      "chemin": "02_CAPTURES/01_LE_LAC/L08_Retour_tout_le_lac.png",
+      "octets": 135842,
+      "sha256": "5e913740c3d6bb54b2d86f05f48378b040a096e29cee2fa98472cfd9434eb8a5"
+    },
+    {
+      "chemin": "02_CAPTURES/01_LE_LAC/L09_Lecteur_temporel.png",
+      "octets": 132513,
+      "sha256": "ea645b1c33f2944d7b5e21f7279a29a079b0e28dbcdd6d6d8e41d26f3bac41e1"
+    },
+    {
+      "chemin": "02_CAPTURES/02_ACTIVITES_DE_PECHE/P01_Configuration_flotte.png",
+      "octets": 90799,
+      "sha256": "4232c1e119bd7b33f46b8efc6bb574c4134e77af8da6693c8404502217665999"
+    },
+    {
+      "chemin": "02_CAPTURES/02_ACTIVITES_DE_PECHE/P02_Choix_ports_aleatoires.png",
+      "octets": 119640,
+      "sha256": "a6569617048a10d42c99e4ab3d9bf6dfcbfeacca14cc09c1d0aca595b8be7d1b"
+    },
+    {
+      "chemin": "02_CAPTURES/02_ACTIVITES_DE_PECHE/P03_Choix_zones_peche.png",
+      "octets": 119640,
+      "sha256": "a6569617048a10d42c99e4ab3d9bf6dfcbfeacca14cc09c1d0aca595b8be7d1b"
+    },
+    {
+      "chemin": "02_CAPTURES/02_ACTIVITES_DE_PECHE/P04_Generation_flotte_valide.png",
+      "octets": 93794,
+      "sha256": "fb532340fe4e12ae76eb25951c71012fc4c4b9defe757dd420f9715c0359f80d"
+    },
+    {
+      "chemin": "02_CAPTURES/02_ACTIVITES_DE_PECHE/P05_Tableau_pirogues.png",
+      "octets": 136882,
+      "sha256": "7e0d9126e5fb768c17b1e1b4760636dc8d6aedb7911582fac89115dccd738077"
+    },
+    {
+      "chemin": "02_CAPTURES/02_ACTIVITES_DE_PECHE/P06_Programme_individuel.png",
+      "octets": 145184,
+      "sha256": "c33c09c5c53c778c3996edd5f52975024158f305f6194cf67c6d375f6d6e224e"
+    },
+    {
+      "chemin": "02_CAPTURES/02_ACTIVITES_DE_PECHE/P07_Apercu_calendrier.png",
+      "octets": 122556,
+      "sha256": "b0520679cf330638de535298e138ff89f9daf293de03a220bac1077b79457316"
+    },
+    {
+      "chemin": "02_CAPTURES/02_ACTIVITES_DE_PECHE/P08_Lancement_campagne.png",
+      "octets": 92740,
+      "sha256": "1bdde18eda5dcd2ffce07094c909246c5eff861bf027eb8461b4d2e0907d534f"
+    },
+    {
+      "chemin": "02_CAPTURES/02_ACTIVITES_DE_PECHE/P09_Pirogues_en_navigation.png",
+      "octets": 89868,
+      "sha256": "c6637621044df60ab163c95a4f56c6f50d2d127b73ddb522e3b8264800ddc617"
+    },
+    {
+      "chemin": "02_CAPTURES/02_ACTIVITES_DE_PECHE/P10_Filets_actifs.png",
+      "octets": 89868,
+      "sha256": "c6637621044df60ab163c95a4f56c6f50d2d127b73ddb522e3b8264800ddc617"
+    },
+    {
+      "chemin": "02_CAPTURES/02_ACTIVITES_DE_PECHE/P11_Details_pirogue.png",
+      "octets": 147739,
+      "sha256": "97898dad1d61b4ffebc072589970e2e10153472672a7ec015446c26ca1930319"
+    },
+    {
+      "chemin": "02_CAPTURES/02_ACTIVITES_DE_PECHE/P12_Pirogues_empechees.png",
+      "octets": 94108,
+      "sha256": "9e2aee90f39e203d0652bd897d7de0e4c60cc701540d8a0441edeef479790d16"
+    },
+    {
+      "chemin": "02_CAPTURES/03_RESERVES/R01_Creation_reserve.png",
+      "octets": 191108,
+      "sha256": "6fec822755d677815559b7893f6cdfaf2e7fa3b2cf03db6e4e5e67344bad9e5c"
+    },
+    {
+      "chemin": "02_CAPTURES/03_RESERVES/R02_Selection_perimetre.png",
+      "octets": 191789,
+      "sha256": "87b11cc84c98de3e08038fb74cdc455e0539a66a111e1cd20a0186806507e82d"
+    },
+    {
+      "chemin": "02_CAPTURES/03_RESERVES/R03_Configuration_reserve_stricte.png",
+      "octets": 191789,
+      "sha256": "87b11cc84c98de3e08038fb74cdc455e0539a66a111e1cd20a0186806507e82d"
+    },
+    {
+      "chemin": "02_CAPTURES/03_RESERVES/R04_Configuration_fraude.png",
+      "octets": 185185,
+      "sha256": "79e08c9ce562276e024b98878929eddbb2158385f3ebd7bd6600f48190bc5373"
+    },
+    {
+      "chemin": "02_CAPTURES/03_RESERVES/R05_Reserve_temporaire.png",
+      "octets": 187094,
+      "sha256": "dff0c8a9f7b7f33dd45b693e4aa376b2998e63c199a485932137bf07c918d31f"
+    },
+    {
+      "chemin": "02_CAPTURES/03_RESERVES/R06_Interdiction_navigation.png",
+      "octets": 189865,
+      "sha256": "f863546f13ab134883a0a5bac6970944ac1f6886e83622d23ac3b9626cc889a3"
+    },
+    {
+      "chemin": "02_CAPTURES/03_RESERVES/R07_Itineraire_contournement.png",
+      "octets": 107720,
+      "sha256": "2d66c3369abefeeea5963b3ce6d593d70d82d2d0c13a018e109a2e73936153fd"
+    },
+    {
+      "chemin": "02_CAPTURES/03_RESERVES/R07_Itineraire_contournement_detail.png",
+      "octets": 80505,
+      "sha256": "bc5003ae941560077d0a7c72e6059740f1b24f2e723ad42c6e4442de221c1f07"
+    },
+    {
+      "chemin": "02_CAPTURES/03_RESERVES/R08_Resultats_reserve.png",
+      "octets": 187308,
+      "sha256": "fb4e0052ca200d7de55887eb08fcd94e47b670b64ba5cf49b253e93b4a948b43"
+    },
+    {
+      "chemin": "02_CAPTURES/04_PORTS/T01_Creation_port.png",
+      "octets": 158840,
+      "sha256": "90873b901aa4c53a1d4c48c32ab7459108d223609f578bb6ccb10aa0b468992a"
+    },
+    {
+      "chemin": "02_CAPTURES/04_PORTS/T02_Position_sur_rive.png",
+      "octets": 158182,
+      "sha256": "411200df7291e387bddc25f0a27526931290f027ffd55f3efb572e5d53c8696b"
+    },
+    {
+      "chemin": "02_CAPTURES/04_PORTS/T03_Choix_raccordement.png",
+      "octets": 161353,
+      "sha256": "1207c63c1071889bdebae09dd740fe08732852d2ac7f780a1a38434063f4d80a"
+    },
+    {
+      "chemin": "02_CAPTURES/04_PORTS/T04_Port_valide.png",
+      "octets": 149734,
+      "sha256": "79ff2e8d7fc9e468ec84d4563b86b145b5a7f87f4d9bc4750feaf1c79a8599b4"
+    },
+    {
+      "chemin": "02_CAPTURES/04_PORTS/T05_Port_disponible_dans_flotte.png",
+      "octets": 109387,
+      "sha256": "5290665132fb162e9ff33a73239fe699b4f1d7431ad114280ded25d7dc8da738"
+    },
+    {
+      "chemin": "02_CAPTURES/05_REVENUS/E01_Parametres_economiques.png",
+      "octets": 140007,
+      "sha256": "a97adea2993278a006febf67ba0dff21c91846d08c5e6eac5c7f131db34cf01e"
+    },
+    {
+      "chemin": "02_CAPTURES/05_REVENUS/E02_Revenus_flotte.png",
+      "octets": 140007,
+      "sha256": "a97adea2993278a006febf67ba0dff21c91846d08c5e6eac5c7f131db34cf01e"
+    },
+    {
+      "chemin": "02_CAPTURES/05_REVENUS/E03_Revenus_pirogue.png",
+      "octets": 140007,
+      "sha256": "a97adea2993278a006febf67ba0dff21c91846d08c5e6eac5c7f131db34cf01e"
+    },
+    {
+      "chemin": "02_CAPTURES/05_REVENUS/E04_Revenus_pecheur.png",
+      "octets": 139421,
+      "sha256": "727cc074c1f347304cf28f966612fc4393fed1fc07af05a09bad0319ff98b766"
+    },
+    {
+      "chemin": "02_CAPTURES/06_SIMULATION_INTERACTIVE/I01_Configuration_session.png",
+      "octets": 121482,
+      "sha256": "988dfba262d52b447a243cd5625878d398d7896862dffcd73de63aefa28342eb"
+    },
+    {
+      "chemin": "02_CAPTURES/06_SIMULATION_INTERACTIVE/I02_Demarrer_session.png",
+      "octets": 156473,
+      "sha256": "ea08574f3ee0f770dd443944ed69b1dae2fad38d08127907c67cd0a16a063676"
+    },
+    {
+      "chemin": "02_CAPTURES/06_SIMULATION_INTERACTIVE/I03_Mettre_en_pause.png",
+      "octets": 159586,
+      "sha256": "ea09dfce6f8bd8d5002eb305541012814ff1e42bfc41f389b77b164dac136db9"
+    },
+    {
+      "chemin": "02_CAPTURES/06_SIMULATION_INTERACTIVE/I04_Choisir_intervention.png",
+      "octets": 157732,
+      "sha256": "36d24d7b5625f782e9683f7513448b263adb7dd993b910b2c1623eb9eff667ba"
+    },
+    {
+      "chemin": "02_CAPTURES/06_SIMULATION_INTERACTIVE/I05_Appliquer_intervention.png",
+      "octets": 159222,
+      "sha256": "199dcb4ce2a028c017c02aa477f961ec3002512e79a68f2f2e2c3b1c780b3c09"
+    },
+    {
+      "chemin": "02_CAPTURES/06_SIMULATION_INTERACTIVE/I06_Reprendre_simulation.png",
+      "octets": 162028,
+      "sha256": "232805690bd92476960ad9bef7bf6ab57e61cd1e684b1f1c9d377f8999960ae8"
+    },
+    {
+      "chemin": "02_CAPTURES/06_SIMULATION_INTERACTIVE/I07_Resultats_apres_intervention.png",
+      "octets": 172394,
+      "sha256": "b3327c0ce81ec2f5a1d77a5bb988c3786320e56cdb4e111d51853f9519c3ae9e"
+    },
+    {
+      "chemin": "02_CAPTURES/07_SCENARIOS_ENREGISTRES/S01_Liste_scenarios.png",
+      "octets": 129952,
+      "sha256": "cae61667ccbae6d2bc4666eca0829bc922a3e1b6e9d9732ef81bc4f4e5870a6f"
+    },
+    {
+      "chemin": "02_CAPTURES/07_SCENARIOS_ENREGISTRES/S02_Ouvrir_scenario.png",
+      "octets": 128105,
+      "sha256": "bf1bdbfad7cb7058de27188b95438e005989c811f75be17daf6de11948109b06"
+    },
+    {
+      "chemin": "02_CAPTURES/07_SCENARIOS_ENREGISTRES/S03_Enregistrer_scenario.png",
+      "octets": 129618,
+      "sha256": "1a054a32c30ce725e42c80435f8f5feb55aa9adbf2031870ad75688c01aaf93d"
+    },
+    {
+      "chemin": "02_CAPTURES/07_SCENARIOS_ENREGISTRES/S04_Dupliquer_scenario.png",
+      "octets": 128975,
+      "sha256": "410e7f31c6c9d3b2cf314475344577a10272cd32cab887a86ca928a1e2703619"
+    },
+    {
+      "chemin": "02_CAPTURES/07_SCENARIOS_ENREGISTRES/S05_Exporter_scenario.png",
+      "octets": 132160,
+      "sha256": "d71ba02e404ce576ba3653124c101d207611b93bba50f364280c9b542b6e377d"
+    },
+    {
+      "chemin": "02_CAPTURES/07_SCENARIOS_ENREGISTRES/S06_Importer_scenario.png",
+      "octets": 128105,
+      "sha256": "bf1bdbfad7cb7058de27188b95438e005989c811f75be17daf6de11948109b06"
+    },
+    {
+      "chemin": "02_CAPTURES/07_SCENARIOS_ENREGISTRES/S07_Rejouer_scenario.png",
+      "octets": 128745,
+      "sha256": "4f72b8003bc68470c10769cbd0b82554721ed6fb969b2cb87d236a7f858a7e5f"
+    },
+    {
+      "chemin": "02_CAPTURES/08_COMPARAISONS/C01_Diffusion_L03_L04.png",
+      "octets": 84739,
+      "sha256": "d9ca5f3ab97ac48018994746efa46963c37f012bf845c5c9523ba38f1c0639f8"
+    },
+    {
+      "chemin": "02_CAPTURES/08_COMPARAISONS/C02_Concentration_P02_P03.png",
+      "octets": 112368,
+      "sha256": "86d609cde23ddda3c9db5c7a614debe5dddbe960593a9bfef91791ab6e940407"
+    },
+    {
+      "chemin": "02_CAPTURES/08_COMPARAISONS/C03_Decisions_secteur_A.png",
+      "octets": 100756,
+      "sha256": "542d64968efa4f1538759d6e7f34164aa5d5a69116b9c7e541a1aa6535b6be33"
+    },
+    {
+      "chemin": "02_CAPTURES/08_COMPARAISONS/C03_Decisions_secteur_B.png",
+      "octets": 100522,
+      "sha256": "01989a8e37eff410e860ea748b6e24515ded538f7eedf3bc84ca72eb026ce0b7"
+    },
+    {
+      "chemin": "02_CAPTURES/08_COMPARAISONS/C04_Decisions_captures.png",
+      "octets": 121202,
+      "sha256": "1f3e249d897c2674b142986dc1205190be14922684a5d2e0e96d6d846394ff34"
+    },
+    {
+      "chemin": "02_CAPTURES/08_COMPARAISONS/C05_Reserves_pression_et_captures.png",
+      "octets": 82465,
+      "sha256": "bac49a34a4874f8fc738190ac253213a907b841a995f199016f2ed927f588c48"
+    },
+    {
+      "chemin": "02_CAPTURES/08_COMPARAISONS/C06_Comparaison_itineraires_R07.png",
+      "octets": 97004,
+      "sha256": "8c78a77cff7aca80d2c76a00b0723fd1cc6bb55892a1b7bc569d84ce66c16413"
+    },
+    {
+      "chemin": "02_CAPTURES/08_COMPARAISONS/C07_Revenus_et_marges.png",
+      "octets": 55064,
+      "sha256": "42924a96da9bca5e78243ebcd62502672d1ab9c210c969ffbbb0a926c27212ef"
+    },
+    {
+      "chemin": "02_CAPTURES/08_COMPARAISONS/C08_Decisions_et_temoin_sans_peche.png",
+      "octets": 108886,
+      "sha256": "e4fbe3ced28d3e6bb7a57181c3e8b4dc9c4d0bce7f53faeb6484cc6f85b3a13e"
+    },
+    {
+      "chemin": "03_RESULTATS/COMPARAISON_CONCENTRATION.csv",
+      "octets": 965,
+      "sha256": "8a48d83aefe3183c679916df6af1aa57fa1b9280e101bc2fcd05c6eccb31bbae"
+    },
+    {
+      "chemin": "03_RESULTATS/COMPARAISON_DECISIONS.csv",
+      "octets": 1415,
+      "sha256": "b2434e882cd781b78e91500304b2f5d6fcdfc1523cfcd7f2403246ca1e7aae5c"
+    },
+    {
+      "chemin": "03_RESULTATS/COMPARAISON_RESERVES.csv",
+      "octets": 2035,
+      "sha256": "46d75731f8e2cb9575c6eb5782f4cbc95e8aa1c889a6c41bfb5dc4c438677e7a"
+    },
+    {
+      "chemin": "03_RESULTATS/COMPARAISON_REVENUS.csv",
+      "octets": 669,
+      "sha256": "0e09a299eb94cc5ccceb91230abdd84099f98d5b57a59468b9fa00809ca1d625"
+    },
+    {
+      "chemin": "03_RESULTATS/DECISIONS_PIROGUES.csv",
+      "octets": 2463,
+      "sha256": "2109e1a82d623f260a3ecbd4c2c5870107462ea733215f73cd8424233170ef3f"
+    },
+    {
+      "chemin": "03_RESULTATS/REPOSITIONNEMENTS_PORTS.csv",
+      "octets": 224,
+      "sha256": "4cee15d0f564d3d1a0173a115d985214dffa74be0bf676190d427a43c0f0e7d2"
+    },
+    {
+      "chemin": "03_RESULTATS/SYNTHESE_SCENARIOS.csv",
+      "octets": 13886,
+      "sha256": "b4a6f5227588e3e63b5e4553e1188748e408cda5f48042acc70e229112ebf766"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_GEOGRAPHIQUES/geographie.json",
+      "octets": 2373,
+      "sha256": "2ebde6eb2e161d19ce0d588e20caeb71ffd388231dd0ba640cb7d9522a6bc10d"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_GEOGRAPHIQUES/H-500/generation.json",
+      "octets": 83,
+      "sha256": "5c766db897636d7254d57576d194724044faefca13e126391b2439e9ca4fbc97"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_GEOGRAPHIQUES/H-500/graph.json",
+      "octets": 847848,
+      "sha256": "cee3665f09ecad0810f2493bf1120acd75bda36f5e0372aac23fe3ddfd766b8e"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_GEOGRAPHIQUES/H-500/manifest.json",
+      "octets": 2447,
+      "sha256": "90bf78493b3ceac2511782265d0af50e5b53dc978f9d07adb03378a49f1d07fc"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_GEOGRAPHIQUES/H-500/map.geojson",
+      "octets": 520449,
+      "sha256": "cfb370a7d5399cda6bab6be6f940566052e3f74a8c1d0267791f213ee8c51db4"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_GEOGRAPHIQUES/H-500/metric.json",
+      "octets": 490764,
+      "sha256": "0cc27fe6616291b7126b5a3592e4a8f2fada0af4745f746767b66c2e69b6763c"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_GEOGRAPHIQUES/secteur-A.geojson",
+      "octets": 3226,
+      "sha256": "e48ebd0326a8be92d4a02135237f5b2269022b9c1099ee8ca6318e5e1d899dbc"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_GEOGRAPHIQUES/secteur-B.geojson",
+      "octets": 2799,
+      "sha256": "351b5658e4efb041523741a9d124f28120bd21a2d2adbe59b027bd528f483890"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_GEOGRAPHIQUES/secteur-initialisation.geojson",
+      "octets": 48797,
+      "sha256": "ad73719d39a78e0716ca9fde0821b5005b2d285cdb70fb9f7d92b0c97737eb48"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/D-histoire-commune.json",
+      "octets": 506628,
+      "sha256": "1f021696ad5df5d25b2e437396c57ed960f210fcd0caebd5004520322aad9148"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/D01-entree.json",
+      "octets": 39995,
+      "sha256": "87471473a252adade303e1ccf88fe21cf896985489c8ce374f46aaac8ff9a1d9"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/D02-entree.json",
+      "octets": 32798,
+      "sha256": "c95e58cd0bfe103015e2887dbba4b1ac2e5da8b9bb7da3f40b5c83c48973b1f4"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/D03-entree.json",
+      "octets": 40010,
+      "sha256": "715e4f7573d45582daae475c91c0bfb809f0837748cadacccf99e8f568ff6e3d"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/diffusion-probes.log",
+      "octets": 898,
+      "sha256": "5ab648999dba5665916527e3d74f0ee4fc181062dfa9485daeeab37ca44c3e03"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/I01-configuration-initiale.mbane.json",
+      "octets": 17931,
+      "sha256": "6669ed684f531f829f4e8d14b378534958eeade58303cd5b5fb72d15bbb3c3df"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/I01-entree.json",
+      "octets": 17791,
+      "sha256": "3fcd3f4ae3906c31a60d0467d4e9e88deebcd2c0d6c28c468a217252e54c9e02"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/I01-interventions.json",
+      "octets": 30020,
+      "sha256": "f70ba995be1d5b91cf4cdfa2036fc3e8a9600108c3ddecda1cb1f01adb8b9939"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/I02-configuration-initiale.mbane.json",
+      "octets": 13296,
+      "sha256": "a0162733516b95e9a425ae5a907ef0acd88e0099f3246ac2e9776d2872044f9c"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/I02-entree.json",
+      "octets": 13159,
+      "sha256": "22fd1e645cdf037227b992da8b5e0b04274ea9a49785002857ae33a7b3dd4bad"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/I02-interventions.json",
+      "octets": 28106,
+      "sha256": "ef543bee2162475cc543daafd1a346fb0bcfda16e1951022484d21812df8082d"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/I03-refus-interactif.json",
+      "octets": 17791,
+      "sha256": "57dcdaabf1089d356086d43025b5ba820bd0d120f5fd4c915dafbf3cc760fe0a"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/L01-entree.json",
+      "octets": 501,
+      "sha256": "cdc8f0cd84bad45070a49e5c64113363d8accbe16919f3d22c08f847ab372e9f"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/L02-entree.json",
+      "octets": 510,
+      "sha256": "aa834287fc53facc3d90ed7a641472fb15b227a41140613c2dfa504b977d404c"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/L02-reproduction-entree.json",
+      "octets": 510,
+      "sha256": "aa834287fc53facc3d90ed7a641472fb15b227a41140613c2dfa504b977d404c"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/L03-entree.json",
+      "octets": 1892,
+      "sha256": "769071b132d51138648b11699c129457e6e71f4d862c80d01642f098f76ccc82"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/L04-entree.json",
+      "octets": 1896,
+      "sha256": "e144e02661635d70566d25bb848cef284dc75c574fecd6d8838bb4c493d585b4"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/L04-reference-entree.json",
+      "octets": 1895,
+      "sha256": "f6f6bc3383ec468eada4cbf6f6f481de0117ae5374125377129fd75b6f01bc80"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/L05-entree.json",
+      "octets": 500,
+      "sha256": "c8912cbbd8ea52cbf5f8cd09a64cdd703568970a38dbfb804aa32a08e4ba97ab"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/livraison-finale.log",
+      "octets": 8574,
+      "sha256": "9945c1887af0e548e02c1bde705b63d7f4b50ce2baa267f0725f02bcf18a3ea3"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/non-regression-02f.json",
+      "octets": 589636,
+      "sha256": "9ca2a1262a80da8247ddda15bd171ed3e8e07f19e59817114e71bb99be269aa1"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/non-regression-02f.log",
+      "octets": 119,
+      "sha256": "85dad74790aa4f6963e2ae62e264dd897db96cd9317ca64f393784a7dea179d3"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/P01-entree.json",
+      "octets": 11479,
+      "sha256": "233aefdaaaa8a21a8b117996dedf19442a0e052b8359427773ca17bf2d2fa37c"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/P02-entree.json",
+      "octets": 37460,
+      "sha256": "5336086689cd1e8ede3fe176bc328d6dae3069f82045e454f9ea3ddb0efea57d"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/P03-entree.json",
+      "octets": 38655,
+      "sha256": "c0ae8ccd3ef87087fb463eb0ea730bece4fa6792d05a6cc773c6046b7d8d5a99"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/P04-entree.json",
+      "octets": 11640,
+      "sha256": "2fe6a724d108a15910af784536ce47c38fa614adb0e1ec60822a1d9f4d9a1d24"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/P05-entree.json",
+      "octets": 11653,
+      "sha256": "8731e4a40f5c37a580ecbcf53a8fda954a1cc7c16de0872e60066f618b34d0af"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/P06-entree.json",
+      "octets": 20054,
+      "sha256": "ccb34ebddab0825ce5090dec07d28884e1bcb7c56b4e36ba0ff67fe1dcaf9761"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/PAS-1-entree.json",
+      "octets": 501,
+      "sha256": "cdc8f0cd84bad45070a49e5c64113363d8accbe16919f3d22c08f847ab372e9f"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/PAS-15-entree.json",
+      "octets": 502,
+      "sha256": "31a1f37dc9dbd64edc82f4f206dd60cf0341772d560b77d5ae20e92efea6f578"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/PAS-3-entree.json",
+      "octets": 501,
+      "sha256": "ea5dc86285e465899cc2779e687435c4ad279b59ffc69994e61aa5a9dbf43faa"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/PAS-30-entree.json",
+      "octets": 502,
+      "sha256": "3188e15abe30b3a1c208f8dd4226fab1d5ce785397bc3c505781c0598908358b"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/PAS-7-entree.json",
+      "octets": 501,
+      "sha256": "3d5e694d1e644b7708ac80230e0c2995900f09114317b8e880d0ba3eb2d5bbe9"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/portabilite-interactive.json",
+      "octets": 404,
+      "sha256": "000bb5d2e2e6d8048574596217b9fc3c7f71b5f413b139b5f4063da985a7073e"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/qualification.json",
+      "octets": 151803,
+      "sha256": "c00e33feda3ad68719f790ea5b5f7f1ee9f01fb70521a0d090973cfe1b5631e0"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R00-entree.json",
+      "octets": 22402,
+      "sha256": "8a28b93f362e15b60bd364a0ff875588a888cd21bfa00fa657d5eb686bb84f94"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R01-alternatives-entree.json",
+      "octets": 20611,
+      "sha256": "c8dd736e93ed5e5f525f73882db832b03e28deb091bafd4e5baeb7d320c600a2"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R01-alternatives_Alternatives_avec_une_reserve_stricte.mbane.json",
+      "octets": 2760287,
+      "sha256": "52a37220401efca88d02705c4648b5fbb41d6181e0abdefd5baca0aace18783d"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R01-entree.json",
+      "octets": 22404,
+      "sha256": "d834be43eb34c5061d4e43fd6bac766cd9c590c8403230ed80637c34182b0ff2"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R02-entree.json",
+      "octets": 22450,
+      "sha256": "856904ca626a18ebc34b168500d30e3f1c6e2745145b49edfd852342cdb28cbd"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R03-entree.json",
+      "octets": 22449,
+      "sha256": "055a988c6ebcdf11ee5ca950c347eff65ef9bf3e08f67c0b97e584348401e998"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R04-entree.json",
+      "octets": 22450,
+      "sha256": "e8846f17d78be34f54c78b4914352d1fda9b754fd81b0c221db9e941055bd100"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R05-entree.json",
+      "octets": 22448,
+      "sha256": "58d4f8ae4935788c9acabbb322761e649f35af5596bec074b6bada47da7ee05b"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R06-entree.json",
+      "octets": 17545,
+      "sha256": "0dcc3fd3ade8410a7c0dbeddfc2e92ebe97a3f5a7144c4d8c8093aaae74bd430"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R06-filet-immerge-entree.json",
+      "octets": 12346,
+      "sha256": "a4f79b9b4423bea32daeed9edf04ea882c2a2ca918b68218fe2bd39e2c637798"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R06-filet-immerge_Fermeture_pendant_une_immersion.mbane.json",
+      "octets": 763012,
+      "sha256": "ce018afd37660b99af3424029edb2137183871a6936f470374187762a894d3d7"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R07-entree.json",
+      "octets": 13706,
+      "sha256": "5ecc32de261d4100afb801705cf07d02144506b928eaeff51eb856e2389ac32e"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R07-sans-fermeture-entree.json",
+      "octets": 13069,
+      "sha256": "d9a47686c2ab10e73cbd1276f93736a318d9c52ab8b13f9b60b344efc7260ef1"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R07-sans-fermeture_Contourner_une_reserve_nautique.mbane.json",
+      "octets": 1897890,
+      "sha256": "e0947a18aa3faedaf965b691c58b20e55fb91a3fbda7fbbadad5feedc5826b64"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R08-entree.json",
+      "octets": 20906,
+      "sha256": "f7829065a177946015844a6622e64f41c1d025720429d7d2c2888c9eae723f5e"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R08-immobilisation-totale-entree.json",
+      "octets": 22373,
+      "sha256": "dea44067a3b655b34fb62f6aa3f28b87b335a795d69ee532766540eaa2b685b7"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/R08-immobilisation-totale_Toutes_les_pirogues_restent_au_port.mbane.json",
+      "octets": 651034,
+      "sha256": "112935fa88c3a9b1dd2d68e017ad9aec740dbd46960f4d434fb18b830e521f0e"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/rejeux.json",
+      "octets": 8860,
+      "sha256": "9efe2730304088a47d39e44f183d69db62419f137e2d783275716043a5f92a8b"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/runner.log",
+      "octets": 1031,
+      "sha256": "22e872c7dd48fd79bef42bb6a868cf1492c792782a329b5112152ee465f3738e"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/T01-entree.json",
+      "octets": 12007,
+      "sha256": "abb7b7eb8538011b2c6362ef8cb81de193442ee00a8d8eed3c2a4dcaffefbb38"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/T02-entree.json",
+      "octets": 12461,
+      "sha256": "d8a0af4d75fcb44df3d3156d9a6ed6a736b08edf2236dd1e0bc7e5adb23466dd"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/tests-api-qualifies.log",
+      "octets": 2030,
+      "sha256": "46cdb358104cf27d185b7b59ccb26422299f09b74472eab05966083ec10bee24"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/QUALIFICATION_FINALE_ATELIER_MBANE.md",
+      "octets": 10446,
+      "sha256": "c8c74ffbcfc0d1c5018b33fca360378e142c51fd759c4c30e36d3e4f2f05e387"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/TESTS_NAVIGATEUR/playwright-confirme.json",
+      "octets": 22628,
+      "sha256": "54b2c6ac6d7fc4c0c110ad5a342c80891d96efc3d5776bef4bdd15e5604b038c"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/TESTS_NAVIGATEUR/playwright-finale.json",
+      "octets": 39467,
+      "sha256": "046262a1a562fd8466f893b44bad09254cfb89e35a15316f538ddf712f5391d0"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/TESTS_NAVIGATEUR/playwright-livraison.json",
+      "octets": 10364,
+      "sha256": "25cd06d7575c5d74f7e30e36d27c5a1a07d32f888010280bbe330664d1a253bd"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/TESTS_NAVIGATEUR/playwright-ports-revenus.json",
+      "octets": 4584,
+      "sha256": "229b52f2ce39f0f74aad6afed9db71f6f2e3ff74758828306ca997c1b15683fe"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/TESTS_NAVIGATEUR/playwright-reprise.json",
+      "octets": 15133,
+      "sha256": "47ebabad8f307cf2c7a274a8772ee5e37c1f9d3997b4e179ecd5fed9419b4769"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/TESTS_NAVIGATEUR/playwright-version-livree.json",
+      "octets": 28246,
+      "sha256": "07d41c2a7c8be7ba0799f2318b3804df7942876f2bb5d2c1e81621d97e38379d"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/TESTS_NAVIGATEUR/playwright-z-final.json",
+      "octets": 28204,
+      "sha256": "25330fae4569068d9f7fed1e9a21ad759fc15fbaf4de8f9ef3d7a640323de58b"
+    },
+    {
+      "chemin": "04_PREUVES_QUALIFICATION/TESTS_NAVIGATEUR/S03-Croissance-native.mbane.json",
+      "octets": 2479489,
+      "sha256": "49cf691af4845fe046d1af33d1b4c8bf53dd4a3e82b4dd66c2057a456fea1352"
+    },
+    {
+      "chemin": "05_SOURCE_DU_GUIDE/FICHES_SCENARIOS.md",
+      "octets": 17231,
+      "sha256": "6bcbbca81f31807b37625514b41cc5150141c440d88d18c86938ce40cfebadfa"
+    },
+    {
+      "chemin": "05_SOURCE_DU_GUIDE/GUIDE_SOURCE.md",
+      "octets": 5729,
+      "sha256": "5ffaa488540b45aca71274fdc14e6185f70bc3b9b6e2ab99730765634a48ed45"
+    },
+    {
+      "chemin": "05_SOURCE_DU_GUIDE/INVENTAIRE_CAPTURES.csv",
+      "octets": 14198,
+      "sha256": "4c08a9cbfdc70c3b7cb786a55a5c5fc0c7f0027d09995b1dbeb3b813c089b8df"
+    },
+    {
+      "chemin": "05_SOURCE_DU_GUIDE/LIMITES.md",
+      "octets": 3643,
+      "sha256": "a2d75abf78cc9e202a4bb30e495d2fffe6861edb327de0195f9b4a111c18ecc5"
+    },
+    {
+      "chemin": "05_SOURCE_DU_GUIDE/PARCOURS_ATELIER.md",
+      "octets": 1936,
+      "sha256": "0f3ec5c9693b221e34b248faf59f7daf87d50a65756afbe78fc8775bc2b9b20b"
+    }
+  ]
+}

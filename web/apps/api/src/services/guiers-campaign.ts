@@ -2,9 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   adaptiveCampaignAlgorithm, campaignIdentifier, campaignQuotas, campaignRandom, campaignRandomAlgorithm, canonicalCampaignJson, spatialCampaignAlgorithm,
   parseCampaignPortAssignments, parseCampaignZoneAssignment, validateCampaignPortChoices,
-  applyCampaignSuggestion, campaignHaulError,
+  applyCampaignSuggestion, campaignDepartureHours, campaignHaulError, validWeeklyHours,
   type CampaignAssignment, type CampaignBoat, type CampaignConfiguration, type CampaignCycle, type CampaignDocument,
-  type CampaignConflict, type CampaignSuggestion, type CampaignValidation, type CampaignBoatResolution, type CampaignResolution, type CampaignAdaptation,
+  type CampaignConflict, type CampaignSuggestion, type CampaignValidation, type CampaignRecurrence, type CampaignResolution, type CampaignAdaptation,
   type CampaignPortAssignments, type CampaignPreview, type CampaignStrategy, type CampaignTarget, type CampaignZone, type CampaignZoneAssignment,
 } from '../../../../packages/contracts/guiers-campaign.js';
 import { inCampaignZone } from '../../../../packages/contracts/guiers-campaign-placements.js';
@@ -31,6 +31,10 @@ const edges = new Set(campaignNavigationGraph.edges.map(edge => edge.id));
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const invalid = (message: string): never => { throw new ApiError('INVALID_MODEL', message, 400); };
+const recurringSession = (cycles: CampaignCycle[]) => {
+  const last = cycles.at(-1)!;
+  return last.sessionId ? cycles.findIndex(cycle => cycle.sessionId === last.sessionId) : cycles.length - 1;
+};
 export class CampaignPlanError extends ApiError {
   constructor(code: string, message: string, readonly validation: CampaignValidation, status = 422,
     readonly restriction?: ReservePlanError['restriction']) { super(code, message, status); }
@@ -199,7 +203,7 @@ export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = fal
   const equipmentIds: string[] = [];
   const boats = array(row.boats, guiersBudget.campaignBoats, 'Pirogues').map((value): CampaignBoat => {
     const row = object(value, ['id', 'ownerId', 'startSite', 'returnSite', 'speedKmh', 'equipment', 'cycles',
-      'name', 'locked', 'active', 'zoneId', 'generation']);
+      'name', 'locked', 'active', 'zoneId', 'generation', 'recurrence']);
     const id = identifier(row.id, 'Pirogue');
     if ((row.active !== undefined && typeof row.active !== 'boolean') ||
         (row.locked !== undefined && typeof row.locked !== 'boolean')) return invalid(`${id} · état de pirogue invalide.`);
@@ -275,7 +279,29 @@ export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = fal
       if (cycles[index + 1]?.sessionId === cycle.sessionId && cycle.landingSite)
         invalid(`${id} · le port de débarquement se règle au dernier cycle de la séance.`);
     }
+    let recurrence: CampaignRecurrence | undefined;
+    if (row.recurrence !== undefined) {
+      const rule = object(row.recurrence, ['frequency', 'intervalHours', 'weeklyHours', 'restHours', 'missed', 'destinations']);
+      const { frequency, missed, destinations } = rule;
+      if (!row.recurrence || !cycles.length || !('startHour' in cycles[recurringSession(cycles)]!.departure) ||
+          (missed !== 'cancel' && missed !== 'postpone') || (destinations !== 'stable' && destinations !== 'vary') ||
+          Object.keys(rule).length !== 4) invalid(`${id} · calendrier récurrent invalide ou sans séance datée à répéter.`);
+      const options = { missed, destinations } as Pick<CampaignRecurrence, 'missed' | 'destinations'>;
+      if (frequency === 'regular') recurrence = { frequency, ...options,
+        intervalHours: number(rule.intervalHours, 1e-8, guiersBudget.endDay * 24, 'Intervalle (h)') };
+      else if (frequency === 'rest') recurrence = { frequency, ...options,
+        restHours: number(rule.restHours, 0, guiersBudget.endDay * 24, 'Repos (h)') };
+      else if (frequency === 'weekly') {
+        const weeklyHours = array(rule.weeklyHours, guiersBudget.campaignCycles, 'Créneaux hebdomadaires') as number[];
+        if (!validWeeklyHours(weeklyHours)) invalid(`${id} · créneaux hebdomadaires invalides.`);
+        recurrence = { frequency, ...options, weeklyHours };
+      } else invalid(`${id} · fréquence récurrente invalide.`);
+      const first = recurringSession(cycles);
+      if (cycles.slice(first + 1).some(cycle => 'startHour' in cycle.departure))
+        invalid(`${id} · les cycles suivant le départ récurrent doivent être exprimés en temps de repos.`);
+    }
     return { id, ownerId: known(row.ownerId, owners, 'Pêcheur propriétaire'), equipment, cycles,
+      ...(recurrence && { recurrence }),
       startSite: port(row.startSite, 'boarding', id), returnSite: port(row.returnSite, 'landing', id),
       ...(row.name !== undefined ? { name: label(row.name, 'Nom de pirogue') } : {}),
       ...(row.active !== undefined ? { active: row.active } : {}),
@@ -303,6 +329,7 @@ export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = fal
         .map(id => known(id, new Set(boats.map(boat => boat.id)), 'Pirogue personnalisée')), 'Pirogues personnalisées').sort(compare) }) };
   }
   const reserves = parseReserves(row.reserves);
+  if (!adaptive && boats.some(boat => boat.recurrence)) invalid('Le calendrier récurrent requiert la génération adaptative.');
   return { schemaVersion: 1, id: identifier(row.id, 'Campagne'), name: label(row.name, 'Nom'),
     provenance: label(row.provenance, 'Provenance'), epoch, endDay, graphId, ecologicalGeometrySha256, domainSha256,
     blockedEdges: unique(array(row.blockedEdges, edges.size, 'Passages bloqués')
@@ -369,6 +396,20 @@ function buildProgram(configuration: CampaignConfiguration, complete = false, in
   const { endDay, graphId, blockedEdges, strategy, reserves, adaptive } = configuration;
   const boats = configuration.boats.map(boat => boat.active === false ? { ...boat, cycles: [] } : boat);
   const cycles = boats.flatMap(boat => boat.cycles);
+  const departures = new Map(boats.map(boat => {
+    const rule = boat.recurrence;
+    if (!rule || !boat.cycles.length || rule.frequency === 'rest') return [boat.id, undefined] as const;
+    const departure = boat.cycles[recurringSession(boat.cycles)]!.departure as { startHour: number };
+    return [boat.id, campaignDepartureHours(rule, departure.startHour, configuration.epoch, endDay * 24)] as const;
+  }));
+  const nominalCycles = (boat: CampaignBoat) => {
+    const calendar = departures.get(boat.id);
+    if (!calendar) return boat.cycles.length;
+    const prefix = recurringSession(boat.cycles);
+    return prefix + (boat.cycles.length - prefix) * calendar.count;
+  };
+  checkGuiersBudget('cycles du calendrier', boats.reduce((sum, boat) => sum + nominalCycles(boat), 0),
+    guiersBudget.campaignCycles, 'GUIERS_PREPARED_CYCLES');
   const tripsCount = cycles.reduce((sum, cycle) => sum + 2 + cycle.haulHours.length, 0);
   checkGuiersBudget('pirogues', boats.length, guiersBudget.boats, 'GUIERS_BOATS');
   if (!adaptive) {
@@ -398,8 +439,18 @@ function buildProgram(configuration: CampaignConfiguration, complete = false, in
         { mode: 'weighted' as const, unit: strategy.unit, weights: strategy.weights };
       zoneQuotas = quotasFor(distribution, boats.filter(boat => boat.cycles.length).length, 'boat');
     }
-    quotas = quotasFor(strategy, boats.reduce((total, boat) => total + (boat.zoneId ? 0 :
-      boat.cycles.filter(cycle => !cycle.geometryId && !cycle.zoneId).length), 0), 'cycle');
+    quotas = quotasFor(strategy, boats.reduce((total, boat) => {
+      if (boat.zoneId) return total;
+      const automatic = (cycle: CampaignCycle) => !cycle.geometryId && !cycle.zoneId;
+      const calendar = departures.get(boat.id);
+      if (!calendar) return total + boat.cycles.filter(automatic).length;
+      const prefix = recurringSession(boat.cycles);
+      return total + boat.cycles.slice(0, prefix).filter(automatic).length +
+        calendar.count * boat.cycles.slice(prefix).filter(automatic).length;
+    }, 0), 'cycle');
+    if (quotas && boats.some(boat => boat.cycles.length && boat.recurrence?.frequency === 'rest' && !boat.zoneId &&
+        boat.cycles.slice(recurringSession(boat.cycles)).some(cycle => !cycle.geometryId && !cycle.zoneId)))
+      invalid('Après retour et repos, choisissez des quotas par zone ou une destination sans quota de cycles.');
   } catch (error) {
     if (error instanceof ApiError) throw error;
     return invalid((error as Error).message);
@@ -410,6 +461,7 @@ function buildProgram(configuration: CampaignConfiguration, complete = false, in
   let legacyNetOffset = 0;
   const search = { combinations: 0, placements: 0, rejectedPlacements: 0, limited: false };
   const netOffsets = new Map<string, number>();
+  const boatIndices = new Map(boats.map((boat, index) => [boat.id, index + 1]));
   let nominalNetOffset = 0;
   for (const boat of boats) {
     netOffsets.set(boat.id, nominalNetOffset);
@@ -433,12 +485,20 @@ function buildProgram(configuration: CampaignConfiguration, complete = false, in
     let site = program.initialSite;
     let lastPort = site;
     let availableDay = 0;
-    function planCycle(cycle: CampaignCycle, cycleIndex: number, cycleComplete: boolean) {
+    const recurrence = boat.cycles.length ? boat.recurrence : undefined;
+    const prefix = recurrence ? recurringSession(boat.cycles) : boat.cycles.length;
+    const scheduled = boat.cycles.slice(0, prefix);
+    const calendar = recurrence && departures.get(boat.id);
+    const stable = new Map<number, string>();
+    let sessionAlternative = false;
+    let intrinsicHorizonCycles = 0;
+    function planCycle(cycle: CampaignCycle, cycleIndex: number, cycleComplete: boolean, repeatIndex?: number) {
       const context = `${boat.id} · ${cycle.id}`;
-      const finalLanding = !cycle.sessionId || boat.cycles[cycleIndex + 1]?.sessionId !== cycle.sessionId;
+      const finalLanding = !cycle.sessionId || scheduled[cycleIndex + 1]?.sessionId !== cycle.sessionId;
       const gear = boat.equipment.find(item => item.id === cycle.equipmentId)!;
       const { departure } = cycle;
-      const startDay = 'startHour' in departure ? departure.startHour / 24 : availableDay + departure.restHours / 24;
+      const requestedDay = 'startHour' in departure ? departure.startHour / 24 : availableDay + departure.restHours / 24;
+      const startDay = recurrence && Math.abs(requestedDay - availableDay) < 1e-10 ? availableDay : requestedDay;
       const zoneId = cycle.zoneId ?? boat.zoneId ?? allocation?.byBoat.get(boat.id);
       const zone = zoneId && zones.get(zoneId);
       const fixedGeometry = cycle.geometryId ?? (strategy.mode === 'fixed' && !zone ? strategy.geometryId : undefined);
@@ -472,12 +532,15 @@ function buildProgram(configuration: CampaignConfiguration, complete = false, in
       const boarding = cycle.boardingSite ? resolve(cycle.boardingSite) : site;
       const waiting = cycle.waitingSite ? resolve(cycle.waitingSite) : cycle.sessionId ? cycle.boardingSite ? boarding : lastPort : site;
       const landing = resolve(cycle.landingSite ?? boat.returnSite);
-      const placementOrder = zone || adaptive && strategy.mode === 'random' ? (() => {
+      const vary = repeatIndex !== undefined && recurrence?.destinations === 'vary' && !boat.locked &&
+        !adaptive?.fixedBoatIds?.includes(boat.id);
+      const placementOrder = zone || vary || adaptive && strategy.mode === 'random' ? (() => {
         const seed = strategy.mode === 'spatial' || strategy.mode === 'random' ? strategy.seed : 0;
         const rng = campaignRandom(parseInt(hash(JSON.stringify([seed, boat.id, boat.generation ?? 0, cycle.id])).slice(0, 8), 16));
         return ids.map(id => ({ id, order: rng() })).sort((a, b) => a.order - b.order).map(row => row.id);
       })() : [...ids];
-      const preferredGeometry = preferred?.get(cycle.id);
+      const preferredGeometry = (vary ? undefined : preferred?.get(cycle.id)) ?? (repeatIndex !== undefined && recurrence?.destinations === 'stable'
+        ? stable.get(repeatIndex) : undefined);
       if (preferredGeometry && placementOrder.includes(preferredGeometry))
         placementOrder.unshift(...placementOrder.splice(placementOrder.indexOf(preferredGeometry), 1));
       const failures: CampaignConflict[] = [];
@@ -508,7 +571,9 @@ function buildProgram(configuration: CampaignConfiguration, complete = false, in
             requested: gear.lengthKm, required: geometry.lengthKm, difference: lengthDifference, unit: 'km' });
           continue;
         }
-        const net: FishingNet = { id: campaignIdentifier('N', adaptive ? netOffsets.get(boat.id)! + cycleIndex : legacyNetOffset + nets.length), boatId: boat.id, geometryId,
+        const netId = recurrence ? `N${boatIndices.get(boat.id)}-C${cycleIndex + 1}` :
+          campaignIdentifier('N', adaptive ? netOffsets.get(boat.id)! + cycleIndex : legacyNetOffset + nets.length);
+        const net: FishingNet = { id: netId, boatId: boat.id, geometryId,
           declaredLengthKm: gear.lengthKm, desiredImmersionHours: cycle.immersionHours,
           ...(gear.meshMm !== undefined ? { meshMm: gear.meshMm } : {}) };
         const makeTrip = (operation: FishingTrip['operation'], timing: FishingTrip['timing'], index: number): FishingTrip => ({
@@ -548,8 +613,8 @@ function buildProgram(configuration: CampaignConfiguration, complete = false, in
             continue;
           }
           candidates.push({ geometry, net, operations, plan });
-          if ((!adaptive && zone && !inspect) || (adaptive && (geometryId === preferredGeometry ||
-              (adaptive.mode === 'random' && cycleIndex === boat.cycles.length - 1 &&
+          if ((!adaptive && zone && !inspect) || (adaptive && ((!candidates.at(-1)!.interrupted && geometryId === preferredGeometry) ||
+              ((vary || adaptive.mode === 'random' && (recurrence || cycleIndex === boat.cycles.length - 1)) &&
                 !plan.compliance?.experimentalReserveIds.length)))) break;
         } catch (error) {
           if (!(error instanceof ApiError)) throw error;
@@ -588,7 +653,7 @@ function buildProgram(configuration: CampaignConfiguration, complete = false, in
       }
       if (adaptive) candidates.sort((a, b) => Number(!!a.interrupted) - Number(!!b.interrupted));
       let selected = candidates[0]!;
-      if (adaptive && adaptive.mode !== 'random' && selected.geometry.id !== preferredGeometry) {
+      if (adaptive && !vary && adaptive.mode !== 'random' && selected.geometry.id !== preferredGeometry) {
         const distance = (entry: typeof selected) => entry.plan.schedule.reduce((sum, row) => sum + row.distanceKm, 0);
         selected = candidates.sort((a, b) => Number(!!a.interrupted) - Number(!!b.interrupted) ||
           Number(!!a.plan.compliance?.experimentalReserveIds.length) -
@@ -609,6 +674,8 @@ function buildProgram(configuration: CampaignConfiguration, complete = false, in
         remaining[selected.geometry.id] = remaining[selected.geometry.id]! - 1;
       }
       const { net, geometry, operations, interrupted, plan: { schedule, compliance, routes } } = selected;
+      if (repeatIndex !== undefined && !interrupted && !compliance?.experimentalReserveIds.length)
+        stable.set(repeatIndex, geometry.id);
       availableDay = schedule.at(-1)!.finishDay;
       site = schedule.at(-1)!.navigation!.arrivalSite;
       if (finalLanding && !interrupted) lastPort = landing;
@@ -631,15 +698,13 @@ function buildProgram(configuration: CampaignConfiguration, complete = false, in
       return true;
     }
 
-    for (let first = 0; first < boat.cycles.length;) {
-      const cycle = boat.cycles[first]!;
-      let end = first + 1;
-      if (adaptive && cycle.sessionId)
-        while (boat.cycles[end]?.sessionId === cycle.sessionId) end++;
+    function planSession(first: number, end: number, repeated = false) {
+      const cycle = scheduled[first]!;
       const before = assignments.length;
       try {
         for (let index = first; index < end; index++) {
-          if (!planCycle(boat.cycles[index]!, index, adaptive ? !adaptive.allowIncomplete : complete)) break;
+          if (!planCycle(scheduled[index]!, index, adaptive ? !adaptive.allowIncomplete : complete,
+            repeated ? index - first : undefined)) break;
           if (adaptive && ongoing.has(cycle.sessionId ?? cycle.id)) break;
         }
       } catch (error) {
@@ -647,11 +712,121 @@ function buildProgram(configuration: CampaignConfiguration, complete = false, in
         for (const failure of error.validation.conflicts) record(failure);
         if (assignments.length > before) ongoing.add(cycle.sessionId ?? cycle.id);
       }
-      if (!adaptive && !assignments.some(row => row.cycleId === cycle.id)) break;
+      return assignments.length > before;
+    }
+
+    for (let first = 0; first < prefix;) {
+      const cycle = scheduled[first]!;
+      let end = first + 1;
+      if (adaptive && cycle.sessionId)
+        while (scheduled[end]?.sessionId === cycle.sessionId) end++;
+      if (!planSession(first, end) && !adaptive) break;
       if (adaptive?.allowIncomplete && availableDay > endDay) break;
       first = end;
     }
-    return { boat, program, nets, assignments, conflicts, diagnostics: [...diagnostics.values()], ongoing, regulatory,
+    if (recurrence) {
+      const pattern = boat.cycles.slice(prefix);
+      const flexible = !boat.locked && !adaptive?.fixedBoatIds?.includes(boat.id);
+      const configuredPorts = configuration.portAssignments;
+      const boardings = flexible && !pattern[0]!.boardingSite && configuredPorts?.boarding.mode === 'random'
+        ? [...new Set([boat.startSite, ...configuredPorts.boarding.candidates])] : [undefined];
+      const linked = configuredPorts?.landing.mode === 'common' && !configuredPorts.landing.site && !pattern.at(-1)!.landingSite;
+      const landings = flexible && !pattern.at(-1)!.landingSite && configuredPorts?.landing.mode === 'random'
+        ? [...new Set([boat.returnSite, ...configuredPorts.landing.candidates])] : [undefined];
+      const starts = flexible && !pattern[0]!.zoneId && !pattern[0]!.geometryId && configuration.zoneAssignment?.mode === 'random'
+        ? [...new Set([boat.zoneId, ...configuration.zoneAssignment.candidates])] : [boat.zoneId];
+      type Location = { boarding: string | undefined; landing: string | undefined; zone: string | undefined };
+      const nominal: Location = { boarding: undefined, landing: undefined, zone: boat.zoneId };
+      let retained = nominal;
+      function resolveSession(first: number) {
+        const original = scheduled.slice(first);
+        const tryAt = (location: Location) => {
+          original.forEach((cycle, index) => {
+            scheduled[first + index] = { ...cycle,
+              ...(location.zone && !cycle.zoneId && !cycle.geometryId && { zoneId: location.zone }),
+              ...(index === 0 && location.boarding && { boardingSite: location.boarding }),
+              ...(index === original.length - 1 && location.landing && { landingSite: location.landing }),
+            };
+          });
+          return planSession(first, scheduled.length, true);
+        };
+        if (tryAt(retained)) return true;
+        const used = new Set([JSON.stringify(retained)]);
+        for (const zone of starts) for (const boarding of boardings) for (const landing of linked && boarding ? [boarding] : landings) {
+          if (search.limited) break;
+          const location = { boarding, landing, zone };
+          const key = JSON.stringify(location);
+          if (used.has(key)) continue;
+          used.add(key);
+          if (tryAt(location)) {
+            sessionAlternative ||= JSON.stringify(nominal) !== key;
+            if (recurrence?.destinations === 'stable') retained = location;
+            return true;
+          }
+        }
+        original.forEach((cycle, index) => { scheduled[first + index] = cycle; });
+        return false;
+      }
+      const usedCycles = new Set(boat.cycles.map(cycle => cycle.id));
+      const usedSessions = new Set(boat.cycles.map(cycle => cycle.sessionId ?? cycle.id));
+      let firstHour = (pattern[0]!.departure as { startHour: number }).startHour;
+      let session = 0;
+      let nextCycle = 0;
+      let nextSession = 0;
+      const allocate = (used: Set<string>, prefix: string, index: () => number) => {
+        let id: string;
+        do { id = campaignIdentifier(prefix, index()); } while (used.has(id));
+        used.add(id);
+        return id;
+      };
+      const endHour = endDay * 24;
+      const rest = recurrence.frequency === 'rest' ? recurrence.restHours : 0;
+      const minimumHours = pattern.reduce((total, cycle) => total + cycle.immersionHours +
+        ('restHours' in cycle.departure ? cycle.departure.restHours : 0), 0);
+      while (calendar ? session < calendar.count : firstHour < endHour && availableDay <= endDay) {
+        checkGuiersBudget('cycles récurrents de la pirogue', scheduled.length + pattern.length,
+          guiersBudget.campaignCycles, 'GUIERS_PREPARED_CYCLES');
+        const requested = calendar ? calendar.at(session) : firstHour;
+        const first = scheduled.length;
+        const id = session === 0 ? pattern[0]!.sessionId ?? pattern[0]!.id :
+          allocate(usedSessions, 'RS', () => nextSession++);
+        scheduled.push(...pattern.map((cycle, index): CampaignCycle => ({ ...cycle, sessionId: id,
+          id: session === 0 ? cycle.id : allocate(usedCycles, 'RC', () => nextCycle++),
+          departure: index ? cycle.departure : { startHour: requested },
+        })));
+        if (!adaptive?.allowIncomplete && requested + minimumHours > endHour) {
+          const cycle = scheduled[first]!;
+          intrinsicHorizonCycles += pattern.length;
+          record({ boatId: boat.id, cycleId: cycle.id, equipmentId: cycle.equipmentId, code: 'HORIZON_TOO_SHORT',
+            category: 'physical', message: 'L’immersion et le repos entre cycles dépassent déjà l’horizon sans inclure les trajets.',
+            requested: endDay, required: (requested + minimumHours) / 24, unit: 'day' });
+          if (!calendar) break;
+          session++;
+          continue;
+        }
+        let accepted = resolveSession(first);
+        const nextSlot = calendar && session + 1 < calendar.count ? calendar.at(session + 1) : endHour;
+        const lastAttempt = [...diagnostics.values()].filter(item => item.cycleId === scheduled[first]!.id);
+        if (!accepted && recurrence.missed === 'postpone' && !lastAttempt.some(item => item.code === 'BUDGET')) {
+          const overlap = lastAttempt.find(item => item.code === 'CYCLE_OVERLAP');
+          const reopen = lastAttempt.flatMap(item => item.restriction?.reserves.flatMap(rule => rule.endDay === null ? [] : [rule.endDay * 24]) ?? [])
+            .filter(hour => hour > requested).sort((a, b) => a - b)[0];
+          const delayed = Math.max(availableDay * 24, overlap ? (overlap.required ?? availableDay) * 24 : reopen ?? requested + 24);
+          if (delayed > requested && delayed < nextSlot) {
+            scheduled[first] = { ...scheduled[first]!, departure: { startHour: delayed } };
+            accepted = resolveSession(first);
+          }
+        }
+        if (!calendar) {
+          if (ongoing.has(id) || search.limited || !accepted && lastAttempt.some(item => item.code === 'HORIZON_TOO_SHORT')) break;
+          const attempted = (scheduled[first]!.departure as { startHour: number }).startHour;
+          firstHour = accepted ? (availableDay + rest / 24) * 24 : Math.max(availableDay * 24, attempted + 24);
+        }
+        session++;
+      }
+    }
+    return { boat: recurrence ? { ...boat, cycles: scheduled } : boat, program, nets, assignments, conflicts, sessionAlternative, intrinsicHorizonCycles,
+      ...(calendar && { theoreticalDepartures: calendar.count }), diagnostics: [...diagnostics.values()], ongoing, regulatory,
       distance: assignments.reduce((sum, row) => sum + row.operations.reduce((total, op) => total + op.distanceKm, 0), 0) };
   }
 
@@ -660,6 +835,13 @@ function buildProgram(configuration: CampaignConfiguration, complete = false, in
   let plans: ReturnType<typeof planBoat>[];
   if (adaptive) {
     ({ resolution, plans, quotas: quotaReport } = adaptFleet(configuration, boats, planBoat, search, quotas, zoneQuotas, previous));
+    if (boats.some(boat => boat.cycles.length && boat.recurrence) && resolution.searchLimited) {
+      const budgetConflicts = resolution.boats.flatMap(boat => boat.diagnostics.filter(item => item.code === 'BUDGET'));
+      const message = budgetConflicts[0]?.message ?? `Recherche des quotas · plus de ${guiersBudget.adaptiveQuotaNodes} nœuds demandés, ` +
+        `${guiersBudget.adaptiveQuotaNodes} disponibles (GUIERS_ADAPTIVE_QUOTA_NODES).`;
+      throw new CampaignPlanError('COMPUTATION_LIMIT', message, { assignments: resolution.assignments,
+        conflicts: budgetConflicts, suggestions: [] });
+    }
   } else {
     plans = boats.map(boat => {
       const plan = planBoat(boat);
@@ -668,6 +850,8 @@ function buildProgram(configuration: CampaignConfiguration, complete = false, in
     });
   }
   const programs = plans.map(plan => plan.program);
+  checkGuiersBudget('cycles du calendrier retenu', plans.reduce((sum, plan) => sum + plan.boat.cycles.length, 0),
+    guiersBudget.campaignCycles, 'GUIERS_PREPARED_CYCLES');
   const nets = plans.flatMap(plan => plan.nets);
   const assignments = plans.flatMap(plan => plan.assignments);
   const conflicts = plans.flatMap(plan => plan.conflicts);

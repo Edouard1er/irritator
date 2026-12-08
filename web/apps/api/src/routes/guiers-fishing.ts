@@ -93,19 +93,28 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
   const mbaneExamples = process.env.GUIERS_MBANE_REFERENCE_DIR;
   const mbaneExamples03 = process.env.GUIERS_MBANE_03_REFERENCE_DIR;
   const mbaneExamples05 = process.env.GUIERS_MBANE_05_REFERENCE_DIR;
+  const workshopLibrary = process.env.GUIERS_MBANE_WORKSHOP_LIBRARY;
+  function workshopScenarios(): { id: string; name: string; boats: number; reference: string; file: string;
+    status: string; question: string }[] {
+    const index = workshopLibrary && join(workshopLibrary, 'index.json');
+    return index && existsSync(index) ? JSON.parse(readFileSync(index, 'utf8')) : [];
+  }
   app.get(campaigns + '/mbane-examples', async (_request, reply) => {
     const manifests = [mbaneExamples, mbaneExamples03, mbaneExamples05].flatMap(directory => {
       const manifest = directory && join(directory, 'manifest.json');
       return manifest && existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) as unknown[] : [];
     });
-    return reply.header('cache-control', 'no-store').type('application/json').send(
-      manifests);
+    const workshops = workshopScenarios().map(({ file: _file, ...scenario }) => scenario);
+    return reply.header('cache-control', 'no-store').type('application/json').send([...workshops, ...manifests]);
   });
   app.get<{ Params: { id: string } }>(campaigns + '/mbane-examples/:id', async ({ params }, reply) => {
     const directory = /^MB-C02-(0[1-9]|1[0-2])$/.test(params.id) ? mbaneExamples :
       /^MB-C03-(0[1-6]|08)$/.test(params.id) ? mbaneExamples03 :
         /^MB-C05-R0[1-8]$/.test(params.id) ? mbaneExamples05 : undefined;
-    const filename = directory && join(directory, params.id + '.mbane.json');
+    const packaged = workshopLibrary && /^[LPDRTEI]\d{2}$/.test(params.id)
+      ? workshopScenarios().find(scenario => scenario.id === params.id) : undefined;
+    const filename = packaged && workshopLibrary && /^[A-G]_[A-Z_]+\/[\p{L}\p{N}_]+\.mbane\.json$/u.test(packaged.file)
+      ? join(workshopLibrary, packaged.file) : directory && join(directory, params.id + '.mbane.json');
     if (!filename || !existsSync(filename))
       throw new ApiError('INVALID_MODEL', 'Campagne témoin indisponible.', 404);
     checkGuiersBudget('octets de restitution de la campagne témoin', statSync(filename).size, guiersBudget.responseBytes,
@@ -135,13 +144,24 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
     return entry.campaign;
   };
   guiersExperimentRoutes(app, engine, tokenLookup);
-  app.post(campaigns + '/import', { bodyLimit: guiersBudget.requestBytes }, async (request, reply) =>
+  // An exported resolution carries the same route data as the bounded preview that produced it.
+  app.post(campaigns + '/import', { bodyLimit: Math.max(guiersBudget.requestBytes, guiersBudget.previewBytes) }, async (request, reply) =>
     reply.header('cache-control', 'no-store').send(importCampaign(request.body)));
   app.post(campaigns + '/export', { bodyLimit: guiersBudget.requestBytes }, async (request, reply) =>
     reply.header('cache-control', 'no-store').send(exportCampaign(request.body)));
   app.post(campaigns + '/preview', { bodyLimit: guiersBudget.requestBytes }, async (request, reply) => {
     checkGuiersAvailableMemory();
-    const campaign = prepareCampaign(request.body);
+    const body = request.body as { previousToken?: unknown; previous?: unknown } | null;
+    let input = request.body;
+    if (body && Object.hasOwn(body, 'previousToken')) {
+      const { previousToken, ...parameters } = body;
+      if (typeof previousToken !== 'string' || parameters.previous !== undefined)
+        throw new ApiError('INVALID_MODEL', 'Référence de l’aperçu précédent invalide.', 400);
+      clearExpired();
+      const prior = prepared.get(previousToken)?.campaign.preview.document;
+      input = { ...parameters, ...(prior && { previous: prior }) };
+    }
+    const campaign = prepareCampaign(input);
     const json = JSON.stringify(campaign.preview);
     const bytes = Buffer.byteLength(json);
     checkGuiersBudget('octets d’aperçu', bytes, guiersBudget.previewBytes, 'GUIERS_PREVIEW_BYTES');
