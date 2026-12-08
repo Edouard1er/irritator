@@ -73,6 +73,67 @@ export interface CampaignBoat {
   cycles: CampaignCycle[];
 }
 
+export type CampaignPortRule = { mode: 'common'; site: string } |
+  { mode: 'random'; candidates: string[]; seed: number } | { mode: 'personalized' };
+export type CampaignPortAssignments = { boarding: CampaignPortRule; landing: CampaignPortRule };
+
+export function campaignPortCandidates(rule: CampaignPortRule): string[] {
+  if (rule.mode === 'random') return rule.candidates;
+  return rule.mode === 'common' && rule.site ? [rule.site] : [];
+}
+
+export function parseCampaignPortAssignments(value: unknown): CampaignPortAssignments {
+  function object(value: unknown) {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw new Error('Règle d’affectation des ports invalide.');
+    return value as Record<string, unknown>;
+  }
+  function parse(value: unknown, name: string, allowSameOrigin: boolean): CampaignPortRule {
+    const rule = object(value);
+    if (rule.mode === 'personalized' && Object.keys(rule).length === 1) return { mode: rule.mode };
+    if (rule.mode === 'common' && Object.keys(rule).length === 2 && typeof rule.site === 'string' &&
+        (allowSameOrigin || rule.site)) return { mode: rule.mode, site: rule.site };
+    if (rule.mode === 'random' && Object.keys(rule).length === 3 && Array.isArray(rule.candidates) &&
+        rule.candidates.every(id => typeof id === 'string' && id.length) &&
+        new Set(rule.candidates).size === rule.candidates.length && typeof rule.seed === 'number' &&
+        Number.isInteger(rule.seed) && rule.seed >= 0 && rule.seed <= 0xffffffff)
+      return { mode: rule.mode, candidates: [...rule.candidates].sort(), seed: rule.seed };
+    throw new Error(`${name} · vérifiez le port ou la graine (entier de 0 à 4 294 967 295).`);
+  }
+  const rules = object(value);
+  if (Object.keys(rules).length !== 2) throw new Error('Deux règles d’affectation des ports sont attendues.');
+  return { boarding: parse(rules.boarding, 'Points de départ', false),
+    landing: parse(rules.landing, 'Points de débarquement', true) };
+}
+
+export function validateCampaignPortChoices(rules: CampaignPortAssignments,
+  checkPort: (id: string, usage: keyof CampaignPortAssignments, context: string) => void) {
+  for (const usage of ['boarding', 'landing'] as const) {
+    const rule = rules[usage];
+    const context = usage === 'boarding' ? 'Points de départ' : 'Points de débarquement';
+    const candidates = campaignPortCandidates(rule);
+    if (rule.mode === 'random' && !candidates.length) throw new Error(`${context} · sélectionnez au moins un port candidat.`);
+    for (const id of candidates) checkPort(id, usage, context);
+  }
+}
+
+export function assignCampaignPorts(boat: CampaignBoat, rules: CampaignPortAssignments): CampaignBoat {
+  if (boat.locked) return boat;
+  function choose(rule: CampaignPortRule, fallback: string, salt: number) {
+    if (rule.mode === 'personalized') return fallback;
+    if (rule.mode === 'common') return rule.site || fallback;
+    const candidates = [...rule.candidates].sort();
+    // Each boat and role have their own draw, independent of fleet order and other parameters.
+    let seed = salt;
+    for (const char of boat.id) seed = Math.imul(seed ^ char.codePointAt(0)!, 16777619);
+    const random = campaignRandom((seed ^ rule.seed) >>> 0);
+    return candidates[Math.floor(random() * candidates.length)]!;
+  }
+  const startSite = choose(rules.boarding, boat.startSite, 2166136261);
+  const returnSite = choose(rules.landing, rules.landing.mode === 'common' ? startSite : boat.returnSite, 3335557771);
+  return startSite === boat.startSite && returnSite === boat.returnSite ? boat : { ...boat, startSite, returnSite };
+}
+
 export interface CampaignConfiguration {
   schemaVersion: 1;
   id: string;
@@ -90,6 +151,7 @@ export interface CampaignConfiguration {
   actors: string[];
   boats: CampaignBoat[];
   strategy: CampaignStrategy;
+  portAssignments?: CampaignPortAssignments;
 }
 
 export type CampaignTarget = { mode: 'fishing' } |
@@ -186,6 +248,7 @@ export interface FleetTemplate {
   stayAtSite: boolean;
   geometryId?: string;
   keepInactiveCycles?: boolean;
+  portAssignments?: CampaignPortAssignments;
   variation?: {
     seed: number;
     departureSpreadHours: number;

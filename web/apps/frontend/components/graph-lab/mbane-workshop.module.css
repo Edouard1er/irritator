@@ -150,12 +150,20 @@
 .panel .fields { margin-bottom: 7px; }
 .configuration { display: grid; gap: 8px; }
 .configuration > label { justify-self: start; }
+.portRules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.portFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 6px 10px; }
+.portFields > label { display: grid; gap: 3px; }
+.portCandidates, .portFields > small { grid-column: 1 / -1; }
+.portCandidates label { display: inline-block; margin: 3px 12px 2px 0; }
 .table { overflow: auto; }
 .table table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .table th, .table td { padding: 6px 8px; text-align: left; border-block-end: 1px solid var(--line); }
 .table thead, .table tfoot { background: #e9f3ef; }
 .table small { display: block; }
 .table caption { text-align: left; margin-bottom: 3px; }
+.fleetTable table { font-size: 14px; }
+.fleetTable th, .fleetTable td { font-family: inherit; color: var(--ink); overflow-wrap: anywhere; }
+.fleetTable select { width: 100%; min-width: 110px; max-width: 250px; }
 .empty { min-height: 320px; display: grid; place-items: center; }
 .author { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 

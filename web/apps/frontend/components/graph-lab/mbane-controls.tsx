@@ -4,9 +4,70 @@ import { useState, type ReactNode } from 'react';
 import { coupledSampleSteps } from '../../../../packages/contracts/guiers-coupled';
 import { campaignPlacements } from '../../../../packages/contracts/guiers-campaign-placements';
 import type { EcologicalCatalogEntry } from '../../../../packages/contracts/guiers-resolution';
-import type { CampaignZone } from '../../../../packages/contracts/guiers-campaign';
+import type { CampaignPortAssignments, CampaignPortRule, CampaignZone } from '../../../../packages/contracts/guiers-campaign';
 import { mbaneStatuses, type MbaneSettings, type MbaneScenario, mbaneResolutions } from './mbane-scenario';
 import styles from './mbane-workshop.module.css';
+
+export type MbanePortChoice = { id: string; name: string };
+
+export function MbanePortSelect({ label, value, options, change, sameOrigin, disabled }: {
+  label: string; value: string; options: MbanePortChoice[]; change: (id: string) => void;
+  sameOrigin?: boolean; disabled?: boolean;
+}) {
+  return <select aria-label={label} title={options.find(port => port.id === value)?.name} value={value} disabled={disabled}
+    onChange={event => change(event.currentTarget.value)}>
+    {sameOrigin && <option value="">Port de départ de chaque pirogue</option>}
+    {(value || !sameOrigin) && !options.some(port => port.id === value) &&
+      <option value={value} disabled>{value ? `${value} · indisponible` : 'Choisir un port'}</option>}
+    {options.map(port => <option key={port.id} value={port.id}>{port.name}</option>)}
+  </select>;
+}
+
+export function MbanePortRules({ rules, options, change }: {
+  rules: CampaignPortAssignments; options: Record<keyof CampaignPortAssignments, MbanePortChoice[]>;
+  change: (rules: CampaignPortAssignments) => void;
+}) {
+  return <div className={styles.portRules}>
+    {(['boarding', 'landing'] as const).map(usage => {
+      const boarding = usage === 'boarding';
+      const label = boarding ? 'départ' : 'débarquement';
+      const rule = rules[usage];
+      const available = options[usage];
+      const edit = (next: CampaignPortRule) => change({ ...rules, [usage]: next });
+      return <fieldset key={usage}><legend>Points de {label}</legend>
+        <div className={styles.portFields}>
+          <label>Mode de {label}<select value={rule.mode} onChange={event => {
+            const mode = event.currentTarget.value;
+            if (mode === 'common') edit({ mode, site: boarding ? available[0]?.id ?? '' : '' });
+            if (mode === 'random') edit({ mode, candidates: available.map(port => port.id), seed: 42 });
+            if (mode === 'personalized') edit({ mode });
+          }}>
+            <option value="common">Commun</option><option value="random">Aléatoire</option>
+            <option value="personalized">Personnalisé</option>
+          </select></label>
+          {rule.mode === 'common' && <label>Port de {label} commun
+            <MbanePortSelect label={`Port de ${label} commun`} value={rule.site} options={available} sameOrigin={!boarding}
+              change={site => edit({ mode: 'common', site })} />
+          </label>}
+          {rule.mode === 'random' && <>
+            <label>Graine de {label}<input type="number" min={0} max={0xffffffff} step={1}
+              value={Number.isFinite(rule.seed) ? rule.seed : ''}
+              onChange={event => edit({ ...rule, seed: event.currentTarget.valueAsNumber })} /></label>
+            <details className={styles.portCandidates}><summary>Ports candidats · {rule.candidates.length}</summary>
+              {[...available, ...rule.candidates.filter(id => !available.some(port => port.id === id))
+                .map(id => ({ id, name: `${id} · indisponible` }))].map(port => <label key={port.id}>
+                <input type="checkbox" checked={rule.candidates.includes(port.id)}
+                  onChange={event => edit({ ...rule, candidates: (event.currentTarget.checked ? [...rule.candidates, port.id] :
+                    rule.candidates.filter(id => id !== port.id)).sort() })} /> {port.name}
+              </label>)}
+            </details>
+          </>}
+          {rule.mode === 'personalized' && <small>Choisissez les ports dans le tableau Flotte de pêche.</small>}
+        </div>
+      </fieldset>;
+    })}
+  </div>;
+}
 
 export function ScenarioBar({ settings, edit, status, catalog, locked, maxHorizon, actions }: {
   settings: MbaneSettings; edit: (changes: Partial<MbaneSettings>) => void; status: MbaneScenario['status'];

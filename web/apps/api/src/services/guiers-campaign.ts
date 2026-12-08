@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   campaignIdentifier, campaignQuotas, campaignRandom, campaignRandomAlgorithm, canonicalCampaignJson, spatialCampaignAlgorithm,
+  parseCampaignPortAssignments, validateCampaignPortChoices,
   type CampaignAssignment, type CampaignBoat, type CampaignConfiguration, type CampaignCycle, type CampaignDocument,
-  type CampaignPreview, type CampaignStrategy, type CampaignTarget, type CampaignZone,
+  type CampaignPortAssignments, type CampaignPreview, type CampaignStrategy, type CampaignTarget, type CampaignZone,
 } from '../../../../packages/contracts/guiers-campaign.js';
 import { inCampaignZone } from '../../../../packages/contracts/guiers-campaign-placements.js';
 import { guiersPortOption, portLimits, validateGuiersPort } from '../../../../packages/contracts/guiers-ports.js';
@@ -101,7 +102,7 @@ function strategyFrom(value: unknown, zones: ReadonlySet<string>): CampaignStrat
 
 export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = false): CampaignConfiguration {
   const row = object(value, ['schemaVersion', 'id', 'name', 'provenance', 'epoch', 'endDay', 'graphId',
-    'ecologicalGeometrySha256', 'domainSha256', 'blockedEdges', 'reserves', 'actors', 'boats', 'strategy', 'zones', 'ports']);
+    'ecologicalGeometrySha256', 'domainSha256', 'blockedEdges', 'reserves', 'actors', 'boats', 'strategy', 'zones', 'ports', 'portAssignments']);
   const { graphId, ecologicalGeometrySha256, domainSha256, epoch } = row;
   if (row.schemaVersion !== 1 || graphId !== fishingCatalog.graphId ||
       ecologicalGeometrySha256 !== fishingCatalog.ecologicalGeometrySha256 || domainSha256 !== fishingCatalog.domainSha256)
@@ -140,6 +141,16 @@ export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = fal
     const option = guiersPortOption(entry, usage, navigationGraph, fishingCatalog.sites);
     if (option.reason) return invalid(`${context} · ${entry.name} · ${option.reason}.`);
     return entry.id;
+  }
+  let portAssignments: CampaignPortAssignments | undefined;
+  if (row.portAssignments !== undefined) {
+    try {
+      portAssignments = parseCampaignPortAssignments(row.portAssignments);
+      validateCampaignPortChoices(portAssignments, port);
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      return invalid((error as Error).message);
+    }
   }
   const actors = unique(array(row.actors, guiersBudget.campaignBoats, 'Pêcheurs').map(id => identifier(id, 'Pêcheur')), 'Pêcheurs').sort(compare);
   const owners = new Set(actors);
@@ -204,7 +215,7 @@ export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = fal
       .map(edge => known(edge, edges, 'Passage bloqué')), 'Passages bloqués').sort(compare),
     ...(reserves ? { reserves: { ...reserves, reserves: [...reserves.reserves].sort((a, b) => compare(a.id, b.id)) } } : {}),
     ...(zones ? { zones } : {}), ...(ports ? { ports } : {}),
-    actors, boats, strategy: strategyFrom(row.strategy, zoneIds) };
+    actors, boats, strategy: strategyFrom(row.strategy, zoneIds), ...(portAssignments && { portAssignments }) };
 }
 
 function documentFor(configuration: CampaignConfiguration): CampaignDocument {
@@ -372,7 +383,7 @@ function buildProgram(configuration: CampaignConfiguration) {
         requestedDeparture: departure, plannedEffortKmHours: gear.lengthKm * cycle.immersionHours,
         ...(compliance ? { compliance } : {}),
         operations: schedule.map((row, index) => ({ ...row, kind: operations[index]!.operation,
-          ...(zone || cycle.boardingSite || cycle.waitingSite || cycle.landingSite ? {
+          ...(zone || configuration.portAssignments || cycle.boardingSite || cycle.waitingSite || cycle.landingSite ? {
             route: [...routes[index]!.outbound, ...routes[index]!.returning].map(({ edge, reversed }) => ({ edgeId: edge.id, reversed })),
           } : {}) })) });
     }

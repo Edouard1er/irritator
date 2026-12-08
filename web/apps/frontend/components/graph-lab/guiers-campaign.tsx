@@ -168,11 +168,11 @@ export function FleetEditor({ template, setTemplate, assets, ports, generate, se
       <Field label="Nombre de pêcheurs" value={template.ownerCount} min={1} step={1} onChange={ownerCount => edit({ ownerCount })} />
       <label>Affectation des propriétaires<select value={template.ownerAllocation} onChange={event => edit({ ownerAllocation:
         event.currentTarget.value as FleetTemplate['ownerAllocation'] })}><option value="alternating">Alternance</option><option value="grouped">Par groupes</option></select></label>
-      <label>Départs répartis entre les ports<select multiple size={4} value={template.startSites}
+      {!template.portAssignments && <><label>Départs répartis entre les ports<select multiple size={4} value={template.startSites}
         onChange={event => edit({ startSites: Array.from(event.currentTarget.selectedOptions, option => option.value) })}>
         <PortOptions assets={assets} ports={ports} usage="boarding" /></select></label>
       <label>Port de retour commun<select value={template.returnSite} onChange={event => edit({ returnSite: event.currentTarget.value })}>
-        <option value="">Même port que le départ</option><PortOptions assets={assets} ports={ports} usage="landing" /></select></label>
+        <option value="">Même port que le départ</option><PortOptions assets={assets} ports={ports} usage="landing" /></select></label></>}
       <Field label="Vitesse de navigation (km/h)" value={template.speedKmh} min={0.01} max={100} onChange={speedKmh => edit({ speedKmh })} />
       <Field label="Filets physiques par pirogue" value={template.equipmentCount} min={1} step={1} onChange={equipmentCount => edit({ equipmentCount })} />
       <Field label="Longueur du filet (km)" value={template.lengthKm} min={0.01} onChange={lengthKm => edit({ lengthKm })} />
@@ -208,7 +208,7 @@ export function FleetEditor({ template, setTemplate, assets, ports, generate, se
         <Field label="Immersion maximale (h)" value={variation.maximumImmersionHours} min={template.immersionHours}
           onChange={maximumImmersionHours => edit({ variation: { ...variation, maximumImmersionHours } })} />
         </div>
-        <fieldset><legend>Poids de tirage des ports d’embarquement</legend><div className={styles.fields}>
+        {!template.portAssignments && <><fieldset><legend>Poids de tirage des ports d’embarquement</legend><div className={styles.fields}>
           {validPorts('boarding').filter(port => template.startSites.includes(port.id)).map(port => <Field key={port.id}
             label={port.name} value={variation.boardingWeights[port.id] ?? 0}
             onChange={weight => edit({ variation: { ...variation, boardingWeights: { ...variation.boardingWeights, [port.id]: weight } } })} />)}
@@ -218,7 +218,7 @@ export function FleetEditor({ template, setTemplate, assets, ports, generate, se
             label={port.name} value={variation.landingWeights[port.id] ?? 0}
             onChange={weight => edit({ variation: { ...variation, landingWeights: { ...variation.landingWeights, [port.id]: weight } } })} />)}
         </div></fieldset>
-        <small>Poids relatifs du tirage des ports. Quand tous les poids sont nuls, le modèle collectif fixe les ports.</small>
+        <small>Poids relatifs du tirage des ports. Quand tous les poids sont nuls, le modèle collectif fixe les ports.</small></>}
       </>}
     </details>}
     {generate && <button type="button" onClick={generate}>Générer la flotte</button>}
@@ -232,9 +232,11 @@ function newCycleId(boat: CampaignBoat) {
   return campaignIdentifier('C', index);
 }
 
-export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, zones, reference, update, showPlacementMap = true }: {
+export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, zones, reference, update,
+  showPlacementMap = true, showDefaultPorts = true }: {
   boat: CampaignBoat; actors: string[]; assets: Assets; ports: PortsState; epoch: string; equipmentIds: Set<string>;
-  zones: CampaignZone[]; reference: GuiersReference; update: (boat: CampaignBoat) => void; showPlacementMap?: boolean;
+  zones: CampaignZone[]; reference: GuiersReference; update: (boat: CampaignBoat) => void;
+  showPlacementMap?: boolean; showDefaultPorts?: boolean;
 }) {
   const [cycleIndex, setCycleIndex] = useState(0);
   const [gearIndex, setGearIndex] = useState(0);
@@ -272,10 +274,10 @@ export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, z
       </select></label>}
       <label>Propriétaire<select value={boat.ownerId} onChange={event => update({ ...boat, ownerId: event.currentTarget.value })}>
         {actors.map(id => <option key={id}>{id}</option>)}</select></label>
-      <label>Port de départ<select value={boat.startSite} onChange={event => update({ ...boat, startSite: event.currentTarget.value })}>
+      {showDefaultPorts && <><label>Port de départ<select value={boat.startSite} onChange={event => update({ ...boat, startSite: event.currentTarget.value })}>
         <PortOptions assets={assets} ports={ports} usage="boarding" /></select></label>
       <label>Port de retour<select value={boat.returnSite} onChange={event => update({ ...boat, returnSite: event.currentTarget.value })}>
-        <PortOptions assets={assets} ports={ports} usage="landing" /></select></label>
+        <PortOptions assets={assets} ports={ports} usage="landing" /></select></label></>}
       <Field label="Vitesse de la pirogue (km/h)" value={boat.speedKmh} onChange={speedKmh => update({ ...boat, speedKmh })} />
       <label>Équipement disponible<select value={gearIndex} onChange={event => setGearIndex(Number(event.currentTarget.value))}>
         {boat.equipment.map((item, index) => <option key={index} value={index}>{item.id}</option>)}</select></label>

@@ -4,11 +4,15 @@ import type { FishingResult } from './guiers-fishing.js';
 import type { EconomicEvaluation, EconomicTrace, FishStocks } from './guiers-economy.js';
 
 type Activity = Omit<FishingResult, 'diagnostics' | 'runId'>;
+type LandingPolicy = boolean | 'campaign-ports';
 
-function traceFromActivity(physical: EconomicTrace['physical'], endDay: number, activity: Activity | null, landingAtReturnSite = false) {
+function traceFromActivity(physical: EconomicTrace['physical'], endDay: number, activity: Activity | null, landingAtReturnSite: LandingPolicy = false) {
   const trace: EconomicTrace = { physical, endDay, boats: [], events: [], effort: [], trips: [] };
   for (const boat of activity?.boats ?? []) {
     trace.boats.push({ id: boat.id, ownerId: boat.ownerId });
+    const landingByNet = landingAtReturnSite === 'campaign-ports' ? new Map(boat.trips
+      .filter(trip => trip.operation === 'remove')
+      .map(trip => [trip.netId, trip.returnSite ?? trip.origin])) : undefined;
     for (const trip of boat.trips) {
       const common = { boatId: boat.id, tripId: trip.tripId, netId: trip.netId };
       const marks = new Map(trip.events.map(event => [`${event.kind}/${event.segment ?? ''}`, event]));
@@ -19,8 +23,9 @@ function traceFromActivity(physical: EconomicTrace['physical'], endDay: number, 
       trace.trips.push({ id: trip.tripId, boatId: boat.id, plannedKm: trip.lengthM / 1000,
         ...(waiting && (returning || finish) ? { wait: { fromDay: waiting.day, toDay: (returning ?? finish)!.day } } : {}) });
       if (departure) trace.events.push({ ...common, id: departure.nativeId, day: departure.day, kind: 'departure' });
-      if (finish && departure && trip.roundTrip && (landingAtReturnSite ? Boolean(trip.returnSite) ||
-          finish.nodeId === departure.nodeId : trip.origin === boat.initialSite && finish.nodeId === departure.nodeId)) {
+      if (finish && departure && trip.roundTrip && (landingByNet ? (trip.returnSite ?? trip.origin) === landingByNet.get(trip.netId) :
+          landingAtReturnSite ? Boolean(trip.returnSite) || finish.nodeId === departure.nodeId :
+            trip.origin === boat.initialSite && finish.nodeId === departure.nodeId)) {
         trace.events.push({ ...common, id: finish.nativeId, day: finish.day, kind: 'base-return' });
       }
       trip.segments.forEach((segment, i) => {
@@ -66,7 +71,7 @@ export function economicTraceFromArchive(bundle: ArchiveBundle, entry: ArchiveEn
 
 export function economicTraceFromCoupled(result: Pick<CoupledResult, 'runId' | 'recovery' | 'provenance' | 'activity'> &
   { parameters: Pick<CoupledResult['parameters'], 'quantumDensityKgKm2'> },
-  sha256: string, status: string, id = result.runId, landingAtReturnSite = false) {
+  sha256: string, status: string, id = result.runId, landingAtReturnSite: LandingPolicy = false) {
   if (!result.recovery || result.provenance.recovery !== 'native-hsm-dated-qss3-transfer') {
     throw new Error('Les transferts natifs 8C.2 sont requis pour évaluer ce résultat.');
   }

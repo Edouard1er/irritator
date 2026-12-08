@@ -165,7 +165,7 @@ test('B à E · port partagé, flotte, réserve à 25 % et revenus débarqués',
   await expect(map(page).locator('[data-reserve-application="experimental"]').first()).toBeVisible();
   await tab(page, 'Activités de pêche').click();
   await button(page, 'Configurer la flotte').click();
-  await page.getByLabel('Départs répartis entre les ports').selectOption({ label: 'Accès témoin Mbane' });
+  await page.getByLabel('Port de départ commun').selectOption({ label: 'Accès témoin Mbane' });
   await button(page, 'Générer la flotte').click();
   await button(page, 'Configurer la flotte').click();
   const planned = page.waitForResponse('**/api/v2/guiers-campaign/preview');
