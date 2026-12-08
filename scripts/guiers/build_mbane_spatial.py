@@ -40,12 +40,13 @@ def projected(geometry):
     return transform(shape(geometry), PROJECT, interleaved=False)
 
 
-def approaches(domain, nodes, ecology):
+def approaches(domain, nodes, ecology, workshop_from=None):
     shore = domain.exterior
     spacing = 80
     bank = [shore.interpolate(m) for m in range(0, int(shore.length), spacing)]
     node_points = [(item, Point(item["metric"])) for item in nodes]
-    actual = []
+    actual = [] if workshop_from is None else [Point(PROJECT(*port["shore"])) for port in workshop_from]
+    existing = len(actual)
     decisions = []
 
     def add(name, shore_point, source, anchor=None):
@@ -67,12 +68,15 @@ def approaches(domain, nodes, ecology):
             if not domain.covers(LineString([PROJECT(*p) for p in coordinates])):
                 continue
             actual.append(shore_point)
-            number = len(actual)
-            port, node, edge = f"PORT{number:02}", f"NP{number:02}", f"GP{number:02}"
+            number = len(actual) - existing
+            workshop = workshop_from is not None
+            port, node, edge = ((f"RIVE{number:03}", f"NR{number:03}", f"GR{number:03}") if workshop else
+                                (f"PORT{number:02}", f"NP{number:02}", f"GP{number:02}"))
             provenance = f"{source} · {HYDRO}"
             owners = ecology.owners(wet)
             return (
-                dict(id=port, nodeId=node, name=name, coordinates=coordinates[0], type="experimental-shore-access",
+                dict(id=port, nodeId=node, name=name, coordinates=coordinates[0],
+                     type="workshop-shore-access" if workshop else "experimental-shore-access",
                      qualification="experimental", provenance=provenance, constraints=[FIELD],
                      functions=["boarding", "landing"], geographicStatus="couvert-par-hydrolakes-h", fieldStatus="unverified",
                      shore=DISPLAY(*position(shore_point)), approachEdgeId=edge, approach=coordinates,
@@ -95,6 +99,14 @@ def approaches(domain, nodes, ecology):
         return entry
 
     rows = []
+    if workshop_from is not None:
+        for distance in range(0, int(shore.length), 1600):
+            number = len(rows) + 1
+            entry = add(f"Raccordement de rive {number:02}", shore.interpolate(distance),
+                        "Raccordement géométrique pour port d’atelier")
+            if entry:
+                rows.append(entry)
+        return rows, decisions
     for name, lon, lat, key in ANCHORS:
         if entry := named(name, [lon, lat], f"CSE 2020, tableau 8, {key} · {CSE}", 700):
             rows.append(entry)
@@ -213,12 +225,31 @@ def inventory(catalog, lake):
     return dict(type="FeatureCollection", features=features)
 
 
+def workshop_access(catalog, lake):
+    graph = json.loads(NAVIGATION.read_bytes())
+    domain = projected(lake)
+    component = max(domain.geoms, key=lambda part: part.area) if domain.geom_type == "MultiPolygon" else domain
+    historical = CellIndex([(row["properties"]["node_id"], projected(row["geometry"]))
+                           for row in json.loads(CELLS.read_bytes())["features"]])
+    by_id = {node["id"]: node for node in graph["nodes"]}
+    main = components(graph["nodes"], graph["edges"])[0]
+    rows, _ = approaches(component, [by_id[i] for i in main], historical, workshop_from=catalog["ports"])
+    sites, nodes, edges = (list(values) for values in zip(*rows))
+    reference = {key: catalog[key] for key in ("graphId", "domainSha256", "ecologicalGeometrySha256")}
+    return dict(**reference, sites=sites, nodes=nodes, edges=edges)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--reference", type=Path, required=True, help="Original, sealed H-500 bundle")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--inventory", type=Path, required=True)
+    parser.add_argument("--workshop-out", type=Path)
     arguments = parser.parse_args()
     result, water = build(arguments.reference)
     for path, data in [(arguments.out, result), (arguments.inventory, inventory(result, water))]:
         path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
+    if arguments.workshop_out:
+        data = workshop_access(result, water)
+        arguments.workshop_out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n",
+                                          encoding="utf-8", newline="\n")

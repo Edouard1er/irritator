@@ -26,7 +26,7 @@ async function readPresentation(reference: GuiersReference) {
   return parseGuiersNativeSig(new TextDecoder('utf-8', { fatal: true }).decode(bytes), reference.byId);
 }
 
-export function useGuiersNativeSig(reference: GuiersReference | undefined, autoPresentation = false) {
+export function useGuiersNativeSig(reference: GuiersReference | undefined, autoPresentation = false, showTyphaByDefault = true) {
   const [active, setActive] = useState<GuiersNativeSig>();
   const [preview, setPreview] = useState<GuiersNativeSig>();
   const [error, setError] = useState('');
@@ -49,7 +49,7 @@ export function useGuiersNativeSig(reference: GuiersReference | undefined, autoP
     setSelected(undefined);
     setFocus(undefined);
     setShowPoints(Boolean(next.villages));
-    setShowAreas(Boolean(next.typha));
+    setShowAreas(visible => Boolean(next.typha) && (showTyphaByDefault || visible));
     setShowNames(true);
   }
 

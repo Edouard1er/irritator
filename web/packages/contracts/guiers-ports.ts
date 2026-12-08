@@ -69,7 +69,7 @@ export function validateGuiersPort(value: unknown): GuiersPort {
     Math.abs(position[0]) <= 180 && Math.abs(position[1]) <= 90, 'Coordonnées WGS84 du port invalides.');
   requirePort(row.precisionM === null || (typeof row.precisionM === 'number' && Number.isFinite(row.precisionM) && row.precisionM > 0),
     'La précision géographique doit être positive, en mètres.');
-  requirePort(row.accessSiteId === null || (typeof row.accessSiteId === 'string' && /^X[1-4]$/.test(row.accessSiteId)),
+  requirePort(row.accessSiteId === null || (typeof row.accessSiteId === 'string' && /^(?:X[1-4]|RIVE[0-9]{3})$/.test(row.accessSiteId)),
     'Point d’accès expérimental inconnu.');
   requirePort(timestamp(row.createdAt) && timestamp(row.updatedAt) && row.createdAt <= row.updatedAt,
     'Dates de création et de modification du port invalides.');
@@ -97,9 +97,13 @@ export function guiersPortAccess(port: Pick<GuiersPort, 'status' | 'coordinates'
   const site = graph?.id === 'guiers-H-8a' && graph.ecologicalGeometrySha256 === target.partsSha256 && graph.domainSha256 === navigationDomainSha256
     ? graph.sites.find(item => item.id === port.accessSiteId) : undefined;
   const node = site && graph?.nodes.find(item => item.id === site.nodeId);
-  const samePosition = node && site.coordinates.every((coordinate, i) => coordinate === port.coordinates[i] && coordinate === node.coordinates[i]);
+  const workshop = site?.type === 'workshop-shore-access' && site.shore;
+  const samePosition = node && site.coordinates.every((coordinate, i) =>
+    coordinate === node.coordinates[i] && (workshop || site.coordinates)[i] === port.coordinates[i]);
   const reason = !port.accessSiteId ? 'Aucun accès associé' : !site || !node ? 'Référentiel nautique indisponible' :
-    !samePosition ? 'Raccordement géométrique non validé' : port.status !== 'confirmed' ? 'Confirmation de terrain requise' : undefined;
+    !samePosition ? 'Raccordement géométrique non validé' :
+    port.status === 'confirmed' || (workshop && port.status === 'experimental') ? undefined :
+    workshop ? 'Validation expérimentale requise' : 'Confirmation de terrain requise';
   return { site, node, reason, validated: reason ? undefined : site };
 }
 
@@ -112,7 +116,8 @@ export function guiersPortDistanceM([lon, lat]: Position, [accessLon, accessLat]
 
 export function guiersPortOption(port: GuiersPort, usage: GuiersPort['type'], graph: NavigationGraph, sites: readonly NavigationSite[]) {
   const access = guiersPortAccess(port, graph);
-  const site = access.validated && sites.find(item => item.id === access.validated?.id);
+  const site = access.validated?.type === 'workshop-shore-access' ? access.validated :
+    access.validated && sites.find(item => item.id === access.validated?.id);
   return { site, reason: access.reason ?? (!site ? 'Accès absent du programme' :
     port.type !== 'both' && port.type !== usage ? 'Type de port incompatible avec ce trajet' : undefined) };
 }

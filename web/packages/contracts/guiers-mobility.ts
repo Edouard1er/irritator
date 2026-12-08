@@ -24,6 +24,7 @@ export interface NavigationSite {
   name: string;
   nodeId: string;
   coordinates: Position;
+  shore?: Position;
   type: string;
   qualification: 'experimental' | 'proposed' | 'observed' | 'confirmed';
   provenance: string;

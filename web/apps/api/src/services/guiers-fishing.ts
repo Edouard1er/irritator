@@ -5,6 +5,7 @@ import { isExperimentalReserve, reservePressure, reserveState, type FishingPress
 import { segmentDays, type BoatCommand, type NavigationGraph } from '../../../../packages/contracts/guiers-mobility.js';
 import { campaignPlacements } from '../../../../packages/contracts/guiers-campaign-placements.js';
 import { mbaneSpatial } from '../../../../packages/contracts/guiers-mbane-spatial.js';
+import shoreAsset from '../../../../packages/contracts/guiers-mbane-shore-access.json' with { type: 'json' };
 import {
   effortAt, fishingLimits, fishingOperations, netAt,
   type EffortChange, type FishingBoat, type FishingCatalog, type FishingNet, type FishingRequest,
@@ -24,13 +25,17 @@ if (campaignPlacements.graphId !== navigationGraph.id || campaignPlacements.doma
 if (mbaneSpatial.graphId !== navigationGraph.id || mbaneSpatial.domainSha256 !== navigationGraph.domainSha256 ||
     mbaneSpatial.ecologicalGeometrySha256 !== navigationGraph.ecologicalGeometrySha256)
   throw new Error('Le catalogue Mbane et la navigation ne concordent pas.');
+if (shoreAsset.graphId !== navigationGraph.id || shoreAsset.domainSha256 !== navigationGraph.domainSha256 ||
+    shoreAsset.ecologicalGeometrySha256 !== navigationGraph.ecologicalGeometrySha256)
+  throw new Error('Les raccordements de rive Mbane et la navigation ne concordent pas.');
 
 const placementSites = new Set(campaignPlacements.sites.map(site => site.id));
+const shore = shoreAsset as unknown as Pick<NavigationGraph, 'nodes' | 'edges' | 'sites'>;
 export const campaignNavigationGraph: NavigationGraph = { ...navigationGraph,
-  components: [navigationGraph.components[0]! + mbaneSpatial.nodes.length, ...navigationGraph.components.slice(1)],
-  nodes: [...navigationGraph.nodes, ...mbaneSpatial.nodes],
-  edges: [...navigationGraph.edges, ...mbaneSpatial.edges],
-  sites: [...navigationGraph.sites, ...campaignPlacements.sites, ...mbaneSpatial.ports] };
+  components: [navigationGraph.components[0]! + mbaneSpatial.nodes.length + shore.nodes.length, ...navigationGraph.components.slice(1)],
+  nodes: [...navigationGraph.nodes, ...mbaneSpatial.nodes, ...shore.nodes],
+  edges: [...navigationGraph.edges, ...mbaneSpatial.edges, ...shore.edges],
+  sites: [...navigationGraph.sites, ...campaignPlacements.sites, ...mbaneSpatial.ports, ...shore.sites] };
 export const campaignFishingCatalog: FishingCatalog = { ...fishingCatalog,
   sites: [...fishingCatalog.sites, ...mbaneSpatial.ports],
   geometries: [...fishingCatalog.geometries, ...campaignPlacements.geometries, ...mbaneSpatial.geometries] };

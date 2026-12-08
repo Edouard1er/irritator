@@ -145,7 +145,7 @@ export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = fal
       return value;
     }
     const entry = typeof value === 'string' ? portsById.get(value) : undefined;
-    if (!entry) return invalid(`${context} · port absent du catalogue de campagne.`);
+    if (!entry) return invalid(`${context} · port ${typeof value === 'string' ? value : ''} supprimé ou absent du catalogue de campagne.`);
     const option = guiersPortOption(entry, usage, campaignNavigationGraph, campaignFishingCatalog.sites);
     if (option.reason) return invalid(`${context} · ${entry.name} · ${option.reason}.`);
     return entry.id;

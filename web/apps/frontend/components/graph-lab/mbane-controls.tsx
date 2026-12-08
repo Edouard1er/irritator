@@ -77,7 +77,7 @@ export function ScenarioBar({ settings, edit, status, catalog, locked, maxHorizo
       <label>Nom du scénario <input value={settings.name} maxLength={100} onChange={event => edit({ name: event.currentTarget.value })} /></label>
       <label>Description <input placeholder="Facultative" value={settings.description} maxLength={500}
         onChange={event => edit({ description: event.currentTarget.value })} /></label>
-      <label>Résolution écologique <select value={settings.resolution} disabled={locked || !catalog.length}
+      <label>Résolution <select value={settings.resolution} disabled={locked || !catalog.length}
         onChange={event => edit({ resolution: event.currentTarget.value })}>
         {mbaneResolutions.map(id => <option key={id} value={id} disabled={!catalog.some(row => row.id === id)}>{id}</option>)}
       </select></label>
@@ -103,7 +103,7 @@ export function EcologyFields({ settings, edit, choosing, setChoosing, locked }:
     <input type="number" min={min} max={max} step={step} value={Number.isFinite(settings[key]) ? settings[key] : ''}
       onChange={event => edit({ [key]: event.currentTarget.valueAsNumber })} /></label>;
   return <fieldset className={styles.fields} disabled={locked}>
-    <legend>Initialisation et paramètres scientifiques</legend>
+    <legend>Initialisation et paramètres</legend>
     <label>Distribution initiale <select value={settings.distribution} onChange={event => {
       const distribution = event.currentTarget.value as MbaneSettings['distribution'];
       edit({ distribution }); setChoosing(distribution === 'zone');
@@ -127,6 +127,7 @@ export function EcologyFields({ settings, edit, choosing, setChoosing, locked }:
     {number('diffusion', 'Diffusivité (km²/j)')}
     {number('quantum', 'Quantum (kg/km²)', .000000001, .1)}
     <MbaneObservationStep settings={settings} edit={edit} />
+    <small className={styles.fieldNote}>La biomasse initiale est une hypothèse pour l’ensemble du lac.</small>
   </fieldset>;
 }
 

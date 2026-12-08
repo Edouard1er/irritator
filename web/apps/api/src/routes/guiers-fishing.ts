@@ -91,14 +91,19 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
   app.get(campaigns + '/catalog', async (_request, reply) => reply.header('cache-control', 'no-cache')
     .send({ catalog: campaignFishingCatalog, network: campaignNavigationGraph }));
   const mbaneExamples = process.env.GUIERS_MBANE_REFERENCE_DIR;
+  const mbaneExamples03 = process.env.GUIERS_MBANE_03_REFERENCE_DIR;
   app.get(campaigns + '/mbane-examples', async (_request, reply) => {
-    const manifest = mbaneExamples && join(mbaneExamples, 'manifest.json');
+    const manifests = [mbaneExamples, mbaneExamples03].flatMap(directory => {
+      const manifest = directory && join(directory, 'manifest.json');
+      return manifest && existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) as unknown[] : [];
+    });
     return reply.header('cache-control', 'no-store').type('application/json').send(
-      manifest && existsSync(manifest) ? readFileSync(manifest, 'utf8') : '[]');
+      manifests);
   });
   app.get<{ Params: { id: string } }>(campaigns + '/mbane-examples/:id', async ({ params }, reply) => {
-    const filename = mbaneExamples && /^MB-C02-(0[1-9]|1[0-2])$/.test(params.id)
-      ? join(mbaneExamples, params.id + '.mbane.json') : undefined;
+    const directory = /^MB-C02-(0[1-9]|1[0-2])$/.test(params.id) ? mbaneExamples :
+      /^MB-C03-(0[1-6]|08)$/.test(params.id) ? mbaneExamples03 : undefined;
+    const filename = directory && join(directory, params.id + '.mbane.json');
     if (!filename || !existsSync(filename))
       throw new ApiError('INVALID_MODEL', 'Campagne témoin indisponible.', 404);
     checkGuiersBudget('octets de restitution de la campagne témoin', statSync(filename).size, guiersBudget.responseBytes,

@@ -18,10 +18,10 @@ import { campaignPlacements, illustrativeCampaignZones, inCampaignZone } from '.
 import { coupledFrameAt } from '../../../../packages/contracts/guiers-coupled';
 import { effortAt, fishingLimits, type FishingCatalog } from '../../../../packages/contracts/guiers-fishing';
 import type { NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
-import { guiersPortOption, type GuiersPort } from '../../../../packages/contracts/guiers-ports';
+import type { GuiersPort } from '../../../../packages/contracts/guiers-ports';
 import { CampaignZones, PlacementLines } from './guiers-campaign-zones';
 import { effectivePressureAt, residualPressurePresets } from '../../../../packages/contracts/guiers-reserves';
-import { GuiersPortLayers, GuiersPortLegend, portMapLayer, type PortsState } from './guiers-ports';
+import { campaignPortOptions, GuiersPortLayers, GuiersPortLegend, portMapLayer, type PortsState } from './guiers-ports';
 import { reserveMapLayer, useReserveView, type Reserves } from './guiers-reserves';
 import { guiersSigView, type SigState } from './guiers-native-sig';
 import { FleetMapLayer, FleetMapPanel, fleetNetPhase, useFleetMap } from './guiers-fleet-map';
@@ -86,13 +86,15 @@ function initialCampaign({ catalog }: Assets): CampaignConfiguration {
     ...generateCampaignFleet(defaultFleetTemplate) };
 }
 
-function PortOptions({ assets, ports, usage }: { assets: Assets; ports: PortsState; usage: GuiersPort['type'] }) {
-  const confirmed = ports.items.flatMap(port => {
-    const { site, reason } = guiersPortOption(port, usage, assets.network, assets.catalog.sites);
-    return site && !reason ? [port] : [];
-  });
-  return <>{assets.catalog.sites.map(site => <option key={site.id} value={site.id}>{site.id} · {site.name}</option>)}
-    {confirmed.map(port => <option key={port.id} value={port.id}>{port.name}</option>)}</>;
+function PortOptions({ assets, ports, usage, selected }: {
+  assets: Assets; ports: PortsState; usage: GuiersPort['type']; selected?: string;
+}) {
+  const options = campaignPortOptions(ports.items, usage, assets.network, assets.catalog.sites);
+  return <>
+    {selected && !options.some(port => port.id === selected) && <option value={selected} disabled>
+      {ports.items.find(port => port.id === selected)?.name ?? selected} · indisponible</option>}
+    {options.map(port => <option key={port.id} value={port.id}>{port.name}</option>)}
+  </>;
 }
 
 function GeometryOptions({ catalog }: { catalog: FishingCatalog }) {
@@ -159,8 +161,8 @@ export function FleetEditor({ template, setTemplate, assets, ports, generate, se
   showSessions?: boolean }) {
   const edit = (changes: Partial<FleetTemplate>) => setTemplate({ ...template, ...changes });
   const variation = template.variation;
-  const validPorts = (usage: 'boarding' | 'landing') => [...assets.catalog.sites,
-    ...ports.items.filter(port => !guiersPortOption(port, usage, assets.network, assets.catalog.sites).reason)];
+  const validPorts = (usage: 'boarding' | 'landing') =>
+    campaignPortOptions(ports.items, usage, assets.network, assets.catalog.sites);
   return <fieldset><legend>Modèle collectif</legend>
     <div className={styles.fields}>
       <Field label="Nombre de pirogues" value={template.boatCount} min={1} step={1}
@@ -177,7 +179,7 @@ export function FleetEditor({ template, setTemplate, assets, ports, generate, se
       <Field label="Vitesse de navigation (km/h)" value={template.speedKmh} min={0.01} max={100} onChange={speedKmh => edit({ speedKmh })} />
       <Field label="Filets physiques par pirogue" value={template.equipmentCount} min={1} step={1} onChange={equipmentCount => edit({ equipmentCount })} />
       <Field label="Longueur du filet (km)" value={template.lengthKm} min={0.01} onChange={lengthKm => edit({ lengthKm })} />
-      <Field label="Maille descriptive (mm)" value={template.meshMm ?? ''} onChange={meshMm => edit({ meshMm })} onClear={() => {
+      <Field label={showSessions ? 'Taille de maille (mm)' : 'Maille descriptive (mm)'} value={template.meshMm ?? ''} onChange={meshMm => edit({ meshMm })} onClear={() => {
         const { meshMm: _mesh, ...rest } = template;
         setTemplate(rest);
       }} />
@@ -279,9 +281,9 @@ export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, z
       <label>Propriétaire<select value={boat.ownerId} onChange={event => update({ ...boat, ownerId: event.currentTarget.value })}>
         {actors.map(id => <option key={id}>{id}</option>)}</select></label>
       {showDefaultPorts && <><label>Port de départ<select value={boat.startSite} onChange={event => update({ ...boat, startSite: event.currentTarget.value })}>
-        <PortOptions assets={assets} ports={ports} usage="boarding" /></select></label>
+        <PortOptions assets={assets} ports={ports} usage="boarding" selected={boat.startSite} /></select></label>
       <label>Port de retour<select value={boat.returnSite} onChange={event => update({ ...boat, returnSite: event.currentTarget.value })}>
-        <PortOptions assets={assets} ports={ports} usage="landing" /></select></label></>}
+        <PortOptions assets={assets} ports={ports} usage="landing" selected={boat.returnSite} /></select></label></>}
       <Field label="Vitesse de la pirogue (km/h)" value={boat.speedKmh} onChange={speedKmh => update({ ...boat, speedKmh })} />
       <label>Équipement disponible<select value={gearIndex} onChange={event => setGearIndex(Number(event.currentTarget.value))}>
         {boat.equipment.map((item, index) => <option key={index} value={index}>{item.id}</option>)}</select></label>
@@ -341,15 +343,15 @@ export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, z
       </select></label>}
       <label>Port d’embarquement du cycle<select value={cycle.boardingSite ?? ''}
         onChange={event => editCycle({ boardingSite: event.currentTarget.value || undefined })}>
-        <option value="">Port où se trouve la pirogue</option><PortOptions assets={assets} ports={ports} usage="boarding" />
+        <option value="">Port où se trouve la pirogue</option><PortOptions assets={assets} ports={ports} usage="boarding" selected={cycle.boardingSite} />
       </select></label>
       {!cycle.stayAtSite && <label>Port d’attente après la pose<select value={cycle.waitingSite ?? ''}
         onChange={event => editCycle({ waitingSite: event.currentTarget.value || undefined })}>
-        <option value="">Port d’origine du cycle</option><PortOptions assets={assets} ports={ports} usage="both" />
+        <option value="">Port d’origine du cycle</option><PortOptions assets={assets} ports={ports} usage="both" selected={cycle.waitingSite} />
       </select></label>}
       <label>Port de débarquement du cycle<select value={cycle.landingSite ?? ''}
         onChange={event => editCycle({ landingSite: event.currentTarget.value || undefined })}>
-        <option value="">Port de retour de la pirogue</option><PortOptions assets={assets} ports={ports} usage="landing" />
+        <option value="">Port de retour de la pirogue</option><PortOptions assets={assets} ports={ports} usage="landing" selected={cycle.landingSite} />
       </select></label>
       <label>Déclenchement du cycle<select value={'startHour' in cycle.departure ? 'start' : 'rest'} onChange={event =>
         editCycle({ departure: event.currentTarget.value === 'start' ? { startHour: 6 } : { restHours: 24 } })}>

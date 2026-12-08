@@ -5,7 +5,7 @@ import { assignCampaignPorts, assignCampaignZone, campaignIdentifier, campaignPo
   type CampaignConfiguration, type CampaignDocument, type CampaignPortAssignments,
   type CampaignPreview, type CampaignStrategy, type CampaignZoneAssignment, type FleetTemplate } from '../../../../packages/contracts/guiers-campaign';
 import { ecologySampleSteps } from '../../../../packages/contracts/guiers-coupled';
-import { historicalInitialKg, prepareEcology, randomWeights,
+import { prepareEcology, randomWeights,
   type EcologyRequest, type EcologyResult } from '../../../../packages/contracts/guiers-ecology';
 import type { FishingCatalog } from '../../../../packages/contracts/guiers-fishing';
 import type { EcologicalCatalogEntry, EcologicalTopology } from '../../../../packages/contracts/guiers-resolution';
@@ -17,6 +17,7 @@ export const mbaneResolutions = ['H-1000', 'H-500', 'H-250'] as const;
 export const mbaneTabs = ['Biomasse du lac', 'Activités de pêche', 'Réserves', 'Ports', 'Revenus',
   'Simulation interactive', 'Scénarios enregistrés'] as const;
 export type MbaneTab = typeof mbaneTabs[number];
+export const mbaneTabLabel = (tab: MbaneTab) => tab === 'Biomasse du lac' ? 'Le lac' : tab;
 export const mbaneStatuses = ['Brouillon', 'Validé', 'Simulé', 'Archivé'] as const;
 
 export type MbaneSettings = {
@@ -37,7 +38,7 @@ export type MbaneScenario = {
 
 export const initialSettings: MbaneSettings = {
   name: 'Scénario de Mbane', description: '', author: '', resolution: 'H-1000', epoch: '2026-12-08', horizon: 7,
-  distribution: 'uniform', seed: 42, zone: [], biomass: historicalInitialKg, capacityMode: 'density', capacity: 100,
+  distribution: 'uniform', seed: 42, zone: [], biomass: 100_000, capacityMode: 'density', capacity: 100,
   growth: .1, diffusion: .05, quantum: .001, step: 1, beta: .05, price: 1500, tripCost: 1000,
 };
 export const mbaneTemplate: FleetTemplate = { ...defaultFleetTemplate, boatCount: 3, activeCount: 3, ownerCount: 3, count: 2,

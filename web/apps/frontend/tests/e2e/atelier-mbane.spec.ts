@@ -80,7 +80,7 @@ for (const [width, height] of dimensions) {
     await expect(map(page).locator('.geo-native-village text').first()).toBeVisible();
     await expect(map(page).locator('.geo-native-port text').first()).toBeVisible();
     await expect(page.getByRole('region', { name: 'Bilan du lac' }).getByText('Biomasse dans le lac')).toBeVisible();
-    await tab(page, 'Biomasse du lac').press('ArrowRight');
+    await tab(page, 'Le lac').press('ArrowRight');
     await expect(tab(page, 'Activités de pêche')).toBeFocused();
     await tab(page, 'Activités de pêche').press('Home');
     const svg = map(page).getByRole('group', { name: 'Carte des cellules aquatiques du lac de Guiers' });
@@ -118,7 +118,7 @@ test('02A · relance après Fin, changement de grille et archive conservée', as
   await expect(page.getByRole('slider', { name: 'Curseur temporel', exact: true })).toHaveValue('20');
   await button(page, 'Enregistrer').click();
   await expect(page.getByText('Scénario enregistré dans ce navigateur.')).toBeVisible();
-  await page.getByLabel('Résolution écologique').selectOption('H-500');
+  await page.getByRole('combobox', { name: 'Résolution', exact: true }).selectOption('H-500');
   await expect(page.getByText('Le résultat précédent correspond à une ancienne configuration.')).toBeVisible();
   await page.getByLabel('Nom du scénario').fill('02A H-500 variante');
   await page.getByLabel('Horizon (j)').fill('2');
@@ -133,7 +133,7 @@ test('02A · relance après Fin, changement de grille et archive conservée', as
   await button(page, 'Charger').click();
   await page.getByRole('searchbox', { name: 'Rechercher' }).fill('02A H-1000 original');
   await button(page, 'Ouvrir').click();
-  await expect(page.getByLabel('Résolution écologique')).toHaveValue('H-1000');
+  await expect(page.getByRole('combobox', { name: 'Résolution', exact: true })).toHaveValue('H-1000');
   await button(page, 'Aller à la fin').click();
   await expect(page.getByRole('slider', { name: 'Curseur temporel', exact: true })).toHaveValue('20');
 });
@@ -246,7 +246,7 @@ test('02F · réserve polygonale, fraude et résultat sur H-500', async ({ page 
     await expect(page.getByRole('spinbutton', { name: /Pression de pêche maintenue/ })).toHaveValue(String(rate));
   }
   await button(page, 'Valider la réserve').click();
-  await page.getByLabel('Résolution écologique').selectOption('H-500');
+  await page.getByRole('combobox', { name: 'Résolution', exact: true }).selectOption('H-500');
   await expect(map(page).locator('[data-reserve-polygon]')).toHaveCount(1);
   await tab(page, 'Activités de pêche').click();
   await button(page, 'Configurer la flotte').click();
@@ -274,7 +274,7 @@ test('02 · les douze scénarios natifs sont accessibles et le témoin peut êtr
   await expect(page.getByRole('region', { name: 'Flotte de pêche' }).getByRole('heading')).toHaveText('Flotte de pêche · 20');
   await page.screenshot({ path: info.outputPath('02-demonstration-vingt-pirogues.png') });
   await tab(page, 'Scénarios enregistrés').click();
-  const catalogue = page.getByRole('region', { name: 'Campagnes de qualification 02' });
+  const catalogue = page.getByRole('region', { name: 'Campagnes de qualification' });
   await expect(catalogue.getByRole('button', { name: /^Ouvrir MB-C02-/ })).toHaveCount(12);
   await button(page, 'Ouvrir MB-C02-02').click();
   await expect(page.getByLabel('Nom du scénario')).toHaveValue(/^MB-C02-02/);
@@ -304,7 +304,7 @@ test('A et G · trois distributions natives, H-500, cellule, bibliothèque et re
   const localized = await simulate(page);
   expect(localized.cells.filter(row => row.initialBiomassKg > 0)).toHaveLength(1);
   await expect(page.getByRole('img', { name: 'Biomasse de la cellule en fonction du temps' })).toBeVisible();
-  await page.getByLabel('Résolution écologique').selectOption('H-500');
+  await page.getByRole('combobox', { name: 'Résolution', exact: true }).selectOption('H-500');
   await button(page, 'Paramètres de biomasse').click();
   await page.getByLabel('Distribution initiale').selectOption('uniform');
   await button(page, 'Paramètres de biomasse').click();
@@ -316,7 +316,7 @@ test('A et G · trois distributions natives, H-500, cellule, bibliothèque et re
   await button(page, 'Charger').click();
   await page.getByRole('searchbox', { name: 'Rechercher' }).fill('H-500 témoin');
   await button(page, 'Ouvrir').click();
-  await expect(page.getByLabel('Résolution écologique')).toHaveValue('H-500');
+  await expect(page.getByRole('combobox', { name: 'Résolution', exact: true })).toHaveValue('H-500');
   const replayed = await simulate(page);
   expect(replayed.initialState.sha256).toBe(fine.initialState.sha256);
   expect(replayed.series.mass).toEqual(fine.series.mass);
@@ -326,7 +326,7 @@ test('A et G · trois distributions natives, H-500, cellule, bibliothèque et re
   expect(exported.suggestedFilename()).toMatch(/\.mbane\.json$/);
   await page.locator('input[type="file"]').setInputFiles((await exported.path())!);
   await expect(page.getByText('Scénario chargé.', { exact: true })).toBeVisible();
-  await page.getByLabel('Résolution écologique').selectOption('H-250');
+  await page.getByRole('combobox', { name: 'Résolution', exact: true }).selectOption('H-250');
   const finer = await simulate(page);
   expect(finer.cells.length).toBeGreaterThan(fine.cells.length);
 });
@@ -434,7 +434,7 @@ test('F et G · pause, intervention, reprise et conservation de la session nativ
 
 test('F · biomasse interactive sans flotte sur H-500', async ({ page }) => {
   await open(page);
-  await page.getByLabel('Résolution écologique').selectOption('H-500');
+  await page.getByRole('combobox', { name: 'Résolution', exact: true }).selectOption('H-500');
   await page.getByLabel('Horizon (j)').fill('1');
   await tab(page, 'Simulation interactive').click();
   await page.getByLabel('Inclure la flotte et ses réserves').uncheck();

@@ -74,7 +74,7 @@ export function useGuiersPorts({ local = true }: { local?: boolean } = {}) {
   }
 
   function place(coordinates: Position) {
-    setDraft(row => row && { ...row, coordinates, precisionM: null });
+    setDraft(row => row && { ...row, coordinates, precisionM: null, accessSiteId: null, status: 'candidate' });
     setPlacing(false);
   }
 
@@ -153,8 +153,9 @@ function villageOf(port: Pick<GuiersPort, 'village'>, sig: Villages) {
   return port.village?.packageSha256 === sig?.sha256 ? sig?.villages?.find(village => village.id === port.village?.id) : undefined;
 }
 
-export function GuiersPortEditor({ ports, sig, graph, open, setOpen }: {
+export function GuiersPortEditor({ ports, sig, graph, open, setOpen, workshopAccess = false }: {
   ports: PortsState; sig: Villages; graph: NavigationGraph | undefined; open: boolean; setOpen: (open: boolean) => void;
+  workshopAccess?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const port = ports.items.find(item => item.id === ports.selected);
@@ -174,7 +175,7 @@ export function GuiersPortEditor({ ports, sig, graph, open, setOpen }: {
       <label>Importer un fichier de ports <input type="file" accept=".json,application/json" disabled={!ports.ready || !!ports.draft}
         onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void ports.importFile(file); }} /></label>
       {ports.error && <p role="alert">{ports.error}</p>}
-      {ports.draft ? <PortForm ports={ports} sig={sig} graph={graph} draft={ports.draft} /> : <>
+      {ports.draft ? <PortForm ports={ports} sig={sig} graph={graph} draft={ports.draft} workshopAccess={workshopAccess} /> : <>
         {ports.items.length > 0 && <div className={styles.layerTools}>
           <label>Rechercher un port <input type="search" value={query} onChange={event => setQuery(event.target.value)} /></label>
           <label>Port <select value={port?.id ?? ''} onChange={event => ports.select(event.target.value || undefined)}>
@@ -200,15 +201,23 @@ export function GuiersPortEditor({ ports, sig, graph, open, setOpen }: {
   </section>;
 }
 
-function PortForm({ ports, sig, graph, draft }: { ports: PortsState; sig: Villages; graph: NavigationGraph | undefined; draft: Draft }) {
+function PortForm({ ports, sig, graph, draft, workshopAccess }: {
+  ports: PortsState; sig: Villages; graph: NavigationGraph | undefined; draft: Draft; workshopAccess: boolean;
+}) {
   const update = (patch: Partial<Draft>) => ports.setDraft({ ...draft, ...patch });
   const villageId = draft.village?.packageSha256 === sig?.sha256 ? draft.village?.id ?? '' : '';
   const site = graph?.sites.find(item => item.id === draft.accessSiteId);
+  const nearby = workshopAccess && draft.coordinates ? (graph?.sites ?? []).flatMap(item =>
+    item.type === 'workshop-shore-access' && item.shore
+      ? [{ item, distance: guiersPortDistanceM(draft.coordinates!, item.shore) }] : [])
+    .sort((a, b) => a.distance - b.distance).slice(0, 5) : [];
+  const legacy = (graph?.sites ?? []).filter(item => /^X[1-4]$/.test(item.id));
   return <form className={styles.portForm} onSubmit={ports.save} aria-label="Édition du port">
     {ports.placing && <p role="status">Choisissez une position sur la carte. Au clavier, utilisez les flèches et validez avec Entrée.</p>}
     {draft.coordinates && <>
       <p>Longitude, latitude · <output>{formatPosition(draft.coordinates)}</output> (WGS84)</p>
-      {draft.status !== 'confirmed' && !ports.placing && <button type="button" onClick={() => ports.setPlacing(true)}>Déplacer le port sur la carte</button>}
+      {(workshopAccess || draft.status !== 'confirmed') && !ports.placing &&
+        <button type="button" onClick={() => ports.setPlacing(true)}>Déplacer le port sur la carte</button>}
       <div className={styles.layerTools}>
         <label>Nom du port <input required maxLength={100} value={draft.name} onChange={event => update({ name: event.target.value })} /></label>
         <label>Village associé <select value={villageId || (draft.village ? 'retained' : '')} onChange={event => update({
@@ -231,14 +240,19 @@ function PortForm({ ports, sig, graph, draft }: { ports: PortsState; sig: Villag
           onChange={event => update({ evidence: event.target.value })} /></label>
         <label>Précision déclarée (m) <input type="number" step="any" min={0.001} value={draft.precisionM ?? ''}
           onChange={event => update({ precisionM: event.target.value ? event.target.valueAsNumber : null })} /></label>
-        <label>Point d’accès expérimental <select value={draft.accessSiteId ?? ''} onChange={event => update({ accessSiteId: event.target.value || null })}>
+        <label>Point d’accès expérimental <select value={draft.accessSiteId ?? ''}
+          onChange={event => update({ accessSiteId: event.target.value || null })}>
           <option value="">Aucun accès associé</option>
-          {(graph?.sites ?? []).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          {nearby.map(({ item, distance }) => <option key={item.id} value={item.id}>{item.name} · {Math.round(distance)} m</option>)}
+          {legacy.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          {site && !legacy.includes(site) && !nearby.some(row => row.item === site) && <option value={site.id}>{site.name}</option>}
           {!site && draft.accessSiteId && <option value={draft.accessSiteId}>{draft.accessSiteId} (indisponible)</option>}
         </select></label>
       </div>
       <PortAccess port={{ ...draft, coordinates: draft.coordinates }} graph={graph} />
-      {site && draft.status !== 'confirmed' && <button type="button" onClick={() => update({ coordinates: site.coordinates,
+      {workshopAccess && site?.shore && <button type="button" onClick={() => update({ coordinates: site.shore,
+        status: 'experimental', precisionM: null })}>Adopter cette position de rive</button>}
+      {site && !site.shore && draft.status !== 'confirmed' && <button type="button" onClick={() => update({ coordinates: site.coordinates,
         status: 'experimental', source: 'experimental', evidence: '', precisionM: null })}>Adopter la position expérimentale {site.id}</button>}
     </>}
     <div className={styles.layerTools}>
@@ -252,8 +266,17 @@ function PortAccess({ port, graph }: { port: Pick<GuiersPort, 'coordinates' | 's
   const { site, node, reason } = guiersPortAccess(port, graph);
   return <p>{reason ? `Indisponible pour le calcul · ${reason}.` : 'Accès nautique utilisable dans le calcul.'}
     {site && ` ${site.id}${node ? ` · ${node.id}` : ''} · ${formatPosition(site.coordinates)} (WGS84).`}
-    {site && ` Distance à vol d’oiseau ${Math.round(guiersPortDistanceM(port.coordinates, site.coordinates))} m.`}
+    {site?.type === 'workshop-shore-access' ? ' Départ et arrivée au point navigable à 2 m de la rive HydroLAKES.'
+      : site && ` Distance à vol d’oiseau ${Math.round(guiersPortDistanceM(port.coordinates, site.coordinates))} m.`}
     {site && reason && ' Aucun segment qualifié.'}</p>;
+}
+
+export function campaignPortOptions(ports: readonly GuiersPort[], usage: GuiersPort['type'], graph: NavigationGraph,
+  sites: readonly NavigationSite[]) {
+  return [
+    ...sites.map(site => ({ id: site.id, name: `${site.id} · ${site.name}` })),
+    ...ports.filter(port => !guiersPortOption(port, usage, graph, sites).reason),
+  ];
 }
 
 export function GuiersPortOptions({ ports, usage, graph, sites }: {

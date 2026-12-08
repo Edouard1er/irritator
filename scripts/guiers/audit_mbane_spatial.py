@@ -22,16 +22,21 @@ def metrics(values):
     return dict(count=len(values), minimum=min(values), maximum=max(values), mean=mean(values), median=median(values))
 
 
-def audit(native):
+def audit(native, workshop=None):
     source = SOURCE.read_bytes()
     domain = transform(shape(json.loads(source)["geometry"]), project, interleaved=False)
     graph = json.loads((CONTRACTS / "guiers-navigation.json").read_bytes())
     catalog = json.loads((CONTRACTS / "guiers-mbane-spatial.json").read_bytes())
     assert sha256(source).hexdigest() == graph["domainSha256"] == catalog["domainSha256"]
-    assert all(domain.contains(Point(node["metric"])) for node in graph["nodes"] + catalog["nodes"])
+    extra = json.loads(workshop.read_bytes()) if workshop else dict(nodes=[], edges=[], sites=[])
+    if workshop:
+        for key in ("graphId", "domainSha256", "ecologicalGeometrySha256"):
+            assert extra[key] == catalog[key]
+    nodes = {node["id"]: node for node in graph["nodes"] + catalog["nodes"] + extra["nodes"]}
+    assert all(domain.contains(Point(node["metric"])) for node in nodes.values())
     distances = []
     blocked_chords = []
-    edges = {edge["id"]: edge for edge in graph["edges"] + catalog["edges"]}
+    edges = {edge["id"]: edge for edge in graph["edges"] + catalog["edges"] + extra["edges"]}
     for edge in edges.values():
         metric_line = LineString(edge["metric"])
         reconstructed = LineString([project(*position) for position in edge["coordinates"]])
@@ -70,6 +75,18 @@ def audit(native):
     minimum = min(port.distance(other) for i, port in enumerate(ports) for other in ports[i + 1:])
     assert len(ports) == 20 and minimum > 395
     assert all(domain.contains(port) and domain.boundary.distance(port) <= 2.01 for port in ports)
+    new_ports = []
+    for site in extra["sites"]:
+        bank = Point(project(*site["shore"]))
+        launch = Point(project(*site["coordinates"]))
+        access = edges[site["approachEdgeId"]]
+        assert bank.distance(domain.boundary) < 1e-6, site["id"]
+        assert abs(bank.distance(launch) - 2) < 1e-6, site["id"]
+        assert nodes[site["nodeId"]]["coordinates"] == site["coordinates"] == access["coordinates"][0]
+        assert access["from"] == site["nodeId"] and access["to"] in nodes
+        assert nodes[access["to"]]["coordinates"] == access["coordinates"][-1]
+        assert all(launch.distance(other) > 395 for other in ports + new_ports)
+        new_ports.append(launch)
     distances_native = []
     if native:
         for run in json.loads(native.read_bytes())["cases"]:
@@ -97,8 +114,9 @@ def audit(native):
                 distances_native.append(dict(case=run["label"], runId=run["runId"], tripsKm=metrics(trips),
                                              sessionsKm=metrics(sessions), boatsKm=metrics(boats)))
     return dict(edges=len(edges), maximumUtmRelativeError=max(distances), ports=len(ports), minimumPortSeparationM=minimum,
+                workshopAccesses=len(new_ports),
                 zones=len(zones), nets=len(catalog["geometries"]), domainAreaKm2=domain.area / 1e6,
-                nauticalNodes=len(graph["nodes"]) + len(catalog["nodes"]), components=graph["components"],
+                nauticalNodes=len(nodes), components=graph["components"],
                 blockedChords=blocked_chords, nativeDistances=distances_native,
                 geographicDecisions=catalog["geographicDecisions"])
 
@@ -107,7 +125,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--native", type=Path, help="Native campaign evidence for 02D")
+    parser.add_argument("--workshop", type=Path, help="Additional qualified Mbane shoreline accesses")
     args = parser.parse_args()
-    report = audit(args.native)
+    report = audit(args.native, args.workshop)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"{report['edges']} arêtes, {report['ports']} ports, {report['zones']} zones")
