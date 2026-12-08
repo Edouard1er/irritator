@@ -46,11 +46,14 @@ export interface CampaignEquipment { id: string; lengthKm: number; meshMm?: numb
 
 export interface CampaignCycle {
   id: string;
+  /** Consecutive cycles bearing this ID share one final landing. Old cycles are individual sessions. */
+  sessionId?: string;
   equipmentId: string;
   departure: { startHour: number } | { restHours: number };
   immersionHours: number;
   haulHours: number[];
   stayAtSite: boolean;
+  speedKmh?: number;
   geometryId?: string;
   zoneId?: string;
   boardingSite?: string;
@@ -76,6 +79,30 @@ export interface CampaignBoat {
 export type CampaignPortRule = { mode: 'common'; site: string } |
   { mode: 'random'; candidates: string[]; seed: number } | { mode: 'personalized' };
 export type CampaignPortAssignments = { boarding: CampaignPortRule; landing: CampaignPortRule };
+export type CampaignZoneAssignment = { mode: 'common'; zoneId: string } |
+  { mode: 'random'; candidates: string[]; seed: number } | { mode: 'personalized' };
+
+export function parseCampaignZoneAssignment(value: unknown): CampaignZoneAssignment {
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const rule = value as Record<string, unknown>;
+    const identifiers = (id: unknown): id is string => typeof id === 'string' && /^[a-z0-9][a-z0-9_-]{0,31}$/i.test(id);
+    if (rule.mode === 'personalized' && Object.keys(rule).length === 1) return { mode: rule.mode };
+    if (rule.mode === 'common' && Object.keys(rule).length === 2 && identifiers(rule.zoneId))
+      return { mode: rule.mode, zoneId: rule.zoneId };
+    if (rule.mode === 'random' && Object.keys(rule).length === 3 && Array.isArray(rule.candidates) &&
+        rule.candidates.length && rule.candidates.every(identifiers) && new Set(rule.candidates).size === rule.candidates.length &&
+        typeof rule.seed === 'number' && Number.isInteger(rule.seed) && rule.seed >= 0 && rule.seed <= 0xffffffff)
+      return { mode: rule.mode, candidates: [...rule.candidates].sort(), seed: rule.seed };
+  }
+  throw new Error('Affectation des zones · vérifiez la zone, les candidats ou la graine.');
+}
+
+function assignmentDraw(id: string, seed: number, salt: number, candidates: readonly string[]) {
+  let hash = salt;
+  for (const char of id) hash = Math.imul(hash ^ char.codePointAt(0)!, 16777619);
+  const random = campaignRandom((hash ^ seed) >>> 0);
+  return [...candidates].sort()[Math.floor(random() * candidates.length)]!;
+}
 
 export function campaignPortCandidates(rule: CampaignPortRule): string[] {
   if (rule.mode === 'random') return rule.candidates;
@@ -122,16 +149,17 @@ export function assignCampaignPorts(boat: CampaignBoat, rules: CampaignPortAssig
   function choose(rule: CampaignPortRule, fallback: string, salt: number) {
     if (rule.mode === 'personalized') return fallback;
     if (rule.mode === 'common') return rule.site || fallback;
-    const candidates = [...rule.candidates].sort();
-    // Each boat and role have their own draw, independent of fleet order and other parameters.
-    let seed = salt;
-    for (const char of boat.id) seed = Math.imul(seed ^ char.codePointAt(0)!, 16777619);
-    const random = campaignRandom((seed ^ rule.seed) >>> 0);
-    return candidates[Math.floor(random() * candidates.length)]!;
+    return assignmentDraw(boat.id, rule.seed, salt, rule.candidates);
   }
   const startSite = choose(rules.boarding, boat.startSite, 2166136261);
   const returnSite = choose(rules.landing, rules.landing.mode === 'common' ? startSite : boat.returnSite, 3335557771);
   return startSite === boat.startSite && returnSite === boat.returnSite ? boat : { ...boat, startSite, returnSite };
+}
+
+export function assignCampaignZone(boat: CampaignBoat, rule: CampaignZoneAssignment): CampaignBoat {
+  if (boat.locked || rule.mode === 'personalized') return boat;
+  const zoneId = rule.mode === 'common' ? rule.zoneId : assignmentDraw(boat.id, rule.seed, 1315504371, rule.candidates);
+  return zoneId === boat.zoneId ? boat : { ...boat, zoneId };
 }
 
 export interface CampaignConfiguration {
@@ -152,6 +180,7 @@ export interface CampaignConfiguration {
   boats: CampaignBoat[];
   strategy: CampaignStrategy;
   portAssignments?: CampaignPortAssignments;
+  zoneAssignment?: CampaignZoneAssignment;
 }
 
 export type CampaignTarget = { mode: 'fishing' } |
@@ -162,6 +191,8 @@ export type CampaignTarget = { mode: 'fishing' } |
 export interface CampaignAssignment {
   boatId: string;
   cycleId: string;
+  sessionId?: string;
+  finalLanding?: boolean;
   equipmentId: string;
   nativeNetId: string;
   geometryId: string;
@@ -249,6 +280,8 @@ export interface FleetTemplate {
   geometryId?: string;
   keepInactiveCycles?: boolean;
   portAssignments?: CampaignPortAssignments;
+  zoneAssignment?: CampaignZoneAssignment;
+  cyclesPerSession?: number;
   variation?: {
     seed: number;
     departureSpreadHours: number;
@@ -267,10 +300,13 @@ export const defaultFleetTemplate: FleetTemplate = { boatCount: 1, ownerCount: 1
 export function generateCampaignFleet(template: FleetTemplate, budget: CampaignPreparationBudget = campaignLimits) {
   const { boatCount, ownerCount, activeCount, equipmentCount, startSites, frequency, calendar, keepInactiveCycles } = template;
   const count = frequency === 'calendar' ? calendar.length : template.count;
+  const cyclesPerSession = frequency === 'calendar' ? 1 : template.cyclesPerSession ?? 1;
   const limits = [[boatCount, 1, budget.boats], [ownerCount, 1, budget.boats],
-    [activeCount, 0, boatCount], [equipmentCount, 1, budget.equipment], [count, 0, budget.cycles]];
+    [activeCount, 0, boatCount], [equipmentCount, 1, budget.equipment], [count, 0, budget.cycles],
+    [cyclesPerSession, 1, budget.cycles]];
   if (limits.some(([value, min, max]) => !Number.isSafeInteger(value) || value! < min! || value! > max!) ||
-      !startSites.length || boatCount * equipmentCount > budget.equipment || (keepInactiveCycles ? boatCount : activeCount) * count > budget.cycles)
+      !startSites.length || boatCount * equipmentCount > budget.equipment ||
+      (keepInactiveCycles ? boatCount : activeCount) * count * cyclesPerSession > budget.cycles)
     throw new Error(`Budget de préparation : ${budget.boats} pirogues, ${budget.cycles} cycles et ${budget.equipment} équipements disponibles.`);
   const variation = template.variation;
   const random = campaignRandom(variation?.seed ?? 0);
@@ -299,15 +335,19 @@ export function generateCampaignFleet(template: FleetTemplate, budget: CampaignP
       id: campaignIdentifier('F', index * equipmentCount + gear), lengthKm: template.lengthKm,
       ...(template.meshMm !== undefined ? { meshMm: template.meshMm } : {}),
     }));
-    const cycles: CampaignCycle[] = Array.from({ length: keepInactiveCycles || index < activeCount ? count : 0 }, (_, cycle) => ({
+    const cycles: CampaignCycle[] = Array.from({ length: keepInactiveCycles || index < activeCount ? count * cyclesPerSession : 0 }, (_, cycle) => {
+      const session = Math.floor(cycle / cyclesPerSession);
+      return {
       id: campaignIdentifier('C', cycle), equipmentId: equipment[cycle % equipment.length]!.id,
-      departure: (frequency === 'rest' || frequency === 'fixed') && cycle > 0
+      ...(template.cyclesPerSession !== undefined && { sessionId: campaignIdentifier('S', session) }),
+      departure: cycle % cyclesPerSession ? { restHours: 0 } : (frequency === 'rest' || frequency === 'fixed') && session > 0
         ? { restHours: frequency === 'rest' ? template.restHours : 0 } : {
-        startHour: (frequency === 'calendar' ? calendar[cycle]! : template.firstHour + cycle * template.intervalHours) + offset,
+        startHour: (frequency === 'calendar' ? calendar[session]! : template.firstHour + session * template.intervalHours) + offset,
       }, immersionHours: template.immersionHours + random() * ((variation?.maximumImmersionHours ?? template.immersionHours) - template.immersionHours),
       haulHours: [...template.haulHours], stayAtSite: template.stayAtSite,
       ...(template.geometryId !== undefined ? { geometryId: template.geometryId } : {}),
-    }));
+      };
+    });
     const owner = template.ownerAllocation === 'grouped' ? Math.floor(index * ownerCount / boatCount) : index % ownerCount;
     return { id: campaignIdentifier('P', index), ownerId: actors[owner]!, speedKmh,
       startSite, returnSite, equipment, cycles,

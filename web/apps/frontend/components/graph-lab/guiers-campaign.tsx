@@ -154,8 +154,9 @@ export function StrategyEditor({ strategy, change, catalog, cycleBudget, zones }
   </fieldset>;
 }
 
-export function FleetEditor({ template, setTemplate, assets, ports, generate, seed }: { template: FleetTemplate;
-  setTemplate: (settings: FleetTemplate) => void; assets: Assets; ports: PortsState; generate?: () => void; seed?: number }) {
+export function FleetEditor({ template, setTemplate, assets, ports, generate, seed, showSessions = false }: { template: FleetTemplate;
+  setTemplate: (settings: FleetTemplate) => void; assets: Assets; ports: PortsState; generate?: () => void; seed?: number;
+  showSessions?: boolean }) {
   const edit = (changes: Partial<FleetTemplate>) => setTemplate({ ...template, ...changes });
   const variation = template.variation;
   const validPorts = (usage: 'boarding' | 'landing') => [...assets.catalog.sites,
@@ -184,7 +185,10 @@ export function FleetEditor({ template, setTemplate, assets, ports, generate, se
         {Object.entries(frequencyLabels).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
       {template.frequency === 'calendar' ? <HoursList label="Calendrier (heures depuis la date de référence)" values={template.calendar}
         change={calendar => edit({ calendar })} /> : <>
-        <Field label="Cycles par pirogue active" value={template.count} step={1} onChange={count => edit({ count })} />
+        <Field label={showSessions ? 'Séances par pirogue active' : 'Cycles par pirogue active'}
+          value={template.count} step={1} onChange={count => edit({ count })} />
+        {showSessions && <Field label="Cycles par séance" value={template.cyclesPerSession ?? 1} min={1} step={1}
+          onChange={cyclesPerSession => edit({ cyclesPerSession })} />}
         <Field label="Premier départ (h depuis la date de référence)" value={template.firstHour} onChange={firstHour => edit({ firstHour })} />
       </>}
       {template.frequency === 'regular' && <Field label="Intervalle entre départs (h)" value={template.intervalHours} onChange={intervalHours => edit({ intervalHours })} />}
@@ -233,10 +237,10 @@ function newCycleId(boat: CampaignBoat) {
 }
 
 export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, zones, reference, update,
-  showPlacementMap = true, showDefaultPorts = true }: {
+  showPlacementMap = true, showDefaultPorts = true, showSessions = false }: {
   boat: CampaignBoat; actors: string[]; assets: Assets; ports: PortsState; epoch: string; equipmentIds: Set<string>;
   zones: CampaignZone[]; reference: GuiersReference; update: (boat: CampaignBoat) => void;
-  showPlacementMap?: boolean; showDefaultPorts?: boolean;
+  showPlacementMap?: boolean; showDefaultPorts?: boolean; showSessions?: boolean;
 }) {
   const [cycleIndex, setCycleIndex] = useState(0);
   const [gearIndex, setGearIndex] = useState(0);
@@ -313,6 +317,12 @@ export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, z
     {cycle && <div className={styles.fields} key={cycle.id}>
       <label>Identifiant du cycle<input defaultValue={cycle.id} maxLength={32}
         onBlur={event => editCycle({ id: event.currentTarget.value })} /></label>
+      {showSessions && <>
+        <label>Identifiant de séance<input defaultValue={cycle.sessionId ?? ''} maxLength={32}
+          onBlur={event => editCycle({ sessionId: event.currentTarget.value.trim() || undefined })} /></label>
+        <Field label="Vitesse propre au cycle (km/h)" value={cycle.speedKmh ?? ''} min={.01} max={100}
+          onChange={speedKmh => editCycle({ speedKmh })} onClear={() => editCycle({ speedKmh: undefined })} />
+      </>}
       <label>Équipement du cycle<select value={cycle.equipmentId} onChange={event => editCycle({ equipmentId: event.currentTarget.value })}>
         {boat.equipment.map(item => <option key={item.id}>{item.id}</option>)}</select></label>
       <label>Destination du cycle<select value={cycle.geometryId ?? ''} onChange={event => {

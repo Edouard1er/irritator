@@ -5,7 +5,8 @@ export type DrawMode = 'browse' | 'point' | 'sector' | 'verbal';
 type WaterGeometry = Exclude<GeoGeometry, { type: 'Point' }>;
 type ExchangeStyle = { direction: number; width: number; opacity: number; missing?: boolean };
 type ReserveMapRow = { id: string; name: string; cells: readonly string[]; state: 'scheduled' | 'active' | 'expired' | 'draft';
-  pattern: 'diagonal' | 'crosshatch'; selected: boolean; experimental?: boolean; navigationRestricted?: boolean };
+  pattern: 'diagonal' | 'crosshatch'; selected: boolean; experimental?: boolean; navigationRestricted?: boolean;
+  geometry?: WaterGeometry | undefined; shapes?: readonly WaterGeometry[] | undefined };
 type SimulationLayer = {
   cells: readonly { id: string; geometry: WaterGeometry }[];
   fill: (id: string) => string | undefined;
@@ -171,7 +172,7 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
           {paths.map(({ id, d }) => <path key={id} data-feature={id} d={d} fillRule="evenodd"
             fill={simulation.fill(id) ?? `url(#${clipId})`}><title>{id}</title></path>)}
         </g>
-        {simulation.reserves && <SimulationReserves paths={paths} rows={simulation.reserves} prefix={clipId} />}
+        {simulation.reserves && <SimulationReserves paths={paths} rows={simulation.reserves} prefix={clipId} project={projection.project} />}
         {geography?.showAreas && staticAreaPaths && <SimulationAreas areas={staticAreaPaths}
           selected={geography.selected} onSelect={geography.onSelect} />}
         <path className="geo-simulation-selection" pointerEvents="none" fill="none" vectorEffect="non-scaling-stroke"
@@ -246,8 +247,8 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
   </div>;
 }
 
-function SimulationReserves({ paths, rows, prefix }: {
-  paths: { id: string; d: string }[]; rows: readonly ReserveMapRow[]; prefix: string;
+function SimulationReserves({ paths, rows, prefix, project }: {
+  paths: { id: string; d: string }[]; rows: readonly ReserveMapRow[]; prefix: string; project: (position: Position) => Position;
 }) {
   const byCell = new Map<string, ReserveMapRow[]>();
   for (const row of rows) {
@@ -264,6 +265,17 @@ function SimulationReserves({ paths, rows, prefix }: {
         <path d={pattern === 'diagonal' ? 'M0 5L5 0' : 'M0 5L5 0M0 0L5 5'} stroke={mode === 'strict' ? '#4c1984' : '#007972'} strokeWidth="0.75" />
       </pattern>))}
     </defs>
+    {rows.map(row => {
+      const shapes = row.geometry ? [row.geometry] : row.shapes;
+      if (!shapes?.length) return null;
+      const mode = row.experimental ? 'experimental' : 'strict';
+      return <path key={row.id} data-reserve-polygon={row.id} data-reserve-state={row.state}
+        d={shapes.map(shape => polygonPath(shape, project)).join(' ')}
+        fill={row.state === 'active' ? `url(#${prefix}-reserve-${mode}-${row.pattern})` : 'none'}
+        fillRule="evenodd" stroke={row.navigationRestricted ? '#9b480f' : row.experimental ? '#007972' : '#622da1'}
+        strokeWidth={row.selected ? 2 : 1.25} strokeDasharray={row.state === 'active' ? undefined : '4 3'}
+        vectorEffect="non-scaling-stroke"><title>{row.name}</title></path>;
+    })}
     {paths.map(({ id, d }) => {
       const covered = byCell.get(id);
       if (!covered) return null;

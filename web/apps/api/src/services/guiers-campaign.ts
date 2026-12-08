@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   campaignIdentifier, campaignQuotas, campaignRandom, campaignRandomAlgorithm, canonicalCampaignJson, spatialCampaignAlgorithm,
-  parseCampaignPortAssignments, validateCampaignPortChoices,
+  parseCampaignPortAssignments, parseCampaignZoneAssignment, validateCampaignPortChoices,
   type CampaignAssignment, type CampaignBoat, type CampaignConfiguration, type CampaignCycle, type CampaignDocument,
-  type CampaignPortAssignments, type CampaignPreview, type CampaignStrategy, type CampaignTarget, type CampaignZone,
+  type CampaignPortAssignments, type CampaignPreview, type CampaignStrategy, type CampaignTarget, type CampaignZone, type CampaignZoneAssignment,
 } from '../../../../packages/contracts/guiers-campaign.js';
 import { inCampaignZone } from '../../../../packages/contracts/guiers-campaign-placements.js';
+import { mbaneSpatial } from '../../../../packages/contracts/guiers-mbane-spatial.js';
 import { guiersPortOption, portLimits, validateGuiersPort } from '../../../../packages/contracts/guiers-ports.js';
 import { validateAtlasGeometry } from '../../../../packages/contracts/geo-atlas.js';
 import pure from '../../../frontend/public/geography/guiers-native-pure.json' with { type: 'json' };
@@ -14,15 +15,16 @@ import { ApiError } from '../../../../packages/contracts/index.js';
 import { parseCoupledRequest, planCoupled } from './guiers-coupled.js';
 import { parseEcologyRequest, planEcology } from './guiers-ecology.js';
 import { campaignFishingCatalog, campaignNavigationGraph, fishingCatalog, parseFishingRequest, planFishing } from './guiers-fishing.js';
-import { mobilityRouter, navigationGraph } from './guiers-mobility.js';
+import { mobilityRouter } from './guiers-mobility.js';
 import { parseReserves, ReserveManager, ReservePlanError } from './guiers-reserves.js';
 import { checkGuiersBudget, guiersBudget } from './guiers-budget.js';
 import { isExperimentalReserve } from '../../../../packages/contracts/guiers-reserves.js';
 
 const geometries = new Map(campaignFishingCatalog.geometries.map(geometry => [geometry.id, geometry]));
-const sites = new Set(fishingCatalog.sites.map(site => site.id));
+const sites = new Set(campaignFishingCatalog.sites.map(site => site.id));
+const catalogPorts = new Map(mbaneSpatial.ports.map(site => [site.id, site]));
 const cells = new Set(pure.populations.map(cell => cell.id));
-const edges = new Set(navigationGraph.edges.map(edge => edge.id));
+const edges = new Set(campaignNavigationGraph.edges.map(edge => edge.id));
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const invalid = (message: string): never => { throw new ApiError('INVALID_MODEL', message, 400); };
@@ -102,7 +104,8 @@ function strategyFrom(value: unknown, zones: ReadonlySet<string>): CampaignStrat
 
 export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = false): CampaignConfiguration {
   const row = object(value, ['schemaVersion', 'id', 'name', 'provenance', 'epoch', 'endDay', 'graphId',
-    'ecologicalGeometrySha256', 'domainSha256', 'blockedEdges', 'reserves', 'actors', 'boats', 'strategy', 'zones', 'ports', 'portAssignments']);
+    'ecologicalGeometrySha256', 'domainSha256', 'blockedEdges', 'reserves', 'actors', 'boats', 'strategy', 'zones', 'ports',
+    'portAssignments', 'zoneAssignment']);
   const { graphId, ecologicalGeometrySha256, domainSha256, epoch } = row;
   if (row.schemaVersion !== 1 || graphId !== fishingCatalog.graphId ||
       ecologicalGeometrySha256 !== fishingCatalog.ecologicalGeometrySha256 || domainSha256 !== fishingCatalog.domainSha256)
@@ -135,14 +138,28 @@ export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = fal
   const portsById = new Map(ports?.map(port => [port.id, port]));
   unique(ports?.map(port => port.id) ?? [], 'Ports atelier');
   function port(value: unknown, usage: 'boarding' | 'landing' | 'both', context: string) {
-    if (typeof value === 'string' && sites.has(value)) return value;
+    if (typeof value === 'string' && sites.has(value)) {
+      const entry = catalogPorts.get(value);
+      if (entry && (usage === 'both' ? entry.functions.length !== 2 : !entry.functions.includes(usage)))
+        return invalid(`${context} · ${entry.name} · usage du port incompatible.`);
+      return value;
+    }
     const entry = typeof value === 'string' ? portsById.get(value) : undefined;
     if (!entry) return invalid(`${context} · port absent du catalogue de campagne.`);
-    const option = guiersPortOption(entry, usage, navigationGraph, fishingCatalog.sites);
+    const option = guiersPortOption(entry, usage, campaignNavigationGraph, campaignFishingCatalog.sites);
     if (option.reason) return invalid(`${context} · ${entry.name} · ${option.reason}.`);
     return entry.id;
   }
   let portAssignments: CampaignPortAssignments | undefined;
+  let zoneAssignment: CampaignZoneAssignment | undefined;
+  if (row.zoneAssignment !== undefined) {
+    try {
+      zoneAssignment = parseCampaignZoneAssignment(row.zoneAssignment);
+      const candidates = zoneAssignment.mode === 'common' ? [zoneAssignment.zoneId] :
+        zoneAssignment.mode === 'random' ? zoneAssignment.candidates : [];
+      for (const zoneId of candidates) known(zoneId, zoneIds, 'Zone candidate');
+    } catch (error) { return invalid((error as Error).message); }
+  }
   if (row.portAssignments !== undefined) {
     try {
       portAssignments = parseCampaignPortAssignments(row.portAssignments);
@@ -174,7 +191,7 @@ export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = fal
     const gears = new Set(equipment.map(item => item.id));
     const cycles = array(row.cycles, guiersBudget.campaignCycles - cycleCount, 'Cycles').map((value, index): CampaignCycle => {
       const item = object(value, ['id', 'equipmentId', 'departure', 'immersionHours', 'haulHours', 'stayAtSite', 'geometryId',
-        'zoneId', 'boardingSite', 'waitingSite', 'landingSite']);
+        'zoneId', 'boardingSite', 'waitingSite', 'landingSite', 'sessionId', 'speedKmh']);
       const cycleId = identifier(item.id, 'Cycle');
       const timing = object(item.departure, ['startHour', 'restHours']);
       if (Object.keys(timing).length !== 1 || typeof item.stayAtSite !== 'boolean')
@@ -189,6 +206,8 @@ export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = fal
           ? { startHour: number(timing.startHour, 0, guiersBudget.endDay * 24, 'Heure de départ') }
           : { restHours: number(timing.restHours, 0, guiersBudget.endDay * 24, 'Repos (h)') },
         ...(item.geometryId !== undefined ? { geometryId: known(item.geometryId, geometries, 'Géométrie') } : {}),
+        ...(item.sessionId !== undefined ? { sessionId: identifier(item.sessionId, 'Séance') } : {}),
+        ...(item.speedKmh !== undefined ? { speedKmh: number(item.speedKmh, .01, 100, 'Vitesse du cycle (km/h)') } : {}),
         ...(item.zoneId !== undefined ? { zoneId: known(item.zoneId, zoneIds, 'Zone du cycle') } : {}),
         ...(item.boardingSite !== undefined ? { boardingSite: port(item.boardingSite, 'boarding', `${id} · ${cycleId}`) } : {}),
         ...(item.waitingSite !== undefined ? { waitingSite: port(item.waitingSite, 'both', `${id} · ${cycleId}`) } : {}),
@@ -196,6 +215,16 @@ export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = fal
     });
     cycleCount += cycles.length;
     unique(cycles.map(cycle => cycle.id), `Cycles de ${id}`);
+    const sessionIds = new Set<string>();
+    for (const [index, cycle] of cycles.entries()) {
+      if (!cycle.sessionId) continue;
+      if (cycles[index - 1]?.sessionId !== cycle.sessionId) {
+        if (sessionIds.has(cycle.sessionId)) invalid(`${id} · les cycles de la séance ${cycle.sessionId} doivent se suivre.`);
+        sessionIds.add(cycle.sessionId);
+      } else if (cycle.boardingSite) invalid(`${id} · le port d’embarquement se règle au premier cycle de la séance.`);
+      if (cycles[index + 1]?.sessionId === cycle.sessionId && cycle.landingSite)
+        invalid(`${id} · le port de débarquement se règle au dernier cycle de la séance.`);
+    }
     return { id, ownerId: known(row.ownerId, owners, 'Pêcheur propriétaire'), equipment, cycles,
       startSite: port(row.startSite, 'boarding', id), returnSite: port(row.returnSite, 'landing', id),
       ...(row.name !== undefined ? { name: label(row.name, 'Nom de pirogue') } : {}),
@@ -215,7 +244,8 @@ export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = fal
       .map(edge => known(edge, edges, 'Passage bloqué')), 'Passages bloqués').sort(compare),
     ...(reserves ? { reserves: { ...reserves, reserves: [...reserves.reserves].sort((a, b) => compare(a.id, b.id)) } } : {}),
     ...(zones ? { zones } : {}), ...(ports ? { ports } : {}),
-    actors, boats, strategy: strategyFrom(row.strategy, zoneIds), ...(portAssignments && { portAssignments }) };
+    actors, boats, strategy: strategyFrom(row.strategy, zoneIds), ...(portAssignments && { portAssignments }),
+    ...(zoneAssignment && { zoneAssignment }) };
 }
 
 function documentFor(configuration: CampaignConfiguration): CampaignDocument {
@@ -271,7 +301,8 @@ function buildProgram(configuration: CampaignConfiguration) {
   checkGuiersBudget('instances natives de filet', cycles.length, guiersBudget.nets, 'GUIERS_NETS');
   checkGuiersBudget('trajets', tripsCount, guiersBudget.operations, 'GUIERS_OPERATIONS');
   checkGuiersBudget('départs et instances de filet', tripsCount + cycles.length, guiersBudget.navigationModels, 'GUIERS_NAVIGATION_MODELS');
-  const base = { schemaVersion: 1 as const, graphId, endDay, blockedEdges, ...(reserves ? { reserves } : {}) };
+  const base = { schemaVersion: 1 as const, graphId, endDay, blockedEdges, ...(reserves ? { reserves } : {}),
+    ...(cycles.some(cycle => cycle.sessionId !== undefined) ? { allowIncomplete: true as const } : {}) };
   const router = mobilityRouter(campaignNavigationGraph, blockedEdges);
   const restrictions = reserves && new ReserveManager(reserves, campaignNavigationGraph, endDay);
   const options = strategy.mode === 'fixed' ? [strategy.geometryId] : strategy.mode === 'manual' || strategy.mode === 'spatial' ? [] :
@@ -300,14 +331,19 @@ function buildProgram(configuration: CampaignConfiguration) {
     const trips: FishingTrip[] = [];
     const program = { id: boat.id, ownerId: boat.ownerId, initialSite: resolve(boat.startSite), trips };
     let site = program.initialSite;
+    let lastPort = site;
     let availableDay = 0;
     for (const [cycleIndex, cycle] of boat.cycles.entries()) {
       const context = `${boat.id} · ${cycle.id}`;
+      const finalLanding = !cycle.sessionId || boat.cycles[cycleIndex + 1]?.sessionId !== cycle.sessionId;
       const gear = boat.equipment.find(item => item.id === cycle.equipmentId)!;
       const { departure } = cycle;
       const startDay = 'startHour' in departure ? departure.startHour / 24 : availableDay + departure.restHours / 24;
       if (startDay < availableDay) impossible(`${context} · départ avant le retrait et le retour du cycle précédent (pirogue et filet indisponibles).`);
-      if (startDay >= endDay) impossible(`${context} · départ hors horizon.`);
+      if (startDay >= endDay) {
+        if (base.allowIncomplete) break;
+        impossible(`${context} · départ hors horizon.`);
+      }
       const zoneId = cycle.zoneId ?? boat.zoneId ?? allocation?.byBoat.get(boat.id);
       const zone = zoneId && zones.get(zoneId);
       const zoneIds = zone ? zonePlacements.get(zone.id)! : undefined;
@@ -319,7 +355,7 @@ function buildProgram(configuration: CampaignConfiguration) {
         invalid(`${context} · choisissez une géométrie manuelle.`);
       }
       const boarding = cycle.boardingSite ? resolve(cycle.boardingSite) : site;
-      const waiting = cycle.waitingSite ? resolve(cycle.waitingSite) : site;
+      const waiting = cycle.waitingSite ? resolve(cycle.waitingSite) : cycle.sessionId ? cycle.boardingSite ? boarding : lastPort : site;
       const landing = resolve(cycle.landingSite ?? boat.returnSite);
       const placementOrder = zone ? (() => {
         const seed = strategy.mode === 'spatial' ? strategy.seed : 0;
@@ -337,11 +373,12 @@ function buildProgram(configuration: CampaignConfiguration) {
           declaredLengthKm: gear.lengthKm, desiredImmersionHours: cycle.immersionHours,
           ...(gear.meshMm !== undefined ? { meshMm: gear.meshMm } : {}) };
         const makeTrip = (operation: FishingTrip['operation'], timing: FishingTrip['timing'], index: number): FishingTrip => ({
-          id: `${net.id}-O${index + 1}`, netId: net.id, operation, timing, speedKmh: boat.speedKmh,
+          id: `${net.id}-O${index + 1}`, netId: net.id, operation, timing, speedKmh: cycle.speedKmh ?? boat.speedKmh,
           destination: geometry.siteId, origin: operation === 'deploy' ? site : cycle.stayAtSite ? geometry.siteId : waiting,
-          roundTrip: !cycle.stayAtSite || operation === 'remove',
-          ...(operation === 'remove' ? { returnSite: landing } : {}),
+          roundTrip: operation === 'remove' ? finalLanding : !cycle.stayAtSite,
+          ...(operation === 'remove' && finalLanding ? { returnSite: landing } : {}),
           ...(operation === 'deploy' && !cycle.stayAtSite && waiting !== site ? { returnSite: waiting } : {}),
+          ...(cycle.sessionId ? { landing: operation === 'remove' && finalLanding } : {}),
           ...(operation === 'deploy' && boarding !== site ? { boardingSite: boarding } : {}),
         });
         const operations = [makeTrip('deploy', { startDay }, 0), ...cycle.haulHours.map((hour, index) =>
@@ -375,10 +412,13 @@ function buildProgram(configuration: CampaignConfiguration) {
       }
       const { net, geometry, operations, plan: { schedule, compliance, routes } } = selected;
       availableDay = schedule.at(-1)!.finishDay;
-      site = landing;
+      site = finalLanding ? landing : geometry.siteId;
+      if (finalLanding) lastPort = landing;
+      else if (cycle.boardingSite) lastPort = boarding;
       nets.push(net);
       trips.push(...operations);
       assignments.push({ boatId: boat.id, cycleId: cycle.id, equipmentId: cycle.equipmentId, nativeNetId: net.id,
+        ...(cycle.sessionId ? { sessionId: cycle.sessionId, finalLanding } : {}),
         geometryId: geometry.id, zoneId: zone ? zone.id : geometry.zoneId, candidates: candidates.map(candidate => candidate.geometry.id),
         requestedDeparture: departure, plannedEffortKmHours: gear.lengthKm * cycle.immersionHours,
         ...(compliance ? { compliance } : {}),

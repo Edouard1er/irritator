@@ -13,6 +13,7 @@ export function useMbaneInteractive(setError: (message: string) => void) {
   const [session, setSession] = useState<InteractiveView>();
   const [sequence, setSequence] = useState<number>();
   const [reading, setReading] = useState<InteractiveStep>();
+  const [previousReading, setPreviousReading] = useState<InteractiveStep>();
   const [fleet, setFleet] = useState<{ path: string; frame: InteractiveFleetFrame }>();
   const [busy, setBusy] = useState('');
   const [playing, setPlaying] = useState(false);
@@ -22,6 +23,9 @@ export function useMbaneInteractive(setError: (message: string) => void) {
   const reply = sequence === undefined || session?.last?.sequence === sequence ? session?.last
     : reading?.reply.sessionId === session?.archive.id && reading?.reply.sequence === sequence ? reading?.reply : undefined;
   const path = session && reply && session.configuration.boatIds.length ? `/${session.archive.id}/fleet/${reply.sequence}` : '';
+  const previous = reply && session?.history.findLast(row => row.day < reply.simulatedDay);
+  const previousSequence = previous?.sequence;
+  const previousSession = session?.configuration.shares?.length ? session.archive.id : undefined;
 
   useEffect(() => {
     if (!session || !sequence || sequence === session.last?.sequence) return;
@@ -45,6 +49,15 @@ export function useMbaneInteractive(setError: (message: string) => void) {
     setSession(next);
     if (follow.current) setSequence(undefined);
   }, []);
+
+  useEffect(() => {
+    if (!previousSession || previousSequence === undefined) return;
+    let active = true;
+    void interactiveRequest<InteractiveStep>(`/${previousSession}/observations/${previousSequence}`)
+      .then(value => { if (active) setPreviousReading(value); })
+      .catch(failure => { if (active) setError(errorText(failure)); });
+    return () => { active = false; };
+  }, [previousSession, previousSequence, setError]);
 
   function select(next?: InteractiveView, pinned?: number) {
     follow.current = pinned === undefined || pinned === next?.last?.sequence;
@@ -76,7 +89,6 @@ export function useMbaneInteractive(setError: (message: string) => void) {
     const last = session?.last;
     if (!playing || busy || !session?.live || !last || last.simulatedDay >= last.horizonDay) return;
     const timer = window.setTimeout(() => {
-      if (!follow.current) return;
       void command('advanceUntil', { day: Math.min(last.horizonDay, last.simulatedDay + .25) }).then(next => {
         if (!next?.live || (next.last && next.last.simulatedDay >= next.last.horizonDay)) setPlaying(false);
       });
@@ -85,7 +97,6 @@ export function useMbaneInteractive(setError: (message: string) => void) {
   }, [session, playing, busy, command]);
 
   function seek(target: number) {
-    setPlaying(false);
     follow.current = target === session?.last?.sequence;
     setSequence(follow.current ? undefined : target);
   }
@@ -129,7 +140,9 @@ export function useMbaneInteractive(setError: (message: string) => void) {
         private: false, day: checked.last?.simulatedDay } });
   }
 
-  return { session, reply, sequence, fleet: fleet?.path === path ? fleet?.frame : undefined,
+  return { session, reply, sequence, previous,
+    previousFrame: previousReading?.reply.sessionId === previousSession && previousReading?.reply.sequence === previousSequence
+      ? previousReading?.reply.frame : undefined, fleet: fleet?.path === path ? fleet?.frame : undefined,
     busy, playing, select, seek, pause, resume, command, intervene };
 }
 
@@ -146,6 +159,9 @@ export function MbaneInteractiveTime({ live }: { live: MbaneInteractive }) {
       max={Math.max(0, history.length - 1)} value={index} disabled={history.length < 2}
       onChange={event => go(event.currentTarget.valueAsNumber)} /></label>
     <button type="button" disabled={index >= history.length - 1} onClick={() => go(index + 1)}>Suivant</button>
+    <button type="button" disabled={index >= history.length - 1} onClick={() => go(history.length - 1)}>
+      Dernière date calculée
+    </button>
     <output>Jour <GuiersValue value={history[index]?.day ?? 0} /></output>
   </div>;
 }

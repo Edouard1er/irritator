@@ -1,10 +1,9 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { coupledSampleSteps } from '../../../../packages/contracts/guiers-coupled';
-import { campaignPlacements } from '../../../../packages/contracts/guiers-campaign-placements';
+import { workshopSampleSteps } from '../../../../packages/contracts/guiers-coupled';
 import type { EcologicalCatalogEntry } from '../../../../packages/contracts/guiers-resolution';
-import type { CampaignPortAssignments, CampaignPortRule, CampaignZone } from '../../../../packages/contracts/guiers-campaign';
+import type { CampaignPortAssignments, CampaignPortRule, CampaignZone, CampaignZoneAssignment } from '../../../../packages/contracts/guiers-campaign';
 import { mbaneStatuses, type MbaneSettings, type MbaneScenario, mbaneResolutions } from './mbane-scenario';
 import styles from './mbane-workshop.module.css';
 
@@ -127,49 +126,50 @@ export function EcologyFields({ settings, edit, choosing, setChoosing, locked }:
     {number('growth', 'Croissance r (j⁻¹)', 0, 10)}
     {number('diffusion', 'Diffusivité (km²/j)')}
     {number('quantum', 'Quantum (kg/km²)', .000000001, .1)}
-    <label>Pas d’observation (j) <select value={settings.step} onChange={event =>
-      edit({ step: Number(event.currentTarget.value) as MbaneSettings['step'] })}>
-      {coupledSampleSteps.map(value => <option key={value}>{value}</option>)}</select></label>
+    <MbaneObservationStep settings={settings} edit={edit} />
   </fieldset>;
 }
 
-export function FishingZones({ zones, used, onChange, selected, setSelected }: {
-  zones: CampaignZone[]; used: ReadonlySet<string>; onChange: (zones: CampaignZone[]) => void;
-  selected: string; setSelected: (id: string) => void;
+export function MbaneObservationStep({ settings, edit }: Pick<Parameters<typeof EcologyFields>[0], 'settings' | 'edit'>) {
+  return <label>Pas d’observation (j) <select value={settings.step} onChange={event =>
+    edit({ step: Number(event.currentTarget.value) as MbaneSettings['step'] })}>
+    {settings.step < 1 && <option value={settings.step} disabled>
+      {String(settings.step).replace('.', ',')} j · rejeu historique
+    </option>}
+    {workshopSampleSteps.map(value => <option key={value} value={value}>{value} j</option>)}
+  </select></label>;
+}
+
+export function MbaneZoneRule({ rule, zones, change }: {
+  rule: CampaignZoneAssignment; zones: CampaignZone[]; change: (rule: CampaignZoneAssignment) => void;
 }) {
-  const [name, setName] = useState('');
-  const [ids, setIds] = useState<string[]>([]);
-  const active = zones.find(zone => zone.id === selected);
-  function choose(id: string) {
-    const zone = zones.find(row => row.id === id);
-    setSelected(id); setName(zone?.name ?? ''); setIds(zone?.placementIds ?? []);
-  }
-  const editable = !active?.polygon && !active?.cellIds;
-  return <details><summary>Zones de pêche autorisées</summary>
-    <div className={styles.fields}>
-      <label>Zone de pêche <select value={selected} onChange={event => choose(event.currentTarget.value)}>
-        <option value="">Nouvelle zone</option>{zones.map(zone => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
-      </select></label>
-      <label>Nom de la zone <input value={name} maxLength={100} onChange={event => setName(event.currentTarget.value)} /></label>
-      <label>Placements autorisés <select multiple size={6} value={ids} disabled={!editable} onChange={event =>
-        setIds(Array.from(event.currentTarget.selectedOptions, option => option.value))}>
-        {campaignPlacements.geometries.map(geometry => <option key={geometry.id} value={geometry.id}>
-          {geometry.id} · {geometry.zoneName} · {geometry.lengthKm} km</option>)}
-      </select></label>
-    </div>
-    <p>En stratégie par zones, seuls les placements qualifiés de la zone attribuée à la pirogue sont proposés.</p>
-    <div className={styles.actions}>
-      <button type="button" disabled={!editable || !name.trim() || !ids.length} onClick={() => {
-        const id = selected || 'zone-' + crypto.randomUUID().slice(0, 12);
-        const zone = { id, name: name.trim(), placementIds: ids };
-        onChange(active ? zones.map(old => old.id === id ? zone : old) : [...zones, zone]);
-        setSelected(id);
-      }}>Enregistrer la zone de pêche</button>
-      <button type="button" disabled={!active || used.has(active.id)} onClick={() => {
-        onChange(zones.filter(zone => zone.id !== selected)); choose('');
-      }}>Supprimer la zone de pêche</button>
-    </div>
-  </details>;
+  return <fieldset className={styles.portFields}><legend>Affectation des zones de pêche</legend>
+    <label>Mode des zones de pêche<select value={rule.mode} onChange={event => {
+      const mode = event.currentTarget.value as CampaignZoneAssignment['mode'];
+      change(mode === 'common' ? { mode, zoneId: zones[0]?.id ?? '' } :
+        mode === 'random' ? { mode, candidates: zones.map(zone => zone.id), seed: 260 } : { mode });
+    }}>
+      <option value="common">Commune</option><option value="random">Aléatoire</option>
+      <option value="personalized">Personnalisée ou répartition par stratégie</option>
+    </select></label>
+    {rule.mode === 'common' && <label>Zone de pêche commune<select value={rule.zoneId} onChange={event =>
+      change({ ...rule, zoneId: event.currentTarget.value })}>
+      {zones.map(zone => <option key={zone.id} value={zone.id}>{zone.id} · {zone.name}</option>)}
+    </select></label>}
+    {rule.mode === 'random' && <>
+      <label>Graine des zones de pêche<input type="number" min={0} max={0xffffffff} step={1}
+        value={Number.isFinite(rule.seed) ? rule.seed : ''}
+        onChange={event => change({ ...rule, seed: event.currentTarget.valueAsNumber })} /></label>
+      <details><summary>Zones candidates · {rule.candidates.length}</summary>
+        {zones.map(zone => <label key={zone.id} className={styles.actions}>
+          <input type="checkbox" checked={rule.candidates.includes(zone.id)}
+            onChange={event => change({ ...rule, candidates: event.currentTarget.checked ?
+              [...rule.candidates, zone.id] : rule.candidates.filter(id => id !== zone.id) })} />
+          {zone.id} · {zone.name}
+        </label>)}
+      </details>
+    </>}
+  </fieldset>;
 }
 
 function kind(row: MbaneScenario) {

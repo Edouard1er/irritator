@@ -218,7 +218,7 @@ guiers_coupled::configuration ecology_configuration(const Value& request, unsign
     if (reaction) number(input, "reactionVersion", 1., 1.);
     guiers_coupled::configuration config{
         number(input, "quantumDensity", std::numeric_limits<double>::denorm_min(), 0.1),
-        number(input, "sampleStepDay", 0.001, 1.)};
+        number(input, "sampleStepDay", 0.001, 30.)};
     config.reaction_observation = reaction;
     // At most 256 MiB of raw doubles, before growth and JSON serialization.
     config.observation_budget = capacity("GUIERS_OBSERVATION_VALUES", 1'000'000, 32 * 1024 * 1024);
@@ -278,14 +278,46 @@ guiers_coupled::configuration ecology_configuration(const Value& request, unsign
             throw std::invalid_argument("Unexpected coupled interface endpoints");
         config.edges.push_back({from, to, number(edge, "conductance", 0., 1e3)});
     }
-    seen.clear();
+    std::set<std::tuple<unsigned, unsigned, std::vector<std::string_view>>> contributions;
     for (const auto& share : shares.GetArray()) {
         const auto net = index(share, "net", nets);
         const auto cell = index(share, "cell", cells.Size());
-        if (!seen.emplace(net, cell).second)
+        std::vector<std::string_view> reserve_ids;
+        if (share.HasMember("reserveIds")) {
+            const auto& ids = share["reserveIds"];
+            if (!ids.IsArray() || ids.Size() > 16)
+                throw std::invalid_argument("Invalid net/population reserve membership");
+            for (const auto& id : ids.GetArray()) {
+                if (!id.IsString() || id.GetStringLength() == 0 || id.GetStringLength() > 32)
+                    throw std::invalid_argument("Invalid net/population reserve identifier");
+                reserve_ids.emplace_back(id.GetString(), id.GetStringLength());
+            }
+            if (!std::ranges::is_sorted(reserve_ids) || std::ranges::adjacent_find(reserve_ids) != reserve_ids.end())
+                throw std::invalid_argument("Invalid net/population reserve membership order");
+        }
+        if (!contributions.emplace(net, cell, std::move(reserve_ids)).second)
             throw std::invalid_argument("Repeated coupled net and cell");
-        config.shares.push_back({net, cell, number(share, "lengthKm", 1e-9, 100.),
-                                 number(share, "beta", 0., 1.)});
+        const auto minimum_length = share.HasMember("reserveIds") ? std::numeric_limits<double>::min() : 1e-9;
+        guiers_coupled::share_input entry{net, cell, number(share, "lengthKm", minimum_length, 100.),
+                                         number(share, "beta", 0., 1.)};
+        if (share.HasMember("pressure")) {
+            const auto& values = share["pressure"];
+            if (!values.IsArray() || values.Empty() || values.Size() > 33)
+                throw std::invalid_argument("Invalid net/population pressure schedule");
+            double previous = -1.;
+            for (const auto& point : values.GetArray()) {
+                if (!point.IsArray() || point.Size() != 2 || !point[0].IsNumber() || !point[1].IsNumber())
+                    throw std::invalid_argument("Invalid net/population pressure entry");
+                const auto date = point[0].GetDouble(), coefficient = point[1].GetDouble();
+                if (!std::isfinite(date) || date <= previous || date < 0. || date > end ||
+                    (previous < 0. && date != 0.) || !std::isfinite(coefficient) || coefficient < 0. || coefficient > 1.)
+                    throw std::invalid_argument("Invalid net/population pressure coefficient or date");
+                entry.pressure.emplace_back(date, coefficient);
+                previous = date;
+            }
+            config.pressure_version = true;
+        }
+        config.shares.push_back(std::move(entry));
     }
     if (input.HasMember("reservePressure")) configure_pressure(config, input["reservePressure"], end);
     return config;
@@ -879,10 +911,12 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
     report_phase("configuration");
     const auto day_budget = capacity("GUIERS_END_DAY", 100, 365);
     const double end = number(request, "endDay", 1e-6, day_budget);
+    const bool truncated = fishing && request.HasMember("allowIncomplete") &&
+        request["allowIncomplete"].IsTrue();
     const bool adaptive = request.HasMember("spatialChoice") && adaptive_mode(request["spatialChoice"]);
     const bool partial_cycles = adaptive ||
         (request.HasMember("spatialChoice") && has_persistent_actor(request["spatialChoice"]));
-    const double schedule_end = partial_cycles ? 100. : end;
+    const double schedule_end = truncated ? static_cast<double>(day_budget) : partial_cycles ? 100. : end;
     const auto& boats = field(request, fishing ? "trips" : "boats");
     const unsigned nets = fishing ? index(request, "netCount", capacity("GUIERS_NETS", 100, 4000) + 1) : 0;
     const auto max_trips = fishing ? capacity("GUIERS_OPERATIONS", 300, 12000) : boat_budget();
@@ -1257,12 +1291,12 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
     const auto loop_ms = milliseconds(clock_type::now() - loop_start);
     auto expected_emissions = count;
     auto expected_net_emissions = fleet.size();
-    if (conditional) {
+    if (conditional || truncated) {
         expected_emissions = 0;
         expected_net_emissions = 0;
         std::set<std::tuple<double, unsigned, unsigned>> expected;
         for (unsigned i = 0; i < fleet.size(); ++i) {
-            if (!authorized[(*trip_branches)[i]]) continue;
+            if (conditional && !authorized[(*trip_branches)[i]]) continue;
             const auto& trip = fleet[i];
             if (trip.start > end) continue;
             auto arrival = trip.start;
@@ -1293,7 +1327,7 @@ int run_guiers_mobility(const Value& request, bool fishing, bool coupled,
     if (decisions) decisions->finish();
     if (choices) choices->close(end);
     const auto finalization_start = clock_type::now();
-    if (!economic) {
+    if (!economic && !truncated) {
         // The complete, unconditional itinerary has one message per stage.
         // Release its empty queues together before finalize() would return
         // them one at a time to the data array's sorted free list.

@@ -96,7 +96,7 @@ export type TripRoute = { outbound: RouteStep[]; returning: RouteStep[] };
 export function planMobility(request: MobilityRequest,
   router?: ReturnType<typeof mobilityRouter>,
   stageLimit = Math.min(guiersBudget.navigationStages, guiersBudget.navigationModels - request.boats.length),
-  selectedRoutes?: TripRoute[]) {
+  selectedRoutes?: TripRoute[], allowIncomplete = false) {
   const started = performance.now();
   const { positions, route, adjacent } = router ?? mobilityRouter(navigationGraph, request.blockedEdges);
   const reserves = request.reserves && new ReserveManager(request.reserves, navigationGraph, request.endDay);
@@ -136,7 +136,8 @@ export function planMobility(request: MobilityRequest,
       const inputs = stages.map(stage => {
         const delay = 'step' in stage ? segmentDays(stage.step.edge.lengthM, boat.speedKmh) : stage.waitDay;
         const next = day + delay;
-        if (next <= day || next > request.endDay) invalid(`${boat.id} · trajet en dehors de l’horizon.`);
+        if (next <= day || next > (allowIncomplete ? guiersBudget.endDay : request.endDay))
+          invalid(`${boat.id} · trajet en dehors de l’horizon.`);
         day = next;
         return 'step' in stage ? { lengthM: stage.step.edge.lengthM } : { waitDay: stage.waitDay };
       });
@@ -145,13 +146,17 @@ export function planMobility(request: MobilityRequest,
   };
   checkGuiersBudget('octets de configuration de mobilité', Buffer.byteLength(JSON.stringify(nativeRequest)),
     guiersBudget.nativeBytes, 'GUIERS_NATIVE_BYTES');
-  return { request, trips, nativeRequest, reserves: reserves?.result, preciseDates: Boolean(reserves || selectedRoutes),
+  return { request, trips, nativeRequest, reserves: reserves?.result, preciseDates: Boolean(reserves || selectedRoutes), allowIncomplete,
     count: count + trips.length, routingMs: performance.now() - started };
 }
 
 type Emission = { day: number; nativeId: string };
 
-function boatResult(trip: Trip, emissions: Emission[]): BoatResult {
+function stageDelay(stage: Stage, speedKmh: number) {
+  return 'waitDay' in stage ? stage.waitDay : segmentDays(stage.step.edge.lengthM, speedKmh);
+}
+
+function boatResult(trip: Trip, emissions: Emission[], horizon: number): BoatResult {
   const { boat, stages, origin, outboundCount } = trip;
   let nodeId = origin;
   let phase: MobilityPhase = 'idle';
@@ -164,7 +169,7 @@ function boatResult(trip: Trip, emissions: Emission[]): BoatResult {
     phase = after;
   }
   event(emissions[0]!, 'departure', 'departure');
-  for (let i = 0; i <= stages.length; i++) {
+  for (let i = 0; i < emissions.length; i++) {
     const mark = emissions[i]!;
     if (i === outboundCount) event(mark, 'arrival', 'arrived');
     const stage = stages[i];
@@ -180,14 +185,22 @@ function boatResult(trip: Trip, emissions: Emission[]): BoatResult {
     const { step, returning } = stage;
     const segment = segments.length;
     event(mark, 'enter', returning ? 'returning' : 'outbound', segment);
-    const next = emissions[i + 1]!;
-    segments.push({ edgeId: step.edge.id, reversed: step.reversed, fromDay: mark.day, toDay: next.day,
+    const next = emissions[i + 1];
+    const toDay = next?.day ?? mark.day + stageDelay(stage, boat.speedKmh);
+    segments.push({ edgeId: step.edge.id, reversed: step.reversed, fromDay: mark.day, toDay,
       fromM: distanceM, toM: distanceM + step.edge.lengthM });
+    if (!next) {
+      distanceM += step.edge.lengthM * (horizon - mark.day) / (toDay - mark.day);
+      break;
+    }
     distanceM += step.edge.lengthM;
     nodeId = step.to;
     event(next, 'exit', phase, segment);
   }
-  return { ...boat, lengthM: distanceM, finishDay: emissions.at(-1)!.day, events, segments };
+  const completed = emissions.length === stages.length + 1;
+  const finishDay = stages.slice(emissions.length - 1).reduce((day, stage) =>
+    day + stageDelay(stage, boat.speedKmh), emissions.at(-1)!.day);
+  return { ...boat, lengthM: distanceM, finishDay, ...(completed ? {} : { completed: false }), events, segments };
 }
 
 export function readMobilityResult(value: unknown, plan: ReturnType<typeof planMobility>,
@@ -199,7 +212,7 @@ export function readMobilityResult(value: unknown, plan: ReturnType<typeof planM
   if (!native || native.schemaVersion !== 1 || native.source !== 'irritator-native' ||
       native.observation !== (fishing ? 'constant-queue-hsm-output-watch' : 'constant-queue-output-watch') ||
       native.nativeModels !== plan.count + (fishing?.nets ?? 0) ||
-      !Array.isArray(native.emissions) || (fishing?.executed === undefined && native.emissions.length !== plan.count) ||
+      !Array.isArray(native.emissions) || (!plan.allowIncomplete && fishing?.executed === undefined && native.emissions.length !== plan.count) ||
       !measurement(native.nativeSteps) || !Number.isInteger(native.nativeSteps) ||
       native.nativeSteps < (native.emissions.length > 0 ? 1 : 0) || native.nativeSteps > plan.count + (fishing?.operations ?? 0) ||
       !measurement(native.nativeMs) || !measurement(native.collectionMs) ||
@@ -234,8 +247,19 @@ export function readMobilityResult(value: unknown, plan: ReturnType<typeof planM
     previousDay = day;
     previousBoat = boatIndex;
   }
-  if (traces.some((trace, i) => trace.length !==
-    (fishing?.executed && !fishing.executed.has(i) ? 0 : plan.trips[i]!.stages.length + 1)))
+  if (traces.some((trace, i) => {
+    if (fishing?.executed && !fishing.executed.has(i)) return trace.length !== 0;
+    const { boat, stages } = plan.trips[i]!;
+    if (!plan.allowIncomplete) return trace.length !== stages.length + 1;
+    let day = boat.startDay;
+    let expected = Number(day <= plan.request.endDay);
+    for (const stage of stages) {
+      day += stageDelay(stage, boat.speedKmh);
+      if (day > plan.request.endDay) break;
+      expected++;
+    }
+    return trace.length !== expected;
+  }))
     throw new Error('Chronologie native de mobilité incomplète.');
   const timings = Object.fromEntries(['constructionMs', 'initializationMs', 'simulationMs', 'finalizationMs',
     'serializationMs', 'stdoutWriteMs'].flatMap(key => measurement(native[key]) ? [[key, native[key]]] : []));
@@ -243,7 +267,7 @@ export function readMobilityResult(value: unknown, plan: ReturnType<typeof planM
     schemaVersion: 1, graphId: plan.request.graphId, endDay: plan.request.endDay,
     ...(plan.reserves ? { reserves: plan.reserves, configuration: plan.request } : {}),
     source: 'irritator-native', observation: 'constant-queue-output-watch',
-    boats: plan.trips.flatMap((trip, i) => traces[i]!.length ? [boatResult(trip, traces[i]!)] : []),
+    boats: plan.trips.flatMap((trip, i) => traces[i]!.length ? [boatResult(trip, traces[i]!, plan.request.endDay)] : []),
     diagnostics: { nativeModels: Number(native.nativeModels), nativeEmissions: native.emissions.length,
       nativeSteps: native.nativeSteps, nativeMs: native.nativeMs, collectionMs: native.collectionMs, routingMs: plan.routingMs,
       ...timings },

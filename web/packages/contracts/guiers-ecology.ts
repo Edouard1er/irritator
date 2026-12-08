@@ -1,4 +1,4 @@
-import type { CoupledResult, coupledSampleSteps } from './guiers-coupled.js';
+import type { CoupledResult, ecologySampleSteps } from './guiers-coupled.js';
 import type { FishingPreset, FishingRequest } from './guiers-fishing.js';
 import type { EcologicalSelection } from './guiers-resolution.js';
 import reference from './guiers-native-reference.json' with { type: 'json' };
@@ -53,7 +53,7 @@ export type EcologyRequest = {
   reference?: EcologicalSelection;
   ecology: EcologyConfiguration;
   endDay: number;
-  sampleStepDay: typeof coupledSampleSteps[number];
+  sampleStepDay: typeof ecologySampleSteps[number];
   betaKmPerDay: number;
 } & ({ preset: FishingPreset; program?: never } | { program: FishingRequest; preset?: never } |
   { preset?: never; program?: never });

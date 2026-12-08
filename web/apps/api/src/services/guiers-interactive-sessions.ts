@@ -160,6 +160,8 @@ export class InteractiveSessions {
   async initialize(prepared: PreparedCampaign, data: Record<string, unknown>) {
     if (prepared.simulation.mode === 'fishing') throw archiveError('Choisir un parcours couplé ou écologique.', 400);
     const { preview, simulation } = prepared;
+    if (preview.program.reserves?.schemaVersion === 3)
+      throw archiveError('Les réserves géométriques s’exécutent en campagne. Le protocole interactif utilise des interventions par population.', 422);
     this.fleetPlan = prepared;
     if (data.manualHorizon !== undefined && typeof data.manualHorizon !== 'boolean')
       throw archiveError('Mode d’horizon invalide.', 400);

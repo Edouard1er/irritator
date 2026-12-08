@@ -23,14 +23,23 @@ function traceFromActivity(physical: EconomicTrace['physical'], endDay: number, 
       trace.trips.push({ id: trip.tripId, boatId: boat.id, plannedKm: trip.lengthM / 1000,
         ...(waiting && (returning || finish) ? { wait: { fromDay: waiting.day, toDay: (returning ?? finish)!.day } } : {}) });
       if (departure) trace.events.push({ ...common, id: departure.nativeId, day: departure.day, kind: 'departure' });
-      if (finish && departure && trip.roundTrip && (landingByNet ? (trip.returnSite ?? trip.origin) === landingByNet.get(trip.netId) :
+      if (finish && departure && trip.roundTrip && (trip.landing ?? (landingByNet ? (trip.returnSite ?? trip.origin) === landingByNet.get(trip.netId) :
           landingAtReturnSite ? Boolean(trip.returnSite) || finish.nodeId === departure.nodeId :
-            trip.origin === boat.initialSite && finish.nodeId === departure.nodeId)) {
+            trip.origin === boat.initialSite && finish.nodeId === departure.nodeId))) {
         trace.events.push({ ...common, id: finish.nativeId, day: finish.day, kind: 'base-return' });
       }
       trip.segments.forEach((segment, i) => {
         const entry = marks.get(`enter/${i}`);
         const exit = marks.get(`exit/${i}`);
+        if (entry && !exit && trip.completed === false && segment.fromDay === entry.day &&
+            segment.fromDay < endDay && endDay < segment.toDay) {
+          const fraction = (endDay - segment.fromDay) / (segment.toDay - segment.fromDay);
+          trace.events.push({ ...common, kind: 'navigation', id: `${entry.nativeId}/horizon`, entryId: entry.nativeId,
+            day: endDay, fromDay: entry.day, distanceKm: fraction * (segment.toM - segment.fromM) / 1000,
+            leg: entry.after === 'returning' ? 'return' : 'outbound' });
+          return;
+        }
+        if (entry && !exit && trip.completed === false && segment.fromDay === endDay) return;
         if (!entry || !exit || entry.day !== segment.fromDay || exit.day !== segment.toDay) {
           throw new Error(`Segment sans émissions natives concordantes · ${trip.tripId}/${i}.`);
         }

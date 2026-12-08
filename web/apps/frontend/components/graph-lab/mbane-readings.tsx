@@ -2,10 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import { errorText } from '@/lib/api/client';
-import { coupledFrameAt, coupledShareColumns } from '../../../../packages/contracts/guiers-coupled';
+import { coupledFrameAt, coupledObservationInterval, coupledShareCapture, regularObservationDates } from '../../../../packages/contracts/guiers-coupled';
 import { evaluateEconomy } from '../../../../packages/contracts/guiers-economy';
 import { economicTraceFromCoupled } from '../../../../packages/contracts/guiers-economy-trace';
-import type { CampaignBoat, CampaignPortAssignments, CampaignPreview } from '../../../../packages/contracts/guiers-campaign';
+import type { CampaignBoat, CampaignPortAssignments, CampaignPreview, CampaignZone, CampaignZoneAssignment } from '../../../../packages/contracts/guiers-campaign';
 import type { FishingResult } from '../../../../packages/contracts/guiers-fishing';
 import { GuiersValue } from './guiers-value';
 import { fleetNetPhase, type FleetBoat, type FleetNet } from './guiers-fleet-map';
@@ -35,23 +35,22 @@ export function useMbaneEconomy(run: MbaneResult | undefined, day: number, setti
       }, day);
       const result = run!.result;
       const frame = coupledFrameAt(result.series.dates, day);
+      const dates = regularObservationDates(result.activity.endDay, result.configuration.sampleStepDay);
+      const interval = coupledObservationInterval(result.series.dates, dates, day);
       const caught = new Map<string, number>();
-      const shareByNet = new Map<number, number[]>();
+      const period = new Map<string, number>();
       result.shares.forEach(({ net }, index) => {
-        const rows = shareByNet.get(net);
-        if (rows) rows.push(index); else shareByNet.set(net, [index]);
+        const boat = result.activity.nets[net]!.boatId;
+        const at = (f: number) => coupledShareCapture(result.series.shares, result.shares.length, f, index);
+        caught.set(boat, (caught.get(boat) ?? 0) + at(frame));
+        period.set(boat, (period.get(boat) ?? 0) + (at(interval.toFrame) - at(interval.fromFrame)));
       });
       const landed = new Map<string, number>();
       for (const entry of values.transactions) {
         if (entry.type === 'landing') landed.set(entry.boatId,
           (landed.get(entry.boatId) ?? 0) + entry.after.ashoreKg - entry.before.ashoreKg);
       }
-      result.activity.nets.forEach((net, i) => {
-        const captured = (shareByNet.get(i) ?? []).reduce((sum, index) =>
-          sum + result.series.shares[(frame * result.shares.length + index) * coupledShareColumns.length + 2]!, 0);
-        caught.set(net.boatId, (caught.get(net.boatId) ?? 0) + captured);
-      });
-      return { values, caught, landed };
+      return { values, caught, period, landed };
     } catch (failure) { return { error: errorText(failure) }; }
   }, [run, trace, day, settings.price, settings.tripCost]);
 }
@@ -107,39 +106,49 @@ export function MbaneRevenues({ economy, settings, edit }: {
   </section>;
 }
 
-export function MbaneFleetTable({ boats, live, economy, choose, portName, selected, portAssignment }: {
+export function MbaneFleetTable({ boats, live, economy, choose, portName, selected, portAssignment,
+  zones, zoneAssignment, editZone, selectedFleet, toggleFleet }: {
   boats: CampaignBoat[]; live: FleetBoat[]; economy: Economy; choose: (id: string) => void;
   portName: (id: string) => string; selected?: string;
   portAssignment?: { rules: CampaignPortAssignments; options: Record<keyof CampaignPortAssignments, MbanePortChoice[]>;
     disabled: boolean; change: (boat: CampaignBoat) => void };
+  zones: CampaignZone[]; zoneAssignment?: CampaignZoneAssignment; editZone?: (boat: CampaignBoat) => void;
+  selectedFleet?: ReadonlySet<string>; toggleFleet: (id: string) => void;
 }) {
   const [page, setPage] = useState(0);
   const limit = 25;
   const pages = Math.max(1, Math.ceil(boats.length / limit));
   const current = Math.min(page, pages - 1);
   const indices = new Map(live.map(boat => [boat.id, boat]));
-  const accounts = new Map(economy.values?.accounts.map(row => [row.boatId, row]));
   if (!boats.length) return <p>Générez une flotte dans la configuration de la campagne.</p>;
   return <section className={styles.panel} aria-label="Flotte de pêche">
     <h2>Flotte de pêche · {boats.length}</h2>
     <div className={`${styles.table} ${styles.fleetTable}`}><table><thead><tr>
-      <th scope="col">Pirogue</th><th scope="col">État</th><th scope="col">Départ</th><th scope="col">Débarquement</th>
-      <th scope="col">Vitesse (km/h)</th><th scope="col">Cycles</th><th scope="col">Filets</th>
-      <th scope="col">Activité</th><th scope="col">Captures (kg)</th><th scope="col">Brut (FCFA)</th>
+      <th scope="col">Pirogue</th><th scope="col">Pêcheur</th><th scope="col">Embarquement</th><th scope="col">Zone de pêche</th>
+      <th scope="col">Débarquement</th><th scope="col">Séances</th><th scope="col">État</th><th scope="col">Captures (kg)</th>
     </tr></thead><tbody>{boats.slice(current * limit, (current + 1) * limit).map(boat => <tr key={boat.id}>
-      <th scope="row"><button type="button" aria-pressed={boat.id === selected} onClick={() => choose(boat.id)}>{boat.id}</button></th>
-      <td>{boat.active !== false && boat.cycles.length ? 'Programmée' : 'Inactive'}{boat.locked && <small>Verrouillée</small>}</td>
+      <th scope="row">{selectedFleet && <input type="checkbox" aria-label={`Inclure ${boat.id} dans la sélection`}
+        checked={selectedFleet.has(boat.id)} onChange={() => toggleFleet(boat.id)} />}
+        <button type="button" aria-pressed={boat.id === selected} onClick={() => choose(boat.id)}>{boat.id}</button></th>
+      <td>{boat.ownerId}</td>
       <td>{portAssignment?.rules.boarding.mode === 'personalized' ?
         <MbanePortSelect label={`Départ de ${boat.id}`} value={boat.startSite} options={portAssignment.options.boarding}
           disabled={portAssignment.disabled || boat.locked} change={startSite => portAssignment.change({ ...boat, startSite })} /> :
         portName(boat.startSite)}</td>
+      <td>{zoneAssignment?.mode === 'personalized' ? <select aria-label={`Zone de pêche de ${boat.id}`}
+        value={boat.zoneId ?? ''} disabled={!editZone || boat.locked} onChange={event =>
+          editZone?.({ ...boat, zoneId: event.currentTarget.value || undefined })}>
+        <option value="">Stratégie de campagne</option>
+        {zones.map(zone => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
+      </select> : zones.find(zone => zone.id === boat.zoneId)?.name ?? boat.zoneId ?? 'Stratégie de campagne'}</td>
       <td>{portAssignment?.rules.landing.mode === 'personalized' ?
         <MbanePortSelect label={`Débarquement de ${boat.id}`} value={boat.returnSite} options={portAssignment.options.landing}
           disabled={portAssignment.disabled || boat.locked} change={returnSite => portAssignment.change({ ...boat, returnSite })} /> :
         portName(boat.returnSite)}</td>
-      <td><GuiersValue value={boat.speedKmh} /></td><td>{boat.cycles.length}</td><td>{boat.equipment.length}</td>
-      <td>{indices.get(boat.id)?.phase ?? 'Au port'}</td><td><GuiersValue value={economy.caught?.get(boat.id)} /></td>
-      <td><GuiersValue value={accounts.get(boat.id)?.revenue} /></td>
+      <td>{new Set(boat.cycles.map(cycle => cycle.sessionId ? 'session/' + cycle.sessionId : 'cycle/' + cycle.id)).size}</td>
+      <td>{boat.active !== false && boat.cycles.length ? indices.get(boat.id)?.phase ?? 'Programmée' : 'Inactive'}
+        {boat.locked && <small>Verrouillée</small>}</td>
+      <td><GuiersValue value={economy.caught?.get(boat.id)} /></td>
     </tr>)}</tbody></table></div>
     {pages > 1 && <div className={styles.actions}>
       <button type="button" disabled={!current} onClick={() => setPage(current - 1)}>Page précédente</button><span>{current + 1} / {pages}</span>
@@ -155,6 +164,7 @@ export function MbaneBoat({ boat, actual, reading, nets, assignments, economy, p
 }) {
   if (!boat) return null;
   const rows = assignments?.filter(row => row.boatId === boat.id);
+  const current = rows?.findLast(row => row.operations[0]!.departureDay <= day && row.operations.at(-1)!.finishDay >= day);
   const account = economy.values?.accounts.find(row => row.boatId === boat.id);
   const trips = actual?.trips.filter(trip => trip.startDay <= day) ?? [];
   const landings = useCampaignPorts ? economy.values?.transactions.filter(row =>
@@ -163,34 +173,44 @@ export function MbaneBoat({ boat, actual, reading, nets, assignments, economy, p
   return <section aria-label="Fiche pirogue">
     <h2>Pirogue {boat.id}</h2>
     <p>{reading?.phase ?? 'Au port'} · Pêcheur {boat.ownerId}</p>
-    <p>Départ initial à {portName(boat.startSite)} · Débarquement à {portName(boat.returnSite)}</p>
+    <p>Embarquement initial à {portName(boat.startSite)} · Débarquement à {portName(boat.returnSite)}</p>
+    {current && <p>Séance {current.sessionId ?? current.cycleId} · Zone {current.zoneId}</p>}
     <dl className={styles.metrics}>
       <div><dt>Cycles</dt><dd>{boat.cycles.length}</dd></div><div><dt>Filets</dt><dd>{boat.equipment.length}</dd></div>
-      <div><dt>Captures</dt><dd><GuiersValue value={economy.caught?.get(boat.id)} unit="kg" /></dd></div>
+      <div><dt>Capture de la période</dt><dd><GuiersValue value={economy.period?.get(boat.id)} unit="kg" /></dd></div>
+      <div><dt>Captures cumulées</dt><dd><GuiersValue value={economy.caught?.get(boat.id)} unit="kg" /></dd></div>
+      <div><dt>À bord</dt><dd><GuiersValue value={account?.aboardKg} unit="kg" /></dd></div>
       <div><dt>Débarqué</dt><dd><GuiersValue value={economy.landed?.get(boat.id)} unit="kg" /></dd></div>
+      <div><dt>Distance parcourue</dt><dd><GuiersValue value={account?.distanceKm} unit="km" /></dd></div>
+      <div><dt>Durée de navigation</dt><dd><GuiersValue value={account?.navigationHours} unit="h" /></dd></div>
       <div><dt>Revenu brut</dt><dd><GuiersValue value={account?.revenue} unit="FCFA" /></dd></div>
     </dl>
     <details open><summary>Programme de pêche</summary>
       <ul>{boat.cycles.map((cycle, index) => {
         const planned = rows?.find(row => row.cycleId === cycle.id);
-        const origin = index === 0 ? boat.startSite : boat.cycles[index - 1]?.landingSite ?? boat.returnSite;
-        return <li key={cycle.id}>{cycle.id} · {cycle.equipmentId} · {cycle.immersionHours} h d’immersion
-          {useCampaignPorts && <small> · {portName(origin)}{cycle.boardingSite && cycle.boardingSite !== origin &&
-            ` via ${portName(cycle.boardingSite)}`} → {portName(cycle.landingSite ?? boat.returnSite)}</small>}
+        const previous = boat.cycles[index - 1];
+        const sameSession = cycle.sessionId && cycle.sessionId === previous?.sessionId;
+        const origin = index === 0 ? boat.startSite : previous?.landingSite ?? boat.returnSite;
+        return <li key={cycle.id}>{cycle.sessionId && <>Séance {cycle.sessionId} · </>}
+          {cycle.id} · {cycle.equipmentId} · <GuiersValue value={cycle.immersionHours} unit="h" /> d’immersion
+          {useCampaignPorts && !sameSession && <small> · {portName(origin)}{cycle.boardingSite && cycle.boardingSite !== origin &&
+            ` via ${portName(cycle.boardingSite)}`}</small>}
+          {useCampaignPorts && (!cycle.sessionId || boat.cycles[index + 1]?.sessionId !== cycle.sessionId) &&
+            <small> → {portName(cycle.landingSite ?? boat.returnSite)}</small>}
           {planned && ` · ${planned.geometryId} · ${planned.operations.length} opérations`}</li>;
       })}</ul></details>
     <details><summary>Filets à la date lue</summary>
-      <ul>{boat.equipment.map(item => <li key={item.id}>{item.id} · {item.lengthKm} km ·
+      <ul>{boat.equipment.map(item => <li key={item.id}>{item.id} · <GuiersValue value={item.lengthKm} unit="km" /> ·
         {' '}{fleetNetPhase[nets.find(net => net.id === item.id)?.phase ?? 'undeployed']}</li>)}</ul></details>
     {trips.length > 0 && <details><summary>Historique des déplacements</summary>
       <ol>{trips.map(trip => <li key={trip.tripId}><button type="button" onClick={() => seek(trip.startDay)}>
-        {operationName[trip.operation]} · J{trip.startDay.toFixed(3)}</button> {trip.origin} → {trip.destination}
+        {operationName[trip.operation]} · J<GuiersValue value={trip.startDay} /></button> {trip.origin} → {trip.destination}
         {' · '}{trip.segments.length} tronçons</li>)}</ol></details>}
     {landings.length > 0 && <details open><summary>Débarquements à la date lue</summary>
       <ol>{landings.map(row => {
         const netId = actual?.trips.find(trip => trip.tripId === row.tripId)?.netId;
         const index = removals.findIndex(trip => trip.netId === netId);
-        return <li key={row.id}>J{row.day.toFixed(3)} · {portName(boat.cycles[index]?.landingSite ?? boat.returnSite)} ·{' '}
+        return <li key={row.id}>J<GuiersValue value={row.day} /> · {portName(boat.cycles[index]?.landingSite ?? boat.returnSite)} ·{' '}
           <GuiersValue value={row.quantity} unit="kg" /></li>;
       })}</ol></details>}
   </section>;

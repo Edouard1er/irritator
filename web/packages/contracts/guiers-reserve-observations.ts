@@ -1,4 +1,5 @@
-import { coupledFrameAt, type CoupledCell, type CoupledEdge, type CoupledResult } from './guiers-coupled.js';
+import { coupledFrameAt, coupledObservationInterval, coupledShareCapture, regularObservationDates,
+  type CoupledCell, type CoupledEdge, type CoupledResult } from './guiers-coupled.js';
 import type { EcologyResult } from './guiers-ecology.js';
 import { effortAt, type FishingResult } from './guiers-fishing.js';
 import { reservePressure, type FishingReserve } from './guiers-reserves.js';
@@ -76,6 +77,62 @@ export function reserveScienceAt(result: CoupledResult | EcologyResult, frame: n
     retainedKg: result.recovery ? catchesKg - recoveredKg : null,
     nominalKmHours, effectiveKmHours, avoidedKmHours: nominalKmHours - effectiveKmHours,
     ...zoneTransfer(result, frame, geography) };
+}
+
+export function physicalReserveScienceAt(result: CoupledResult | EcologyResult, day: number, reserve: FishingReserve) {
+  const { activity, cells, series, shares } = result;
+  const frame = coupledFrameAt(series.dates, day);
+  const regular = regularObservationDates(activity.endDay, result.configuration.sampleStepDay);
+  const interval = coupledObservationInterval(series.dates, regular, day);
+  const fractions = activity.reserves?.populationFractions?.[reserve.id] ?? {};
+  const biomassKg = cells.reduce((sum, cell, i) => sum +
+    (fractions[cell.id] ?? 0) * series.cells[6 * (frame * cells.length + i)]!, 0);
+  let nominalKmHours = 0, effectiveKmHours = 0, catchesKg = 0, periodKg = 0;
+  const nets = new Set<string>(), boats = new Set<string>();
+  const recoveryByOperation = new Map<string, number>();
+  shares.forEach((share, index) => {
+    if (!share.reserveIds?.includes(reserve.id)) return;
+    const at = (f: number) => coupledShareCapture(series.shares, shares.length, f, index);
+    catchesKg += at(frame);
+    periodKg += at(interval.toFrame) - at(interval.fromFrame);
+    const net = activity.nets[share.net]!;
+    let previous = 0;
+    for (const transfer of result.recovery?.transfers ?? []) {
+      if (transfer.netId !== net.id || transfer.day > day) continue;
+      const capture = at(coupledFrameAt(series.dates, transfer.day));
+      recoveryByOperation.set(transfer.operationId, (recoveryByOperation.get(transfer.operationId) ?? 0) + capture - previous);
+      previous = capture;
+    }
+    for (const immersion of net.immersions) {
+      const from = Math.max(immersion.fromDay, reserve.startDay);
+      const to = Math.min(day, immersion.toDay ?? day, reserve.endDay ?? day);
+      if (!(to > from)) continue;
+      nets.add(net.id); boats.add(net.boatId);
+      nominalKmHours += (to - from) * 24 * share.lengthKm;
+      const dates = [from, ...share.pressure?.filter(([date]) => date > from && date < to).map(([date]) => date) ?? [], to];
+      for (let i = 1; i < dates.length; i++) {
+        const start = dates[i - 1]!;
+        effectiveKmHours += (dates[i]! - start) * 24 * share.lengthKm *
+          (share.pressure?.findLast(([date]) => date <= start)?.[1] ?? 1);
+      }
+    }
+  });
+  let landedKg = 0;
+  for (const boat of activity.boats) {
+    let aboard = 0;
+    for (const trip of boat.trips) {
+      const arrival = trip.events.find(event => event.kind === 'arrival');
+      if (arrival && arrival.day <= day) aboard += recoveryByOperation.get(trip.tripId) ?? 0;
+      if ((trip.landing ?? (trip.operation === 'remove' && trip.roundTrip)) && trip.completed !== false && trip.finishDay <= day) {
+        landedKg += aboard;
+        aboard = 0;
+      }
+    }
+  }
+  const freeKg = series.mass[frame * 3]!;
+  return { biomassKg, outsideKg: freeKg - biomassKg, freeKg, nominalKmHours, effectiveKmHours, catchesKg, periodKg, landedKg,
+    areaKm2: activity.reserves?.areasKm2[reserve.id], avoidedKmHours: nominalKmHours - effectiveKmHours,
+    residualPressure: nominalKmHours > 0 ? effectiveKmHours / nominalKmHours : undefined, boats: boats.size, nets: nets.size };
 }
 
 export function protectionTimeline(cells: readonly CoupledCell[], reserves: readonly FishingReserve[], horizon: number) {

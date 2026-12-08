@@ -6,6 +6,6 @@ export const metadata: Metadata = {
   description: 'Scénarios de biomasse, de pêche et de réserves pour l’atelier participatif du lac de Guiers.',
 };
 
-export default function MbanePage() {
-  return <MbaneWorkshop />;
+export default async function MbanePage({ searchParams }: { searchParams: Promise<{ demo?: string }> }) {
+  return <MbaneWorkshop demo={(await searchParams).demo === '02'} />;
 }

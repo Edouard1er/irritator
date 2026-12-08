@@ -2,11 +2,13 @@ import pure from '../../../frontend/public/geography/guiers-native-pure.json' wi
 import reference from '../../../../packages/contracts/guiers-native-reference.json' with { type: 'json' };
 import { ApiError } from '../../../../packages/contracts/index.js';
 import { segmentDays, shortestRoute, type NavigationGraph, type RouteStep } from '../../../../packages/contracts/guiers-mobility.js';
+import { validateAtlasGeometry, type Position } from '../../../../packages/contracts/geo-atlas.js';
 import {
   isExperimentalReserve, reserveArea, reserveLimits, reserveOverlaps, reservePatterns, reservePolicies,
   reservePressure, reserveStatuses,
-  type FishingReserve, type NativeReservePressure, type ReserveConfiguration, type ReserveConflict, type ReserveResult,
+  type FishingReserve, type NativeReservePressure, type ReserveConfiguration, type ReserveConflict, type ReserveResult, type ReserveGeometry,
 } from '../../../../packages/contracts/guiers-reserves.js';
+import { physicalReserve, reserveContains, reservePieces, type PhysicalReserve } from './guiers-reserve-geometry.js';
 
 const cells = new Map(pure.populations.map(cell => [cell.id, cell]));
 const indices = new Map(pure.populations.map((cell, index) => [cell.id, index]));
@@ -37,7 +39,7 @@ export function parseReserves(value: unknown): ReserveConfiguration | undefined 
   if (value === undefined) return undefined;
   const input = fields(value, ['schemaVersion', 'partsSha256', 'reserves']);
   const version = input.schemaVersion;
-  if ((version !== 1 && version !== 2) || input.partsSha256 !== reference.partsSha256)
+  if ((version !== 1 && version !== 2 && version !== 3) || input.partsSha256 !== reference.partsSha256)
     invalid('Version ou référentiel H des réserves inconnu.');
   if (!Array.isArray(input.reserves) || input.reserves.length > reserveLimits.count)
     invalid('Nombre de réserves hors limites.');
@@ -45,12 +47,20 @@ export function parseReserves(value: unknown): ReserveConfiguration | undefined 
   let memberships = 0;
   const reserves = input.reserves.map((value): FishingReserve => {
     const row = fields(value, ['id', 'name', 'description', 'cellIds', 'startDay', 'endDay', 'policy', 'pattern', 'provenance', 'status',
-      ...(version === 2 ? ['application'] : [])]);
+      ...(version >= 2 ? ['application'] : []), ...(version === 3 ? ['geometry', 'enabled'] : [])]);
     const { id } = row;
     if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(id) || ids.has(id))
       invalid('Identifiant de réserve invalide ou répété.');
     ids.add(id);
-    if (!Array.isArray(row.cellIds) || !row.cellIds.length || row.cellIds.length > cells.size ||
+    let geometry: ReserveGeometry | undefined;
+    if (row.geometry !== undefined) {
+      try { validateAtlasGeometry(row.geometry); } catch (error) { return invalid((error as Error).message); }
+      if (row.geometry.type === 'Point') invalid('Un périmètre polygonal est requis.');
+      geometry = row.geometry;
+    }
+    if (row.enabled !== undefined && typeof row.enabled !== 'boolean') invalid('État de réserve invalide.');
+    if (!Array.isArray(row.cellIds) || (!row.cellIds.length && !geometry) || (row.cellIds.length && geometry) ||
+        row.cellIds.length > cells.size ||
         (memberships += row.cellIds.length) > reserveLimits.memberships)
       invalid('Réserve · nombre de populations hors limites.');
     const cellIds = new Set<string>();
@@ -67,7 +77,7 @@ export function parseReserves(value: unknown): ReserveConfiguration | undefined 
     const status = reserveStatuses.find(status => status === row.status);
     if (!policy || !pattern || !status) invalid('Politique, motif ou statut de réserve inconnu.');
     let application: FishingReserve['application'];
-    if (version === 2) {
+    if (version >= 2) {
       const raw = fields(row.application, ['mode', 'coefficient']);
       if (raw.mode === 'strict' && !Object.hasOwn(raw, 'coefficient')) application = { mode: 'strict' };
       else if (raw.mode === 'residual-pressure' && typeof raw.coefficient === 'number' &&
@@ -78,6 +88,7 @@ export function parseReserves(value: unknown): ReserveConfiguration | undefined 
     return { id, name: label(row.name, reserveLimits.name, 'nom'),
       ...(row.description === undefined ? {} : { description: label(row.description, reserveLimits.description, 'description') }),
       cellIds: [...cellIds].sort(), startDay, endDay, policy, pattern, status,
+      ...(geometry ? { geometry } : {}), ...(row.enabled === undefined ? {} : { enabled: row.enabled }),
       provenance: label(row.provenance, reserveLimits.source, 'provenance'), ...(application ? { application } : {}) };
   });
   return reserves.length ? { schemaVersion: version, partsSha256: reference.partsSha256, reserves } : undefined;
@@ -115,6 +126,8 @@ const navigationOnly = (reserve: FishingReserve) => reserve.policy === 'fishing-
 export class ReserveManager {
   private readonly index = new Map<string, Set<FishingReserve>>();
   private readonly nodeCells: ReadonlyMap<string, string | null>;
+  private readonly nodeCoordinates: ReadonlyMap<string, Position>;
+  readonly geographic: PhysicalReserve[];
   readonly result: ReserveResult;
   readonly restrictsNavigation: boolean;
   readonly experimental: boolean;
@@ -122,18 +135,21 @@ export class ReserveManager {
   constructor(configuration: ReserveConfiguration, graph: NavigationGraph, endDay: number) {
     const { reserves } = configuration;
     this.nodeCells = new Map(graph.nodes.map(node => [node.id, node.cellId]));
+    this.nodeCoordinates = new Map(graph.nodes.map(node => [node.id, node.coordinates]));
+    this.geographic = configuration.schemaVersion === 3 ? reserves.filter(row => row.enabled !== false).map(physicalReserve) : [];
     for (const reserve of reserves) {
+      if (configuration.schemaVersion === 3) break;
       for (const cell of reserve.cellIds) {
         const entries = this.index.get(cell) ?? new Set<FishingReserve>();
         entries.add(reserve);
         this.index.set(cell, entries);
       }
     }
-    this.restrictsNavigation = reserves.some(reserve => navigationOnly(reserve) && reserve.startDay <= endDay);
-    this.experimental = reserves.some(isExperimentalReserve);
+    this.restrictsNavigation = reserves.some(reserve => reserve.enabled !== false && navigationOnly(reserve) && reserve.startDay <= endDay);
+    this.experimental = configuration.schemaVersion === 3 || reserves.some(isExperimentalReserve);
     this.result = { method: this.experimental ? 'experimental-residual-pressure' : 'preflight-program-validation', configuration,
       areasKm2: Object.fromEntries(reserves.map(reserve => [reserve.id, reserveArea(reserve.cellIds, cells)])),
-      boundaryDays: [...new Set(reserves.flatMap(reserve => [reserve.startDay, reserve.endDay]))]
+      boundaryDays: [...new Set(reserves.filter(reserve => reserve.enabled !== false).flatMap(reserve => [reserve.startDay, reserve.endDay]))]
         .filter((date): date is number => date !== null && date <= endDay).sort((a, b) => a - b) };
   }
 
@@ -144,6 +160,21 @@ export class ReserveManager {
   pressure(cellId: string, day: number) { return reservePressure(this.covering(cellId), day); }
 
   covering(cellId: string): Iterable<FishingReserve> { return this.index.get(cellId) ?? []; }
+
+  pieces(portion: { coordinates: [Position, Position]; lengthKm: number; cellId: string | null }) {
+    if (!this.geographic.length)
+      return [{ lengthKm: portion.lengthKm, covering: portion.cellId ? [...this.covering(portion.cellId)] : [] }];
+    return reservePieces(...portion.coordinates, this.geographic).map(({ from, to, covering }) => ({
+      lengthKm: (to - from) * portion.lengthKm, covering,
+    }));
+  }
+
+  geometricDeployment(context: Context, portions: Parameters<ReserveManager['pieces']>[0][], day: number) {
+    if (!this.geographic.length) return;
+    const reserves = new Set(portions.flatMap(portion => this.pieces(portion).flatMap(({ covering, lengthKm }) =>
+      lengthKm > 1e-12 ? covering.filter(row => !isExperimentalReserve(row) && reserveOverlaps(row, day, day, true)) : [])));
+    if (reserves.size) throw new ReservePlanError({ ...context, reason: 'net-operation', fromDay: day, toDay: day }, [...reserves]);
+  }
 
   nativePressure(): NativeReservePressure | undefined {
     const { configuration } = this.result;
@@ -171,7 +202,12 @@ export class ReserveManager {
   }
 
   presence(context: Context, node: string, from: number, to: number) {
-    if (this.restrictsNavigation) this.assert('presence', context, [this.cell(node)], from, to, true, true);
+    if (!this.restrictsNavigation) return;
+    this.assert('presence', context, [this.cell(node)], from, to, true, true);
+    const position = this.nodeCoordinates.get(node);
+    const covering = position ? this.geographic.filter(reserve => navigationOnly(reserve.rule) &&
+      reserveOverlaps(reserve.rule, from, to, true) && reserveContains(reserve, position)).map(reserve => reserve.rule) : [];
+    if (covering.length) throw new ReservePlanError({ ...context, reason: 'presence', fromDay: from, toDay: to }, covering);
   }
 
   /**
@@ -193,7 +229,8 @@ export class ReserveManager {
           const ids = step.edge.portions.filter(part => part.toM > part.fromM).map(part => part.cellId);
           const reserves = [...new Set([...this.matching(ids, arrival, next, false, true),
             ...this.matching([this.cell(step.from)], arrival, arrival, true, true),
-            ...this.matching([this.cell(step.to)], next, next, true, true)])];
+            ...this.matching([this.cell(step.to)], next, next, true, true),
+            ...this.geographicPassage(step, arrival, speed)])];
           if (reserves.length) {
             firstConflict ??= new ReservePlanError({ ...context, reason: 'navigation', edgeId: step.edge.id,
               fromDay: arrival, toDay: next }, reserves);
@@ -218,5 +255,20 @@ export class ReserveManager {
       steps = candidate;
     }
     throw firstConflict!;
+  }
+
+  private geographicPassage(step: RouteStep, arrival: number, speed: number) {
+    const restricted = this.geographic.filter(reserve => navigationOnly(reserve.rule));
+    if (!restricted.length) return [];
+    const coords = step.reversed ? [...step.edge.coordinates].reverse() : step.edge.coordinates;
+    const lengths = step.reversed ? [...step.edge.legLengthsM].reverse() : step.edge.legLengthsM;
+    let day = arrival;
+    return lengths.flatMap((length, i) => {
+      const duration = segmentDays(length, speed);
+      const start = day;
+      day += duration;
+      return reservePieces(coords[i]!, coords[i + 1]!, restricted).flatMap(({ from, to, covering }) => covering
+        .filter(rule => reserveOverlaps(rule, start + from * duration, start + to * duration, true)));
+    });
   }
 }

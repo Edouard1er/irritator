@@ -1,9 +1,10 @@
 import { ApiError } from '../../../../packages/contracts/index.js';
-import { coupledSampleSteps, experimentalBetaKmPerDay } from '../../../../packages/contracts/guiers-coupled.js';
+import { ecologySampleSteps, experimentalBetaKmPerDay } from '../../../../packages/contracts/guiers-coupled.js';
 import { ecologyDistributions, ecologyProfiles, historicalInitialKg, prepareEcology, viablab,
   type Distribution, type EcologyRequest } from '../../../../packages/contracts/guiers-ecology.js';
 import { fishingPresets, makeFishingPreset, type FishingPreset } from '../../../../packages/contracts/guiers-fishing.js';
-import { fishingCatalog, parseFishingRequest, planFishing } from './guiers-fishing.js';
+import { mbaneSpatial } from '../../../../packages/contracts/guiers-mbane-spatial.js';
+import { campaignFishingCatalog, fishingCatalog, parseFishingRequest, planFishing } from './guiers-fishing.js';
 import { planCoupled } from './guiers-coupled.js';
 import { guiersBudget } from './guiers-budget.js';
 import { ecologicalReference, historicalReference, parseEcologicalSelection } from './guiers-resolution.js';
@@ -54,7 +55,7 @@ export function parseEcologyRequest(value: unknown): EcologyRequest {
   const row = object(value, ['schemaVersion', 'ecology', 'endDay', 'sampleStepDay', 'betaKmPerDay', 'program', 'preset', 'reference']);
   const reference = parseEcologicalSelection(row.reference);
   const populations = ecologicalReference(reference?.id).cells.length;
-  const sampleStepDay = coupledSampleSteps.find(step => step === row.sampleStepDay);
+  const sampleStepDay = ecologySampleSteps.find(step => step === row.sampleStepDay);
   if (row.schemaVersion !== 1 || sampleStepDay === undefined) return invalid('Version ou pas d’observation invalide.');
   const endDay = number(row.endDay, 'Horizon écologique (j)', 0.1, Math.min(guiersBudget.ecologyEndDay, guiersBudget.endDay));
   const betaKmPerDay = number(row.betaKmPerDay, 'Capturabilité (km/j)', 0, 1);
@@ -105,7 +106,8 @@ export function planEcology(requested: EcologyRequest, preparedFishing?: ReturnT
   const reference = ecologicalReference(requested.reference?.id);
   if (requested.reference && requested.reference.graphSha256 !== reference.manifest.graphSha256)
     invalid('Empreinte du référentiel écologique incompatible.');
-  if (reference !== historicalReference && (requested.program?.reserves || preparedFishing?.reserves))
+  const reserves = requested.program?.reserves ?? preparedFishing?.reserves?.result.configuration;
+  if (reference !== historicalReference && reserves && reserves.schemaVersion !== 3)
     invalid('Les réserves définies par populations historiques exigent le référentiel H-1000.');
   const initial = (() => {
     try { return prepareEcology(ecology, reference.cells, reference.manifest); }
@@ -124,8 +126,13 @@ export function planEcology(requested: EcologyRequest, preparedFishing?: ReturnT
     requested.program ?? { ...makeFishingPreset(fishingCatalog, requested.preset!), endDay };
   if (ecology.mechanisms.fishing && !program.nets.length && !preparedFishing)
     invalid('Le programme actif doit définir des filets.');
+  const h500 = reference.manifest.geometrySha256 === mbaneSpatial.h500.geometrySha256;
+  const reintersected = h500 ? campaignFishingCatalog.geometries.flatMap(net => {
+    const portions = mbaneSpatial.h500.portions[net.id];
+    return portions ? [{ ...net, portions, provenance: `${net.provenance} · réintersection H-500` }] : [];
+  }) : [];
   const fishing = reference === historicalReference ? preparedFishing :
-    planFishing(program, undefined, { ...fishingCatalog, geometries: [...reference.nets] });
+    planFishing(program, undefined, { ...campaignFishingCatalog, geometries: [...reference.nets, ...reintersected] });
   const plan = planCoupled({ schemaVersion: 1, sampleStepDay, betaKmPerDay,
     ...(ecology.mechanisms.fishing || interactiveBiomass ? { nativeRecovery: true } : {}), program }, { requested, initial }, fishing);
   return { ...plan, preparationMs: performance.now() - began };

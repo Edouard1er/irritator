@@ -9,7 +9,9 @@ import {
 } from '../../../../packages/contracts/guiers-reserves';
 import { coupledFrameAt, type CoupledResult } from '../../../../packages/contracts/guiers-coupled';
 import type { EcologyResult } from '../../../../packages/contracts/guiers-ecology';
-import { reserveScienceAt } from '../../../../packages/contracts/guiers-reserve-observations';
+import { validateAtlasGeometry, type Position } from '../../../../packages/contracts/geo-atlas';
+import { mbaneSpatial } from '../../../../packages/contracts/guiers-mbane-spatial';
+import { physicalReserveScienceAt, reserveScienceAt } from '../../../../packages/contracts/guiers-reserve-observations';
 import { GuiersValue } from './guiers-value';
 import styles from './guiers-native.module.css';
 
@@ -17,24 +19,30 @@ const empty: FishingReserve[] = [];
 const policies = { fishing: 'Pêche interdite', 'fishing-and-navigation': 'Pêche et navigation interdites' };
 const states = { scheduled: 'Programmée', active: 'Active', expired: 'Terminée', draft: 'Sélection en cours' };
 
-export function useGuiersReserves() {
+export function reserveConfiguration(saved: FishingReserve[]): ReserveConfiguration | undefined {
+  const version = saved.some(row => row.geometry || row.enabled !== undefined) ? 3 : saved.some(isExperimentalReserve) ? 2 : 1;
+  return saved.length ? { schemaVersion: version, partsSha256: target.partsSha256,
+    reserves: version >= 2 ? saved.map(row => ({ ...row, application: row.application ?? { mode: 'strict' } })) : saved } : undefined;
+}
+
+export function useGuiersReserves({ physical = false }: { physical?: boolean } = {}) {
   const [saved, setSaved] = useState<FishingReserve[]>([]);
   const [draft, setDraft] = useState<FishingReserve>();
   const [selectedId, select] = useState('');
   const [visible, setVisible] = useState(true);
   const [rectangle, setRectangle] = useState<{ first?: string }>();
-  const version = saved.some(isExperimentalReserve) ? 2 : 1;
-  const configuration: ReserveConfiguration | undefined = saved.length ? { schemaVersion: version, partsSha256: target.partsSha256,
-    reserves: version === 2 ? saved.map(row => ({ ...row, application: row.application ?? { mode: 'strict' } })) : saved } : undefined;
+  const [vertices, setVertices] = useState<Position[]>();
+  const configuration = reserveConfiguration(saved);
   function start() {
     const row: FishingReserve = { id: 'R-' + crypto.randomUUID().slice(0, 16), name: '', cellIds: [],
       startDay: 0, endDay: null, policy: 'fishing', pattern: 'diagonal', status: 'experimental',
-      provenance: 'Sélection sur HydroLAKES H · hypothèse d’atelier' };
+      provenance: 'Sélection sur HydroLAKES H · hypothèse d’atelier', ...(physical ? { enabled: true } : {}) };
     setDraft(row);
     setRectangle(undefined);
     setVisible(true);
   }
   function toggleCell(id: string, reference: GuiersReference) {
+    if (draft?.geometry || !reference.byId.has(id)) return;
     if (draft && rectangle) {
       if (!rectangle.first) { setRectangle({ first: id }); return; }
       const [x0, y0] = reference.byId.get(rectangle.first)!.center;
@@ -53,6 +61,7 @@ export function useGuiersReserves() {
     select(row.id);
     setDraft(undefined);
     setRectangle(undefined);
+    setVertices(undefined);
   }
   function remove(id: string) {
     setSaved(items => items.filter(item => item.id !== id));
@@ -62,9 +71,11 @@ export function useGuiersReserves() {
     setSaved(rows);
     setDraft(undefined);
     setRectangle(undefined);
+    setVertices(undefined);
     select('');
   }
-  return { saved, configuration, draft, setDraft, selectedId, select, visible, setVisible, start, toggleCell, save, remove, replace, rectangle, setRectangle };
+  return { saved, configuration, draft, setDraft, selectedId, select, visible, setVisible, start, toggleCell, save, remove, replace,
+    rectangle, setRectangle, physical, vertices, setVertices };
 }
 
 export type Reserves = ReturnType<typeof useGuiersReserves>;
@@ -98,7 +109,7 @@ function ReserveEditor({ editor, reference }: { editor: Reserves; reference: Gui
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const memberships = editor.saved.filter(row => row.id !== draft.id).reduce((sum, row) => sum + row.cellIds.length, draft.cellIds.length);
-    if (!draft.cellIds.length || memberships > reserveLimits.memberships || !draft.name.trim() || !draft.provenance.trim() ||
+    if ((!draft.cellIds.length && !draft.geometry) || editor.vertices || memberships > reserveLimits.memberships || !draft.name.trim() || !draft.provenance.trim() ||
         !Number.isFinite(startDay) || startDay < 0 || startDay > reserveLimits.endDay ||
         (endDay !== null && (!Number.isFinite(endDay) || endDay <= startDay || endDay > reserveLimits.endDay))) {
       setError('Choisissez au moins une population, un nom et des dates valides dans les limites indiquées.');
@@ -110,11 +121,43 @@ function ReserveEditor({ editor, reference }: { editor: Reserves; reference: Gui
     }
     const { description, application: _application, ...row } = draft;
     editor.save({ ...row, name: row.name.trim(), provenance: row.provenance.trim(), startDay, endDay,
-      ...(mode === 'residual-pressure' ? { application: { mode, coefficient: Number(percentage) / 100 } } : {}),
+      ...(mode === 'residual-pressure' && (!editor.physical || Number(percentage) !== 0) ?
+        { application: { mode, coefficient: Number(percentage) / 100 } } : {}),
       ...(description?.trim() ? { description: description.trim() } : {}) });
   }
   return <form className={styles.reserveEditor} onSubmit={submit}>
-    <p>Cliquez sur les cellules de la carte pour les ajouter ou les retirer.</p>
+    {!draft.geometry && <p>Cliquez sur les cellules H-1000 de la carte pour les ajouter ou les retirer.</p>}
+    {editor.physical && <div className={styles.reserveButtons}>
+      <button type="button" aria-pressed={editor.vertices !== undefined} onClick={() => {
+        editor.setVertices(draft.geometry?.type === 'Polygon' ? draft.geometry.coordinates[0]?.slice(0, -1) ?? [] : []);
+        editor.setRectangle(undefined);
+      }}>Tracer le périmètre sur la carte</button>
+      {editor.vertices && <>
+        <button type="button" disabled={!editor.vertices.length} onClick={() => editor.setVertices(editor.vertices?.slice(0, -1))}>Retirer le dernier sommet</button>
+        <button type="button" disabled={editor.vertices.length < 3} onClick={() => {
+          const vertices = editor.vertices!;
+          const geometry = { type: 'Polygon' as const, coordinates: [[...vertices, vertices[0]!]] };
+          try {
+            validateAtlasGeometry(geometry);
+            update({ geometry, cellIds: [], enabled: draft.enabled ?? true }); editor.setVertices(undefined); setError('');
+          } catch (failure) { setError((failure as Error).message); }
+        }}>Fermer le polygone</button>
+        <button type="button" onClick={() => editor.setVertices(undefined)}>Annuler le tracé</button>
+      </>}
+      <label>Périmètre d’une zone de pêche<select value="" onChange={event => {
+        const zone = mbaneSpatial.zones.find(row => row.id === event.currentTarget.value);
+        if (zone) {
+          update({ geometry: { type: 'Polygon', coordinates: [zone.polygon] }, cellIds: [], enabled: draft.enabled ?? true });
+          editor.setVertices(undefined);
+        }
+      }}><option value="">Choisir une zone</option>
+        {mbaneSpatial.zones.map(zone => <option key={zone.id} value={zone.id}>{zone.id} · {zone.name}</option>)}
+      </select></label>
+      <label><input type="checkbox" checked={draft.enabled !== false}
+        onChange={event => update({ enabled: event.currentTarget.checked })} /> Réserve active</label>
+      {draft.geometry && <button type="button" onClick={() => update({ geometry: undefined, cellIds: [] })}>Revenir à la sélection de cellules</button>}
+    </div>}
+    {!draft.geometry && <>
     <div className={styles.reserveButtons}>
       <button type="button" onClick={() => update({ cellIds: reference.cells.map(cell => cell.id) })}>Sélectionner tout le lac</button>
       <button type="button" aria-pressed={Boolean(editor.rectangle)} onClick={() => editor.setRectangle(editor.rectangle ? undefined : {})}>Sélectionner par rectangle</button>
@@ -128,6 +171,7 @@ function ReserveEditor({ editor, reference }: { editor: Reserves; reference: Gui
       {' '}La sélection inclut les populations dont le centre est dans le rectangle.</p>}
     <p aria-live="polite"><strong>{draft.cellIds.length} population(s) sélectionnée(s)</strong>
       {' · '}<GuiersValue value={reserveArea(draft.cellIds, reference.byId)} unit="km²" /></p>
+    </>}
     <div className={styles.reserveFields}>
       <label>Nom de la réserve<input required value={draft.name} maxLength={reserveLimits.name}
         onChange={event => update({ name: event.target.value })} /></label>
@@ -171,6 +215,7 @@ function ReserveEditor({ editor, reference }: { editor: Reserves; reference: Gui
           editor.setDraft(row);
         } else if (percentage !== '') update({ application: { mode: next, coefficient: Number(percentage) / 100 } });
       }}><option value="strict">Régime strict</option><option value="residual-pressure">Pression de pêche résiduelle</option></select></label>
+      {editor.physical && mode === 'strict' && <p>Réserve stricte · Aucun effort de pêche autorisé dans le périmètre.</p>}
       {mode === 'residual-pressure' && <>
         <label>Pression de pêche maintenue dans la réserve (%)<input type="number" min={0} max={100} step="any" required
           value={percentage} onChange={event => {
@@ -183,8 +228,12 @@ function ReserveEditor({ editor, reference }: { editor: Reserves; reference: Gui
           setPercentage(String(value));
           update({ application: { mode, coefficient: value / 100 } });
         }}>{value} %</button>)}</div>
-        <p>Réduction de pression <GuiersValue value={percentage === '' ? undefined : 100 - Number(percentage)} unit="%" /></p>
-        <small>Cette valeur représente la fraction de pression nominale contribuant au prélèvement dans la réserve. Elle ne correspond pas directement à une proportion de pêcheurs non conformes. L’admissibilité expérimentale ne vaut pas autorisation réglementaire.</small>
+        {editor.physical ? Number(percentage) === 0 ?
+          <p>Réserve stricte · Aucun effort de pêche autorisé dans le périmètre.</p> :
+          <p>Fraude de <GuiersValue value={Number(percentage)} unit="%" /> ·
+            {' '}<GuiersValue value={Number(percentage)} unit="%" /> de l’effort nominal subsiste dans le périmètre.</p> :
+          <p>Réduction de pression <GuiersValue value={percentage === '' ? undefined : 100 - Number(percentage)} unit="%" /></p>}
+        <small>Le pourcentage s’applique à l’effort nominal situé dans la réserve.</small>
       </>}
     </fieldset>
     <details><summary>Description et motif</summary>
@@ -200,7 +249,7 @@ function ReserveEditor({ editor, reference }: { editor: Reserves; reference: Gui
     </details>
     <div className={styles.reserveButtons}>
       <button type="submit">Valider la réserve</button>
-      <button type="button" onClick={() => { editor.setDraft(undefined); editor.setRectangle(undefined); }}>Annuler l’édition</button>
+      <button type="button" onClick={() => { editor.setDraft(undefined); editor.setRectangle(undefined); editor.setVertices(undefined); }}>Annuler l’édition</button>
     </div>
     {error && <p role="alert">{error}</p>}
   </form>;
@@ -234,9 +283,11 @@ export function GuiersReserveControls({ editor, view, reference, hasResult, init
   </details>;
 }
 
-export function reserveMapLayer(editor: Reserves, view: View, day: number) {
+export function reserveMapLayer(editor: Reserves, view: View, day: number, reference?: GuiersReference) {
   if (!editor.visible || !view.rows.length) return undefined;
   return view.rows.map(row => ({ id: row.id, name: row.name, cells: row.cellIds,
+    geometry: row.geometry,
+    shapes: row.enabled !== undefined && reference ? row.cellIds.flatMap(id => reference.byId.get(id)?.geometry ?? []) : undefined,
     state: row.id === editor.draft?.id ? 'draft' as const : reserveState(row, day), pattern: row.pattern,
     experimental: isExperimentalReserve(row), navigationRestricted: row.policy === 'fishing-and-navigation',
     selected: row.id === (editor.draft?.id ?? editor.selectedId) }));
@@ -257,16 +308,18 @@ export function GuiersReserveReadings({ editor, view, reference, day, cell, resu
   const fishingOpen = !relevant.some(row => reserveState(row, day) === 'active');
   const navigationOpen = !navigation.some(row => reserveState(row, day) === 'active');
   const chosen = view.rows.find(row => row.id === (editor.draft?.id ?? editor.selectedId)) ?? relevant[0];
-  const science = chosen && result && !view.showDraft && result.activity.pressure ?
+  const physical = result?.activity.reserves?.configuration.schemaVersion === 3;
+  const physicalScience = physical && chosen && result && !view.showDraft ? physicalReserveScienceAt(result, day, chosen) : undefined;
+  const science = !physical && chosen && result && !view.showDraft && result.activity.pressure ?
     reserveScienceAt(result, coupledFrameAt(result.series.dates, day), chosen) : undefined;
   const reopening = (rows: FishingReserve[]) => {
     const date = reserveReopening(rows, day);
     return date === null ? 'Sans réouverture prévue' : <>Réouverture au jour <GuiersValue value={date} /></>;
   };
   return <section className={styles.reserveReadings} aria-label="Inspection des réserves">
-    <p><strong>{active.length} réserve(s) active(s)</strong> · {cells.size} population(s) protégée(s)
-      {' · '}<GuiersValue value={area} unit="km²" /> · <GuiersValue value={100 * area / reference.areaKm2} unit="%" /></p>
-    {cell && <div aria-label={'Autorisations de la cellule ' + cell}>
+    <p><strong>{active.length} réserve(s) active(s)</strong>
+      {!physical && cells.size > 0 && <> · {cells.size} population(s) protégée(s) · <GuiersValue value={area} unit="km²" /></>}</p>
+    {cell && !physical && <div aria-label={'Autorisations de la cellule ' + cell}>
       <p>Pêche {fishingOpen ? 'autorisée' : 'interdite'}{!fishingOpen && <> · {reopening(relevant)}</>}<br />
         Navigation {navigationOpen ? 'autorisée' : 'interdite'}{!navigationOpen && <> · {reopening(navigation)}</>}</p>
       {relevant.some(isExperimentalReserve) && <p>Pression applicable à la population <GuiersValue value={100 * reservePressure(relevant, day)} unit="%" /></p>}
@@ -278,8 +331,8 @@ export function GuiersReserveReadings({ editor, view, reference, day, cell, resu
       <p>{states[stateAt(chosen)]} · {policies[chosen.policy]}</p>
       <p>{chosen.application?.mode === 'residual-pressure' ? <>Application expérimentale · <GuiersValue value={100 * chosen.application.coefficient} unit="%" />
         {' '}maintenus · <GuiersValue value={100 * (1 - chosen.application.coefficient)} unit="%" /> évités</> : 'Application stricte'}</p>
-      <p>{chosen.cellIds.length} population(s) · <GuiersValue value={reserveArea(chosen.cellIds, reference.byId)} unit="km²" />
-        {' · '}<GuiersValue value={100 * reserveArea(chosen.cellIds, reference.byId) / reference.areaKm2} unit="%" /></p>
+      {!physicalScience && !!chosen.cellIds.length && <p>{chosen.cellIds.length} population(s) ·
+        {' '}<GuiersValue value={reserveArea(chosen.cellIds, reference.byId)} unit="km²" /></p>}
       <p>Début <GuiersValue value={chosen.startDay} unit="j" /> · {chosen.endDay === null ? 'Sans réouverture' :
         <>Fin <GuiersValue value={chosen.endDay} unit="j" /> · Durée <GuiersValue value={chosen.endDay - chosen.startDay} unit="j" /></>}</p>
       <details><summary>Provenance et statut</summary>
@@ -295,6 +348,23 @@ export function GuiersReserveReadings({ editor, view, reference, day, cell, resu
           ['Pression évitée', science.avoidedKmHours, 'km·h'], ['Flux net sortant cumulé', science.netKg, 'kg'],
           ['Flux net sortant', science.netKgDay, 'kg/j'], ['Résidu de bilan', science.residualKg, 'kg'],
         ] as const).map(([label, value, unit]) => <div key={label}><dt>{label}</dt><dd><GuiersValue value={value ?? undefined} unit={unit} /></dd></div>)}</dl>
+      </details>}
+      {physicalScience && <details open><summary>Bilan de la réserve</summary>
+        <dl>{([
+          ['Surface aquatique protégée', physicalScience.areaKm2, 'km²'],
+          ['Biomasse dans la réserve', physicalScience.biomassKg, 'kg'],
+          ['Biomasse hors de la réserve', physicalScience.outsideKg, 'kg'],
+          ['Biomasse totale du lac', physicalScience.freeKg, 'kg'],
+          ['Capture de la période', physicalScience.periodKg, 'kg'],
+          ['Captures cumulées', physicalScience.catchesKg, 'kg'],
+          ['Quantité débarquée depuis la réserve', physicalScience.landedKg, 'kg'],
+          ['Effort nominal', physicalScience.nominalKmHours, 'km·h'],
+          ['Effort effectif', physicalScience.effectiveKmHours, 'km·h'],
+          ['Effort supprimé', physicalScience.avoidedKmHours, 'km·h'],
+          ['Pression résiduelle mesurée', physicalScience.residualPressure === undefined ? undefined : 100 * physicalScience.residualPressure, '%'],
+          ['Pirogues concernées', physicalScience.boats, ''], ['Filets concernés', physicalScience.nets, ''],
+        ] as const).map(([label, value, unit]) => <div key={label}><dt>{label}</dt>
+          <dd><GuiersValue value={value} unit={unit} count={!unit} /></dd></div>)}</dl>
       </details>}
     </div>}
   </section>;

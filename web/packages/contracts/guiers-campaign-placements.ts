@@ -29,9 +29,18 @@ function lineInRing(line: Position[], ring: Position[]) {
   // across the exterior of a concave polygon.
   return line.slice(1).every(([x, y], index) => {
     const [ax, ay] = line[index]!;
-    const rx = x - ax, ry = y - ay;
-    const cuts = [0, 1];
-    for (let j = 1; j < ring.length; j++) {
+    const cuts = segmentRingCuts([ax, ay], [x, y], ring).sort((a, b) => a - b);
+    return cuts.slice(1).every((end, i) => {
+      const middle = (cuts[i]! + end) / 2;
+      return pointInRing([ax + middle * (x - ax), ay + middle * (y - ay)], ring);
+    });
+  });
+}
+
+export function segmentRingCuts([ax, ay]: Position, [x, y]: Position, ring: readonly Position[]) {
+  const rx = x - ax, ry = y - ay;
+  const cuts = [0, 1];
+  for (let j = 1; j < ring.length; j++) {
       const [cx, cy] = ring[j - 1]!;
       const [dx, dy] = ring[j]!;
       const sx = dx - cx, sy = dy - cy;
@@ -48,11 +57,6 @@ function lineInRing(line: Position[], ring: Position[]) {
       const t = (qx * sy - qy * sx) / denominator;
       const u = (qx * ry - qy * rx) / denominator;
       if (t > 0 && t < 1 && u >= 0 && u <= 1) cuts.push(t);
-    }
-    cuts.sort((a, b) => a - b);
-    return cuts.slice(1).every((end, i) => {
-      const middle = (cuts[i]! + end) / 2;
-      return pointInRing([ax + middle * rx, ay + middle * ry], ring);
-    });
-  });
+  }
+  return cuts;
 }

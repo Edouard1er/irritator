@@ -1,3 +1,5 @@
+import type { GeoGeometry } from './geo-atlas.js';
+
 export const reserveLimits = { count: 16, memberships: 1800, endDay: 1000, name: 80, description: 500, source: 200 };
 export const reservePolicies = ['fishing', 'fishing-and-navigation'] as const;
 export const reserveStatuses = ['experimental', 'documented-institutional'] as const;
@@ -6,12 +8,16 @@ export const reserveDurations = [30, 60, 90] as const;
 export const residualPressurePresets = [0, 25, 50, 75, 100] as const;
 
 export type ReserveApplication = { mode: 'strict' } | { mode: 'residual-pressure'; coefficient: number };
+export type ReserveGeometry = Exclude<GeoGeometry, { type: 'Point' }>;
 
 export interface FishingReserve {
   id: string;
   name: string;
   description?: string;
   cellIds: string[];
+  /** Physical perimeter in WGS84. Version 3 may alternatively reference the immutable H-1000 cells. */
+  geometry?: ReserveGeometry;
+  enabled?: boolean;
   startDay: number;
   /** Null means no reopening on the simulated horizon. */
   endDay: number | null;
@@ -24,7 +30,7 @@ export interface FishingReserve {
 }
 
 export interface ReserveConfiguration {
-  schemaVersion: 1 | 2;
+  schemaVersion: 1 | 2 | 3;
   partsSha256: string;
   reserves: FishingReserve[];
 }
@@ -33,6 +39,7 @@ export interface ReserveResult {
   method: 'preflight-program-validation' | 'experimental-residual-pressure';
   configuration: ReserveConfiguration;
   areasKm2: Record<string, number>;
+  populationFractions?: Record<string, Record<string, number>>;
   boundaryDays: number[];
   navigationDetours?: ReserveConflict[];
   compliance?: { regulatory: 'compliant' | 'incompatible'; experimentalReserveIds: string[] };
@@ -104,12 +111,13 @@ export interface ReserveConflict {
 }
 
 export function reserveState(reserve: FishingReserve, day: number): 'scheduled' | 'active' | 'expired' {
+  if (reserve.enabled === false) return 'expired';
   if (day < reserve.startDay) return 'scheduled';
   return reserve.endDay !== null && day >= reserve.endDay ? 'expired' : 'active';
 }
 
 export function reserveOverlaps(reserve: FishingReserve, from: number, to: number, includeEnd = false) {
-  return (includeEnd ? reserve.startDay <= to : reserve.startDay < to) &&
+  return reserve.enabled !== false && (includeEnd ? reserve.startDay <= to : reserve.startDay < to) &&
     (reserve.endDay === null || from < reserve.endDay);
 }
 

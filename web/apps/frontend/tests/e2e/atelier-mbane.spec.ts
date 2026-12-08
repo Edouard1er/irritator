@@ -104,6 +104,188 @@ for (const [width, height] of dimensions) {
   });
 }
 
+test('02A · relance après Fin, changement de grille et archive conservée', async ({ page }, info) => {
+  await open(page);
+  await page.getByLabel('Nom du scénario').fill('02A H-1000 original');
+  await page.getByLabel('Horizon (j)').fill('20');
+  await button(page, 'Paramètres de biomasse').click();
+  const step = page.getByRole('combobox', { name: /Pas d’observation/ });
+  await expect(step.locator('option')).toHaveText(['1 j', '3 j', '7 j', '15 j', '30 j']);
+  await step.selectOption('7');
+  const original = await simulate(page);
+  expect(original.series.dates).toEqual([0, 7, 14, 20]);
+  await button(page, 'Aller à la fin').click();
+  await expect(page.getByRole('slider', { name: 'Curseur temporel', exact: true })).toHaveValue('20');
+  await button(page, 'Enregistrer').click();
+  await expect(page.getByText('Scénario enregistré dans ce navigateur.')).toBeVisible();
+  await page.getByLabel('Résolution écologique').selectOption('H-500');
+  await expect(page.getByText('Le résultat précédent correspond à une ancienne configuration.')).toBeVisible();
+  await page.getByLabel('Nom du scénario').fill('02A H-500 variante');
+  await page.getByLabel('Horizon (j)').fill('2');
+  await step.selectOption('30');
+  const variant = await simulate(page);
+  expect(variant.series.dates).toEqual([0, 2]);
+  expect(variant.cells.length).toBeGreaterThan(original.cells.length);
+  await button(page, 'Aller à la fin').click();
+  await button(page, 'Enregistrer').click();
+  await expect(page.getByText('Scénario enregistré dans ce navigateur.')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('02a-relance-h500.png') });
+  await button(page, 'Charger').click();
+  await page.getByRole('searchbox', { name: 'Rechercher' }).fill('02A H-1000 original');
+  await button(page, 'Ouvrir').click();
+  await expect(page.getByLabel('Résolution écologique')).toHaveValue('H-1000');
+  await button(page, 'Aller à la fin').click();
+  await expect(page.getByRole('slider', { name: 'Curseur temporel', exact: true })).toHaveValue('20');
+});
+
+test('02B · capture de la période et retour au lac à date et zoom constants', async ({ page }, info) => {
+  await open(page);
+  await tab(page, 'Activités de pêche').click();
+  await button(page, 'Configurer la flotte').click();
+  await page.getByRole('combobox', { name: /Pas d’observation/ }).selectOption('30');
+  await button(page, 'Générer la flotte').click();
+  await button(page, 'Configurer la flotte').click();
+  const finished = page.waitForResponse('**/api/v2/guiers-campaign/run');
+  await button(page, 'Lancer la campagne').click();
+  const { result: native } = await result<{ result: EcologyResult }>(await finished);
+  const lake = page.getByRole('region', { name: 'Bilan du lac' });
+  await expect(lake.getByText('Capture de la période', { exact: true }).locator('..').locator('dd')).toHaveText('0,00 kg');
+  await button(page, 'Aller à la fin').click();
+  const recorded = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    .format(native.series.mass.at(-2)!);
+  await expect(lake.getByText('Capture de la période', { exact: true }).locator('..').locator('dd')).toHaveText(recorded + ' kg');
+  await expect(lake.getByText('Intervalle d’observation').locator('..').locator('dd')).toHaveText('J0,00 à J7,00');
+  await lake.getByText('Diagnostics scientifiques').click();
+  await expect(lake.getByText('Résidu du bilan')).toBeVisible();
+  const svg = map(page).getByRole('group', { name: 'Carte des cellules aquatiques du lac de Guiers' });
+  await svg.press('ArrowDown');
+  const view = await svg.getAttribute('viewBox');
+  await button(page, 'Couches de la carte').click();
+  const selection = map(page).getByLabel('Identifiant de cellule');
+  const id = native.cells[native.shares[0]!.cell]!.id;
+  await selection.fill(id);
+  for (let i = 0; i < 2; i++) {
+    await button(page, 'Sélectionner la cellule').click();
+    const detail = page.getByRole('region', { name: 'Fiche cellule' });
+    await expect(detail.getByRole('heading', { name: 'Cellule ' + id })).toBeVisible();
+    await expect(detail.getByText('Capture de la période')).toBeVisible();
+    await expect(detail.getByRole('img', { name: /Biomasse de la cellule/ })).toBeVisible();
+    await detail.getByRole('button', { name: 'Tout le lac' }).click();
+    await expect(lake.getByRole('img', { name: /Biomasse du lac/ })).toBeVisible();
+    await expect(page.getByRole('slider', { name: 'Curseur temporel', exact: true })).toHaveValue('7');
+    await expect(svg).toHaveAttribute('viewBox', view!);
+  }
+  await button(page, 'Couches de la carte').click();
+  await page.screenshot({ path: info.outputPath('02b-bilan-et-capture.png') });
+});
+
+for (const [width, height] of dimensions) {
+  test(`02C · catalogue cartographique · ${width} × ${height}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await tab(page, 'Activités de pêche').click();
+    await button(page, 'Couches de la carte').click();
+    await map(page).getByLabel('Zones de pêche', { exact: true }).check();
+    const zones = map(page).getByRole('combobox', { name: /Zone sur la carte/ });
+    await expect(zones.locator('option')).toHaveCount(21);
+    await expect(map(page).locator('[data-fishing-zone]')).toHaveCount(20);
+    await expect(map(page).getByRole('button', { name: 'Port · Mbane · PORT01', exact: true })).toBeVisible();
+    await zones.selectOption('ZP01');
+    await expect(map(page).locator('[data-fishing-zone="ZP01"]')).toHaveAttribute('data-selected', 'true');
+    await button(page, 'Couches de la carte').click();
+    await map(page).getByRole('button', { name: 'Plein écran · Carte de l’atelier', exact: true }).click();
+    await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`02c-catalogue-${width}.png`) });
+    await page.keyboard.press('Escape');
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBeNull();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+test('02D · zone par pirogue, deux cycles par séance et un seul débarquement', async ({ page }, info) => {
+  await open(page);
+  await tab(page, 'Activités de pêche').click();
+  await button(page, 'Configurer la flotte').click();
+  await page.getByLabel('Séances par pirogue active', { exact: true }).fill('1');
+  await page.getByLabel('Cycles par séance', { exact: true }).fill('2');
+  await page.getByLabel('Vitesse de navigation (km/h)', { exact: true }).fill('24');
+  await page.getByLabel('Rester sur le site jusqu’au retrait', { exact: true }).check();
+  await page.getByRole('combobox', { name: /Mode des zones de pêche/ }).selectOption('common');
+  await page.getByRole('combobox', { name: /Zone de pêche commune/ }).selectOption('ZP08');
+  await button(page, 'Générer la flotte').click();
+  await page.getByRole('combobox', { name: /Mode des zones de pêche/ }).selectOption('personalized');
+  await page.getByLabel('Zone de pêche de P002', { exact: true }).selectOption('ZP13');
+  await button(page, 'Configurer la flotte').click();
+  const made = page.waitForResponse('**/api/v2/guiers-campaign/preview');
+  await button(page, 'Aperçu').click();
+  const preview = await result<CampaignPreview>(await made);
+  expect(preview.resources).toMatchObject({ boats: 3, cycles: 6 });
+  expect(preview.assignments.filter(row => row.boatId === 'P002').map(row => [row.sessionId, row.zoneId, row.finalLanding]))
+    .toEqual([['S001', 'ZP13', false], ['S001', 'ZP13', true]]);
+  const done = page.waitForResponse('**/api/v2/guiers-campaign/run');
+  await button(page, 'Lancer la campagne').click();
+  const { result: native } = await result<{ result: EcologyResult }>(await done);
+  expect(native.activity.boats.every(boat => boat.trips.filter(trip => trip.landing).length === 1)).toBe(true);
+  await button(page, 'Aller à la fin').click();
+  await button(page, 'P002').click();
+  const detail = page.getByRole('region', { name: 'Fiche pirogue' });
+  await expect(detail.getByText('Débarquements à la date lue', { exact: true })).toBeVisible();
+  await detail.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath('02d-seance-pirogue.png') });
+});
+
+test('02F · réserve polygonale, fraude et résultat sur H-500', async ({ page }, info) => {
+  await open(page);
+  await tab(page, 'Réserves').click();
+  await button(page, 'Créer une réserve').click();
+  await page.getByLabel('Nom de la réserve', { exact: true }).fill('Réserve témoin ZP08');
+  await page.getByRole('combobox', { name: /Périmètre d’une zone de pêche/ }).selectOption('ZP08');
+  await page.getByRole('combobox', { name: /Régime d’application/ }).selectOption('residual-pressure');
+  for (const rate of [0, 25, 50, 75, 100, 25]) {
+    await button(page, rate + ' %').click();
+    await expect(page.getByRole('spinbutton', { name: /Pression de pêche maintenue/ })).toHaveValue(String(rate));
+  }
+  await button(page, 'Valider la réserve').click();
+  await page.getByLabel('Résolution écologique').selectOption('H-500');
+  await expect(map(page).locator('[data-reserve-polygon]')).toHaveCount(1);
+  await tab(page, 'Activités de pêche').click();
+  await button(page, 'Configurer la flotte').click();
+  await page.getByLabel('Vitesse de navigation (km/h)', { exact: true }).fill('24');
+  await page.getByLabel('Rester sur le site jusqu’au retrait', { exact: true }).check();
+  await page.getByRole('combobox', { name: /Mode des zones de pêche/ }).selectOption('common');
+  await page.getByRole('combobox', { name: /Zone de pêche commune/ }).selectOption('ZP08');
+  await button(page, 'Générer la flotte').click();
+  const done = page.waitForResponse('**/api/v2/guiers-campaign/run');
+  await button(page, 'Lancer la campagne').click();
+  const { result: native } = await result<{ result: EcologyResult }>(await done);
+  const reserveId = Object.keys(native.activity.pressure!.reserves)[0]!;
+  const effort = native.activity.pressure!.reserves[reserveId]!;
+  expect(effort.nominalKmHours).toBeGreaterThan(0);
+  expect(effort.effectiveKmHours / effort.nominalKmHours).toBeCloseTo(.25, 10);
+  await button(page, 'Aller à la fin').click();
+  await tab(page, 'Réserves').click();
+  await expect(page.getByText('Pression résiduelle mesurée', { exact: true }).locator('..').locator('dd')).toHaveText('25,00 %');
+  await page.screenshot({ path: info.outputPath('02f-reserve-h500.png') });
+});
+
+test('02 · les douze scénarios natifs sont accessibles et le témoin peut être rejoué', async ({ page }, info) => {
+  await page.goto(route + '?demo=02');
+  await expect(tab(page, 'Activités de pêche')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('region', { name: 'Flotte de pêche' }).getByRole('heading')).toHaveText('Flotte de pêche · 20');
+  await page.screenshot({ path: info.outputPath('02-demonstration-vingt-pirogues.png') });
+  await tab(page, 'Scénarios enregistrés').click();
+  const catalogue = page.getByRole('region', { name: 'Campagnes de qualification 02' });
+  await expect(catalogue.getByRole('button', { name: /^Ouvrir MB-C02-/ })).toHaveCount(12);
+  await button(page, 'Ouvrir MB-C02-02').click();
+  await expect(page.getByLabel('Nom du scénario')).toHaveValue(/^MB-C02-02/);
+  await button(page, 'Aller à la fin').click();
+  await expect(page.getByRole('region', { name: 'Bilan du lac' }).getByText('Captures cumulées')).toBeVisible();
+  const done = page.waitForResponse('**/api/v2/guiers-campaign/run');
+  await button(page, 'Lancer la campagne').click();
+  const { result: native } = await result<{ result: EcologyResult }>(await done);
+  expect(native.activity.boats).toHaveLength(20);
+});
+
 test('A et G · trois distributions natives, H-500, cellule, bibliothèque et rejeu', async ({ page }) => {
   await open(page);
   await page.getByLabel('Nom du scénario').fill('Biomasse H-500 témoin');

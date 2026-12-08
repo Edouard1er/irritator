@@ -42,6 +42,8 @@ export interface FishingTrip {
   timing: { startDay: number } | { afterDeployHours: number };
   speedKmh: number;
   roundTrip: boolean;
+  /** True only for the trip that deposits the catch of an explicit session. */
+  landing?: boolean;
   /** Optional landing site of a returning trip. Historical trips return to origin. */
   returnSite?: string;
   /** Optional embarkation waypoint on the outward leg of a deployment. */
@@ -68,6 +70,7 @@ export interface FishingRequest {
   schemaVersion: 1;
   graphId: string;
   endDay: number;
+  allowIncomplete?: true;
   blockedEdges: string[];
   boats: FishingBoat[];
   nets: FishingNet[];
@@ -126,7 +129,7 @@ export interface FishingResult {
   configuration?: FishingRequest;
   geometries: NetGeometry[];
   boats: (Omit<FishingBoat, 'trips'> & {
-    trips: (BoatResult & { tripId: string; netId: string; operation: FishingOperation; navigationHours: number;
+    trips: (BoatResult & { tripId: string; netId: string; operation: FishingOperation; landing?: boolean; navigationHours: number;
       cumulativeKmHours: number })[];
     navigationHours: number;
     distanceKm: number;

@@ -29,8 +29,8 @@ inline void schedule_at(irt::simulation& sim, irt::model& source, double day)
 
 struct cell_input { double area, initial, growth = 0., kappa = 100.; };
 struct edge_input { unsigned from, to; double conductance; };
-struct share_input { unsigned net, cell; double length, beta; };
 using pressure_schedule = std::vector<std::pair<double, double>>;
+struct share_input { unsigned net, cell; double length, beta; pressure_schedule pressure{}; };
 
 struct configuration {
     double quantum, step;
@@ -69,8 +69,10 @@ struct configuration {
         unsigned pressure_models = 0;
         for (const auto& schedule : pressure)
             if (schedule.size() > 1) pressure_models += static_cast<unsigned>(schedule.size()) + 1;
-        for (const auto& share : shares)
-            if (!pressure.empty() && pressure[share.cell].size() > 1) ++pressure_models;
+        for (const auto& share : shares) {
+            if (share.pressure.size() > 1) pressure_models += static_cast<unsigned>(share.pressure.size()) + 2;
+            else if (!pressure.empty() && pressure[share.cell].size() > 1) ++pressure_models;
+        }
         if (interactive) pressure_models += static_cast<unsigned>(4 * cells.size() + shares.size());
         return static_cast<unsigned>(3 * cells.size() + 5 * edges.size() + 7 * shares.size() + 10 * growing) + pressure_models;
     }
@@ -188,7 +190,8 @@ public:
         if (config.interactive) m_controls.resize(config.cells.size());
         for (const auto& input : config.shares) {
             const auto effort = alloc<irt::qss3_gain>();
-            const auto* schedule = config.pressure.empty() ? nullptr : &config.pressure[input.cell];
+            const auto* schedule = !input.pressure.empty() ? &input.pressure :
+                config.pressure.empty() ? nullptr : &config.pressure[input.cell];
             if (config.interactive) {
                 auto& control = m_controls[input.cell];
                 if (!irt::is_defined(control.source)) {

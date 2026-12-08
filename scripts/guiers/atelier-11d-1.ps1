@@ -23,7 +23,7 @@ $reference = Join-Path $sessions "port-$PortWeb.json"
 $multiresolution = $Increment -in @('11h', '11h-1', 'mbane')
 $interactive = $multiresolution -or $Increment -in @('11g', '11g-1', '11g-2')
 $page = switch ($Increment) {
-    'mbane' { '/guiers-natif/atelier-mbane' }
+    'mbane' { '/guiers-natif/atelier-mbane?demo=02' }
     '11h-1' { '/guiers-natif?resolution=H-250#comparaison' }
     '11h' { '/guiers-natif?resolution=H-500' }
     '11g-2' { '/guiers-natif?interactive=1' }
@@ -56,7 +56,7 @@ function Stop-Session {
 if ($Arreter -or $Redemarrer) { Stop-Session }
 if ($Arreter) { return }
 if (!$Runner) {
-    $Runner = if ($Increment -eq 'mbane') { Join-Path $root 'build-atelier-11h-1/runner-final/irritator-runner.exe' }
+    $Runner = if ($Increment -eq 'mbane') { Join-Path $root 'build-atelier-mbane/correctif-02/runner-02f/irritator-runner.exe' }
         elseif ($Increment -eq '11h-1') { Join-Path $delivery 'runner-final/irritator-runner.exe' }
         else { Join-Path $delivery 'runner-livraison/irritator-runner.exe' }
 }
@@ -123,6 +123,9 @@ function Set-AtelierBudget {
     if ($Increment -in @('11h-1', 'mbane')) {
         $env:GUIERS_11H1_FINE_ARCHIVE = '1'
         $settings.PHYSICAL_STEPS = '100000000'
+    }
+    if ($Increment -eq 'mbane' -and !$env:GUIERS_MBANE_REFERENCE_DIR) {
+        $env:GUIERS_MBANE_REFERENCE_DIR = Join-Path $root 'build-atelier-mbane/correctif-02/scenarios'
     }
     foreach ($name in $settings.Keys) {
         $variable = "GUIERS_$name"

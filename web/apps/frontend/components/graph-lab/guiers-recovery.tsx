@@ -29,13 +29,13 @@ export function GuiersMassChart({ label, samples, day, color, stepped = false, p
       <line x1={x(day)} x2={x(day)} y1="10" y2="76" stroke="currentColor" strokeDasharray="3 3" opacity=".55" />
       {!pointsOnly && <path d={path} fill="none" stroke={color} strokeWidth="2" />}
       {pointsOnly && samples.map(sample => <circle key={sample.day} cx={x(sample.day)} cy={y(sample.kg)}
-        r="2.4" fill={color}><title>{sample.day} j · {sample.kg} {unit}</title></circle>)}
+        r="2.4" fill={color}><title>{formatGuiersNumber(sample.day)} j · {formatGuiersNumber(sample.kg)} {unit}</title></circle>)}
       {samples.filter(sample => sample.before !== undefined).map(sample =>
         <g key={sample.day}>
           {pointsOnly && <line x1={x(sample.day)} x2={x(sample.day)} y1={y(sample.before!)} y2={y(sample.kg)}
             stroke={color} strokeWidth="2" />}
           <circle cx={x(sample.day)} cy={y(sample.kg)} r="2.4" fill={color}>
-            <title>{sample.day} j · {sample.before} → {sample.kg} {unit}</title>
+            <title>{formatGuiersNumber(sample.day)} j · {formatGuiersNumber(sample.before)} → {formatGuiersNumber(sample.kg)} {unit}</title>
           </circle>
         </g>)}
     </svg>
@@ -49,7 +49,7 @@ export function GuiersRecoveryHistory({ transfers, seek, technical = true }: {
   seek: (day: number) => void; technical?: boolean;
 }) {
   return <ol className={styles.recoveryHistory}>{transfers.map((event, i) => <li key={event.id}>
-    <button type="button" title={`${event.day} j`} onClick={() => seek(event.day)}>
+    <button type="button" title={`${formatGuiersNumber(event.day)} j`} onClick={() => seek(event.day)}>
       {event.kind === 'haul' ? 'Relève' : 'Retrait'} · {guiersDateLabel(event.day, [transfers[i - 1]?.day, transfers[i + 1]?.day])}
     </button>
     {technical && <> {' '}{event.netId} → {event.beneficiaryId}</>} · <GuiersValue value={event.quantityKg} unit="kg" />

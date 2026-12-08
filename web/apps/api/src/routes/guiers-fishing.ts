@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { ApiError } from '../../../../packages/contracts/index.js';
 import type { CampaignRun } from '../../../../packages/contracts/guiers-campaign.js';
 import { checkGuiersAvailableMemory, checkGuiersBudget, guiersBudget } from '../services/guiers-budget.js';
 import type { Engine } from '../services/engine.js';
-import { fishingCatalog, parseFishingRequest } from '../services/guiers-fishing.js';
+import { campaignFishingCatalog, campaignNavigationGraph, fishingCatalog, parseFishingRequest } from '../services/guiers-fishing.js';
 import { parseCoupledRequest } from '../services/guiers-coupled.js';
 import { parseEcologyRequest } from '../services/guiers-ecology.js';
 import { exportCampaign, importCampaign, prepareCampaign, preparePressureVariant, type PreparedCampaign } from '../services/guiers-campaign.js';
@@ -87,6 +88,23 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
     return reply.header('cache-control', 'no-store').type('application/json; charset=utf-8').send(json);
   });
   const campaigns = '/api/v2/guiers-campaign';
+  app.get(campaigns + '/catalog', async (_request, reply) => reply.header('cache-control', 'no-cache')
+    .send({ catalog: campaignFishingCatalog, network: campaignNavigationGraph }));
+  const mbaneExamples = process.env.GUIERS_MBANE_REFERENCE_DIR;
+  app.get(campaigns + '/mbane-examples', async (_request, reply) => {
+    const manifest = mbaneExamples && join(mbaneExamples, 'manifest.json');
+    return reply.header('cache-control', 'no-store').type('application/json').send(
+      manifest && existsSync(manifest) ? readFileSync(manifest, 'utf8') : '[]');
+  });
+  app.get<{ Params: { id: string } }>(campaigns + '/mbane-examples/:id', async ({ params }, reply) => {
+    const filename = mbaneExamples && /^MB-C02-(0[1-9]|1[0-2])$/.test(params.id)
+      ? join(mbaneExamples, params.id + '.mbane.json') : undefined;
+    if (!filename || !existsSync(filename))
+      throw new ApiError('INVALID_MODEL', 'Campagne témoin indisponible.', 404);
+    checkGuiersBudget('octets de restitution de la campagne témoin', statSync(filename).size, guiersBudget.responseBytes,
+      'GUIERS_RESPONSE_BYTES', 'HTTP', 'OUTPUT_LIMIT');
+    return reply.header('cache-control', 'no-store').type('application/json').send(createReadStream(filename));
+  });
   const prepared = new Map<string, { campaign: PreparedCampaign; expires: number; bytes: number }>();
   app.get(campaigns + '/budgets', async (_request, reply) => reply.header('cache-control', 'no-store').send({
     preparation: { boats: guiersBudget.campaignBoats, cycles: guiersBudget.campaignCycles,

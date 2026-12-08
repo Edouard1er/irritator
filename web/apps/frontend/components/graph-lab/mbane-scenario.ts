@@ -1,9 +1,10 @@
 import { requestApiJson } from '@/lib/api/client';
 import { downloadFile } from '@/lib/serialization/workspace';
-import { assignCampaignPorts, campaignIdentifier, campaignPortCandidates, defaultFleetTemplate, parseCampaignPortAssignments,
+import { assignCampaignPorts, assignCampaignZone, campaignIdentifier, campaignPortCandidates, defaultFleetTemplate,
+  parseCampaignPortAssignments, parseCampaignZoneAssignment,
   type CampaignConfiguration, type CampaignDocument, type CampaignPortAssignments,
-  type CampaignPreview, type CampaignStrategy, type FleetTemplate } from '../../../../packages/contracts/guiers-campaign';
-import { coupledSampleSteps } from '../../../../packages/contracts/guiers-coupled';
+  type CampaignPreview, type CampaignStrategy, type CampaignZoneAssignment, type FleetTemplate } from '../../../../packages/contracts/guiers-campaign';
+import { ecologySampleSteps } from '../../../../packages/contracts/guiers-coupled';
 import { historicalInitialKg, prepareEcology, randomWeights,
   type EcologyRequest, type EcologyResult } from '../../../../packages/contracts/guiers-ecology';
 import type { FishingCatalog } from '../../../../packages/contracts/guiers-fishing';
@@ -37,11 +38,18 @@ export type MbaneScenario = {
 export const initialSettings: MbaneSettings = {
   name: 'Scénario de Mbane', description: '', author: '', resolution: 'H-1000', epoch: '2026-12-08', horizon: 7,
   distribution: 'uniform', seed: 42, zone: [], biomass: historicalInitialKg, capacityMode: 'density', capacity: 100,
-  growth: .1, diffusion: .05, quantum: .001, step: .25, beta: .05, price: 1500, tripCost: 1000,
+  growth: .1, diffusion: .05, quantum: .001, step: 1, beta: .05, price: 1500, tripCost: 1000,
 };
 export const mbaneTemplate: FleetTemplate = { ...defaultFleetTemplate, boatCount: 3, activeCount: 3, ownerCount: 3, count: 2,
   portAssignments: { boarding: { mode: 'common', site: 'X1' }, landing: { mode: 'common', site: '' } } };
 export const mbaneStrategy: CampaignStrategy = { mode: 'fixed', geometryId: 'G1' };
+
+export function mbaneEcologyKey(settings: MbaneSettings) {
+  const { resolution, epoch, horizon, distribution, seed, zone, biomass, capacityMode, capacity, growth,
+    diffusion, quantum, step, beta } = settings;
+  return JSON.stringify([resolution, epoch, horizon, distribution, seed, [...zone].sort(), biomass,
+    capacityMode, capacity, growth, diffusion, quantum, step, beta]);
+}
 
 export function getMbane<T>(path: `/api/${string}`, signal?: AbortSignal): Promise<T> {
   return requestApiJson(path, signal ? { signal } : undefined) as Promise<T>;
@@ -76,7 +84,7 @@ export function initialBiomass(request: EcologyRequest, topology: EcologicalTopo
 
 export function campaignConfiguration(settings: MbaneSettings, catalog: FishingCatalog, fleet: MbaneFleet,
   strategy: CampaignStrategy, ports: GuiersPort[], reserves: CampaignConfiguration['reserves'],
-  portAssignments?: CampaignPortAssignments): CampaignConfiguration {
+  portAssignments?: CampaignPortAssignments, zoneAssignment?: CampaignZoneAssignment): CampaignConfiguration {
   const portIds = new Set(fleet.boats.flatMap(boat => [boat.startSite, boat.returnSite,
     ...boat.cycles.flatMap(cycle => [cycle.boardingSite, cycle.waitingSite, cycle.landingSite])]));
   if (portAssignments) {
@@ -89,12 +97,12 @@ export function campaignConfiguration(settings: MbaneSettings, catalog: FishingC
     epoch: settings.epoch, endDay: settings.horizon, graphId: catalog.graphId,
     ecologicalGeometrySha256: catalog.ecologicalGeometrySha256, domainSha256: catalog.domainSha256,
     ...fleet, strategy, ports: ports.filter(port => portIds.has(port.id)), ...(reserves && { reserves }),
-    ...(portAssignments && { portAssignments }),
+    ...(portAssignments && { portAssignments }), ...(zoneAssignment && { zoneAssignment }),
   };
 }
 
 export function regenerateMbaneFleet(generated: Pick<MbaneFleet, 'actors' | 'boats'>, previous: MbaneFleet | undefined,
-  rules?: CampaignPortAssignments) {
+  rules?: CampaignPortAssignments, zone?: CampaignZoneAssignment) {
   const old = previous?.boats ?? [];
   if (old.slice(generated.boats.length).some(boat => boat.locked))
     throw new Error('Déverrouillez les pirogues à retirer avant de réduire la flotte.');
@@ -115,11 +123,13 @@ export function regenerateMbaneFleet(generated: Pick<MbaneFleet, 'actors' | 'boa
     const id = allocate(ids, boat.id, 'P');
     const equipment = boat.equipment.map(gear => ({ ...gear, id: allocate(equipmentIds, gear.id, 'F') }));
     const next = { ...boat, id, equipment,
+      ...(zone?.mode === 'personalized' && before?.zoneId ? { zoneId: before.zoneId } : {}),
       startSite: rules?.boarding.mode === 'personalized' && before ? before.startSite : boat.startSite,
       returnSite: rules?.landing.mode === 'personalized' && before ? before.returnSite : boat.returnSite,
       cycles: boat.cycles.map(cycle => ({ ...cycle, equipmentId: equipment[boat.equipment.findIndex(gear => gear.id === cycle.equipmentId)]!.id })),
     };
-    return rules ? assignCampaignPorts(next, rules) : next;
+    const withPorts = rules ? assignCampaignPorts(next, rules) : next;
+    return zone ? assignCampaignZone(withPorts, zone) : withPorts;
   });
   return { actors, boats };
 }
@@ -135,9 +145,9 @@ export function fleetResult(run: { result: EcologyResult; campaignSha256: string
 export type MapCollection = { features: { id?: string; properties: { node_id?: string }; geometry: GuiersReference['cells'][number]['geometry'] }[] };
 
 export function restoreCampaign(document: CampaignDocument) {
-  const { actors, boats, blockedEdges, zones, strategy, ports, reserves, endDay, epoch, portAssignments } = document.configuration;
+  const { actors, boats, blockedEdges, zones, strategy, ports, reserves, endDay, epoch, portAssignments, zoneAssignment } = document.configuration;
   return { fleet: { actors, boats, blockedEdges, zones }, strategy, ports: ports ?? [], reserves: reserves?.reserves ?? [],
-    endDay, epoch, portAssignments };
+    endDay, epoch, portAssignments, zoneAssignment };
 }
 
 const collection = 'scenarios';
@@ -186,7 +196,7 @@ export function parseMbane(value: unknown): MbaneScenario {
       !mbaneResolutions.some(id => id === settings.resolution) ||
       !['random', 'uniform', 'zone'].some(mode => mode === settings.distribution) ||
       !['total', 'density'].some(mode => mode === settings.capacityMode) ||
-      !coupledSampleSteps.some(step => step === settings.step) ||
+      !ecologySampleSteps.some(step => step === settings.step) ||
       !(settings.zone as unknown[]).every(id => typeof id === 'string') ||
       Object.keys(initialSettings).some(key => typeof settings[key] === 'number' && !Number.isFinite(settings[key]))) return fail();
   parseGuiersPorts(serializeGuiersPorts(row.ports));
@@ -196,6 +206,7 @@ export function parseMbane(value: unknown): MbaneScenario {
       !['fixed', 'manual', 'random', 'balanced', 'weighted', 'spatial'].some(mode => mode === strategy.mode) ||
       (row.campaignKey !== undefined && typeof row.campaignKey !== 'string')) return fail();
   if (template.portAssignments !== undefined) parseCampaignPortAssignments(template.portAssignments);
+  if (template.zoneAssignment !== undefined) parseCampaignZoneAssignment(template.zoneAssignment);
   if (row.reserves.length > reserveLimits.count || row.reserves.some(item => !record(item) ||
     typeof item.id !== 'string' || typeof item.name !== 'string' || !Array.isArray(item.cellIds) ||
     item.cellIds.some(id => typeof id !== 'string') || typeof item.startDay !== 'number' ||

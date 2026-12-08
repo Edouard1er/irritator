@@ -111,6 +111,7 @@ export function segmentGeometry(edge: Pick<NavigationEdge, 'coordinates' | 'legL
 export interface BoatResult extends BoatCommand {
   returnSite?: string;
   finishDay: number;
+  completed?: false;
   lengthM: number;
   events: MobilityEvent[];
   segments: MobilitySegment[];

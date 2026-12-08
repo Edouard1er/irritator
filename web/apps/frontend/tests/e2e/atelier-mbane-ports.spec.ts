@@ -28,8 +28,8 @@ async function mixed(page: Page) {
   await page.getByLabel('Vitesse de navigation (km/h)', { exact: true }).fill('16');
   await page.getByRole('combobox', { name: 'Mode de départ', exact: true }).selectOption('random');
   const departures = page.getByRole('group', { name: 'Points de départ', exact: true });
-  await departures.getByText('Ports candidats · 4', { exact: true }).click();
-  await departures.getByRole('checkbox', { name: /^X4 ·/ }).uncheck();
+  await departures.getByText(/^Ports candidats · \d+$/).click();
+  for (const box of await departures.getByRole('checkbox', { name: /^(X4|PORT\d+) ·/ }).all()) await box.uncheck();
   await page.getByRole('combobox', { name: 'Mode de débarquement', exact: true }).selectOption('personalized');
   await button(page, 'Générer la flotte').click();
   await expect(fleet(page).getByRole('heading')).toHaveText('Flotte de pêche · 10');
@@ -157,7 +157,7 @@ test('Un tirage sans port candidat est signalé avant la génération', async ({
   await configure(page);
   await page.getByRole('combobox', { name: 'Mode de départ', exact: true }).selectOption('random');
   const group = page.getByRole('group', { name: 'Points de départ', exact: true });
-  await group.getByText('Ports candidats · 4', { exact: true }).click();
+  await group.getByText(/^Ports candidats · \d+$/).click();
   for (const checkbox of await group.getByRole('checkbox').all()) await checkbox.uncheck();
   await button(page, 'Générer la flotte').click();
   await expect(page.getByRole('tabpanel').getByRole('alert')).toHaveText(/sélectionnez au moins un port candidat/);

@@ -9,8 +9,10 @@ import type { NetGeometry } from '../../../../packages/contracts/guiers-fishing'
 import { validateAtlasGeometry, type Position } from '../../../../packages/contracts/geo-atlas';
 import styles from './guiers-campaign.module.css';
 
-export function CampaignZones({ zones, reference, change, used }: { zones: CampaignZone[]; reference: GuiersReference;
-  change: (zones: CampaignZone[]) => void; used: ReadonlySet<string> }) {
+export function CampaignZones({ zones, reference, change, used, geometries = campaignPlacements.geometries }: {
+  zones: CampaignZone[]; reference: GuiersReference; change: (zones: CampaignZone[]) => void; used: ReadonlySet<string>;
+  geometries?: NetGeometry[];
+}) {
   const [selected, select] = useState('');
   const [name, setName] = useState('');
   const [cells, setCells] = useState<string[]>([]);
@@ -21,7 +23,7 @@ export function CampaignZones({ zones, reference, change, used }: { zones: Campa
   const polygon = vertices.length > 2 ? [...vertices, vertices[0]!] : [];
   const draft = { id: selected, name, ...(mode === 'cells' ? { cellIds: cells } :
     mode === 'placements' ? { placementIds: placements } : { polygon }) };
-  const available = campaignPlacements.geometries.filter(geometry => inCampaignZone(draft, geometry));
+  const available = geometries.filter(geometry => inCampaignZone(draft, geometry));
   const toggle = (rows: string[], id: string) => rows.includes(id) ? rows.filter(row => row !== id) : [...rows, id];
   function load(id: string) {
     const zone = zones.find(row => row.id === id);
@@ -71,7 +73,7 @@ export function CampaignZones({ zones, reference, change, used }: { zones: Campa
         if (mode === 'cells' && reference.byId.has(id)) setCells(previous => toggle(previous, id));
       }} simulation={{ cells: reference.cells, showBoundaries: true,
         fill: id => mode === 'cells' && cells.includes(id) ? '#eab65e' : '#c4e1e9',
-        overlay: (project, zoom) => <PlacementLines geometries={campaignPlacements.geometries} project={project}
+        overlay: (project, zoom) => <PlacementLines geometries={geometries} project={project}
           zoom={zoom} selected={mode !== 'placements' ? available.map(geometry => geometry.id) : placements}
           choose={mode === 'placements' ? id => setPlacements(previous => toggle(previous, id)) : undefined} /> }} />
     </div>

@@ -2,7 +2,7 @@ import pure from '../../../frontend/public/geography/guiers-native-pure.json' wi
 import { createHash } from 'node:crypto';
 import { ApiError } from '../../../../packages/contracts/index.js';
 import {
-  coupledBalanceColumns, coupledCellColumns, coupledRecoveryColumns, coupledSampleSteps, coupledShareColumns,
+  coupledBalanceColumns, coupledCellColumns, coupledRecoveryColumns, coupledSampleSteps, coupledShareColumns, regularObservationDates,
   type CoupledEdge, type CoupledRequest, type CoupledResult, type CoupledShare,
 } from '../../../../packages/contracts/guiers-coupled.js';
 import { effortAt, fishingPresets, makeFishingPreset,
@@ -14,7 +14,8 @@ import { ecologyProfileSources, ecologyRandomAlgorithm, type EcologyRequest, typ
   type PreparedEcology } from '../../../../packages/contracts/guiers-ecology.js';
 import { ecologicalReference, historicalReference } from './guiers-resolution.js';
 import { checkGuiersBudget, guiersBudget } from './guiers-budget.js';
-import { isExperimentalReserve } from '../../../../packages/contracts/guiers-reserves.js';
+import { effectivePressureAt, isExperimentalReserve, reservePressure as pressureAt } from '../../../../packages/contracts/guiers-reserves.js';
+import { protectedPopulations } from './guiers-reserve-geometry.js';
 
 function invalid(message: string): never {
   throw new ApiError('INVALID_MODEL', message, 400);
@@ -63,10 +64,7 @@ const shareWidth = coupledShareColumns.length;
 const balanceWidth = coupledBalanceColumns.length;
 
 function observationDates(endDay: number, sampleStepDay: number, events: Iterable<number>, boundaries: readonly number[] = []) {
-  const dates = new Set([0, endDay, ...events, ...boundaries]);
-  const intervals = Math.ceil(endDay / sampleStepDay);
-  for (let i = 1; i < intervals && i * sampleStepDay < endDay; i++) dates.add(i * sampleStepDay);
-  return dates;
+  return new Set([...regularObservationDates(endDay, sampleStepDay), ...events, ...boundaries]);
 }
 
 export function planCoupled(configuration: CoupledRequest,
@@ -91,18 +89,50 @@ export function planCoupled(configuration: CoupledRequest,
   const edges: CoupledEdge[] = factor === 0 ? [] : reference.edges.map(({ id, from, to, conductance, conductancePerDiffusivity }) =>
     ({ id, from, to, conductance: factor * (profile?.kind === 'fick-grid-normal' ? conductancePerDiffusivity : conductance) }));
   const shares: CoupledShare[] = [];
+  const boundaryDays = fishing.reserves?.result.boundaryDays;
+  const pressureDates = [...new Set([0, ...(boundaryDays ?? [])])];
+  const geometryPolicy = fishing.reserves?.geographic.length ? fishing.reserves : undefined;
   for (const { index, geometry } of fishing.nets.values()) {
     const lengths = new Map<number, number>();
+    const pieces = new Map<number, ReturnType<NonNullable<typeof geometryPolicy>['pieces']>>();
     for (const portion of geometry.portions) {
       if (!portion.cellId) continue;
       const cell = cellIndices.get(portion.cellId);
       if (cell === undefined) throw new Error('Population de pêche absente du graphe écologique.');
       lengths.set(cell, (lengths.get(cell) ?? 0) + portion.lengthKm);
+      if (geometryPolicy) {
+        const current = pieces.get(cell) ?? [];
+        current.push(...geometryPolicy.pieces(portion));
+        pieces.set(cell, current);
+      }
     }
-    for (const [cell, lengthKm] of lengths)
-      shares.push({ net: index, cell, lengthKm, beta: configuration.betaKmPerDay });
+    for (const [cell, lengthKm] of lengths) {
+      const contributions = pieces.get(cell);
+      if (!contributions?.some(piece => piece.covering.length)) {
+        shares.push({ net: index, cell, lengthKm, beta: configuration.betaKmPerDay });
+        continue;
+      }
+      const groups = new Map<string, (typeof contributions)[number]>();
+      for (const piece of contributions) {
+        if (!(piece.lengthKm > 0)) continue;
+        const key = JSON.stringify(piece.covering.map(rule => rule.id).sort());
+        const previous = groups.get(key);
+        if (previous) previous.lengthKm += piece.lengthKm;
+        else groups.set(key, { ...piece });
+      }
+      for (const { lengthKm, covering } of groups.values()) {
+        const share: CoupledShare = { net: index, cell, lengthKm, beta: configuration.betaKmPerDay,
+          reserveIds: covering.map(rule => rule.id).sort() };
+        const schedule: [number, number][] = [];
+        for (const day of pressureDates) {
+          const coefficient = pressureAt(covering, day);
+          if (coefficient !== schedule.at(-1)?.[1]) schedule.push([day, coefficient]);
+        }
+        if (schedule.length > 1 || schedule[0]?.[1] !== 1) share.pressure = schedule;
+        shares.push(share);
+      }
+    }
   }
-  const boundaryDays = fishing.reserves?.result.boundaryDays;
   const { reservePressure, ...nativeFishing } = fishing.nativeRequest;
   const boats = new Map(fishing.request.boats.map((boat, i) => [boat.id, i]));
   const recovery = configuration.nativeRecovery ? { boatCount: boats.size,
@@ -119,11 +149,18 @@ export function planCoupled(configuration: CoupledRequest,
   const maximumObservationDates = Math.ceil(fishing.request.endDay / ecology.sampleStepDay) + 1 + fishing.operations.length +
     (boundaryDays?.length ?? 0);
   const plannedObservationDates = observationDates(fishing.request.endDay, ecology.sampleStepDay,
-    fishing.schedule.map(operation => operation.operationDay), boundaryDays).size;
+    fishing.schedule.map(operation => operation.operationDay).filter(day => day <= fishing.request.endDay), boundaryDays).size;
   const nativeRequest = { ...nativeFishing, ecology };
   const schedules = new Map<number, number>();
   const distinctSchedules = new Set<string>();
   let pressureModels = 0;
+  for (const { pressure } of shares) {
+    if (!pressure || pressure.length <= 1) continue;
+    const key = JSON.stringify(pressure);
+    if (!distinctSchedules.has(key)) pressureModels += 1 + pressure.length;
+    distinctSchedules.add(key);
+    pressureModels++;
+  }
   if (reservePressure) for (const { cell } of shares) {
     let changes = schedules.get(cell);
     if (changes === undefined) {
@@ -151,7 +188,9 @@ export function planCoupled(configuration: CoupledRequest,
   checkGuiersBudget('valeurs de collecte', estimatedObservationValues, guiersBudget.observationValues, 'GUIERS_OBSERVATION_VALUES');
   const bytes = Buffer.byteLength(JSON.stringify(nativeRequest));
   checkGuiersBudget('octets de configuration couplée', bytes, guiersBudget.nativeBytes, 'GUIERS_NATIVE_BYTES');
+  const populationFractions = geometryPolicy ? protectedPopulations(geometryPolicy.geographic, cells, reference.map) : undefined;
   return { fishing, configuration, nativeRequest, cells, edges, extension, reference: reference.manifest, growthPerDay, factor, estimatedObservationValues,
+    populationFractions,
     maximumObservationDates, plannedObservationDates, pressureModels, biologicalModels, bytes,
     preparationMs: performance.now() - started };
 }
@@ -163,6 +202,13 @@ const inconsistency = () => new Error('Résultat couplé natif incomplet ou inco
 function readCoupledPhysical(value: unknown, plan: ReturnType<typeof planCoupled>, executed?: ReadonlySet<number>) {
   const { cells, edges, extension } = plan;
   const activity = readFishingResult(value, plan.fishing, executed);
+  if (plan.populationFractions && activity.reserves) {
+    const areas = new Map(plan.cells.map(({ id, areaKm2 }) => [id, areaKm2]));
+    activity.reserves.populationFractions = plan.populationFractions;
+    activity.reserves.areasKm2 = { ...activity.reserves.areasKm2, ...Object.fromEntries(
+      Object.entries(plan.populationFractions).map(([id, fractions]) => [id,
+        Object.entries(fractions).reduce((sum, [cell, fraction]) => sum + areas.get(cell)! * fraction, 0)])) };
+  }
   const raw = value as { coupled?: Record<string, unknown>; nativeMs: number };
   const data = raw.coupled;
   if (!data || typeof data.engineVersion !== 'string' || !/^\d+\.\d+\.\d+$/.test(data.engineVersion) ||
@@ -197,10 +243,11 @@ function readCoupledPhysical(value: unknown, plan: ReturnType<typeof planCoupled
   const edgeIntegralsKg = extension ? numbers('edgeIntegralsKg', dates.length * edges.length) : undefined;
   const initial = cells.reduce((sum, cell) => sum + cell.initialBiomassKg, 0);
   const previous = shares.map(() => 0);
+  const geographic = activity.reserves?.configuration.schemaVersion === 3;
   let maximumMassResidualKg = 0;
   let maximumLocalResidualKg = 0;
   for (const [frame, day] of dates.entries()) {
-    const byCell = cells.map(() => ({ rate: 0, caught: 0, effective: 0 }));
+    const byCell = cells.map(() => ({ rate: 0, caught: 0, effective: 0, nominal: 0 }));
     const coefficients = plan.fishing.reserves && cells.map(cell => plan.fishing.reserves!.pressure(cell.id, day));
     const integratedDiffusion = cells.map(() => 0);
     if (edgeIntegralsKg) for (const [i, edge] of edges.entries()) {
@@ -217,12 +264,14 @@ function readCoupledPhysical(value: unknown, plan: ReturnType<typeof planCoupled
       const active = activity.nets[share.net]!.immersions.some(interval =>
         interval.fromDay <= day && (interval.toDay === null || day < interval.toDay));
       const density = stocks[(frame * cells.length + share.cell) * cellWidth + 1]!;
-      if (!close(effort, active ? share.lengthKm * (coefficients?.[share.cell] ?? 1) : 0) || rate < -1e-12 ||
+      const coefficient = share.pressure?.findLast(([date]) => date <= day)?.[1] ?? coefficients?.[share.cell] ?? 1;
+      if (!close(effort, active ? share.lengthKm * coefficient : 0) || rate < -1e-12 ||
           !close(rate, share.beta * effort * density) || cumulative < previous[i]! - 1e-12) throw inconsistency();
       previous[i] = cumulative;
       byCell[share.cell]!.rate += rate;
       byCell[share.cell]!.caught += cumulative;
       byCell[share.cell]!.effective += effort;
+      if (active) byCell[share.cell]!.nominal += share.lengthKm;
       caught += cumulative;
     }
     for (const [i, cell] of cells.entries()) {
@@ -233,19 +282,23 @@ function readCoupledPhysical(value: unknown, plan: ReturnType<typeof planCoupled
       if (extension && (!close(diffusion, integratedDiffusion[i]!) ||
           ((day === 0 || plan.growthPerDay === 0) && reaction !== 0) ||
           (day === 0 && !close(stock, cell.initialBiomassKg)))) throw inconsistency();
-      const { rate: expectedRate, caught, effective } = byCell[i]!;
+      const { rate: expectedRate, caught, effective, nominal: expectedNominal } = byCell[i]!;
       const nominal = effortAt(activity.effort.cells[cell.id] ?? [], day).activeKm;
       if ((nominal !== 0 || activeKm !== 0 || rate !== 0) && plan.fishing.reserves?.matching([cell.id], day, day, true)
         .some(row => !isExperimentalReserve(row)))
         throw inconsistency();
       if (stock < -1e-12 || density < -1e-12 || !close(rate, expectedRate) ||
-          !close(activeKm, effective) || !close(activeKm, nominal * (coefficients?.[i] ?? 1)) ||
+          !close(activeKm, effective) || (geographic ? !close(nominal, expectedNominal) :
+            !close(activeKm, nominal * (coefficients?.[i] ?? 1))) ||
           !close(residual, stock + caught - diffusion - reaction - cell.initialBiomassKg) ||
           Math.abs(residual) > 1e-9 + 1e-11 * cell.initialBiomassKg) throw inconsistency();
       maximumLocalResidualKg = Math.max(maximumLocalResidualKg, Math.abs(residual));
       free += stock;
       production += reaction;
     }
+    if (geographic && activity.pressure &&
+        !close(byCell.reduce((sum, row) => sum + row.effective, 0), effectivePressureAt(activity.pressure.lake, day).activeKm))
+      throw inconsistency();
     for (const [i, edge] of edges.entries()) {
       const densityAt = (cell: number) => stocks[(frame * cells.length + cell) * cellWidth + 1]!;
       if (!close(flux[frame * edges.length + i]!, edge.conductance * (densityAt(edge.from) - densityAt(edge.to))))
