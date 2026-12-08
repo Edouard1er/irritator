@@ -14,6 +14,7 @@ import {
 import { mobilityRouter, navigationGraph, planMobility, readMobilityResult, type TripRoute } from './guiers-mobility.js';
 import { parseReserves, ReserveManager } from './guiers-reserves.js';
 import { checkGuiersBudget, guiersBudget } from './guiers-budget.js';
+import type { CampaignConflict, CampaignOperation } from '../../../../packages/contracts/guiers-campaign.js';
 
 export const fishingCatalog = asset as unknown as FishingCatalog;
 if (fishingCatalog.graphId !== navigationGraph.id || fishingCatalog.domainSha256 !== navigationGraph.domainSha256 ||
@@ -137,6 +138,12 @@ export function parseFishingRequest(value: unknown, graph = campaignNavigationGr
     ...(reserves ? { reserves } : {}) };
 }
 
+export class FishingPlanConflict extends ApiError {
+  constructor(readonly conflict: CampaignConflict) {
+    super(conflict.code === 'DESTINATION_UNREACHABLE' ? conflict.code : 'INVALID_FISHING_PLAN', conflict.message, 422);
+  }
+}
+
 export function planFishing(request: FishingRequest, graph: NavigationGraph = campaignNavigationGraph,
   catalog = campaignFishingCatalog, candidate?: { router: ReturnType<typeof mobilityRouter>; reserves?: ReserveManager;
     availableDay: number; finalCycle: boolean }) {
@@ -162,14 +169,14 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = ca
   const commands: BoatCommand[] = [];
   const routes: TripRoute[] = [];
   const operations: { trip: FishingTrip; net: number; operation: number }[] = [];
-  const schedule: { tripId: string; departureDay: number; operationDay: number; finishDay: number; distanceKm: number }[] = [];
+  const schedule: CampaignOperation[] = [];
   const stageLimit = Math.min(guiersBudget.navigationStages, guiersBudget.navigationModels -
     request.nets.length - request.boats.reduce((sum, boat) => sum + boat.trips.length, 0));
   let stages = 0;
   for (const boat of request.boats) {
     let lastSite = boat.initialSite;
     let availableDay = candidate?.availableDay ?? 0;
-    for (const trip of boat.trips) {
+    for (const [operationIndex, trip] of boat.trips.entries()) {
       const entry = nets.get(trip.netId);
       if (!entry || entry.net.boatId !== boat.id) invalid(trip.id + ' · filet inconnu ou associé à une autre pirogue.', 422);
       if (lastSite !== trip.origin || trip.destination !== entry.geometry.siteId)
@@ -178,10 +185,22 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = ca
       const from = positions.get(trip.origin)!;
       const to = positions.get(trip.destination)!;
       const boarding = trip.boardingSite ? positions.get(trip.boardingSite)! : from;
-      let repositioning = route(from, boarding, boat.id);
-      let out = route(boarding, to, boat.id);
+      const context = { boatId: boat.id, tripId: trip.id, netId: trip.netId, operation: trip.operation, siteId: trip.destination };
+      const reject = (details: Omit<CampaignConflict, 'category' | 'boatId' | 'tripId' | 'operation'>): never => {
+        throw new FishingPlanConflict({ ...context, geometryId: entry.geometry.id, operationIndex, category: 'physical',
+          ...(candidate && { previousOperations: [...schedule] }), ...details });
+      };
+      const findRoute = (origin: string, destination: string, leg: string) => {
+        try { return route(origin, destination, boat.id); }
+        catch (error) {
+          if (!(error instanceof ApiError) || error.code !== 'DESTINATION_UNREACHABLE') throw error;
+          return reject({ code: 'DESTINATION_UNREACHABLE', message: `${trip.id} · ${leg} inaccessible (${origin} → ${destination}).` });
+        }
+      };
+      let repositioning = findRoute(from, boarding, 'Réembarquement');
+      let out = findRoute(boarding, to, 'Destination');
       const landing = router.positions.get(trip.returnSite ?? trip.origin)!;
-      let back = trip.roundTrip ? route(to, landing, boat.id) : [];
+      let back = trip.roundTrip ? findRoute(to, landing, 'Retour au port') : [];
       const travel = (start: number, steps: typeof out) => steps.reduce((day, step) =>
         day + segmentDays(step.edge.lengthM, trip.speedKmh), start);
       const active = entry.deployedAt !== undefined;
@@ -189,7 +208,6 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = ca
         invalid(trip.id + ' · opération incompatible avec la phase du filet.', 422);
       const departure = (duration: number) => 'startDay' in trip.timing ? trip.timing.startDay :
         (entry.deployedAt ?? NaN) + trip.timing.afterDeployHours / 24 - duration;
-      const context = { boatId: boat.id, tripId: trip.id, netId: trip.netId, operation: trip.operation, siteId: trip.destination };
       let start = departure(travel(travel(0, repositioning), out));
       let boardingDay = travel(start, repositioning);
       let arrival = travel(boardingDay, out);
@@ -214,14 +232,32 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = ca
           finish = arrival;
         }
       }
+      const distance = (steps: typeof out) => steps.reduce((sum, step) => sum + step.edge.lengthM / 1000, 0);
+      const navigation = { availableDay, boardingDay, origin: trip.origin, boarding: trip.boardingSite ?? trip.origin,
+        destination: trip.destination, arrivalSite: trip.roundTrip ? trip.returnSite ?? trip.origin : trip.destination,
+        repositionKm: distance(repositioning), outboundKm: distance(out), returnKm: distance(back) };
       out = [...repositioning, ...out];
+      const timing: CampaignOperation = { tripId: trip.id, kind: trip.operation, departureDay: start,
+        operationDay: arrival, finishDay: finish, distanceKm: distance([...out, ...back]), navigation };
       stages += out.length + back.length;
       if (stages > stageLimit) throw new ApiError('COMPUTATION_LIMIT',
         `Budget de modèles natifs dépassé au trajet ${trip.id} : ${stages} étapes nautiques, maximum ${stageLimit}.`, 422);
-      if (!Number.isFinite(start) || start < availableDay ||
-          finish > (request.allowIncomplete ? guiersBudget.endDay : request.endDay) ||
-          arrival <= entry.previousDay + fishingLimits.dateToleranceDay)
-        invalid(trip.id + ' · horaire impossible avec la navigation, la sortie précédente ou l’horizon.', 422);
+      const temporal = (code: CampaignConflict['code'], message: string, requested: number, required: number) =>
+        reject({ code, message: `${trip.id} · ${message}`, requested, required, difference: Math.abs(required - requested), unit: 'day', timing });
+      if (!Number.isFinite(start) || ('startDay' in trip.timing && start < 0))
+        reject({ code: 'INVALID_DEPARTURE', message: `${trip.id} · heure de départ invalide.`, ...(Number.isFinite(start) ? {
+          requested: start, required: 0, difference: -start, unit: 'day' as const,
+        } : {}) });
+      if (start < availableDay || arrival <= entry.previousDay + fishingLimits.dateToleranceDay) {
+        if (trip.operation === 'deploy') temporal('BOAT_UNAVAILABLE', 'Pirogue indisponible au départ demandé.', start, availableDay);
+        const [code, message] = trip.operation === 'remove'
+          ? ['REMOVE_TOO_SOON', schedule.at(-1)?.kind === 'haul' ? 'Retrait trop rapproché de la dernière relève.' : 'Retrait trop rapproché de la pose.'] as const
+          : schedule.at(-1)?.kind === 'haul' ? ['HAULS_TOO_CLOSE', 'Relèves successives trop rapprochées.'] as const
+            : ['HAUL_TOO_SOON', 'Première relève trop rapprochée de la pose.'] as const;
+        temporal(code, message, arrival, Math.max(availableDay + (arrival - start), entry.previousDay + fishingLimits.dateToleranceDay));
+      }
+      const end = request.allowIncomplete ? guiersBudget.endDay : request.endDay;
+      if (finish > end) temporal('HORIZON_TOO_SHORT', 'Fin du trajet après l’horizon.', end, finish);
       if (reserves) {
         if (trip.operation === 'deploy' && arrival <= request.endDay)
           reserves.geometricDeployment(context, entry.geometry.portions, arrival);
@@ -248,8 +284,7 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = ca
         speedKmh: trip.speedKmh, roundTrip: trip.roundTrip, waitDay: 0 });
       operations.push({ trip, net: entry.index, operation: fishingOperations.indexOf(trip.operation) });
       routes.push({ outbound: out, returning: back });
-      schedule.push({ tripId: trip.id, departureDay: start, operationDay: arrival, finishDay: finish,
-        distanceKm: [...out, ...back].reduce((sum, step) => sum + step.edge.lengthM / 1000, 0) });
+      schedule.push(timing);
     }
     if (availableDay <= request.endDay && (!candidate || candidate.finalCycle))
       reserves?.presence({ boatId: boat.id, siteId: lastSite }, router.positions.get(lastSite)!, availableDay, request.endDay);

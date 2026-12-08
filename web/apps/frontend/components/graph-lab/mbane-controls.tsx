@@ -68,9 +68,9 @@ export function MbanePortRules({ rules, options, change }: {
   </div>;
 }
 
-export function ScenarioBar({ settings, edit, status, catalog, locked, maxHorizon, actions }: {
+export function ScenarioBar({ settings, edit, status, catalog, locked, maxHorizon, neededHorizon, actions }: {
   settings: MbaneSettings; edit: (changes: Partial<MbaneSettings>) => void; status: MbaneScenario['status'];
-  catalog: EcologicalCatalogEntry[]; locked: boolean; maxHorizon?: number; actions: ReactNode;
+  catalog: EcologicalCatalogEntry[]; locked: boolean; maxHorizon?: number; neededHorizon?: number; actions: ReactNode;
 }) {
   return <div className={styles.scenario}>
     <div className={styles.scenarioFields}>
@@ -84,8 +84,12 @@ export function ScenarioBar({ settings, edit, status, catalog, locked, maxHorizo
       <label>Date de référence <input type="date" value={settings.epoch} disabled={locked}
         onChange={event => edit({ epoch: event.currentTarget.value })} /></label>
       <label>Horizon (j) <input type="number" min=".1" max={maxHorizon} step="any" disabled={locked}
+        aria-label="Horizon (j)" aria-invalid={neededHorizon !== undefined || undefined}
+        aria-describedby={neededHorizon !== undefined ? 'mbane-needed-horizon' : undefined}
         value={Number.isFinite(settings.horizon) ? settings.horizon : ''}
-        onChange={event => edit({ horizon: event.currentTarget.valueAsNumber })} /></label>
+        onChange={event => edit({ horizon: event.currentTarget.valueAsNumber })} />
+        {neededHorizon !== undefined && <small id="mbane-needed-horizon">Fin requise à partir de J{new Intl.NumberFormat('fr-FR', {
+          maximumFractionDigits: 5 }).format(neededHorizon)}.</small>}</label>
     </div>
     <div className={styles.actions}>
       <output className={styles.status} aria-label="État du scénario">{status}</output>

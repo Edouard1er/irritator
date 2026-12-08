@@ -26,7 +26,15 @@ export type MbaneSettings = {
   capacityMode: 'total' | 'density'; capacity: number; growth: number; diffusion: number; quantum: number;
   step: EcologyRequest['sampleStepDay']; beta: number; price: number; tripCost: number;
 };
-export type MbaneFleet = Pick<CampaignConfiguration, 'actors' | 'boats' | 'blockedEdges' | 'zones'>;
+export type MbaneFleet = Pick<CampaignConfiguration, 'actors' | 'boats' | 'blockedEdges' | 'zones'> & {
+  editedBoatIds?: string[];
+  templateKey?: string;
+};
+
+export function mbaneFleetTemplateKey(template: FleetTemplate) {
+  const { portAssignments: _ports, zoneAssignment: _zones, ...generation } = template;
+  return JSON.stringify(generation);
+}
 export type MbaneResult = { kind: 'biomass' | 'fishing'; result: EcologyResult;
   campaignSha256?: string; nativeSha256?: string; runnerSha256?: string; assignments?: CampaignPreview['assignments'] };
 export type MbaneScenario = {
@@ -97,7 +105,8 @@ export function campaignConfiguration(settings: MbaneSettings, catalog: FishingC
     schemaVersion: 1, id: 'atelier-mbane', name: settings.name.trim(), provenance: 'Atelier à Mbane',
     epoch: settings.epoch, endDay: settings.horizon, graphId: catalog.graphId,
     ecologicalGeometrySha256: catalog.ecologicalGeometrySha256, domainSha256: catalog.domainSha256,
-    ...fleet, strategy, ports: ports.filter(port => portIds.has(port.id)), ...(reserves && { reserves }),
+    actors: fleet.actors, boats: fleet.boats, blockedEdges: fleet.blockedEdges, zones: fleet.zones,
+    strategy, ports: ports.filter(port => portIds.has(port.id)), ...(reserves && { reserves }),
     ...(portAssignments && { portAssignments }), ...(zoneAssignment && { zoneAssignment }),
   };
 }
@@ -105,12 +114,13 @@ export function campaignConfiguration(settings: MbaneSettings, catalog: FishingC
 export function regenerateMbaneFleet(generated: Pick<MbaneFleet, 'actors' | 'boats'>, previous: MbaneFleet | undefined,
   rules?: CampaignPortAssignments, zone?: CampaignZoneAssignment) {
   const old = previous?.boats ?? [];
-  if (old.slice(generated.boats.length).some(boat => boat.locked))
-    throw new Error('Déverrouillez les pirogues à retirer avant de réduire la flotte.');
-  const locked = old.filter(boat => boat.locked);
-  const ids = new Set(locked.map(boat => boat.id));
-  const equipmentIds = new Set(locked.flatMap(boat => boat.equipment.map(gear => gear.id)));
-  const actors = [...new Set([...generated.actors, ...locked.map(boat => boat.ownerId)])];
+  const edited = new Set(previous?.editedBoatIds);
+  const preserved = old.filter(boat => boat.locked || edited.has(boat.id));
+  const ids = new Set(preserved.map(boat => boat.id));
+  if (old.slice(generated.boats.length).some(boat => ids.has(boat.id)))
+    throw new Error('La réduction retirerait une pirogue modifiée ou verrouillée. Conservez son emplacement dans la flotte.');
+  const equipmentIds = new Set(preserved.flatMap(boat => boat.equipment.map(gear => gear.id)));
+  const actors = [...new Set([...generated.actors, ...preserved.map(boat => boat.ownerId)])];
   const allocate = (ids: Set<string>, preferred: string, prefix: string) => {
     let id = preferred;
     let index = 0;
@@ -120,7 +130,7 @@ export function regenerateMbaneFleet(generated: Pick<MbaneFleet, 'actors' | 'boa
   };
   const boats = generated.boats.map((boat, index) => {
     const before = old[index];
-    if (before?.locked) return before;
+    if (before && (before.locked || edited.has(before.id))) return before;
     const id = allocate(ids, boat.id, 'P');
     const equipment = boat.equipment.map(gear => ({ ...gear, id: allocate(equipmentIds, gear.id, 'F') }));
     const next = { ...boat, id, equipment,
@@ -147,7 +157,7 @@ export type MapCollection = { features: { id?: string; properties: { node_id?: s
 
 export function restoreCampaign(document: CampaignDocument) {
   const { actors, boats, blockedEdges, zones, strategy, ports, reserves, endDay, epoch, portAssignments, zoneAssignment } = document.configuration;
-  return { fleet: { actors, boats, blockedEdges, zones }, strategy, ports: ports ?? [], reserves: reserves?.reserves ?? [],
+  return { fleet: { actors, boats, blockedEdges, zones, editedBoatIds: boats.map(boat => boat.id) }, strategy, ports: ports ?? [], reserves: reserves?.reserves ?? [],
     endDay, epoch, portAssignments, zoneAssignment };
 }
 
@@ -216,6 +226,9 @@ export function parseMbane(value: unknown): MbaneScenario {
     !['diagonal', 'crosshatch'].some(pattern => pattern === item.pattern))) return fail();
   if (row.fleet !== undefined && (!record(row.fleet) || !Array.isArray(row.fleet.actors) ||
     !Array.isArray(row.fleet.boats) || !Array.isArray(row.fleet.blockedEdges) ||
+    (row.fleet.editedBoatIds !== undefined && (!Array.isArray(row.fleet.editedBoatIds) ||
+      row.fleet.editedBoatIds.some(id => typeof id !== 'string'))) ||
+    (row.fleet.templateKey !== undefined && typeof row.fleet.templateKey !== 'string') ||
     row.fleet.boats.some(boat => !record(boat) || !Array.isArray(boat.equipment) || !Array.isArray(boat.cycles)))) return fail();
   if (row.interactiveId !== undefined && (typeof row.interactiveId !== 'string' ||
       !/^[0-9a-f-]{36}$/i.test(row.interactiveId) ||

@@ -9,8 +9,8 @@ import { interactiveUrl } from '@/lib/api/guiers-interactive';
 import type { ExperimentComparison, ExperimentEntry } from '../../../../packages/contracts/guiers-experiments';
 import type { GuiersReference } from '@/lib/graph-lab/guiers-native';
 import {
-  campaignIdentifier, campaignLimits, defaultFleetTemplate, generateCampaignFleet,
-  type CampaignBoat, type CampaignConfiguration, type CampaignCycle, type CampaignDocument,
+  campaignFleetIssues, campaignHaulError, campaignIdentifier, campaignLimits, defaultFleetTemplate, generateCampaignFleet,
+  type CampaignBoat, type CampaignConfiguration, type CampaignConflict, type CampaignCycle, type CampaignDocument,
   type CampaignPreparationBudget, type CampaignPreview, type CampaignPressureComparison, type CampaignRun, type CampaignStrategy,
   type CampaignTarget, type CampaignZone, type FleetTemplate,
 } from '../../../../packages/contracts/guiers-campaign';
@@ -57,17 +57,32 @@ const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeSt
 const dateAt = (epoch: string, day: number) => dateFormat.format(Date.parse(epoch) + Math.round(day * 86400) * 1000);
 const numbers = (value: string) => value.trim() ? value.trim().split(/[;\s]+/).map(item => Number(item.replace(',', '.'))) : [];
 
-function Field({ label, value, onChange, min = 0, max, step = 'any', onClear }: { label: string; value: number | string;
-  onChange: (value: number) => void; min?: number; max?: number; step?: string | number; onClear?: () => void }) {
+function Field({ label, value, onChange, min = 0, max, step = 'any', onClear, error, help }: { label: string; value: number | string;
+  onChange: (value: number) => void; min?: number; max?: number; step?: string | number; onClear?: () => void;
+  error?: string; help?: string }) {
+  const note = useId();
   return <label>{label}<input type="number" value={typeof value === 'number' && !Number.isFinite(value) ? '' : value}
+    aria-label={label} aria-invalid={error ? true : undefined} aria-describedby={error || help ? note : undefined}
     min={min} max={max} step={step} onChange={event => {
       if (event.currentTarget.value || !onClear) onChange(event.currentTarget.valueAsNumber);
       else onClear();
-    }} /></label>;
+    }} />{(error || help) && <small id={note} className={error ? styles.fieldError : undefined}>{error ?? help}</small>}</label>;
 }
 
-function HoursList({ label, values, change }: { label: string; values: number[]; change: (hours: number[]) => void }) {
-  return <label>{label}<input type="text" defaultValue={values.join(' ; ')} onChange={event => change(numbers(event.currentTarget.value))} /></label>;
+function HoursList({ label, values, change, error, help }: {
+  label: string; values: number[]; change: (hours: number[]) => void; error?: string; help?: string;
+}) {
+  const note = useId();
+  const [entry, setEntry] = useState<{ text: string; parsed: string }>();
+  const formatted = values.join(' ; ');
+  return <label>{label}<input type="text" value={entry?.parsed === formatted ? entry.text : formatted}
+    aria-label={label} aria-invalid={error ? true : undefined} aria-describedby={error || help ? note : undefined}
+    onChange={event => {
+      const text = event.currentTarget.value;
+      const hours = numbers(text);
+      setEntry({ text, parsed: hours.join(' ; ') });
+      change(hours);
+    }} />{(error || help) && <small id={note} className={error ? styles.fieldError : undefined}>{error ?? help}</small>}</label>;
 }
 
 function save(filename: string, value: unknown) {
@@ -102,8 +117,8 @@ function GeometryOptions({ catalog }: { catalog: FishingCatalog }) {
     {item.id} · {item.zoneName} · {displayNumber.format(item.lengthKm)} km</option>)}</>;
 }
 
-export function StrategyEditor({ strategy, change, catalog, cycleBudget, zones }: { strategy: CampaignStrategy;
-  change: (strategy: CampaignStrategy) => void; catalog: FishingCatalog; cycleBudget: number; zones: CampaignZone[] }) {
+export function StrategyEditor({ strategy, change, catalog, cycleBudget, zones, quotaError }: { strategy: CampaignStrategy;
+  change: (strategy: CampaignStrategy) => void; catalog: FishingCatalog; cycleBudget: number; zones: CampaignZone[]; quotaError?: string }) {
   function select(mode: CampaignStrategy['mode']) {
     const candidates = catalog.geometries.filter(geometry => geometry.lengthKm === 2).map(geometry => geometry.id);
     if (mode === 'fixed') change({ mode, geometryId: candidates[0]! });
@@ -151,24 +166,27 @@ export function StrategyEditor({ strategy, change, catalog, cycleBudget, zones }
         onChange={event => change({ ...strategy, candidates: event.currentTarget.checked ? [...strategy.candidates, item.id] :
           strategy.candidates.filter(id => id !== item.id) })} />{item.id} · {item.zoneName} · {item.lengthKm} km</label>)}
     </div>}
-    <small>{strategy.mode === 'spatial' ? 'Les quotas comptent les pirogues actives. Les placements de 1 et 2 km sont des hypothèses expérimentales.' :
-      'Les choix de destination utilisent le catalogue historique G1–G3.'}</small>
+    {quotaError && <p role="alert" className={styles.fieldError}>{quotaError}</p>}
+    <small>{strategy.mode === 'spatial' ? 'Les quotas comptent les pirogues actives. Chaque pirogue reçoit une zone pour ses cycles, sauf choix explicite au niveau du cycle.' :
+      'Les quotas de destinations comptent les cycles actifs affectés automatiquement, hors zones et destinations manuelles.'}</small>
   </fieldset>;
 }
 
-export function FleetEditor({ template, setTemplate, assets, ports, generate, seed, showSessions = false }: { template: FleetTemplate;
+export function FleetEditor({ template, setTemplate, assets, ports, generate, seed, showSessions = false, budget, lengthError }: { template: FleetTemplate;
   setTemplate: (settings: FleetTemplate) => void; assets: Assets; ports: PortsState; generate?: () => void; seed?: number;
-  showSessions?: boolean }) {
+  showSessions?: boolean; budget?: CampaignPreparationBudget; lengthError?: string }) {
   const edit = (changes: Partial<FleetTemplate>) => setTemplate({ ...template, ...changes });
   const variation = template.variation;
+  const issues = showSessions ? campaignFleetIssues({ ...template, keepInactiveCycles: true }, budget) : undefined;
   const validPorts = (usage: 'boarding' | 'landing') =>
     campaignPortOptions(ports.items, usage, assets.network, assets.catalog.sites);
   return <fieldset><legend>Modèle collectif</legend>
     <div className={styles.fields}>
       <Field label="Nombre de pirogues" value={template.boatCount} min={1} step={1}
-        onChange={boatCount => edit({ boatCount, activeCount: boatCount, ownerCount: boatCount })} />
-      <Field label="Pirogues actives" value={template.activeCount} step={1} max={template.boatCount} onChange={activeCount => edit({ activeCount })} />
-      <Field label="Nombre de pêcheurs" value={template.ownerCount} min={1} step={1} onChange={ownerCount => edit({ ownerCount })} />
+        onChange={boatCount => edit({ boatCount, activeCount: boatCount, ownerCount: boatCount })} error={issues?.boatCount} />
+      <Field label="Pirogues actives" value={template.activeCount} step={1} max={template.boatCount} onChange={activeCount => edit({ activeCount })} error={issues?.activeCount} />
+      <Field label="Nombre de pêcheurs" value={template.ownerCount} min={1} step={1} onChange={ownerCount => edit({ ownerCount })} error={issues?.ownerCount}
+        help={showSessions ? 'Plusieurs pirogues peuvent avoir le même propriétaire.' : undefined} />
       <label>Affectation des propriétaires<select value={template.ownerAllocation} onChange={event => edit({ ownerAllocation:
         event.currentTarget.value as FleetTemplate['ownerAllocation'] })}><option value="alternating">Alternance</option><option value="grouped">Par groupes</option></select></label>
       {!template.portAssignments && <><label>Départs répartis entre les ports<select multiple size={4} value={template.startSites}
@@ -176,9 +194,9 @@ export function FleetEditor({ template, setTemplate, assets, ports, generate, se
         <PortOptions assets={assets} ports={ports} usage="boarding" /></select></label>
       <label>Port de retour commun<select value={template.returnSite} onChange={event => edit({ returnSite: event.currentTarget.value })}>
         <option value="">Même port que le départ</option><PortOptions assets={assets} ports={ports} usage="landing" /></select></label></>}
-      <Field label="Vitesse de navigation (km/h)" value={template.speedKmh} min={0.01} max={100} onChange={speedKmh => edit({ speedKmh })} />
-      <Field label="Filets physiques par pirogue" value={template.equipmentCount} min={1} step={1} onChange={equipmentCount => edit({ equipmentCount })} />
-      <Field label="Longueur du filet (km)" value={template.lengthKm} min={0.01} onChange={lengthKm => edit({ lengthKm })} />
+      <Field label="Vitesse de navigation (km/h)" value={template.speedKmh} min={0.01} max={100} onChange={speedKmh => edit({ speedKmh })} error={issues?.speedKmh} />
+      <Field label="Filets physiques par pirogue" value={template.equipmentCount} min={1} step={1} onChange={equipmentCount => edit({ equipmentCount })} error={issues?.equipmentCount} />
+      <Field label="Longueur du filet (km)" value={template.lengthKm} min={0.01} onChange={lengthKm => edit({ lengthKm })} error={issues?.lengthKm ?? lengthError} />
       <Field label={showSessions ? 'Taille de maille (mm)' : 'Maille descriptive (mm)'} value={template.meshMm ?? ''} onChange={meshMm => edit({ meshMm })} onClear={() => {
         const { meshMm: _mesh, ...rest } = template;
         setTemplate(rest);
@@ -186,17 +204,19 @@ export function FleetEditor({ template, setTemplate, assets, ports, generate, se
       <label>Fréquence<select value={template.frequency} onChange={event => edit({ frequency: event.currentTarget.value as FleetTemplate['frequency'] })}>
         {Object.entries(frequencyLabels).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
       {template.frequency === 'calendar' ? <HoursList label="Calendrier (heures depuis la date de référence)" values={template.calendar}
-        change={calendar => edit({ calendar })} /> : <>
+        change={calendar => edit({ calendar })} error={issues?.calendar ?? issues?.count} /> : <>
         <Field label={showSessions ? 'Séances par pirogue active' : 'Cycles par pirogue active'}
-          value={template.count} step={1} onChange={count => edit({ count })} />
+          value={template.count} step={1} onChange={count => edit({ count })} error={issues?.count} />
         {showSessions && <Field label="Cycles par séance" value={template.cyclesPerSession ?? 1} min={1} step={1}
-          onChange={cyclesPerSession => edit({ cyclesPerSession })} />}
-        <Field label="Premier départ (h depuis la date de référence)" value={template.firstHour} onChange={firstHour => edit({ firstHour })} />
+          onChange={cyclesPerSession => edit({ cyclesPerSession })} error={issues?.cyclesPerSession} />}
+        <Field label="Premier départ (h depuis la date de référence)" value={template.firstHour} onChange={firstHour => edit({ firstHour })} error={issues?.firstHour} />
       </>}
-      {template.frequency === 'regular' && <Field label="Intervalle entre départs (h)" value={template.intervalHours} onChange={intervalHours => edit({ intervalHours })} />}
-      {template.frequency === 'rest' && <Field label="Repos après le retour (h)" value={template.restHours} onChange={restHours => edit({ restHours })} />}
-      <Field label="Immersion (h)" value={template.immersionHours} onChange={immersionHours => edit({ immersionHours })} />
-      <HoursList label="Relèves (h après pose, séparées par ;)" values={template.haulHours} change={haulHours => edit({ haulHours })} />
+      {template.frequency === 'regular' && <Field label="Intervalle entre départs (h)" value={template.intervalHours} onChange={intervalHours => edit({ intervalHours })}
+        error={issues?.intervalHours} help={showSessions ? 'Inclut l’immersion, les trajets et le retour.' : undefined} />}
+      {template.frequency === 'rest' && <Field label="Repos après le retour (h)" value={template.restHours} onChange={restHours => edit({ restHours })} error={issues?.restHours} />}
+      <Field label="Immersion (h)" value={template.immersionHours} onChange={immersionHours => edit({ immersionHours })} error={issues?.immersionHours} />
+      <HoursList label="Relèves (h après pose, séparées par ;)" values={template.haulHours} change={haulHours => edit({ haulHours })}
+        error={issues?.haulHours} help={showSessions ? 'Par exemple 6 ; 12 pour deux relèves, à 6 h et 12 h après la pose.' : undefined} />
       <label><span>Rester sur le site jusqu’au retrait</span><input type="checkbox" checked={template.stayAtSite}
         onChange={event => edit({ stayAtSite: event.currentTarget.checked })} /></label>
     </div>
@@ -238,18 +258,25 @@ function newCycleId(boat: CampaignBoat) {
   return campaignIdentifier('C', index);
 }
 
-export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, zones, reference, update,
+export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, zones, reference, update, initialCycleId, conflicts,
   showPlacementMap = true, showDefaultPorts = true, showSessions = false }: {
   boat: CampaignBoat; actors: string[]; assets: Assets; ports: PortsState; epoch: string; equipmentIds: Set<string>;
   zones: CampaignZone[]; reference: GuiersReference; update: (boat: CampaignBoat) => void;
-  showPlacementMap?: boolean; showDefaultPorts?: boolean; showSessions?: boolean;
+  showPlacementMap?: boolean; showDefaultPorts?: boolean; showSessions?: boolean; initialCycleId?: string;
+  conflicts?: CampaignConflict[];
 }) {
-  const [cycleIndex, setCycleIndex] = useState(0);
+  const [cycleIndex, setCycleIndex] = useState(() => Math.max(0, boat.cycles.findIndex(row => row.id === initialCycleId)));
   const [gearIndex, setGearIndex] = useState(0);
   const cycle = boat.cycles[cycleIndex];
   const gear = boat.equipment[gearIndex];
   const zone = zones.find(row => row.id === (cycle?.zoneId ?? boat.zoneId));
   const length = boat.equipment.find(item => item.id === cycle?.equipmentId)?.lengthKm;
+  const destination = assets.catalog.geometries.find(item => item.id === cycle?.geometryId);
+  const cycleConflict = conflicts?.find(row => row.cycleId === cycle?.id && (!cycle?.geometryId || row.geometryId === cycle.geometryId));
+  const gearConflict = gear && (equipmentIds.has(gear.id) || boat.equipment.filter(item => item.id === gear.id).length > 1)
+    ? 'Cet identifiant de filet est déjà utilisé dans la flotte.' : undefined;
+  const lengthIssue = destination && length !== undefined && Math.abs(destination.lengthKm - length) * 1000 > fishingLimits.lengthToleranceM
+    ? `Le placement ${destination.id} exige un filet de ${destination.lengthKm} km.` : undefined;
   const placements = campaignPlacements.geometries.filter(geometry => (!zone || inCampaignZone(zone, geometry)) &&
     Math.abs(geometry.lengthKm - (length ?? 0)) * 1000 <= fishingLimits.lengthToleranceM);
   const editCycle = (changes: Partial<CampaignCycle>) => update({ ...boat,
@@ -278,7 +305,9 @@ export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, z
         onChange={event => update({ ...boat, zoneId: event.currentTarget.value || undefined })}>
         <option value="">Utiliser la répartition</option>{zones.map(zone => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
       </select></label>}
-      <label>Propriétaire<select value={boat.ownerId} onChange={event => update({ ...boat, ownerId: event.currentTarget.value })}>
+      <label>Propriétaire<select value={boat.ownerId} aria-invalid={!actors.includes(boat.ownerId) || undefined}
+        onChange={event => update({ ...boat, ownerId: event.currentTarget.value })}>
+        {!actors.includes(boat.ownerId) && <option value={boat.ownerId}>{boat.ownerId} · absent de la liste</option>}
         {actors.map(id => <option key={id}>{id}</option>)}</select></label>
       {showDefaultPorts && <><label>Port de départ<select value={boat.startSite} onChange={event => update({ ...boat, startSite: event.currentTarget.value })}>
         <PortOptions assets={assets} ports={ports} usage="boarding" selected={boat.startSite} /></select></label>
@@ -288,7 +317,8 @@ export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, z
       <label>Équipement disponible<select value={gearIndex} onChange={event => setGearIndex(Number(event.currentTarget.value))}>
         {boat.equipment.map((item, index) => <option key={index} value={index}>{item.id}</option>)}</select></label>
       {gear && <>
-        <label>Identifiant du filet physique<input value={gear.id} onChange={event => editGear({ id: event.currentTarget.value })} /></label>
+        <label>Identifiant du filet physique<input value={gear.id} aria-invalid={!!gearConflict || undefined}
+          onChange={event => editGear({ id: event.currentTarget.value })} />{gearConflict && <small className={styles.fieldError}>{gearConflict}</small>}</label>
         <Field label="Longueur de l’équipement (km)" value={gear.lengthKm} onChange={lengthKm => editGear({ lengthKm })} />
         <Field label="Maille de l’équipement (mm)" value={gear.meshMm ?? ''} onChange={meshMm => editGear({ meshMm })} onClear={() => {
           const { meshMm: _mesh, ...rest } = gear;
@@ -335,7 +365,7 @@ export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, z
           const { geometryId: _geometryId, ...automatic } = item;
           return automatic;
         }) });
-      }}><option value="">Utiliser la stratégie</option><GeometryOptions catalog={assets.catalog} />
+      }} aria-invalid={!!lengthIssue || cycleConflict?.code === 'DESTINATION_UNREACHABLE' || undefined}><option value="">Utiliser la stratégie</option><GeometryOptions catalog={assets.catalog} />
         <GeometryOptions catalog={{ ...assets.catalog, geometries: placements }} /></select></label>
       {!!zones.length && <label>Zone du cycle<select value={cycle.zoneId ?? ''} onChange={event =>
         editCycle({ zoneId: event.currentTarget.value || undefined, geometryId: undefined })}>
@@ -357,13 +387,18 @@ export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, z
         editCycle({ departure: event.currentTarget.value === 'start' ? { startHour: 6 } : { restHours: 24 } })}>
         <option value="start">Date et heure explicites</option>{cycleIndex > 0 && <option value="rest">Après retour et repos</option>}</select></label>
       {'startHour' in cycle.departure ? <label>Date et heure du départ (UTC)<input type="datetime-local" step={1}
+        aria-label="Date et heure du départ (UTC)" aria-invalid={cycleConflict?.operation === 'deploy' || undefined}
         value={Number.isFinite(Date.parse(epoch) + cycle.departure.startHour * 3600000)
           ? new Date(Date.parse(epoch) + cycle.departure.startHour * 3600000).toISOString().slice(0, 19) : ''}
         onChange={event => editCycle({ departure: { startHour: (Date.parse(event.currentTarget.value + 'Z') - Date.parse(epoch)) / 3600000 } })} />
+        {cycleConflict?.operation === 'deploy' && <small className={styles.fieldError}>{cycleConflict.message}</small>}
       </label> : <Field label="Repos du cycle (h)" value={cycle.departure.restHours}
         onChange={restHours => editCycle({ departure: { restHours } })} />}
-      <Field label="Immersion du cycle (h)" value={cycle.immersionHours} onChange={immersionHours => editCycle({ immersionHours })} />
-      <HoursList label="Relèves du cycle (h après pose)" values={cycle.haulHours} change={haulHours => editCycle({ haulHours })} />
+      <Field label="Immersion du cycle (h)" value={cycle.immersionHours} onChange={immersionHours => editCycle({ immersionHours })}
+        error={cycleConflict?.code === 'REMOVE_TOO_SOON' ? cycleConflict.message : undefined} />
+      {(lengthIssue || cycleConflict?.code === 'NET_LENGTH') && <small className={styles.fieldError}>{lengthIssue ?? cycleConflict?.message}</small>}
+      <HoursList label="Relèves du cycle (h après pose)" values={cycle.haulHours} change={haulHours => editCycle({ haulHours })}
+        error={campaignHaulError(cycle.haulHours, cycle.immersionHours) ?? (cycleConflict?.operation === 'haul' ? cycleConflict.message : undefined)} />
       <label><span>Rester sur le lieu de pêche</span><input type="checkbox" checked={cycle.stayAtSite}
         onChange={event => editCycle({ stayAtSite: event.currentTarget.checked })} /></label>
     </div>}

@@ -1,6 +1,8 @@
 import Fastify, { type FastifyError, type FastifyServerOptions } from 'fastify';
 import { ApiError } from '../../../packages/contracts/index.js';
 import { ReservePlanError } from './services/guiers-reserves.js';
+import { CampaignPlanError } from './services/guiers-campaign.js';
+import { FishingPlanConflict } from './services/guiers-fishing.js';
 import { readConfig, type Config } from './config/index.js';
 import { ProcessEngine, type Engine } from './services/engine.js';
 import { routes } from './routes/v1.js';
@@ -16,6 +18,11 @@ export function buildApp(config: Config = readConfig(), engine: Engine = new Pro
   const app=Fastify({logger,bodyLimit:config.bodyLimit,requestTimeout:config.timeoutMs+5000,
     ajv:{customOptions:{coerceTypes:false,removeAdditional:false,useDefaults:false,strictNumbers:true}}});
   app.setErrorHandler((error,request,reply)=>{
+    if (error instanceof CampaignPlanError || error instanceof FishingPlanConflict)
+      return reply.code(error.httpStatus).send({ schemaVersion: 1, status: 'failed', requestId: request.id,
+        error: { code: error.code, message: error.message,
+          ...(error instanceof CampaignPlanError ? { campaignValidation: error.validation, restriction: error.restriction }
+            : { fishingConflict: error.conflict }) } });
     if (error instanceof ReservePlanError) return reply.code(error.httpStatus).send({ schemaVersion: 1,
       status: 'failed', error: { code: error.code, message: error.message, restriction: error.restriction }, requestId: request.id });
     if(error instanceof ApiError) return reply.code(error.httpStatus).send({schemaVersion:1,status:'failed',error:{code:error.code,message:error.message,...error.engine,...(error.diagnostics ? {diagnostics:error.diagnostics} : {})},requestId:request.id});

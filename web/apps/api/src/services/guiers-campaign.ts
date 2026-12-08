@@ -2,7 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import {
   campaignIdentifier, campaignQuotas, campaignRandom, campaignRandomAlgorithm, canonicalCampaignJson, spatialCampaignAlgorithm,
   parseCampaignPortAssignments, parseCampaignZoneAssignment, validateCampaignPortChoices,
+  applyCampaignSuggestion, campaignHaulError,
   type CampaignAssignment, type CampaignBoat, type CampaignConfiguration, type CampaignCycle, type CampaignDocument,
+  type CampaignConflict, type CampaignSuggestion, type CampaignValidation,
   type CampaignPortAssignments, type CampaignPreview, type CampaignStrategy, type CampaignTarget, type CampaignZone, type CampaignZoneAssignment,
 } from '../../../../packages/contracts/guiers-campaign.js';
 import { inCampaignZone } from '../../../../packages/contracts/guiers-campaign-placements.js';
@@ -14,7 +16,7 @@ import { fishingLimits, type FishingBoat, type FishingNet, type FishingTrip } fr
 import { ApiError } from '../../../../packages/contracts/index.js';
 import { parseCoupledRequest, planCoupled } from './guiers-coupled.js';
 import { parseEcologyRequest, planEcology } from './guiers-ecology.js';
-import { campaignFishingCatalog, campaignNavigationGraph, fishingCatalog, parseFishingRequest, planFishing } from './guiers-fishing.js';
+import { campaignFishingCatalog, campaignNavigationGraph, FishingPlanConflict, fishingCatalog, parseFishingRequest, planFishing } from './guiers-fishing.js';
 import { mobilityRouter } from './guiers-mobility.js';
 import { parseReserves, ReserveManager, ReservePlanError } from './guiers-reserves.js';
 import { checkGuiersBudget, guiersBudget } from './guiers-budget.js';
@@ -28,7 +30,27 @@ const edges = new Set(campaignNavigationGraph.edges.map(edge => edge.id));
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const invalid = (message: string): never => { throw new ApiError('INVALID_MODEL', message, 400); };
-const impossible = (message: string): never => { throw new ApiError('INVALID_FISHING_PLAN', message, 422); };
+export class CampaignPlanError extends ApiError {
+  constructor(code: string, message: string, readonly validation: CampaignValidation, status = 422,
+    readonly restriction?: ReservePlanError['restriction']) { super(code, message, status); }
+}
+
+function quotaConflict(message: string, unit: NonNullable<CampaignConflict['unit']>, requested: number, required: number,
+  context?: Pick<CampaignConflict, 'boatId' | 'zoneId'>): never {
+  throw new CampaignPlanError('INVALID_FISHING_PLAN', message, { assignments: [], suggestions: [],
+    conflicts: [{ ...context, code: 'SPATIAL_QUOTA', category: 'rule', message, unit, requested, required,
+      difference: Math.abs(required - requested) }] });
+}
+
+function quotasFor(strategy: CampaignStrategy, total: number, unit: 'boat' | 'cycle') {
+  try { return campaignQuotas(strategy, total); }
+  catch (error) {
+    if (strategy.mode !== 'weighted') throw error;
+    const requested = Object.values(strategy.weights).reduce((sum, value) => sum + value, 0);
+    return quotaConflict((error as Error).message, strategy.unit === 'count' ? unit : 'percent',
+      requested, strategy.unit === 'count' ? total : 100);
+  }
+}
 
 function object(value: unknown, fields?: string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
@@ -197,10 +219,37 @@ export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = fal
       if (Object.keys(timing).length !== 1 || typeof item.stayAtSite !== 'boolean')
         return invalid(`${id} · ${cycleId} · horaire ou type de retour invalide.`);
       if (index === 0 && timing.restHours !== undefined) invalid(`${id} · le premier cycle doit avoir une date de départ.`);
+      if (Object.hasOwn(timing, 'startHour') && (typeof timing.startHour !== 'number' ||
+          !Number.isFinite(timing.startHour) || timing.startHour < 0 || timing.startHour > guiersBudget.endDay * 24)) {
+        const message = `${id} · ${cycleId} · Heure de départ invalide.`;
+        const requested = timing.startHour;
+        const limit = typeof requested === 'number' && requested > 0 ? guiersBudget.endDay * 24 : 0;
+        throw new CampaignPlanError('INVALID_MODEL', message, { assignments: [], suggestions: [], conflicts: [{
+          code: 'INVALID_DEPARTURE', category: 'rule', message, boatId: id, cycleId, operation: 'deploy',
+          ...(typeof item.equipmentId === 'string' && { equipmentId: item.equipmentId }),
+          ...(typeof item.geometryId === 'string' && { geometryId: item.geometryId }),
+          unit: 'hour', required: limit, ...(typeof requested === 'number' && Number.isFinite(requested) &&
+            { requested, difference: Math.abs(requested - limit) }),
+        }] }, 400);
+      }
       const immersionHours = number(item.immersionHours, 1e-8, guiersBudget.endDay * 24, 'Immersion (h)');
-      const haulHours = array(item.haulHours, guiersBudget.operations - 2, 'Relèves').map(value => number(value, 1e-8, immersionHours, 'Relève (h)'));
-      if (haulHours.some((hour, i) => hour >= immersionHours || (i > 0 && hour <= haulHours[i - 1]!)))
-        invalid(`${id} · ${cycleId} · relèves strictement croissantes avant le retrait.`);
+      const haulHours = array(item.haulHours, guiersBudget.operations - 2, 'Relèves') as number[];
+      const haulError = campaignHaulError(haulHours, immersionHours);
+      if (haulError) {
+        const operationIndex = haulHours.findIndex((hour, i) => !Number.isFinite(hour) || hour <= 0 || hour >= immersionHours ||
+          (i > 0 && hour <= haulHours[i - 1]!));
+        const hour = haulHours[operationIndex]!;
+        const limit = hour >= immersionHours ? immersionHours : operationIndex > 0 && hour > 0 ? haulHours[operationIndex - 1]! : 0;
+        const message = `${id} · ${cycleId} · ${haulError}`;
+        throw new CampaignPlanError('INVALID_MODEL', message, { assignments: [], suggestions: [], conflicts: [{
+          code: 'INVALID_CYCLE', category: 'rule', message, boatId: id, cycleId,
+          ...(typeof item.equipmentId === 'string' && { equipmentId: item.equipmentId }),
+          ...(typeof item.geometryId === 'string' && { geometryId: item.geometryId }),
+          operation: 'haul', operationIndex: operationIndex + 1, unit: 'hour', required: limit,
+          ...(Number.isFinite(hour) && { requested: hour, difference: Math.abs(hour - limit) }),
+        }] }, 400);
+      }
+      haulHours.forEach(value => number(value, 1e-8, immersionHours, 'Relève (h)'));
       return { id: cycleId, equipmentId: known(item.equipmentId, gears, 'Filet disponible'), immersionHours, haulHours,
         stayAtSite: item.stayAtSite, departure: Object.hasOwn(timing, 'startHour')
           ? { startHour: number(timing.startHour, 0, guiersBudget.endDay * 24, 'Heure de départ') }
@@ -272,7 +321,7 @@ function spatialAllocation(configuration: CampaignConfiguration, boats: Campaign
   const distribution = strategy.distribution === 'random' ? undefined :
     strategy.distribution === 'balanced' ? { mode: 'balanced' as const, candidates: ids } :
       { mode: 'weighted' as const, unit: strategy.unit, weights: strategy.weights };
-  const quotas = distribution && campaignQuotas(distribution, active.length);
+  const quotas = distribution && quotasFor(distribution, active.length, 'boat');
   const remaining = quotas && { ...quotas };
   const byBoat = new Map<string, string>();
   const random = campaignRandom(strategy.seed);
@@ -280,7 +329,8 @@ function spatialAllocation(configuration: CampaignConfiguration, boats: Campaign
     if (!boat.zoneId) continue;
     byBoat.set(boat.id, boat.zoneId);
     if (remaining && (remaining[boat.zoneId] ?? 0) <= 0)
-      impossible(`${boat.id} · le quota de la zone ${boat.zoneId} est épuisé.`);
+      quotaConflict(`${boat.id} · le quota de la zone ${boat.zoneId} est épuisé.`, 'boat',
+        (quotas?.[boat.zoneId] ?? 0) + 1, quotas?.[boat.zoneId] ?? 0, { boatId: boat.id, zoneId: boat.zoneId });
     if (remaining) remaining[boat.zoneId]!--;
   }
   for (const boat of active) {
@@ -292,7 +342,7 @@ function spatialAllocation(configuration: CampaignConfiguration, boats: Campaign
   return { byBoat, quotas };
 }
 
-function buildProgram(configuration: CampaignConfiguration) {
+function buildProgram(configuration: CampaignConfiguration, complete = false, inspect = false) {
   const { endDay, graphId, blockedEdges, strategy, reserves } = configuration;
   const boats = configuration.boats.map(boat => boat.active === false ? { ...boat, cycles: [] } : boat);
   const cycles = boats.flatMap(boat => boat.cycles);
@@ -316,7 +366,8 @@ function buildProgram(configuration: CampaignConfiguration) {
   let quotas: Record<string, number> | undefined;
   try {
     allocation = spatialAllocation(configuration, boats);
-    quotas = campaignQuotas(strategy, cycles.filter(cycle => !cycle.geometryId && !cycle.zoneId).length);
+    quotas = quotasFor(strategy, boats.reduce((total, boat) => total + (boat.zoneId ? 0 :
+      boat.cycles.filter(cycle => !cycle.geometryId && !cycle.zoneId).length), 0), 'cycle');
   } catch (error) {
     if (error instanceof ApiError) throw error;
     return invalid((error as Error).message);
@@ -325,6 +376,7 @@ function buildProgram(configuration: CampaignConfiguration) {
   const random = campaignRandom(strategy.mode === 'random' ? strategy.seed : 0);
   const nets: FishingNet[] = [];
   const assignments: CampaignAssignment[] = [];
+  const conflicts: CampaignConflict[] = [];
   const programs: FishingBoat[] = [];
   let routingMs = 0;
   for (const boat of boats) {
@@ -339,20 +391,32 @@ function buildProgram(configuration: CampaignConfiguration) {
       const gear = boat.equipment.find(item => item.id === cycle.equipmentId)!;
       const { departure } = cycle;
       const startDay = 'startHour' in departure ? departure.startHour / 24 : availableDay + departure.restHours / 24;
-      if (startDay < availableDay) impossible(`${context} · départ avant le retrait et le retour du cycle précédent (pirogue et filet indisponibles).`);
-      if (startDay >= endDay) {
-        if (base.allowIncomplete) break;
-        impossible(`${context} · départ hors horizon.`);
-      }
       const zoneId = cycle.zoneId ?? boat.zoneId ?? allocation?.byBoat.get(boat.id);
       const zone = zoneId && zones.get(zoneId);
+      const fixedGeometry = cycle.geometryId ?? (strategy.mode === 'fixed' && !zone ? strategy.geometryId : undefined);
+      const location = { boatId: boat.id, cycleId: cycle.id, equipmentId: gear.id,
+        ...(zoneId && { zoneId }), ...(fixedGeometry && { geometryId: fixedGeometry }) };
+      const fail = (message: string, failures: CampaignConflict[], restriction?: ReservePlanError) => {
+        throw new CampaignPlanError(restriction?.code ?? 'INVALID_FISHING_PLAN', message,
+          { assignments, conflicts: [...failures, ...conflicts], suggestions: [] }, 422, restriction?.restriction);
+      };
+      const reject = (code: CampaignConflict['code'], category: CampaignConflict['category'], message: string) =>
+        fail(`${context} · ${message}`, [{ ...location, code, category, message }]);
+      if (startDay < availableDay) {
+        const message = 'Départ demandé avant la fin du cycle précédent (pirogue et filet indisponibles).';
+        fail(`${context} · ${message}`, [{ ...location, code: 'CYCLE_OVERLAP', category: 'physical', message,
+          requested: startDay, required: availableDay, difference: availableDay - startDay, unit: 'day', operation: 'deploy' }]);
+      }
+      if (startDay >= endDay && !complete) {
+        if (base.allowIncomplete) break;
+        reject('HORIZON_TOO_SHORT', 'physical', 'Départ hors horizon.');
+      }
       const zoneIds = zone ? zonePlacements.get(zone.id)! : undefined;
       if (cycle.geometryId && zoneIds && !zoneIds.includes(cycle.geometryId))
-        impossible(`${context} · le filet ${cycle.geometryId} sort de la zone ${zone && zone.name}.`);
+        reject('INVALID_CYCLE', 'rule', `Le filet ${cycle.geometryId} sort de la zone ${zone && zone.name}.`);
       const ids = cycle.geometryId ? [cycle.geometryId] : zoneIds ?? options;
       if (!ids.length) {
-        if (zone) impossible(`${context} · la zone ${zone.name} ne contient aucun filet qualifié.`);
-        invalid(`${context} · choisissez une géométrie manuelle.`);
+        reject('DESTINATION_UNREACHABLE', 'rule', zone ? `La zone ${zone.name} ne contient aucun filet qualifié.` : 'Choisissez une destination manuelle.');
       }
       const boarding = cycle.boardingSite ? resolve(cycle.boardingSite) : site;
       const waiting = cycle.waitingSite ? resolve(cycle.waitingSite) : cycle.sessionId ? cycle.boardingSite ? boarding : lastPort : site;
@@ -362,13 +426,23 @@ function buildProgram(configuration: CampaignConfiguration) {
         const rng = campaignRandom(parseInt(hash(JSON.stringify([seed, boat.id, boat.generation ?? 0, cycle.id])).slice(0, 8), 16));
         return ids.map(id => ({ id, order: rng() })).sort((a, b) => a.order - b.order).map(row => row.id);
       })() : ids;
-      const failures: ApiError[] = [];
+      const failures: CampaignConflict[] = [];
+      let singleRestriction: ReservePlanError | undefined;
       const candidates: { geometry: (typeof campaignFishingCatalog.geometries)[number]; net: FishingNet; operations: FishingTrip[];
         plan: ReturnType<typeof planFishing> }[] = [];
       for (const geometryId of placementOrder) {
         const geometry = geometries.get(geometryId)!;
-        if (!geometry.portions.some(portion => portion.cellId && portion.lengthKm > 0)) continue;
-        if (Math.abs(geometry.lengthKm - gear.lengthKm) * 1000 > fishingLimits.lengthToleranceM) continue;
+        const destination = { ...location, geometryId };
+        if (!geometry.portions.some(portion => portion.cellId && portion.lengthKm > 0)) {
+          failures.push({ ...destination, code: 'DESTINATION_UNREACHABLE', category: 'physical', message: 'Placement sans intersection aquatique qualifiée.' });
+          continue;
+        }
+        const lengthDifference = Math.abs(geometry.lengthKm - gear.lengthKm);
+        if (lengthDifference * 1000 > fishingLimits.lengthToleranceM) {
+          failures.push({ ...destination, code: 'NET_LENGTH', category: 'rule', message: 'Longueur du filet incompatible avec ce placement.',
+            requested: gear.lengthKm, required: geometry.lengthKm, difference: lengthDifference, unit: 'km' });
+          continue;
+        }
         const net: FishingNet = { id: campaignIdentifier('N', nets.length), boatId: boat.id, geometryId,
           declaredLengthKm: gear.lengthKm, desiredImmersionHours: cycle.immersionHours,
           ...(gear.meshMm !== undefined ? { meshMm: gear.meshMm } : {}) };
@@ -386,27 +460,50 @@ function buildProgram(configuration: CampaignConfiguration) {
         makeTrip('remove', { afterDeployHours: cycle.immersionHours }, cycle.haulHours.length + 1)];
         const began = performance.now();
         try {
-          const plan = planFishing({ ...base, boats: [{ ...program, initialSite: site, trips: operations }], nets: [net] },
+          const plan = planFishing({ ...base, ...(complete && { allowIncomplete: true as const }),
+            boats: [{ ...program, initialSite: site, trips: operations }], nets: [net] },
             campaignNavigationGraph, campaignFishingCatalog, { router, ...(restrictions ? { reserves: restrictions } : {}),
               availableDay, finalCycle: cycleIndex === boat.cycles.length - 1 });
+          const finish = plan.schedule.at(-1)!;
+          if (complete && finish.finishDay > endDay) {
+            failures.push({ ...destination, code: 'HORIZON_TOO_SHORT', category: 'physical', message: 'Fin du cycle après l’horizon.',
+              requested: endDay, required: finish.finishDay, difference: finish.finishDay - endDay, unit: 'day',
+              tripId: finish.tripId, operation: finish.kind, operationIndex: plan.schedule.length - 1,
+              timing: finish, previousOperations: plan.schedule.slice(0, -1) });
+            continue;
+          }
           candidates.push({ geometry, net, operations, plan });
-          if (zone) break;
+          if (zone && !inspect) break;
         } catch (error) {
           if (!(error instanceof ApiError)) throw error;
-          failures.push(error);
+          if (error instanceof FishingPlanConflict) failures.push({ ...error.conflict, ...destination });
+          else if (error instanceof ReservePlanError) {
+            if (ids.length === 1) singleRestriction = error;
+            const { tripId, operation } = error.restriction;
+            failures.push({ ...destination, code: 'RESERVE', category: 'rule', message: error.message,
+              ...(tripId && { tripId, operationIndex: operations.findIndex(trip => trip.id === tripId) }),
+              ...(operation && { operation }), restriction: error.restriction });
+          } else if (error.code === 'COMPUTATION_LIMIT') {
+            failures.push({ ...destination, code: 'BUDGET', category: 'budget', message: error.message });
+          } else failures.push({ ...destination, code: 'INVALID_CYCLE', category: 'rule', message: error.message });
         } finally { routingMs += performance.now() - began; }
       }
       if (!candidates.length) {
-        const error = failures[0];
-        if (ids.length === 1 && error instanceof ReservePlanError) throw error;
-        return impossible(`${context} · aucune destination admissible pour ce cycle. ${error?.message ?? 'Longueur ou intersection écologique incompatible avec le catalogue.'}`);
+        fail(singleRestriction?.message ?? `${context} · aucune destination admissible pour ce cycle. ${failures[0]?.message ?? ''}`,
+          failures, singleRestriction);
       }
       let selected = candidates[0]!;
       if (!cycle.geometryId && !zone && strategy.mode === 'random') selected = candidates[Math.floor(random() * candidates.length)]!;
       if (!cycle.geometryId && !zone && remaining) {
         const ranked = candidates.filter(candidate => remaining[candidate.geometry.id]! > 0).sort((a, b) =>
           remaining[b.geometry.id]! - remaining[a.geometry.id]! || compare(a.geometry.id, b.geometry.id));
-        if (!ranked.length) return impossible(`${context} · aucun quota restant parmi les destinations admissibles. Modifiez la répartition ou les cycles.`);
+        if (!ranked.length) {
+          const message = 'Aucun quota restant parmi les destinations admissibles pour ce cycle.';
+          fail(`${context} · ${message}`, [...candidates.map(({ geometry }): CampaignConflict => ({
+            ...location, geometryId: geometry.id, code: 'SPATIAL_QUOTA', category: 'rule', message,
+            requested: 1, required: 0, difference: 1, unit: 'cycle',
+          })), ...failures]);
+        }
         selected = ranked[0]!;
         remaining[selected.geometry.id] = remaining[selected.geometry.id]! - 1;
       }
@@ -417,12 +514,13 @@ function buildProgram(configuration: CampaignConfiguration) {
       else if (cycle.boardingSite) lastPort = boarding;
       nets.push(net);
       trips.push(...operations);
+      if (inspect) conflicts.push(...failures);
       assignments.push({ boatId: boat.id, cycleId: cycle.id, equipmentId: cycle.equipmentId, nativeNetId: net.id,
         ...(cycle.sessionId ? { sessionId: cycle.sessionId, finalLanding } : {}),
         geometryId: geometry.id, zoneId: zone ? zone.id : geometry.zoneId, candidates: candidates.map(candidate => candidate.geometry.id),
         requestedDeparture: departure, plannedEffortKmHours: gear.lengthKm * cycle.immersionHours,
         ...(compliance ? { compliance } : {}),
-        operations: schedule.map((row, index) => ({ ...row, kind: operations[index]!.operation,
+        operations: schedule.map((row, index) => ({ ...row,
           ...(zone || configuration.portAssignments || cycle.boardingSite || cycle.waitingSite || cycle.landingSite ? {
             route: [...routes[index]!.outbound, ...routes[index]!.returning].map(({ edge, reversed }) => ({ edgeId: edge.id, reversed })),
           } : {}) })) });
@@ -432,7 +530,7 @@ function buildProgram(configuration: CampaignConfiguration) {
   // Only the biomass-only ecological target reaches this point with an empty fleet.
   const program = programs.length ? parseFishingRequest({ ...base, boats: programs, nets }) : { ...base, boats: [], nets: [] };
   const fishing = planFishing(program);
-  return { program, fishing, assignments, quotas: allocation?.quotas ?? quotas, routingMs: routingMs + fishing.preparationMs };
+  return { program, fishing, assignments, conflicts, quotas: allocation?.quotas ?? quotas, routingMs: routingMs + fishing.preparationMs };
 }
 
 export type PreparedCampaign = {
@@ -441,9 +539,89 @@ export type PreparedCampaign = {
     { mode: 'coupled' | 'ecology'; plan: ReturnType<typeof planCoupled> };
 };
 
-export function prepareCampaign(value: unknown): PreparedCampaign {
+function suggestionsFor(configuration: CampaignConfiguration, target: unknown, assistance: 'complete' | 'interactive',
+  initial: CampaignValidation): CampaignSuggestion[] {
+  const suggestions: CampaignSuggestion[] = [];
+  const kinds = ['haul', 'interval', 'immersion', 'horizon', 'destination', 'rest', 'stay', 'remove-haul'] as const;
+  function update(kind: CampaignSuggestion['kind'], draft: CampaignConfiguration, conflicts: CampaignConflict[],
+    tried: Set<string>): CampaignSuggestion | undefined {
+    const first = conflicts[0];
+    if (!first) return;
+    const failures = conflicts.filter(row => row.boatId === first.boatId && row.cycleId === first.cycleId);
+    const boat = draft.boats.find(row => row.id === first.boatId);
+    const cycle = boat?.cycles.find(row => row.id === first.cycleId);
+    const hoursUp = (hours: number) => Math.ceil((hours + 1e-7) * 3600) / 3600;
+    const horizon = failures.filter(row => row.code === 'HORIZON_TOO_SHORT' && row.required !== undefined)
+      .sort((a, b) => a.required! - b.required!)[0];
+    if (kind === 'horizon' && horizon) return { kind, cycles: [], endDay: Math.ceil(horizon.required! * 86400) / 86400 };
+    if (!boat || !cycle || boat.locked) return;
+    const one = (changes: CampaignSuggestion['cycles'][number]['changes']): CampaignSuggestion =>
+      ({ kind, cycles: [{ id: boat.id, cycleId: cycle.id, changes }] });
+    const overlap = failures.find(row => row.code === 'CYCLE_OVERLAP');
+    const spacing = failures.find(row => row.code === 'HAUL_TOO_SOON' || row.code === 'HAULS_TOO_CLOSE');
+    const removal = failures.find(row => row.code === 'REMOVE_TOO_SOON');
+    if (kind === 'interval' && overlap?.required !== undefined) return one({ departure: { startHour: hoursUp(overlap.required * 24) } });
+    if (kind === 'rest' && overlap) return one({ departure: { restHours: 0 } });
+    if (kind === 'immersion' && removal?.difference !== undefined)
+      return one({ immersionHours: hoursUp(cycle.immersionHours + removal.difference * 24) });
+    if (kind === 'haul' && spacing?.operationIndex && spacing.difference !== undefined) {
+      const haulHours = [...cycle.haulHours];
+      const index = spacing.operationIndex - 1;
+      haulHours[index] = hoursUp(haulHours[index]! + spacing.difference * 24);
+      if (!campaignHaulError(haulHours, cycle.immersionHours)) return one({ haulHours });
+    }
+    if (kind === 'stay' && !cycle.stayAtSite && (spacing || removal)) return one({ stayAtSite: true });
+    if (kind === 'remove-haul' && (spacing || (removal && cycle.haulHours.length))) {
+      const index = spacing?.operationIndex ? spacing.operationIndex - 1 : cycle.haulHours.length - 1;
+      return one({ haulHours: cycle.haulHours.filter((_, i) => i !== index) });
+    }
+    if (kind !== 'destination' || !failures.some(row => row.geometryId) ||
+      !(cycle.geometryId || draft.strategy.mode === 'fixed' || draft.strategy.mode === 'manual')) return;
+    const gear = boat.equipment.find(row => row.id === cycle.equipmentId)!;
+    const zone = draft.zones?.find(row => row.id === (cycle.zoneId ?? boat.zoneId ?? first.zoneId));
+    const rejected = new Set(failures.map(row => row.geometryId));
+    for (const geometry of geometries.values()) {
+      const key = JSON.stringify([boat.id, cycle.id, geometry.id]);
+      if (tried.has(key) || rejected.has(geometry.id) || (zone && !inCampaignZone(zone, geometry)) ||
+        Math.abs(geometry.lengthKm - gear.lengthKm) * 1000 > fishingLimits.lengthToleranceM) continue;
+      tried.add(key);
+      return one({ geometryId: geometry.id });
+    }
+  }
+
+  let remainingAttempts = 40;
+  for (const kind of kinds) {
+    let draft = configuration;
+    let failures = initial.conflicts;
+    const tried = new Set<string>();
+    const changes = new Map<string, CampaignSuggestion['cycles'][number]>();
+    for (let attempt = 0; attempt < 8 && remainingAttempts > 0; attempt++) {
+      const correction = update(kind, draft, failures, tried);
+      if (!correction) break;
+      draft = applyCampaignSuggestion(draft, correction);
+      for (const row of correction.cycles) {
+        const key = JSON.stringify([row.id, row.cycleId]);
+        changes.set(key, { ...row, changes: { ...changes.get(key)?.changes, ...row.changes } });
+      }
+      remainingAttempts--;
+      try {
+        prepareCampaign({ configuration: draft, target, assistance }, false);
+        suggestions.push({ kind, cycles: [...changes.values()], ...(draft.endDay !== configuration.endDay && { endDay: draft.endDay }) });
+        break;
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error;
+        if (!(error instanceof CampaignPlanError) || !error.validation.conflicts.length) break;
+        failures = error.validation.conflicts;
+      }
+    }
+  }
+  return suggestions;
+}
+
+export function prepareCampaign(value: unknown, suggest = true): PreparedCampaign {
   const began = performance.now();
-  const { configuration, target } = object(value, ['configuration', 'target']);
+  const { configuration, target, assistance } = object(value, ['configuration', 'target', 'assistance']);
+  if (assistance !== undefined && assistance !== 'complete' && assistance !== 'interactive') return invalid('Mode de validation inconnu.');
   const { mode, ecology: ecologicalSettings } = object(target);
   if (mode !== 'fishing' && mode !== 'coupled' && mode !== 'ecology') return invalid('Parcours de campagne inconnu.');
   const allowEmptyFleet = mode === 'ecology' && object(object(ecologicalSettings).mechanisms).fishing === false;
@@ -451,7 +629,14 @@ export function prepareCampaign(value: unknown): PreparedCampaign {
   const ecologicalHorizon = Math.min(guiersBudget.ecologyEndDay, guiersBudget.endDay);
   if (mode === 'ecology' && (document.configuration.endDay < 0.1 || document.configuration.endDay > ecologicalHorizon))
     throw new ApiError('NUMERICAL_DOMAIN', `Horizon écologique interactif de 0,1 à ${ecologicalHorizon} j. L’extension nécessite une qualification numérique.`, 422);
-  const { program, fishing, assignments, quotas, routingMs } = buildProgram(document.configuration);
+  let programPlan: ReturnType<typeof buildProgram>;
+  try { programPlan = buildProgram(document.configuration, assistance === 'complete', Boolean(assistance && suggest)); }
+  catch (error) {
+    if (error instanceof CampaignPlanError && assistance && suggest)
+      error.validation.suggestions = suggestionsFor(document.configuration, target, assistance, error.validation);
+    throw error;
+  }
+  const { program, fishing, assignments, conflicts, quotas, routingMs } = programPlan;
   let settings: CampaignTarget;
   let simulation: PreparedCampaign['simulation'];
   if (mode === 'fishing') {
@@ -500,7 +685,8 @@ export function prepareCampaign(value: unknown): PreparedCampaign {
   const assignmentAlgorithm = strategy.mode === 'spatial' ? spatialCampaignAlgorithm :
     strategy.mode === 'random' ? campaignRandomAlgorithm : quotas ? 'largest-remainder-v1' : strategy.mode;
   return { simulation, preview: { token: randomUUID(), document, target: settings, program,
-    native: { command, payload, sha256: hash(serialized) }, assignmentAlgorithm, assignments, ...(quotas ? { quotas } : {}), resources } };
+    native: { command, payload, sha256: hash(serialized) }, assignmentAlgorithm, assignments,
+    ...(assistance && conflicts.length ? { conflicts } : {}), ...(quotas ? { quotas } : {}), resources } };
 }
 
 export function preparePressureVariant(original: PreparedCampaign, coefficient: unknown) {

@@ -88,7 +88,7 @@ test('Planification des heures, disponibilité et débarquement distinct', () =>
     close((remove!.operationDay - pose!.operationDay) * 48, row.plannedEffortKmHours);
   }
   assert.throws(() => plan(configuration({ count: 2, intervalHours: 24 })), /indisponibles/);
-  assert.throws(() => plan(configuration({ haulHours: [0.001] })), /horaire impossible/);
+  assert.throws(() => plan(configuration({ haulHours: [0.001] })), /relève trop rapprochée/);
   assert.throws(() => plan({ ...configuration(), endDay: 1 }), /horizon/);
   assert.throws(() => plan({ ...configuration(), endDay: 8 }, ecology), /0,1 à 7/);
   const resting = plan(configuration({ count: 2, frequency: 'rest', restHours: 9, stayAtSite: true }));

@@ -201,8 +201,78 @@ export interface CampaignAssignment {
   requestedDeparture: CampaignCycle['departure'];
   plannedEffortKmHours: number;
   compliance?: { regulatory: 'compliant' | 'incompatible'; experimentalReserveIds: string[] };
-  operations: { tripId: string; kind: FishingOperation; departureDay: number; operationDay: number;
-    finishDay: number; distanceKm: number; route?: { edgeId: string; reversed: boolean }[] }[];
+  operations: (CampaignOperation & { route?: { edgeId: string; reversed: boolean }[] })[];
+}
+
+export interface CampaignOperation {
+  tripId: string;
+  kind: FishingOperation;
+  departureDay: number;
+  operationDay: number;
+  finishDay: number;
+  distanceKm: number;
+  // Optional in archives created before assisted configuration.
+  navigation?: { availableDay: number; boardingDay: number; origin: string; boarding: string; destination: string;
+    arrivalSite: string; repositionKm: number; outboundKm: number; returnKm: number };
+}
+
+export type CampaignConflictCode = 'INVALID_DEPARTURE' | 'BOAT_UNAVAILABLE' | 'HAUL_TOO_SOON' |
+  'HAULS_TOO_CLOSE' | 'REMOVE_TOO_SOON' | 'CYCLE_OVERLAP' | 'HORIZON_TOO_SHORT' |
+  'DESTINATION_UNREACHABLE' | 'NET_LENGTH' | 'SPATIAL_QUOTA' | 'RESERVE' | 'BUDGET' | 'INVALID_CYCLE';
+
+export interface CampaignConflict {
+  code: CampaignConflictCode;
+  category: 'physical' | 'rule' | 'budget';
+  message: string;
+  boatId?: string;
+  cycleId?: string;
+  equipmentId?: string;
+  geometryId?: string;
+  zoneId?: string;
+  tripId?: string;
+  operation?: FishingOperation;
+  operationIndex?: number;
+  requested?: number;
+  required?: number;
+  difference?: number;
+  unit?: 'day' | 'hour' | 'km' | 'boat' | 'cycle' | 'percent';
+  timing?: CampaignOperation;
+  previousOperations?: CampaignOperation[];
+  restriction?: import('./guiers-reserves.js').ReserveConflict;
+}
+
+export type CampaignCycleChange = Pick<CampaignBoat, 'id'> & {
+  cycleId: string;
+  changes: Partial<Pick<CampaignCycle, 'departure' | 'immersionHours' | 'haulHours' | 'stayAtSite' | 'geometryId'>>;
+};
+
+export interface CampaignSuggestion {
+  kind: 'haul' | 'interval' | 'immersion' | 'horizon' | 'destination' | 'rest' | 'stay' | 'remove-haul';
+  endDay?: number;
+  cycles: CampaignCycleChange[];
+}
+
+export interface CampaignValidation {
+  conflicts: CampaignConflict[];
+  assignments: CampaignAssignment[];
+  suggestions: CampaignSuggestion[];
+}
+
+export function applyCampaignSuggestion(configuration: CampaignConfiguration, suggestion: CampaignSuggestion): CampaignConfiguration {
+  const changes = new Map(suggestion.cycles.map(row => [JSON.stringify([row.id, row.cycleId]), row.changes]));
+  return { ...configuration, endDay: suggestion.endDay ?? configuration.endDay,
+    boats: configuration.boats.map(boat => boat.locked ? boat : { ...boat,
+      cycles: boat.cycles.map(cycle => {
+        const change = changes.get(JSON.stringify([boat.id, cycle.id]));
+        return change ? { ...cycle, ...change } : cycle;
+      }) }) };
+}
+
+export function campaignHaulError(hours: number[], immersion: number) {
+  if (hours.some(hour => !Number.isFinite(hour) || hour <= 0 || hour >= immersion))
+    return 'Les relèves doivent être strictement comprises entre la pose (0 h) et le retrait.';
+  if (hours.some((hour, index) => index > 0 && hour <= hours[index - 1]!))
+    return 'Les relèves doivent être strictement croissantes, sans doublon.';
 }
 
 export interface CampaignDocument {
@@ -220,6 +290,7 @@ export interface CampaignPreview {
   target: CampaignTarget;
   assignmentAlgorithm: string;
   assignments: CampaignAssignment[];
+  conflicts?: CampaignConflict[];
   quotas?: Record<string, number>;
   resources: { boats: number; activeBoats: number; actors: number; equipment: number; nets: number;
     cycles: number; deploy: number; haul: number; remove: number; trips: number; stages: number; distanceKm: number;
@@ -296,6 +367,39 @@ export const defaultFleetTemplate: FleetTemplate = { boatCount: 1, ownerCount: 1
   ownerAllocation: 'alternating', startSites: ['X1'], returnSite: '', speedKmh: 6, equipmentCount: 1,
   lengthKm: 2, count: 1, firstHour: 6, intervalHours: 48, restHours: 24, frequency: 'regular', calendar: [6, 54, 102],
   immersionHours: 24, haulHours: [12], stayAtSite: false };
+
+export function campaignFleetIssues(template: FleetTemplate, budget: CampaignPreparationBudget = campaignLimits) {
+  const { boatCount, ownerCount, activeCount, equipmentCount, frequency, calendar } = template;
+  const count = frequency === 'calendar' ? calendar.length : template.count;
+  const cyclesPerSession = frequency === 'calendar' ? 1 : template.cyclesPerSession ?? 1;
+  const bounded = (value: number, min: number, max: number, label: string) =>
+    !Number.isSafeInteger(value) || value < min || value > max ? `${label} entre ${min} et ${max}.` : undefined;
+  const cycles = (template.keepInactiveCycles ? boatCount : activeCount) * count * cyclesPerSession;
+  const equipment = boatCount * equipmentCount;
+  return {
+    boatCount: bounded(boatCount, 1, budget.boats, 'Nombre entier de pirogues'),
+    ownerCount: bounded(ownerCount, 1, budget.boats, 'Nombre entier de propriétaires'),
+    activeCount: bounded(activeCount, 0, boatCount, 'Nombre entier de pirogues actives'),
+    equipmentCount: bounded(equipmentCount, 1, budget.equipment, 'Nombre entier de filets par pirogue') ??
+      (equipment > budget.equipment ? `Budget de préparation · ${equipment} filets demandés, ${budget.equipment} disponibles.` : undefined),
+    count: bounded(count, 0, budget.cycles, 'Nombre entier de séances') ??
+      (cycles > budget.cycles ? `Budget de préparation · ${cycles} cycles demandés, ${budget.cycles} disponibles.` : undefined),
+    cyclesPerSession: bounded(cyclesPerSession, 1, budget.cycles, 'Nombre entier de cycles par séance'),
+    calendar: frequency === 'calendar' && calendar.some((hour, i) => !Number.isFinite(hour) || hour < 0 ||
+      (i > 0 && hour <= calendar[i - 1]!)) ? 'Saisissez des départs positifs ou nuls et strictement croissants.' : undefined,
+    firstHour: frequency !== 'calendar' && !(Number.isFinite(template.firstHour) && template.firstHour >= 0)
+      ? 'Saisissez une heure de départ positive ou nulle.' : undefined,
+    intervalHours: frequency === 'regular' && !(Number.isFinite(template.intervalHours) && template.intervalHours > 0)
+      ? 'L’intervalle entre départs doit être strictement positif.' : undefined,
+    restHours: frequency === 'rest' && !(Number.isFinite(template.restHours) && template.restHours >= 0)
+      ? 'Saisissez un temps de repos positif ou nul.' : undefined,
+    speedKmh: !(template.speedKmh >= .01 && template.speedKmh <= 100) ? 'La vitesse doit être comprise entre 0,01 et 100 km/h.' : undefined,
+    lengthKm: !(template.lengthKm > 0 && template.lengthKm <= 100) ? 'La longueur doit être positive et au plus égale à 100 km.' : undefined,
+    immersionHours: !(Number.isFinite(template.immersionHours) && template.immersionHours > 0)
+      ? 'L’immersion doit être strictement positive.' : undefined,
+    haulHours: campaignHaulError(template.haulHours, template.immersionHours),
+  };
+}
 
 export function generateCampaignFleet(template: FleetTemplate, budget: CampaignPreparationBudget = campaignLimits) {
   const { boatCount, ownerCount, activeCount, equipmentCount, startSites, frequency, calendar, keepInactiveCycles } = template;

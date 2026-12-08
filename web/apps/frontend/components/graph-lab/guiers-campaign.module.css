@@ -36,3 +36,4 @@
 .map:fullscreen { max-width: none; background: #f5faf9; padding: 1rem; }
 .map:fullscreen :global(.geo-map svg) { height: clamp(320px, calc(100vh - 19rem), 980px); }
 .hash { word-break: break-all; }
+.fieldError { color: #9c301e; }

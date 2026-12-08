@@ -197,3 +197,35 @@
 .mapCard:fullscreen .layerbar { padding-right: 195px; }
 .mapCard:fullscreen :global(.geo-map) { display: flex; flex-direction: column; flex: 1; min-height: 280px; }
 .mapCard:fullscreen :global(.geo-map) > svg { height: auto; flex: 1; min-height: 230px; }
+
+.calendar { display: grid; gap: 8px; overflow-wrap: anywhere; }
+.calendar label { justify-self: start; }
+.calendarConflicts { border-inline-start: 3px solid #aa452e; padding-inline-start: 10px; }
+.calendarConflicts ul, .suggestions ul { margin-block: 6px; padding-inline-start: 20px; }
+.calendarConflicts li + li { margin-block-start: 9px; }
+.calendarValues { font-variant-numeric: tabular-nums; }
+.calendar .table table { font-size: 14px; }
+.calendar .table :is(th, td) { font-family: inherit; color: var(--ink); }
+.suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; margin-top: 6px; }
+.suggestions > div { background: #f0f6f3; border: 1px solid var(--line); border-radius: 5px; padding: 8px; }
+.calendarKey { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 13px; }
+.calendarKey span { display: inline-flex; align-items: center; gap: 5px; }
+.calendarKey i { display: inline-block; width: 13px; height: 8px; }
+.gantt { max-height: 253px; overflow: auto; border: 1px solid var(--line); border-radius: 5px; }
+.calendarAxis, .calendarRow { display: grid; grid-template-columns: 120px minmax(0, 1fr); align-items: center; gap: 8px; padding: 3px 9px; }
+.calendarAxis { position: sticky; top: 0; z-index: 2; background: #e9f3ef; font-size: 13px; }
+.calendarRow + .calendarRow { border-top: 1px solid #eef4f2; }
+.calendarRow > button { text-align: start; min-height: 26px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calendarTrack { position: relative; height: 25px; border-inline: 1px solid #b1c6c4;
+  background: repeating-linear-gradient(to right, #dbe8e5 0 1px, #f5f9f8 1px 10%); }
+.calendarTrack i { position: absolute; top: 8px; height: 7px; }
+.calendarTrack .calendarHorizon { top: 0; height: 25px; border-left: 1px dashed #695223; }
+.calendar [data-kind="route"] { background: #27649a; }
+.calendar [data-kind="return"] { background: #4f4987; }
+.calendar [data-kind="immersion"] { background: #187c70; }
+.calendarTrack [data-kind="immersion"] { top: 19px; height: 4px; }
+.calendar [data-kind="rest"] { background: #b0b9b6; }
+.calendar [data-kind="work"] { background: #152e39; min-width: 2px; }
+.calendarTrack [data-kind="work"] { top: 4px; height: 12px; }
+.calendar [data-kind="overlap"] { background: repeating-linear-gradient(135deg, #a53c29 0 3px, #ffe1d6 3px 6px); }
+.calendarTrack [data-kind="overlap"] { top: 0; height: 5px; min-width: 3px; }
