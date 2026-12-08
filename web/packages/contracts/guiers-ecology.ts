@@ -85,7 +85,7 @@ const amount = (value: number, min: number, max: number, label: string) => {
 export const biomassInKg = (value: number, unit: 'kg' | 't') => value * (unit === 't' ? 1000 : 1);
 export const rateInDays = (value: number, unit: 'day' | 'year') => value / (unit === 'year' ? viablab.daysPerYear : 1);
 
-function randomWeights(seed: number, count: number) {
+export function randomWeights(seed: number, count: number) {
   amount(seed, 0, 0xffff_ffff, 'Graine');
   if (!Number.isInteger(seed)) throw new Error('La graine doit être un entier.');
   let state = seed;

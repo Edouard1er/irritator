@@ -8,7 +8,7 @@ param(
     [string]$Runner,
     [string]$Node,
     [string]$SessionInterne,
-    [ValidateSet('11d1', '11e', '11f', '11g', '11g-1', '11g-2', '11h', '11h-1')][string]$Increment = '11d1'
+    [ValidateSet('11d1', '11e', '11f', '11g', '11g-1', '11g-2', '11h', '11h-1', 'mbane')][string]$Increment = '11d1'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,9 +20,10 @@ $verifyScript = "verifier-$suffix.mjs"
 $sessions = Join-Path $delivery 'sessions'
 $null = New-Item -ItemType Directory -Force -Path $sessions
 $reference = Join-Path $sessions "port-$PortWeb.json"
-$multiresolution = $Increment -in @('11h', '11h-1')
+$multiresolution = $Increment -in @('11h', '11h-1', 'mbane')
 $interactive = $multiresolution -or $Increment -in @('11g', '11g-1', '11g-2')
 $page = switch ($Increment) {
+    'mbane' { '/guiers-natif/atelier-mbane' }
     '11h-1' { '/guiers-natif?resolution=H-250#comparaison' }
     '11h' { '/guiers-natif?resolution=H-500' }
     '11g-2' { '/guiers-natif?interactive=1' }
@@ -55,8 +56,9 @@ function Stop-Session {
 if ($Arreter -or $Redemarrer) { Stop-Session }
 if ($Arreter) { return }
 if (!$Runner) {
-    $folder = if ($Increment -eq '11h-1') { 'runner-final' } else { 'runner-livraison' }
-    $Runner = Join-Path $delivery "$folder/irritator-runner.exe"
+    $Runner = if ($Increment -eq 'mbane') { Join-Path $root 'build-atelier-11h-1/runner-final/irritator-runner.exe' }
+        elseif ($Increment -eq '11h-1') { Join-Path $delivery 'runner-final/irritator-runner.exe' }
+        else { Join-Path $delivery 'runner-livraison/irritator-runner.exe' }
 }
 $Runner = (Resolve-Path -LiteralPath $Runner).Path
 if (!$Node) {
@@ -118,7 +120,7 @@ function Set-AtelierBudget {
         $settings.END_DAY = '365'
         $settings.ECOLOGY_END_DAY = '365'
     }
-    if ($Increment -eq '11h-1') {
+    if ($Increment -in @('11h-1', 'mbane')) {
         $env:GUIERS_11H1_FINE_ARCHIVE = '1'
         $settings.PHYSICAL_STEPS = '100000000'
     }
@@ -128,7 +130,7 @@ function Set-AtelierBudget {
             [Environment]::SetEnvironmentVariable($variable, $settings[$name], 'Process')
         }
     }
-    if ($Increment -eq '11h-1') {
+    if ($Increment -in @('11h-1', 'mbane')) {
         $env:ENGINE_AUTO_CONCURRENT = '1'
     } elseif ($Increment -ne '11g-2' -or !$env:ENGINE_MAX_CONCURRENT) {
         $env:ENGINE_MAX_CONCURRENT = '1'

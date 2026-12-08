@@ -1,0 +1,160 @@
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import { coupledSampleSteps } from '../../../../packages/contracts/guiers-coupled';
+import { campaignPlacements } from '../../../../packages/contracts/guiers-campaign-placements';
+import type { EcologicalCatalogEntry } from '../../../../packages/contracts/guiers-resolution';
+import type { CampaignZone } from '../../../../packages/contracts/guiers-campaign';
+import { mbaneStatuses, type MbaneSettings, type MbaneScenario, mbaneResolutions } from './mbane-scenario';
+import styles from './mbane-workshop.module.css';
+
+export function ScenarioBar({ settings, edit, status, catalog, locked, maxHorizon, actions }: {
+  settings: MbaneSettings; edit: (changes: Partial<MbaneSettings>) => void; status: MbaneScenario['status'];
+  catalog: EcologicalCatalogEntry[]; locked: boolean; maxHorizon?: number; actions: ReactNode;
+}) {
+  return <div className={styles.scenario}>
+    <div className={styles.scenarioFields}>
+      <label>Nom du scénario <input value={settings.name} maxLength={100} onChange={event => edit({ name: event.currentTarget.value })} /></label>
+      <label>Description <input placeholder="Facultative" value={settings.description} maxLength={500}
+        onChange={event => edit({ description: event.currentTarget.value })} /></label>
+      <label>Résolution écologique <select value={settings.resolution} disabled={locked || !catalog.length}
+        onChange={event => edit({ resolution: event.currentTarget.value })}>
+        {mbaneResolutions.map(id => <option key={id} value={id} disabled={!catalog.some(row => row.id === id)}>{id}</option>)}
+      </select></label>
+      <label>Date de référence <input type="date" value={settings.epoch} disabled={locked}
+        onChange={event => edit({ epoch: event.currentTarget.value })} /></label>
+      <label>Horizon (j) <input type="number" min=".1" max={maxHorizon} step="any" disabled={locked}
+        value={Number.isFinite(settings.horizon) ? settings.horizon : ''}
+        onChange={event => edit({ horizon: event.currentTarget.valueAsNumber })} /></label>
+    </div>
+    <div className={styles.actions}>
+      <output className={styles.status} aria-label="État du scénario">{status}</output>
+      {actions}
+    </div>
+  </div>;
+}
+
+type Numeric = 'biomass' | 'capacity' | 'growth' | 'diffusion' | 'quantum' | 'seed' | 'beta';
+export function EcologyFields({ settings, edit, choosing, setChoosing, locked }: {
+  settings: MbaneSettings; edit: (changes: Partial<MbaneSettings>) => void; choosing: boolean;
+  setChoosing: (value: boolean) => void; locked: boolean;
+}) {
+  const number = (key: Numeric, label: string, min = 0, max?: number, step = 'any') => <label>{label}
+    <input type="number" min={min} max={max} step={step} value={Number.isFinite(settings[key]) ? settings[key] : ''}
+      onChange={event => edit({ [key]: event.currentTarget.valueAsNumber })} /></label>;
+  return <fieldset className={styles.fields} disabled={locked}>
+    <legend>Initialisation et paramètres scientifiques</legend>
+    <label>Distribution initiale <select value={settings.distribution} onChange={event => {
+      const distribution = event.currentTarget.value as MbaneSettings['distribution'];
+      edit({ distribution }); setChoosing(distribution === 'zone');
+    }}>
+      <option value="uniform">Uniforme sur le lac</option>
+      <option value="random">Aléatoire sur tout le lac</option>
+      <option value="zone">Aléatoire sur une zone</option>
+    </select></label>
+    {settings.distribution !== 'uniform' && number('seed', 'Graine du tirage', 0, 0xffffffff, '1')}
+    {settings.distribution === 'zone' && <div className={styles.actions}>
+      <button aria-pressed={choosing} type="button" onClick={() => setChoosing(!choosing)}>{choosing ? 'Terminer la sélection' : 'Sélectionner sur la carte'}</button>
+      <span>{settings.zone.length} cellule(s)</span>
+      <button type="button" disabled={!settings.zone.length} onClick={() => edit({ zone: [] })}>Effacer la zone</button>
+    </div>}
+    {number('biomass', 'Biomasse initiale (kg)', 0, 1e9)}
+    <label>Type de capacité K <select value={settings.capacityMode} onChange={event =>
+      edit({ capacityMode: event.currentTarget.value as MbaneSettings['capacityMode'] })}>
+      <option value="density">Surfacique</option><option value="total">Totale</option></select></label>
+    {number('capacity', settings.capacityMode === 'density' ? 'Capacité K (kg/km²)' : 'Capacité K (kg)', .01)}
+    {number('growth', 'Croissance r (j⁻¹)', 0, 10)}
+    {number('diffusion', 'Diffusivité (km²/j)')}
+    {number('quantum', 'Quantum (kg/km²)', .000000001, .1)}
+    <label>Pas d’observation (j) <select value={settings.step} onChange={event =>
+      edit({ step: Number(event.currentTarget.value) as MbaneSettings['step'] })}>
+      {coupledSampleSteps.map(value => <option key={value}>{value}</option>)}</select></label>
+  </fieldset>;
+}
+
+export function FishingZones({ zones, used, onChange, selected, setSelected }: {
+  zones: CampaignZone[]; used: ReadonlySet<string>; onChange: (zones: CampaignZone[]) => void;
+  selected: string; setSelected: (id: string) => void;
+}) {
+  const [name, setName] = useState('');
+  const [ids, setIds] = useState<string[]>([]);
+  const active = zones.find(zone => zone.id === selected);
+  function choose(id: string) {
+    const zone = zones.find(row => row.id === id);
+    setSelected(id); setName(zone?.name ?? ''); setIds(zone?.placementIds ?? []);
+  }
+  const editable = !active?.polygon && !active?.cellIds;
+  return <details><summary>Zones de pêche autorisées</summary>
+    <div className={styles.fields}>
+      <label>Zone de pêche <select value={selected} onChange={event => choose(event.currentTarget.value)}>
+        <option value="">Nouvelle zone</option>{zones.map(zone => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
+      </select></label>
+      <label>Nom de la zone <input value={name} maxLength={100} onChange={event => setName(event.currentTarget.value)} /></label>
+      <label>Placements autorisés <select multiple size={6} value={ids} disabled={!editable} onChange={event =>
+        setIds(Array.from(event.currentTarget.selectedOptions, option => option.value))}>
+        {campaignPlacements.geometries.map(geometry => <option key={geometry.id} value={geometry.id}>
+          {geometry.id} · {geometry.zoneName} · {geometry.lengthKm} km</option>)}
+      </select></label>
+    </div>
+    <p>En stratégie par zones, seuls les placements qualifiés de la zone attribuée à la pirogue sont proposés.</p>
+    <div className={styles.actions}>
+      <button type="button" disabled={!editable || !name.trim() || !ids.length} onClick={() => {
+        const id = selected || 'zone-' + crypto.randomUUID().slice(0, 12);
+        const zone = { id, name: name.trim(), placementIds: ids };
+        onChange(active ? zones.map(old => old.id === id ? zone : old) : [...zones, zone]);
+        setSelected(id);
+      }}>Enregistrer la zone de pêche</button>
+      <button type="button" disabled={!active || used.has(active.id)} onClick={() => {
+        onChange(zones.filter(zone => zone.id !== selected)); choose('');
+      }}>Supprimer la zone de pêche</button>
+    </div>
+  </details>;
+}
+
+function kind(row: MbaneScenario) {
+  if (row.interactiveId || row.tab === 'Simulation interactive') return 'Interactive';
+  if (row.tab === 'Revenus') return 'Revenus';
+  if (row.reserves.length) return 'Réserves';
+  if (row.result?.kind === 'fishing' || row.fleet?.boats.length) return 'Campagne';
+  return 'Biomasse';
+}
+
+export function ScenarioLibrary({ rows, disabled, open, duplicate, archive, remove, download }: {
+  rows: MbaneScenario[]; disabled: boolean; open: (row: MbaneScenario) => void; duplicate: (row: MbaneScenario) => void;
+  archive: (row: MbaneScenario) => void; remove: (row: MbaneScenario) => void; download: (row: MbaneScenario) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('');
+  const [type, setType] = useState('');
+  const visible = rows.filter(row => (!status || row.status === status) && (!type || kind(row) === type) &&
+    `${row.settings.name} ${row.settings.description} ${row.settings.author} ${row.settings.resolution}`.toLocaleLowerCase('fr')
+      .includes(query.trim().toLocaleLowerCase('fr')));
+  return <section className={styles.panel} aria-label="Bibliothèque des scénarios Mbane">
+    <h2>Bibliothèque des scénarios</h2>
+    <div className={styles.fields}>
+      <label>Rechercher <input type="search" value={query} onChange={event => setQuery(event.currentTarget.value)} /></label>
+      <label>État <select value={status} onChange={event => setStatus(event.currentTarget.value)}>
+        <option value="">Tous</option>{mbaneStatuses.map(state => <option key={state}>{state}</option>)}
+      </select></label>
+      <label>Type <select value={type} onChange={event => setType(event.currentTarget.value)}>
+        <option value="">Tous</option>{['Biomasse', 'Campagne', 'Réserves', 'Revenus', 'Interactive'].map(label => <option key={label}>{label}</option>)}
+      </select></label>
+    </div>
+    {!visible.length ? <p>Aucun scénario dans cette sélection.</p> : <div className={styles.table}>
+      <table><thead><tr><th scope="col">Scénario</th><th scope="col">Type</th><th scope="col">Date</th>
+        <th scope="col">Résolution</th><th scope="col">Auteur</th><th scope="col">État</th><th scope="col">Actions</th></tr></thead>
+        <tbody>{visible.map(row => <tr key={row.id}><th scope="row">{row.settings.name}
+          {row.settings.description && <small>{row.settings.description}</small>}</th>
+          <td>{kind(row)}</td><td>{new Date(row.updatedAt).toLocaleDateString('fr-FR')}</td>
+          <td>{row.settings.resolution}</td><td>{row.settings.author || 'Atelier local'}</td><td>{row.status}</td>
+          <td><div className={styles.actions}>
+            <button type="button" disabled={disabled} onClick={() => open(row)}>Ouvrir</button>
+            <button type="button" disabled={disabled} onClick={() => duplicate(row)}>Dupliquer</button>
+            <button type="button" disabled={disabled} onClick={() => download(row)}>Exporter</button>
+            {row.status !== 'Archivé' && <button type="button" disabled={disabled} onClick={() => archive(row)}>Archiver</button>}
+            <button type="button" disabled={disabled} onClick={() => remove(row)}>Supprimer</button>
+          </div></td></tr>)}</tbody>
+      </table>
+    </div>}
+  </section>;
+}

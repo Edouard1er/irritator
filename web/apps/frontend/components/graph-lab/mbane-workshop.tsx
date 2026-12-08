@@ -1,0 +1,632 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { ClientError, errorText } from '@/lib/api/client';
+import { interactiveRequest } from '@/lib/api/guiers-interactive';
+import { usePlayback } from '@/lib/graph-lab/use-playback';
+import { prepareGuiersReference, type GuiersReference, type GuiersVariable } from '@/lib/graph-lab/guiers-native';
+import { downloadFile } from '@/lib/serialization/workspace';
+import { generateCampaignFleet, type CampaignDocument, type CampaignPreview, type CampaignRun,
+  type CampaignStrategy, type CampaignTarget, type FleetTemplate } from '../../../../packages/contracts/guiers-campaign';
+import { campaignPlacements, inCampaignZone } from '../../../../packages/contracts/guiers-campaign-placements';
+import type { EcologyResult } from '../../../../packages/contracts/guiers-ecology';
+import { effortAt, type FishingCatalog } from '../../../../packages/contracts/guiers-fishing';
+import { effectivePressureAt, type ReserveConflict } from '../../../../packages/contracts/guiers-reserves';
+import type { EcologicalCatalogEntry, EcologicalTopology } from '../../../../packages/contracts/guiers-resolution';
+import type { NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
+import type { InteractiveView } from '../../../../packages/contracts/guiers-interactive';
+import nativeReference from '../../../../packages/contracts/guiers-native-reference.json';
+import { BoatEditor, FleetEditor, StrategyEditor, useGuiersCampaignBudgets } from './guiers-campaign';
+import { FleetMapPanel, fleetNetPhase, useFleetMap, type FleetBoat } from './guiers-fleet-map';
+import { activeNetOwners, fleetBoatAt, netPhaseAt, operationName, physicalFleetNets } from './guiers-fleet-reading';
+import { useGuiersNativeSig } from './guiers-native-sig';
+import { GuiersPortEditor, useGuiersPorts } from './guiers-ports';
+import { GuiersReserveConflict, GuiersReserveControls, GuiersReserveReadings, reserveMapLayer, useGuiersReserves, useReserveView } from './guiers-reserves';
+import { PlaybackControls } from './playback-controls';
+import { GuiersValue } from './guiers-value';
+import { EcologyFields, FishingZones, ScenarioBar, ScenarioLibrary } from './mbane-controls';
+import { MbaneIntervention, MbaneInteractiveTime, useMbaneInteractive } from './mbane-interactive';
+import { MbaneBalance, MbaneCell, MbaneMap, MbanePlace, useMbaneReadings, type MbaneSelection } from './mbane-map';
+import { MbaneBoat, MbaneFleetTable, MbaneRevenues, useMbaneEconomy } from './mbane-readings';
+import { campaignConfiguration, deleteMbane, ecologyRequest, exportMbane, fleetResult, getMbane, initialBiomass,
+  initialSettings, listMbane, mbaneResolutions, mbaneStrategy, mbaneTabs, mbaneTemplate, parseMbane, postMbane, restoreCampaign, saveMbane,
+  type MapCollection, type MbaneFleet, type MbaneResult, type MbaneScenario, type MbaneSettings, type MbaneTab } from './mbane-scenario';
+import styles from './mbane-workshop.module.css';
+
+const ecologyApi = '/api/v2/guiers-ecology';
+const campaignApi = '/api/v2/guiers-campaign';
+const playbackNominal = .25;
+const emptyFleet: MbaneFleet = { boats: [], actors: [], blockedEdges: [] };
+const noCells = new Set<string>();
+const nativeAssets = async (name: string, hash: string, signal: AbortSignal) => {
+  const integrity = 'sha256-' + btoa(hash.match(/../g)!.map(byte => String.fromCharCode(parseInt(byte, 16))).join(''));
+  const response = await fetch(`/geography/guiers-native-${name}`, { signal, integrity });
+  if (!response.ok) throw new Error('Couches historiques indisponibles.');
+  return response.json();
+};
+
+export function MbaneWorkshop() {
+  const [tab, setTab] = useState<MbaneTab>(mbaneTabs[0]);
+  const [settings, setSettings] = useState(initialSettings);
+  const [template, setTemplate] = useState<FleetTemplate>(mbaneTemplate);
+  const [strategy, setStrategy] = useState<CampaignStrategy>(mbaneStrategy);
+  const [fleet, setFleet] = useState<MbaneFleet>();
+  const [status, setStatus] = useState<MbaneScenario['status']>('Brouillon');
+  const [id, setId] = useState<string>();
+  const [library, setLibrary] = useState<MbaneScenario[]>([]);
+  const [catalog, setCatalog] = useState<EcologicalCatalogEntry[]>([]);
+  const [historical, setHistorical] = useState<GuiersReference>();
+  const [assets, setAssets] = useState<{ catalog: FishingCatalog; network: NavigationGraph }>();
+  const [geo, setGeo] = useState<{ key: string; map: MapCollection; topology: EcologicalTopology }>();
+  const [selection, setSelection] = useState<MbaneSelection>();
+  const [metric, setMetric] = useState<GuiersVariable>('density');
+  const [settingsOpen, showSettings] = useState(false);
+  const [portsOpen, openPorts] = useState(true);
+  const [choosing, setChoosing] = useState(false);
+  const [zoneId, setZoneId] = useState('');
+  const [draftPreview, setPreview] = useState<{ value: CampaignPreview; key: string }>();
+  const [biomass, setBiomass] = useState<MbaneResult>();
+  const [result, setResult] = useState<MbaneResult>();
+  const [observedInput, setObservedInput] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [conflict, setConflict] = useState<ReserveConflict>();
+  const [busy, setBusy] = useState('');
+  const [speed, setSpeed] = useState(playbackNominal);
+  const [interactiveFishing, setInteractiveFishing] = useState(true);
+  const [layers, setLayers] = useState({ boundaries: true, boats: true, nets: true, routes: true, graph: false });
+  const input = useRef<AbortController | null>(null);
+  const importScenario = useRef<HTMLInputElement>(null);
+  const importCampaign = useRef<HTMLInputElement>(null);
+  const tablist = useRef<HTMLDivElement>(null);
+  const ports = useGuiersPorts({ local: false });
+  const reserves = useGuiersReserves();
+  const sig = useGuiersNativeSig(historical, true);
+  const budgets = useGuiersCampaignBudgets();
+  const live = useMbaneInteractive(setError);
+  const fleetMap = useFleetMap();
+
+  const reference = catalog.find(row => row.id === settings.resolution);
+  const referenceKey = reference ? `${reference.id}/${reference.graphSha256}` : '';
+  const spatial = geo?.key === referenceKey ? geo : undefined;
+  const cells = useMemo(() => spatial?.map.features.map(feature => ({
+    id: feature.id ?? feature.properties.node_id ?? '', geometry: feature.geometry,
+  })) ?? [], [spatial]);
+  const initial = useMemo(() => {
+    if (!reference || !spatial) return;
+    try { return { state: initialBiomass(ecologyRequest(settings, reference), spatial.topology, reference) }; }
+    catch (failure) { return { error: errorText(failure) }; }
+  }, [settings, reference, spatial]);
+  const configuration = assets && fleet && campaignConfiguration(settings, assets.catalog, fleet, strategy, ports.items, reserves.configuration);
+  const configurationKey = configuration ? JSON.stringify({ ...configuration, name: '' }) : '';
+  const preview = draftPreview?.key === configurationKey ? draftPreview?.value : undefined;
+  const campaign = result && (!observedInput || observedInput === configurationKey) ? result : undefined;
+  const interactive = tab === 'Simulation interactive';
+  const displayed = (tab === 'Biomasse du lac' ? biomass : interactive ? undefined : campaign ?? biomass)?.result;
+  const clock = usePlayback(0, displayed?.activity.endDay ?? 0, speed);
+  const reply = interactive ? live.reply : undefined;
+  const day = interactive ? reply?.simulatedDay ?? 0 : clock.day;
+  const activePreview = tab === 'Activités de pêche' || interactive ? preview : undefined;
+  const activity = tab === 'Biomasse du lac' || interactive ? undefined : campaign?.result.activity;
+  const editing = Boolean(reserves.draft || ports.draft);
+  const processing = !!busy || !!live.busy || live.playing;
+  const editLocked = processing || Boolean(live.session?.live);
+  const reserveRestricted = settings.resolution !== 'H-1000' && reserves.saved.length > 0;
+  const scenarioStatus = status === 'Simulé' && !campaign && !biomass && !live.session ||
+    status === 'Validé' && draftPreview && !preview ? 'Brouillon' : status;
+  const displayReserve = useReserveView(reserves, activity?.reserves?.configuration, Boolean(activity));
+  const readings = useMbaneReadings({ result: displayed, live: reply, liveCells: interactive ? live.session?.configuration.cellIds : undefined,
+    initial: initial?.state, topology: spatial?.topology, day, metric });
+  const economy = useMbaneEconomy(interactive ? undefined : campaign, day, settings);
+  const network = useMemo(() => ({
+    edges: new Map(assets?.network.edges.map(edge => [edge.id, edge])),
+    sites: new Map([...(assets?.network.sites ?? []), ...campaignPlacements.sites].map(site => [site.id, site])),
+    nodes: new Map(assets?.network.nodes.map(node => [node.id, node.coordinates])),
+  }), [assets]);
+  const assignments = activity ? campaign?.assignments : activePreview?.assignments;
+  const netGeometries = useMemo(() => new Map([
+    ...campaignPlacements.geometries, ...(assets?.catalog.geometries ?? []), ...(activity?.geometries ?? []),
+  ].map(row => [row.id, row.coordinates])), [assets, activity]);
+  const netEquipment = useMemo(() => new Map(assignments?.map(row => [row.nativeNetId, row.equipmentId])), [assignments]);
+  const visibleFleet = interactive ? live.fleet?.configuration ?? (interactiveFishing ? fleet?.boats : []) ?? [] : fleet?.boats ?? [];
+  const nets = useMemo(() => {
+    if (interactive) return physicalFleetNets(live.fleet?.configuration, live.fleet?.nets ?? [], net => ({
+      phase: net.phase, day: net.day ?? -Infinity, geometry: net.geometry ?? netGeometries.get(net.geometryId),
+    }), new Map(live.fleet?.nets.map(net => [net.id, net.equipmentId])));
+    return physicalFleetNets(visibleFleet, activity?.nets ?? [], net => ({
+      phase: netPhaseAt(net, day), day: net.events.findLast(event => event.day <= day)?.day ?? -Infinity,
+      geometry: netGeometries.get(net.geometryId),
+    }), netEquipment);
+  }, [interactive, live.fleet, netGeometries, visibleFleet, activity, day, netEquipment]);
+  const boats = useMemo<FleetBoat[]>(() => {
+    if (interactive && live.fleet) return live.fleet.boats.map(boat => ({
+      ...boat, position: boat.position ?? undefined,
+      phase: boat.operation ? `${boat.location === 'navigation' ? boat.returning ? 'Retour' : 'Navigation aller' : 'Sur place'} · ${operationName[boat.operation]}`
+        : boat.active ? 'Filet immergé' : 'Au repos',
+    }));
+    if (activity) {
+      const owners = activeNetOwners(nets);
+      return activity.boats.map(boat => fleetBoatAt(boat, day, network.edges, network.nodes, network.sites, owners));
+    }
+    if (tab !== 'Activités de pêche' && !interactive || interactive && live.session) return [];
+    return visibleFleet.map(boat => ({
+      id: boat.id, position: network.sites.get(ports.items.find(port => port.id === boat.startSite)?.accessSiteId ?? boat.startSite)?.coordinates,
+      active: false, location: 'port', phase: 'Au port',
+    }));
+  }, [activity, day, interactive, live.fleet, live.session, nets, network, ports.items, tab, visibleFleet]);
+  const selectedBoat = selection?.kind === 'boat' ? selection.id : selection?.kind === 'net'
+    ? nets.find(net => net.id === selection.id)?.boatId : undefined;
+  const selectedCell = selection?.kind === 'cell' ? selection.id : '';
+  const routes = useMemo(() => {
+    const ids = activity ? activity.boats.filter(boat => !selectedBoat || boat.id === selectedBoat)
+      .flatMap(boat => boat.trips.flatMap(trip => trip.segments.map(segment => segment.edgeId)))
+      : assignments?.filter(row => !selectedBoat || row.boatId === selectedBoat)
+        .flatMap(row => row.operations.flatMap(op => op.route?.map(leg => leg.edgeId) ?? [])) ?? [];
+    return [...new Set(ids)].flatMap(edge => network.edges.get(edge) ?? []);
+  }, [activity, assignments, network, selectedBoat]);
+  const previewPlacements = useMemo(() => {
+    const zone = fleet?.zones?.find(row => row.id === zoneId);
+    const ids = activity || interactive && live.session ? [] : assignments?.map(row => row.geometryId) ?? [];
+    if (zone && tab === 'Activités de pêche') ids.push(...campaignPlacements.geometries.filter(row => inCampaignZone(zone, row)).map(row => row.id));
+    return [...new Set(ids)].flatMap(id => { const geometry = netGeometries.get(id); return geometry ? [geometry] : []; });
+  }, [activity, assignments, fleet?.zones, interactive, live.session, netGeometries, tab, zoneId]);
+  const liveSamples = useRef(new Map<string, Map<number, number>>());
+  const instant = reply?.frame;
+  useEffect(() => {
+    if (!instant || !live.session || !selectedCell) return;
+    const i = live.session.configuration.cellIds.indexOf(selectedCell);
+    if (i < 0) return;
+    const key = `${live.session.archive.id}/${selectedCell}`;
+    const values = liveSamples.current.get(key) ?? new Map<number, number>();
+    values.set(instant.day, instant.cells[i * 6]!);
+    liveSamples.current.set(key, values);
+  }, [instant, live.session, selectedCell]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const fail = (failure: unknown) => { if (!controller.signal.aborted) setError(errorText(failure)); };
+    void getMbane<EcologicalCatalogEntry[]>(`${ecologyApi}/references`, controller.signal).then(setCatalog).catch(fail);
+    void Promise.all([getMbane<FishingCatalog>('/api/v2/guiers-fishing/catalog', controller.signal),
+      getMbane<NavigationGraph>('/api/v2/guiers-mobility/graph', controller.signal)])
+      .then(([catalog, network]) => setAssets({ catalog, network })).catch(fail);
+    void Promise.all([nativeAssets('parts.geojson', nativeReference.partsSha256, controller.signal),
+      nativeAssets('pure.json', nativeReference.pureSha256, controller.signal)])
+      .then(([map, model]) => setHistorical(prepareGuiersReference(map, model))).catch(fail);
+    void listMbane().then(setLibrary).catch(fail);
+    return () => { controller.abort(); input.current?.abort(); };
+  }, []);
+
+  useEffect(() => {
+    if (!referenceKey) return;
+    const controller = new AbortController();
+    const url = `${ecologyApi}/references/${referenceKey}` as const;
+    void Promise.all([getMbane<MapCollection>(`${url}/map`, controller.signal),
+      getMbane<EcologicalTopology>(`${url}/topology`, controller.signal)])
+      .then(([map, topology]) => { if (!controller.signal.aborted) setGeo({ key: referenceKey, map, topology }); })
+      .catch(failure => { if (!controller.signal.aborted) setError(errorText(failure)); });
+    return () => controller.abort();
+  }, [referenceKey]);
+
+  function invalidate(kind: 'campaign' | 'all') {
+    setStatus('Brouillon'); setPreview(undefined);
+    if (kind === 'all') {
+      setBiomass(undefined); setResult(undefined); setObservedInput(''); clock.seek(0);
+    }
+  }
+
+  function edit(change: Partial<MbaneSettings>) {
+    const resolution = change.resolution;
+    const changingGrid = resolution !== undefined && resolution !== settings.resolution;
+    if (changingGrid && reserves.saved.length && resolution !== 'H-1000') {
+      setError('Les réserves de ce scénario utilisent H-1000. Enregistrez une variante ou retirez-les avant de changer de résolution.');
+      return;
+    }
+    setSettings(previous => ({ ...previous, ...change, ...(changingGrid && { zone: [], quantum: resolution === 'H-250' ? .00025 : .001 }) }));
+    if (Object.keys(change).some(key => !['name', 'description', 'author', 'price', 'tripCost'].includes(key))) invalidate('all');
+    else if (status === 'Archivé') setStatus('Brouillon');
+    if (changingGrid) { setSelection(undefined); setError(''); }
+  }
+
+  function changeTab(next: MbaneTab) {
+    setTab(next); showSettings(false); setChoosing(false); setNotice(''); setError(''); setConflict(undefined);
+    clock.pause();
+    if (next !== tab) {
+      if (campaign && ((tab === 'Biomasse du lac') !== (next === 'Biomasse du lac'))) clock.seek(0);
+      setSelection(undefined); fleetMap.setGroup(undefined);
+    }
+  }
+
+  function keyboardTabs(event: KeyboardEvent<HTMLDivElement>) {
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    const current = mbaneTabs.indexOf(tab);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? mbaneTabs.length - 1 :
+      (current + (event.key === 'ArrowLeft' ? -1 : 1) + mbaneTabs.length) % mbaneTabs.length;
+    changeTab(mbaneTabs[next]!);
+    tablist.current?.querySelectorAll('button')[next]?.focus();
+  }
+
+  function choose(value: MbaneSelection) {
+    setSelection(value);
+    if (value.kind === 'port') ports.select(value.id);
+    else if (value.kind === 'village') sig.setSelected(value.id);
+    else if (value.kind === 'cell' && !processing) {
+      if (tab === 'Réserves' && reserves.draft && historical) reserves.toggleCell(value.id, historical);
+      else if (tab === 'Biomasse du lac' && choosing && settings.distribution === 'zone')
+        edit({ zone: settings.zone.includes(value.id) ? settings.zone.filter(id => id !== value.id) : [...settings.zone, value.id] });
+    }
+  }
+
+  async function work(label: string, action: (signal: AbortSignal) => Promise<void>) {
+    if (input.current || live.busy || live.playing) return;
+    const controller = new AbortController();
+    input.current = controller;
+    setBusy(label); setError(''); setNotice(''); setConflict(undefined);
+    try { await action(AbortSignal.any([controller.signal, AbortSignal.timeout(Math.max(65000, (budgets?.execution.timeoutMs ?? 0) + 30000))])); }
+    catch (failure) {
+      if (!controller.signal.aborted) {
+        setError(errorText(failure));
+        if (failure instanceof ClientError) setConflict(failure.restriction);
+      }
+    } finally { input.current = null; setBusy(''); }
+  }
+
+  function validate() {
+    if (!reference || !spatial || !settings.name.trim()) throw new Error('Renseignez le nom et attendez le chargement du référentiel.');
+    if (!Number.isFinite(Date.parse(settings.epoch)) || !Number.isFinite(settings.horizon) ||
+      settings.horizon < .1 || settings.horizon > (budgets?.execution.ecologyEndDay ?? 7) ||
+      !Number.isFinite(settings.diffusion) || settings.diffusion < 0 || !(settings.quantum > 0 && settings.quantum <= .1))
+      throw new Error('Vérifiez la date, l’horizon, la diffusivité et le quantum.');
+    if (!initial?.state) throw new Error(initial?.error ?? 'État initial indisponible.');
+    return ecologyRequest(settings, reference);
+  }
+
+  function simulate(run: boolean) {
+    void work(run ? 'Simulation de biomasse' : 'Validation', async signal => {
+      const request = validate();
+      if (!run) { setStatus('Validé'); setNotice('État initial validé.'); return; }
+      const next = await postMbane<EcologyResult>(`${ecologyApi}/run`, request, signal);
+      const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(initial!.state!.canonicalState));
+      const hash = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+      if (next.kind !== 'guiers-ecology' || next.initialState.sha256 !== hash || next.series.dates.at(-1) !== settings.horizon)
+        throw new Error('Le résultat ne correspond pas à l’état initial validé.');
+      setBiomass({ kind: 'biomass', result: next }); setStatus('Simulé'); clock.seek(0); setNotice('Simulation de biomasse terminée.');
+    });
+  }
+
+  function generate() {
+    setError('');
+    try {
+      const next = generateCampaignFleet({ ...template, keepInactiveCycles: Boolean(strategy.mode === 'spatial'),
+        ...(strategy.mode === 'spatial' && template.variation ? { variation: { ...template.variation, seed: strategy.seed } } : { variation: undefined }),
+      }, budgets?.preparation);
+      setFleet(previous => ({ ...emptyFleet, ...previous, ...next }));
+      setSelection(undefined); invalidate('campaign'); setNotice(`${next.boats.length} pirogues générées.`);
+    } catch (failure) { setError(errorText(failure)); }
+  }
+
+  async function plan(signal: AbortSignal, fishing: boolean) {
+    const request = validate();
+    if (fishing && !configuration?.boats.some(boat => boat.active !== false && boat.cycles.length))
+      throw new Error('Générez une flotte avec au moins une pirogue active et un cycle.');
+    if (fishing && reserveRestricted) throw new Error('Sélectionnez H-1000 pour appliquer les réserves de ce scénario.');
+    if (!assets) throw new Error('Catalogue nautique indisponible.');
+    const body = fishing ? configuration! : campaignConfiguration(settings, assets.catalog, emptyFleet, mbaneStrategy, [], undefined);
+    const target: CampaignTarget = { mode: 'ecology', betaKmPerDay: request.betaKmPerDay, sampleStepDay: request.sampleStepDay,
+      reference: request.reference, ecology: { ...request.ecology, mechanisms: { ...request.ecology.mechanisms, fishing } } };
+    return postMbane<CampaignPreview>(`${campaignApi}/preview`, { configuration: body, target }, signal);
+  }
+
+  function runCampaign(run: boolean) {
+    void work(run ? 'Campagne de pêche' : 'Aperçu de campagne', async signal => {
+      const planned = await plan(signal, true);
+      setPreview({ value: planned, key: configurationKey }); setStatus('Validé');
+      if (!run) { setNotice(`Aperçu validé · ${planned.resources.cycles} cycles et ${planned.resources.trips} trajets nautiques.`); return; }
+      const executed = await postMbane<CampaignRun>(`${campaignApi}/run`, { token: planned.token }, signal);
+      if (executed.mode !== 'ecology') throw new Error('Résultat écologique de campagne attendu.');
+      setResult(fleetResult(executed, planned)); setObservedInput(configurationKey);
+      setStatus('Simulé'); clock.seek(0); setNotice('Campagne de pêche terminée.');
+    });
+  }
+
+  function startInteractive() {
+    void work('Initialisation interactive', async signal => {
+      const planned = await plan(signal, interactiveFishing);
+      const view = await interactiveRequest<InteractiveView>('', {
+        token: planned.token, horizonDay: settings.horizon, manualHorizon: true, title: settings.name.trim(),
+      });
+      if (!view.live || view.last?.status !== 'accepted') throw new Error(view.last?.diagnostic ?? 'Initialisation indisponible.');
+      setPreview({ value: planned, key: configurationKey }); live.select(view); live.resume();
+      setStatus('Simulé'); setNotice('Session initialisée. Mettez la simulation en pause pour intervenir.');
+    });
+  }
+
+  function replayInteractive() {
+    const view = live.session;
+    if (!view?.last) return;
+    void work('Rejeu interactif', async () => {
+      const sequence = live.reply && !['finish', 'cancel'].includes(live.reply.type) ? live.reply.sequence : undefined;
+      const next = await interactiveRequest<InteractiveView>(`/${view.archive.id}/replay`, sequence ? { sequence } : {});
+      live.select(next); setNotice('Passé commun vérifié. La session peut reprendre à cette observation.');
+    });
+  }
+
+  async function reloadLibrary() {
+    setLibrary((await listMbane()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+  }
+
+  function snapshot(name = settings.name): MbaneScenario {
+    if (!name.trim()) throw new Error('Renseignez le nom du scénario.');
+    return { schemaVersion: 1, id: id ?? crypto.randomUUID(), updatedAt: new Date().toISOString(), status: scenarioStatus,
+      tab: tab === 'Scénarios enregistrés' ? live.session ? 'Simulation interactive' : campaign ? 'Activités de pêche' : 'Biomasse du lac' : tab,
+      settings: { ...settings, name: name.trim() }, template, strategy, fleet, ports: ports.items, reserves: reserves.saved,
+      result: campaign, biomass, campaignKey: campaign ? configurationKey : undefined,
+      interactiveId: live.session?.archive.id, interactiveSequence: live.reply?.sequence ?? live.session?.last?.sequence,
+      interactiveFishing };
+  }
+
+  function save(as = false, archive = false) {
+    const name = as ? window.prompt('Nom du nouveau scénario', settings.name + ' · copie') : settings.name;
+    if (name === null) return;
+    void work('Enregistrement', async () => {
+      const row = snapshot(name.slice(0, 100));
+      if (as) row.id = crypto.randomUUID();
+      if (archive) row.status = 'Archivé';
+      await saveMbane(row); setId(row.id); setSettings(row.settings); setStatus(row.status); await reloadLibrary();
+      setNotice(archive ? 'Scénario archivé.' : 'Scénario enregistré dans ce navigateur.');
+    });
+  }
+
+  async function open(row: MbaneScenario) {
+    let view: InteractiveView | undefined;
+    if (row.interactiveId) {
+      if (row.interactiveArchive) await interactiveRequest('/import', row.interactiveArchive);
+      view = await interactiveRequest<InteractiveView>(`/${row.interactiveId}`);
+    }
+    changeTab(row.tab);
+    ports.replace(row.ports); reserves.replace(row.reserves);
+    live.select(view, row.interactiveSequence); liveSamples.current.clear();
+    setSettings(row.settings); setId(row.id); setStatus(row.status); setFleet(row.fleet);
+    setTemplate(row.template); setStrategy(row.strategy); setBiomass(row.biomass); setResult(row.result); setObservedInput(row.campaignKey ?? '');
+    setPreview(undefined); setInteractiveFishing(row.interactiveFishing); setNotice('Scénario chargé.');
+  }
+
+  function blank(reset: boolean) {
+    const saved = reset && library.find(row => row.id === id);
+    if (saved) { void work('Restauration', () => open(saved)); return; }
+    const keepPorts = ports.items;
+    changeTab('Biomasse du lac'); ports.replace(keepPorts); reserves.replace([]);
+    live.select(undefined); liveSamples.current.clear();
+    setId(undefined); setSettings(initialSettings); setTemplate(mbaneTemplate); setStrategy(mbaneStrategy);
+    setInteractiveFishing(true); setFleet(undefined); invalidate('all');
+    setNotice(reset ? 'Paramètres réinitialisés.' : 'Nouveau scénario prêt.');
+  }
+
+  function exportScenario(row?: MbaneScenario) {
+    void work('Export du scénario', async () => {
+      const toExport = row ?? snapshot();
+      const interactiveArchive = toExport.interactiveId ? await interactiveRequest(`/${toExport.interactiveId}/export`) : undefined;
+      exportMbane({ ...toExport, interactiveArchive });
+    });
+  }
+
+  function campaignFile(file?: File) {
+    if (!file) return;
+    void work('Import de campagne', async signal => {
+      const document = await postMbane<CampaignDocument>(`${campaignApi}/import`, JSON.parse(await file.text()), signal);
+      const next = restoreCampaign(document);
+      if (next.reserves.length && settings.resolution !== 'H-1000')
+        throw new Error('Sélectionnez H-1000 pour importer cette campagne avec réserves.');
+      ports.replace([...new Map([...ports.items, ...next.ports].map(port => [port.id, port])).values()]);
+      reserves.replace(next.reserves); setFleet(next.fleet); setStrategy(next.strategy);
+      edit({ horizon: next.endDay, epoch: next.epoch }); setNotice('Configuration de campagne importée.');
+    });
+  }
+
+  const seek = (date: number) => clock.seek(date);
+  const portName = (id: string) => ports.items.find(port => port.id === id)?.name ?? network.sites.get(id)?.name ?? id;
+  const boat = visibleFleet.find(row => row.id === selectedBoat);
+  const usedZones = new Set(fleet?.boats.flatMap(row => [row.zoneId, ...row.cycles.map(cycle => cycle.zoneId)])
+    .filter((value): value is string => Boolean(value)));
+  const latest = live.session?.last;
+  const livePaused = latest?.state === 'suspended';
+  const liveFinished = latest && latest.simulatedDay >= latest.horizonDay;
+  const canContinue = live.session?.live && live.reply?.sequence === latest?.sequence;
+  const policy = new Set(reply?.policy.filter(([, coefficient, strict]) => strict || coefficient < 1)
+    .map(([index]) => live.session?.configuration.cellIds[index]));
+  const overlay = reserveMapLayer(reserves, displayReserve, day)?.flatMap(row => {
+    if (!reply || row.state !== 'active') return [row];
+    const active = row.cells.filter(cell => policy.has(cell));
+    const open = row.cells.filter(cell => !policy.has(cell));
+    return [{ ...row, cells: active }, { ...row, id: row.id + '-ouverte', cells: open, state: 'expired' as const }];
+  });
+  const times = useMemo(() => [...new Set([
+    ...(displayed?.series.dates ?? []),
+    ...(activity?.events.map(event => event.day) ?? []),
+    ...(activity?.boats.flatMap(boat => boat.trips.flatMap(trip => [trip.startDay, trip.finishDay,
+      ...trip.segments.map(segment => (segment.fromDay + segment.toDay) / 2)])) ?? []),
+  ])].sort((a, b) => a - b), [displayed, activity]);
+  const historicalReadings = live.session && selectedCell ?
+    [...liveSamples.current.get(`${live.session.archive.id}/${selectedCell}`) ?? []]
+      .sort(([a], [b]) => a - b).map(([date, kg]) => ({ day: date, kg })) : undefined;
+
+  return <main className={styles.workspace}>
+    <header className={styles.header}><h1>Atelier à Mbane</h1>
+      {reference && <span>{reference.id} · <GuiersValue value={reference.populationCount} count /> cellules aquatiques</span>}</header>
+    <div className={styles.sticky}>
+      <ScenarioBar settings={settings} edit={edit} status={scenarioStatus} catalog={catalog} locked={editLocked || editing}
+        maxHorizon={budgets?.execution.ecologyEndDay} actions={<>
+          <button type="button" disabled={processing || editing} onClick={() => blank(false)}>Nouveau scénario</button>
+          <button type="button" disabled={processing || editing} onClick={() => save()}>Enregistrer</button>
+          <button type="button" disabled={processing || editing} onClick={() => save(true)}>Enregistrer sous…</button>
+          <button type="button" onClick={() => changeTab('Scénarios enregistrés')}>Charger</button>
+          <button type="button" disabled={processing || editing} onClick={() => exportScenario()}>Exporter</button>
+          <button type="button" disabled={processing || editing} onClick={() => importScenario.current?.click()}>Importer</button>
+          <button type="button" disabled={processing || editing} onClick={() => blank(true)}>Réinitialiser</button>
+          <input type="file" ref={importScenario} hidden accept=".json,application/json" onChange={event => {
+            const file = event.currentTarget.files?.[0]; event.currentTarget.value = '';
+            if (!file) return;
+            void work('Import du scénario', async () => {
+              const row = { ...parseMbane(JSON.parse(await file.text())), id: crypto.randomUUID(), updatedAt: new Date().toISOString() };
+              await open(row); await saveMbane({ ...row, interactiveArchive: undefined }); await reloadLibrary();
+            });
+          }} />
+        </>} />
+      <div role="tablist" ref={tablist} aria-label="Activités de l’atelier" onKeyDown={keyboardTabs} className={styles.tabs}>
+        {mbaneTabs.map((name, i) => <button type="button" role="tab" key={name} id={`mbane-tab-${i}`} tabIndex={name === tab ? 0 : -1}
+          aria-selected={name === tab} aria-controls="mbane-panel" onClick={() => changeTab(name)}>{name}</button>)}
+      </div>
+    </div>
+    <div role="tabpanel" id="mbane-panel" aria-labelledby={`mbane-tab-${mbaneTabs.indexOf(tab)}`}>
+      {(tab === 'Biomasse du lac' || tab === 'Activités de pêche') && <div className={styles.commandbar}>
+        <button type="button" aria-expanded={settingsOpen} aria-controls="mbane-parameters" onClick={() => showSettings(!settingsOpen)}>
+          {tab === 'Biomasse du lac' ? 'Paramètres de biomasse' : 'Configurer la flotte'}</button>
+        {tab === 'Biomasse du lac' ? <>
+          <button type="button" disabled={processing || editing || !spatial} onClick={() => simulate(false)}>Valider</button>
+          <button type="button" className={styles.primary} disabled={processing || editing || !spatial} onClick={() => simulate(true)}>Simuler</button>
+        </> : <>
+          <button type="button" disabled={processing || editing || !assets} onClick={generate}>Générer la flotte</button>
+          <button type="button" disabled={processing || editing || !fleet || !spatial} onClick={() => runCampaign(false)}>Aperçu</button>
+          <button type="button" className={styles.primary} disabled={processing || editing || !fleet || !spatial} onClick={() => runCampaign(true)}>Lancer la campagne</button>
+          <button type="button" disabled={processing || editing || !campaign} onClick={() => save()}>Enregistrer la campagne</button>
+          <button type="button" disabled={processing || editing || !fleet} onClick={() => save(false, true)}>Archiver</button>
+          <button type="button" disabled={processing || !configuration} onClick={() => void work('Export de configuration', async signal => {
+            const doc = await postMbane<CampaignDocument>(`${campaignApi}/export`, configuration, signal);
+            downloadFile(JSON.stringify(doc, null, 2), 'campagne-mbane.json');
+          })}>Exporter configuration</button>
+          <button type="button" disabled={processing || editing || editLocked} onClick={() => importCampaign.current?.click()}>Importer configuration</button>
+          <input type="file" ref={importCampaign} hidden accept=".json,application/json" onChange={event => {
+            const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; campaignFile(file);
+          }} />
+        </>}
+        <label>Fond de carte <select value={metric} onChange={event => setMetric(event.currentTarget.value as GuiersVariable)}>
+          <option value="density">Densité</option><option value="biomass">Biomasse</option></select></label>
+      </div>}
+      {interactive && <div className={styles.commandbar}>
+        <label><input type="checkbox" checked={interactiveFishing} disabled={processing || Boolean(live.session)}
+          onChange={event => setInteractiveFishing(event.currentTarget.checked)} /> Inclure la flotte et ses réserves</label>
+        {!live.session ? <button className={styles.primary} type="button" disabled={processing || editing || !assets || !spatial}
+          onClick={startInteractive}>Lancer la simulation</button> : <>
+          <button type="button" disabled={!canContinue || !!busy || (!!live.busy && live.busy !== 'advanceUntil') || !!liveFinished || livePaused && !live.playing}
+            onClick={() => void live.pause()}>Pause</button>
+          <button type="button" className={styles.primary} disabled={processing || !canContinue || !!liveFinished}
+            onClick={live.resume}>Reprendre</button>
+          <button type="button" disabled={processing || !latest || !!canContinue} onClick={replayInteractive}>Rejouer depuis l’observation</button>
+          <button type="button" disabled={processing || !canContinue}
+            onClick={() => void live.command('finish').then(view => { if (view) setNotice('Session clôturée. Les observations restent disponibles.'); })}>Clore la session</button>
+          <span>{liveFinished ? 'Horizon atteint' : live.playing ? 'Calcul en cours' : livePaused ? 'En pause' : live.session.live ? 'Session prête' : 'Session enregistrée'}</span>
+        </>}
+      </div>}
+      <div className={styles.feedback} aria-live="polite">
+        {busy && <p role="status">{busy}…</p>}
+        {notice && <p role="status">{notice}</p>}
+        {error && <p role="alert">{error}</p>}
+        {conflict && <GuiersReserveConflict conflict={conflict} />}
+        {choosing && tab === 'Biomasse du lac' && <p>Cliquez sur les cellules de la zone initiale. Les autres cellules démarrent à zéro.</p>}
+      </div>
+      {settingsOpen && <div id="mbane-parameters" className={styles.panel}>
+        {tab === 'Biomasse du lac' && <EcologyFields settings={settings} edit={edit} locked={editLocked || editing}
+          choosing={choosing} setChoosing={setChoosing} />}
+        {tab === 'Activités de pêche' && assets && <fieldset disabled={processing || editing} className={styles.configuration}>
+          <legend>Configuration de campagne</legend>
+          <FleetEditor template={template} setTemplate={setTemplate} assets={assets} ports={ports}
+            seed={strategy.mode === 'spatial' ? strategy.seed : undefined} />
+          <StrategyEditor strategy={strategy} change={next => { setStrategy(next); invalidate('campaign'); }}
+            catalog={assets.catalog} cycleBudget={budgets?.preparation.cycles ?? 306} zones={fleet?.zones ?? []} />
+          {settings.resolution !== 'H-1000' && <p>Sur cette grille fine, la pêcherie utilise les placements G1, G2 et G3.</p>}
+          {strategy.mode === 'spatial' && <FishingZones zones={fleet?.zones ?? []} used={usedZones}
+            selected={zoneId} setSelected={setZoneId} onChange={zones => {
+              setFleet(previous => ({ ...emptyFleet, ...previous, zones })); invalidate('campaign');
+            }} />}
+          <label>Capturabilité (km/j) <input type="number" min={0} max={1} step="any" value={Number.isFinite(settings.beta) ? settings.beta : ''}
+            onChange={event => edit({ beta: event.currentTarget.valueAsNumber })} /></label>
+        </fieldset>}
+      </div>}
+      <div className={styles.mapLayout}>
+        <MbaneMap cells={cells} loading={!error && !spatial} colors={readings.colors} selection={selection} choose={choose}
+          sig={sig} ports={ports} sites={assets?.catalog.sites ?? []} reserveOverlay={overlay} boats={boats} nets={nets}
+          fleetController={fleetMap} edges={assets?.network.edges ?? []} routes={routes} placements={previewPlacements}
+          zone={tab === 'Biomasse du lac' && choosing ? new Set(settings.zone) : noCells} layers={layers} setLayers={setLayers}
+          legend={readings.legend} timeline={interactive ? <MbaneInteractiveTime live={live} /> :
+            <PlaybackControls clock={clock} dates={times} end={displayed?.activity.endDay ?? 0} speed={speed} nominal={playbackNominal}
+              onSpeed={setSpeed} label="Lecture des résultats" previous="Précédent" following="Suivant"
+              className={styles.playback} toolbarClassName={styles.actions}>
+              <div className={styles.timeline}><label>Date de lecture <input type="range" aria-label="Curseur temporel"
+                min={0} max={displayed?.activity.endDay ?? 0} step="any" disabled={!displayed}
+                value={clock.day} onChange={event => seek(event.currentTarget.valueAsNumber)} /></label>
+                <output>Jour <GuiersValue value={clock.day} /></output></div>
+            </PlaybackControls>} />
+        <aside className={styles.details} aria-label="Détails de la carte">
+          {interactive && live.session && <MbaneIntervention key={live.session.archive.id} live={live} reserves={reserves.saved}
+            selected={selectedCell} boatId={selectedBoat}
+            onApplied={() => setNotice('Intervention validée, appliquée et consignée dans la session.')} />}
+          {tab === 'Ports' && <GuiersPortEditor ports={ports} sig={sig.active} graph={assets?.network} open={portsOpen} setOpen={openPorts} />}
+          {tab === 'Réserves' && (settings.resolution === 'H-1000' && historical ?
+            <GuiersReserveControls editor={reserves} view={displayReserve} reference={historical} hasResult={!!activity} initiallyOpen /> :
+            <p>Choisissez H-1000 pour dessiner une réserve sur les cellules qualifiées.</p>)}
+          {selection?.kind === 'cell' && <MbaneCell id={selectedCell} day={day} readings={readings}
+            liveSamples={interactive ? historicalReadings : undefined} choose={id => choose({ kind: 'cell', id })} />}
+          {selection && (selection.kind === 'port' || selection.kind === 'village') &&
+            <MbanePlace selection={selection} sig={sig} ports={ports} sites={assets?.catalog.sites ?? []} />}
+          {selection?.kind === 'net' && <p>Filet {selection.id} · {fleetNetPhase[nets.find(net => net.id === selection.id)?.phase ?? 'undeployed']}</p>}
+          {selectedBoat && <MbaneBoat boat={boat} actual={activity?.boats.find(row => row.id === selectedBoat)}
+            reading={boats.find(row => row.id === selectedBoat)} nets={nets} assignments={assignments} economy={economy} day={day} seek={seek} />}
+          {tab === 'Réserves' && historical && settings.resolution === 'H-1000' && <GuiersReserveReadings
+            editor={reserves} view={displayReserve} reference={historical} day={day} cell={selectedCell || undefined} result={campaign?.result} />}
+          {interactive && reserves.saved.length > 0 && <section aria-label="Réserves de la session">
+            <details><summary>Réserves · {reserves.saved.length}</summary><ul>{reserves.saved.map(row => <li key={row.id}>
+              <button type="button" onClick={() => { reserves.select(row.id); const cell = row.cellIds[0]; if (cell) choose({ kind: 'cell', id: cell }); }}>
+                {row.name}</button> · {reply ? `${row.cellIds.filter(cell => policy.has(cell)).length} cellules avec restriction` : 'configurée'}</li>)}</ul></details>
+          </section>}
+          {!selection && <MbaneBalance result={displayed} frame={readings.frame} initial={initial?.state} live={reply} history={live.session?.history} />}
+          {activity?.pressure && <dl className={styles.metrics} aria-label="Pression de pêche">
+            <div><dt>Effort nominal</dt><dd><GuiersValue value={effortAt(activity.effort.lake, day).cumulativeKmHours} unit="km·h" /></dd></div>
+            <div><dt>Effort effectif</dt><dd><GuiersValue value={effectivePressureAt(activity.pressure.lake, day).cumulativeKmHours} unit="km·h" /></dd></div>
+          </dl>}
+        </aside>
+      </div>
+      {(tab === 'Activités de pêche' || interactive) && visibleFleet.length > 0 && <>
+        <FleetMapPanel boats={boats} nets={nets} controller={fleetMap} onBoat={id => choose({ kind: 'boat', id })}
+          onNet={id => choose({ kind: 'net', id })} />
+        <MbaneFleetTable boats={visibleFleet} live={boats} economy={economy} portName={portName} selected={selectedBoat}
+          choose={id => choose({ kind: 'boat', id })} />
+      </>}
+      {tab === 'Activités de pêche' && boat && assets && historical && fleet && <details className={styles.panel}>
+        <summary>Modifier le programme de {boat.id}</summary>
+        <fieldset disabled={processing || editing}>
+          <BoatEditor key={boat.id} boat={boat} actors={fleet.actors} assets={assets} ports={ports} epoch={settings.epoch}
+            equipmentIds={new Set(fleet.boats.flatMap(row => row.id === boat.id ? [] : row.equipment.map(item => item.id)))}
+            zones={fleet.zones ?? []} reference={historical} showPlacementMap={false} update={next => {
+              setFleet({ ...fleet, boats: fleet.boats.map(row => row.id === boat.id ? next : row) });
+              invalidate('campaign'); setSelection({ kind: 'boat', id: next.id });
+            }} />
+        </fieldset>
+      </details>}
+      {tab === 'Revenus' && <MbaneRevenues economy={economy} settings={settings} edit={edit} />}
+      {tab === 'Scénarios enregistrés' && <>
+        <ScenarioLibrary rows={library} disabled={processing || editing}
+          open={row => void work('Chargement du scénario', () => open(row))}
+          duplicate={row => void work('Duplication', async () => {
+            const next = { ...row, id: crypto.randomUUID(), updatedAt: new Date().toISOString(),
+              status: row.status === 'Archivé' ? 'Brouillon' as const : row.status,
+              settings: { ...row.settings, name: `${row.settings.name.slice(0, 92)} · copie` } };
+            await saveMbane(next); await reloadLibrary(); setNotice('Scénario dupliqué.');
+          })}
+          archive={row => void work('Archivage', async () => {
+            await saveMbane({ ...row, status: 'Archivé' }); await reloadLibrary();
+            if (id === row.id) setStatus('Archivé'); setNotice('Scénario archivé.');
+          })}
+          remove={row => {
+            if (!window.confirm(`Supprimer « ${row.settings.name} » de la bibliothèque ?`)) return;
+            void work('Suppression', async () => {
+              await deleteMbane(row.id); await reloadLibrary(); if (id === row.id) setId(undefined);
+              setNotice('Scénario supprimé de la bibliothèque.');
+            });
+          }} download={exportScenario} />
+        <label className={styles.author}>Auteur du scénario <input value={settings.author} maxLength={100}
+          onChange={event => edit({ author: event.currentTarget.value })} /></label>
+      </>}
+    </div>
+  </main>;
+}

@@ -100,7 +100,7 @@ function GeometryOptions({ catalog }: { catalog: FishingCatalog }) {
     {item.id} · {item.zoneName} · {displayNumber.format(item.lengthKm)} km</option>)}</>;
 }
 
-function StrategyEditor({ strategy, change, catalog, cycleBudget, zones }: { strategy: CampaignStrategy;
+export function StrategyEditor({ strategy, change, catalog, cycleBudget, zones }: { strategy: CampaignStrategy;
   change: (strategy: CampaignStrategy) => void; catalog: FishingCatalog; cycleBudget: number; zones: CampaignZone[] }) {
   function select(mode: CampaignStrategy['mode']) {
     const candidates = catalog.geometries.filter(geometry => geometry.lengthKm === 2).map(geometry => geometry.id);
@@ -154,8 +154,8 @@ function StrategyEditor({ strategy, change, catalog, cycleBudget, zones }: { str
   </fieldset>;
 }
 
-function FleetEditor({ template, setTemplate, assets, ports, generate, seed }: { template: FleetTemplate;
-  setTemplate: (settings: FleetTemplate) => void; assets: Assets; ports: PortsState; generate: () => void; seed?: number }) {
+export function FleetEditor({ template, setTemplate, assets, ports, generate, seed }: { template: FleetTemplate;
+  setTemplate: (settings: FleetTemplate) => void; assets: Assets; ports: PortsState; generate?: () => void; seed?: number }) {
   const edit = (changes: Partial<FleetTemplate>) => setTemplate({ ...template, ...changes });
   const variation = template.variation;
   const validPorts = (usage: 'boarding' | 'landing') => [...assets.catalog.sites,
@@ -221,7 +221,7 @@ function FleetEditor({ template, setTemplate, assets, ports, generate, seed }: {
         <small>Poids relatifs du tirage des ports. Quand tous les poids sont nuls, le modèle collectif fixe les ports.</small>
       </>}
     </details>}
-    <button type="button" onClick={generate}>Générer la flotte</button>
+    {generate && <button type="button" onClick={generate}>Générer la flotte</button>}
   </fieldset>;
 }
 
@@ -232,9 +232,9 @@ function newCycleId(boat: CampaignBoat) {
   return campaignIdentifier('C', index);
 }
 
-function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, zones, reference, update }: {
+export function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, zones, reference, update, showPlacementMap = true }: {
   boat: CampaignBoat; actors: string[]; assets: Assets; ports: PortsState; epoch: string; equipmentIds: Set<string>;
-  zones: CampaignZone[]; reference: GuiersReference; update: (boat: CampaignBoat) => void;
+  zones: CampaignZone[]; reference: GuiersReference; update: (boat: CampaignBoat) => void; showPlacementMap?: boolean;
 }) {
   const [cycleIndex, setCycleIndex] = useState(0);
   const [gearIndex, setGearIndex] = useState(0);
@@ -353,7 +353,7 @@ function BoatEditor({ boat, actors, assets, ports, epoch, equipmentIds, zones, r
       <label><span>Rester sur le lieu de pêche</span><input type="checkbox" checked={cycle.stayAtSite}
         onChange={event => editCycle({ stayAtSite: event.currentTarget.checked })} /></label>
     </div>}
-    {cycle && placements.length > 0 && <details>
+    {showPlacementMap && cycle && placements.length > 0 && <details>
       <summary>Choisir le filet du cycle sur la carte</summary>
       <div className={styles.map}><GeoAtlasMap features={[]} onSelect={() => {}} simulation={{ cells: reference.cells,
         fill: () => '#c4e1e9', showBoundaries: false,

@@ -14,7 +14,7 @@ const formatPosition = (position: Position) => position.map(value => value.toFix
 const normalize = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('fr');
 type Draft = Omit<GuiersPort, 'coordinates'> & { coordinates: Position | undefined };
 
-export function useGuiersPorts() {
+export function useGuiersPorts({ local = true }: { local?: boolean } = {}) {
   const [items, setItems] = useState<GuiersPort[]>([]);
   const latest = useRef(items);
   const [ready, setReady] = useState(false);
@@ -46,6 +46,7 @@ export function useGuiersPorts() {
     const content = serializeGuiersPorts(next);
     parseGuiersPorts(content);
     setItems(latest.current = next);
+    if (!local) return;
     try {
       localStorage.setItem(storageKey, content);
       setPersistenceError(false);
@@ -107,7 +108,14 @@ export function useGuiersPorts() {
     } catch (failure) { setError(failure instanceof SyntaxError ? 'JSON des ports illisible.' : (failure as Error).message); }
   }
 
-  return { items, ready, persistenceError, visible, setVisible, names, setNames, selected, select, draft, setDraft, placing,
+  function replace(next: GuiersPort[]) {
+    store(next);
+    cancel();
+    select(undefined);
+    setFocus(undefined);
+  }
+
+  return { items, ready, persistenceError, visible, setVisible, names, setNames, selected, select, draft, setDraft, placing, replace,
     setPlacing, place, cancel, start, edit, save, importFile, focus, error, clearFocus: () => setFocus(undefined),
     remove: (id: string) => { store(latest.current.filter(port => port.id !== id)); select(undefined); setFocus(undefined); },
     locate: (port: GuiersPort) => { select(port.id); setVisible(true); setFocus({ center: port.coordinates, zoom: 4 }); } };

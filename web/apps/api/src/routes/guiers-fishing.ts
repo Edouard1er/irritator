@@ -37,6 +37,16 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
   app.get('/api/v2/guiers-ecology/references', async (_request, reply) =>
     reply.header('cache-control', 'no-cache').send(listEcologicalReferences()));
   app.get<{ Params: { id: string; fingerprint: string } }>(
+    '/api/v2/guiers-ecology/references/:id/:fingerprint/topology', async ({ params }, reply) => {
+      const { manifest, cells, edges } = ecologicalReference(params.id);
+      if (params.fingerprint !== manifest.graphSha256)
+        throw new ApiError('INVALID_MODEL', 'Topologie indisponible pour cette empreinte.', 404);
+      return reply.header('cache-control', 'public, max-age=31536000, immutable').send({
+        cells: cells.map(({ id, areaKm2 }) => ({ id, areaKm2 })),
+        edges: edges.map(({ id, from, to }) => ({ id, from, to })),
+      });
+    });
+  app.get<{ Params: { id: string; fingerprint: string } }>(
     '/api/v2/guiers-ecology/references/:id/:fingerprint/map', async ({ params }, reply) => {
       const reference = ecologicalReference(params.id);
       if (params.fingerprint !== reference.manifest.graphSha256)

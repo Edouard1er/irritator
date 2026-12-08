@@ -31,6 +31,7 @@ export function LevelNavigation({ children }: { children: ReactNode }) {
       <button aria-current={levelTwoActive ? 'page' : undefined} aria-controls="level-two" onClick={() => goToLevel(2)}>Niveau 2 — Lac de Guiers</button>
       <Link href="/graphe" prefetch={false} aria-current={pathname === '/graphe' ? 'page' : undefined}>Graphe</Link>
       <Link href="/guiers-natif" prefetch={false} aria-current={pathname === '/guiers-natif' ? 'page' : undefined}>Carte de diffusion</Link>
+      <Link href="/guiers-natif/atelier-mbane" prefetch={false} aria-current={pathname === '/guiers-natif/atelier-mbane' ? 'page' : undefined}>Atelier à Mbane</Link>
     </nav>
     {(atWorkshop || visitedWorkshop) && <div id="level-one" className="level-workspace" hidden={!levelOneActive} inert={!levelOneActive} aria-label="Niveau 1 — Atelier actuel"><ModelEditor active={levelOneActive}/></div>}
     {visitedLevelTwo && <div id="level-two" className="level-workspace" hidden={!levelTwoActive} inert={!levelTwoActive} aria-label="Niveau 2 — Lac de Guiers"><LevelTwoWorkspace active={levelTwoActive}/></div>}

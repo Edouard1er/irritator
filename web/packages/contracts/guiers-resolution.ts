@@ -27,3 +27,8 @@ export interface EcologicalSelection {
 export interface EcologicalCatalogEntry extends EcologicalReferenceIdentity {
   minimumPopulationM2: number;
 }
+
+export interface EcologicalTopology {
+  cells: { id: string; areaKm2: number }[];
+  edges: { id: string; from: number; to: number }[];
+}

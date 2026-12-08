@@ -5,7 +5,7 @@ import type { EconomicEvaluation, EconomicTrace, FishStocks } from './guiers-eco
 
 type Activity = Omit<FishingResult, 'diagnostics' | 'runId'>;
 
-function traceFromActivity(physical: EconomicTrace['physical'], endDay: number, activity: Activity | null) {
+function traceFromActivity(physical: EconomicTrace['physical'], endDay: number, activity: Activity | null, landingAtReturnSite = false) {
   const trace: EconomicTrace = { physical, endDay, boats: [], events: [], effort: [], trips: [] };
   for (const boat of activity?.boats ?? []) {
     trace.boats.push({ id: boat.id, ownerId: boat.ownerId });
@@ -19,7 +19,8 @@ function traceFromActivity(physical: EconomicTrace['physical'], endDay: number, 
       trace.trips.push({ id: trip.tripId, boatId: boat.id, plannedKm: trip.lengthM / 1000,
         ...(waiting && (returning || finish) ? { wait: { fromDay: waiting.day, toDay: (returning ?? finish)!.day } } : {}) });
       if (departure) trace.events.push({ ...common, id: departure.nativeId, day: departure.day, kind: 'departure' });
-      if (finish && departure && trip.roundTrip && trip.origin === boat.initialSite && finish.nodeId === departure.nodeId) {
+      if (finish && departure && trip.roundTrip && (landingAtReturnSite ? Boolean(trip.returnSite) ||
+          finish.nodeId === departure.nodeId : trip.origin === boat.initialSite && finish.nodeId === departure.nodeId)) {
         trace.events.push({ ...common, id: finish.nativeId, day: finish.day, kind: 'base-return' });
       }
       trip.segments.forEach((segment, i) => {
@@ -63,12 +64,14 @@ export function economicTraceFromArchive(bundle: ArchiveBundle, entry: ArchiveEn
   return trace;
 }
 
-export function economicTraceFromCoupled(result: CoupledResult, sha256: string, status: string, id = result.runId) {
+export function economicTraceFromCoupled(result: Pick<CoupledResult, 'runId' | 'recovery' | 'provenance' | 'activity'> &
+  { parameters: Pick<CoupledResult['parameters'], 'quantumDensityKgKm2'> },
+  sha256: string, status: string, id = result.runId, landingAtReturnSite = false) {
   if (!result.recovery || result.provenance.recovery !== 'native-hsm-dated-qss3-transfer') {
     throw new Error('Les transferts natifs 8C.2 sont requis pour évaluer ce résultat.');
   }
   const trace = traceFromActivity({ id, sha256, status, profile: '8C.2 sans croissance',
-    quantumDensityKgKm2: result.parameters.quantumDensityKgKm2 }, result.activity.endDay, result.activity);
+    quantumDensityKgKm2: result.parameters.quantumDensityKgKm2 }, result.activity.endDay, result.activity, landingAtReturnSite);
   for (const row of result.recovery.transfers) {
     trace.events.push({ kind: 'recovery', id: row.id, day: row.day, boatId: row.boatId,
       tripId: row.operationId, netId: row.netId, quantityKg: row.quantityKg });

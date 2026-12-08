@@ -58,7 +58,13 @@ export function useGuiersReserves() {
     setSaved(items => items.filter(item => item.id !== id));
     if (selectedId === id) select('');
   }
-  return { saved, configuration, draft, setDraft, selectedId, select, visible, setVisible, start, toggleCell, save, remove, rectangle, setRectangle };
+  function replace(rows: FishingReserve[]) {
+    setSaved(rows);
+    setDraft(undefined);
+    setRectangle(undefined);
+    select('');
+  }
+  return { saved, configuration, draft, setDraft, selectedId, select, visible, setVisible, start, toggleCell, save, remove, replace, rectangle, setRectangle };
 }
 
 export type Reserves = ReturnType<typeof useGuiersReserves>;
@@ -200,10 +206,10 @@ function ReserveEditor({ editor, reference }: { editor: Reserves; reference: Gui
   </form>;
 }
 
-export function GuiersReserveControls({ editor, view, reference, hasResult }: {
-  editor: Reserves; view: View; reference: GuiersReference; hasResult: boolean;
+export function GuiersReserveControls({ editor, view, reference, hasResult, initiallyOpen = false }: {
+  editor: Reserves; view: View; reference: GuiersReference; hasResult: boolean; initiallyOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const selected = editor.saved.find(row => row.id === editor.selectedId);
   return <details className={styles.reserveBox} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>Gestion des réserves {editor.saved.length > 0 && '· ' + editor.saved.length}</summary>

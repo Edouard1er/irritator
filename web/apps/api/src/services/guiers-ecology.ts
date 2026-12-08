@@ -99,7 +99,7 @@ export function parseEcologyRequest(value: unknown): EcologyRequest {
   return { ...common, preset: row.preset as FishingPreset };
 }
 
-export function planEcology(requested: EcologyRequest, preparedFishing?: ReturnType<typeof planFishing>) {
+export function planEcology(requested: EcologyRequest, preparedFishing?: ReturnType<typeof planFishing>, interactiveBiomass = false) {
   const began = performance.now();
   const { ecology, endDay, sampleStepDay, betaKmPerDay } = requested;
   const reference = ecologicalReference(requested.reference?.id);
@@ -127,6 +127,6 @@ export function planEcology(requested: EcologyRequest, preparedFishing?: ReturnT
   const fishing = reference === historicalReference ? preparedFishing :
     planFishing(program, undefined, { ...fishingCatalog, geometries: [...reference.nets] });
   const plan = planCoupled({ schemaVersion: 1, sampleStepDay, betaKmPerDay,
-    ...(ecology.mechanisms.fishing ? { nativeRecovery: true } : {}), program }, { requested, initial }, fishing);
+    ...(ecology.mechanisms.fishing || interactiveBiomass ? { nativeRecovery: true } : {}), program }, { requested, initial }, fishing);
   return { ...plan, preparationMs: performance.now() - began };
 }

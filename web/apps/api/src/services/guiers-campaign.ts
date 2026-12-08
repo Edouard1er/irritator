@@ -99,7 +99,7 @@ function strategyFrom(value: unknown, zones: ReadonlySet<string>): CampaignStrat
   return invalid('Stratégie spatiale inconnue.');
 }
 
-export function parseCampaignConfiguration(value: unknown): CampaignConfiguration {
+export function parseCampaignConfiguration(value: unknown, allowEmptyFleet = false): CampaignConfiguration {
   const row = object(value, ['schemaVersion', 'id', 'name', 'provenance', 'epoch', 'endDay', 'graphId',
     'ecologicalGeometrySha256', 'domainSha256', 'blockedEdges', 'reserves', 'actors', 'boats', 'strategy', 'zones', 'ports']);
   const { graphId, ecologicalGeometrySha256, domainSha256, epoch } = row;
@@ -196,7 +196,7 @@ export function parseCampaignConfiguration(value: unknown): CampaignConfiguratio
   }).sort((a, b) => compare(a.id, b.id));
   unique(equipmentIds, 'Filets physiques');
   unique(boats.map(boat => boat.id), 'Pirogues');
-  if (!boats.length) invalid('Au moins une pirogue est attendue.');
+  if (!boats.length && !allowEmptyFleet) invalid('Au moins une pirogue est attendue.');
   const reserves = parseReserves(row.reserves);
   return { schemaVersion: 1, id: identifier(row.id, 'Campagne'), name: label(row.name, 'Nom'),
     provenance: label(row.provenance, 'Provenance'), epoch, endDay, graphId, ecologicalGeometrySha256, domainSha256,
@@ -378,7 +378,8 @@ function buildProgram(configuration: CampaignConfiguration) {
     }
     programs.push(program);
   }
-  const program = parseFishingRequest({ ...base, boats: programs, nets });
+  // Only the biomass-only ecological target reaches this point with an empty fleet.
+  const program = programs.length ? parseFishingRequest({ ...base, boats: programs, nets }) : { ...base, boats: [], nets: [] };
   const fishing = planFishing(program);
   return { program, fishing, assignments, quotas: allocation?.quotas ?? quotas, routingMs: routingMs + fishing.preparationMs };
 }
@@ -392,9 +393,10 @@ export type PreparedCampaign = {
 export function prepareCampaign(value: unknown): PreparedCampaign {
   const began = performance.now();
   const { configuration, target } = object(value, ['configuration', 'target']);
-  const document = documentFor(parseCampaignConfiguration(configuration));
-  const { mode } = object(target);
+  const { mode, ecology: ecologicalSettings } = object(target);
   if (mode !== 'fishing' && mode !== 'coupled' && mode !== 'ecology') return invalid('Parcours de campagne inconnu.');
+  const allowEmptyFleet = mode === 'ecology' && object(object(ecologicalSettings).mechanisms).fishing === false;
+  const document = documentFor(parseCampaignConfiguration(configuration, allowEmptyFleet));
   const ecologicalHorizon = Math.min(guiersBudget.ecologyEndDay, guiersBudget.endDay);
   if (mode === 'ecology' && (document.configuration.endDay < 0.1 || document.configuration.endDay > ecologicalHorizon))
     throw new ApiError('NUMERICAL_DOMAIN', `Horizon écologique interactif de 0,1 à ${ecologicalHorizon} j. L’extension nécessite une qualification numérique.`, 422);
@@ -412,10 +414,13 @@ export function prepareCampaign(value: unknown): PreparedCampaign {
     simulation = { mode, plan: planCoupled(request, undefined, fishing) };
   } else {
     const { betaKmPerDay, sampleStepDay, ecology, reference } = object(target, ['mode', 'betaKmPerDay', 'sampleStepDay', 'ecology', 'reference']);
-    const request = parseEcologyRequest({ schemaVersion: 1, endDay: program.endDay, program, ecology, betaKmPerDay, sampleStepDay, reference });
+    const biomassOnly = !program.boats.length && !program.nets.length && !program.reserves;
+    const request = parseEcologyRequest({ schemaVersion: 1, endDay: program.endDay,
+      ...(!biomassOnly ? { program } : {}), ecology, betaKmPerDay, sampleStepDay, reference });
     settings = { mode, betaKmPerDay: request.betaKmPerDay, sampleStepDay: request.sampleStepDay, ecology: request.ecology,
       ...(request.reference ? { reference: request.reference } : {}) };
-    simulation = { mode, plan: planEcology(request, fishing) };
+    // The interactive protocol uses recovery observations even when there are no boats or nets.
+    simulation = { mode, plan: planEcology(request, biomassOnly ? undefined : fishing, biomassOnly) };
   }
   const payload = simulation.plan.nativeRequest;
   const command = mode === 'fishing' ? '--guiers-fishing' : '--guiers-coupled';
