@@ -132,7 +132,8 @@ export function planEcology(requested: EcologyRequest, preparedFishing?: ReturnT
     return portions ? [{ ...net, portions, provenance: `${net.provenance} · réintersection H-500` }] : [];
   }) : [];
   const fishing = reference === historicalReference ? preparedFishing :
-    planFishing(program, undefined, { ...campaignFishingCatalog, geometries: [...reference.nets, ...reintersected] });
+    planFishing(program, undefined, { ...campaignFishingCatalog, geometries: [...reference.nets, ...reintersected] },
+      undefined, preparedFishing?.adaptive);
   const plan = planCoupled({ schemaVersion: 1, sampleStepDay, betaKmPerDay,
     ...(ecology.mechanisms.fishing || interactiveBiomass ? { nativeRecovery: true } : {}), program }, { requested, initial }, fishing);
   return { ...plan, preparationMs: performance.now() - began };

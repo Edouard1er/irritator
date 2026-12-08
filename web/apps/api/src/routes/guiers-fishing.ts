@@ -92,8 +92,9 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
     .send({ catalog: campaignFishingCatalog, network: campaignNavigationGraph }));
   const mbaneExamples = process.env.GUIERS_MBANE_REFERENCE_DIR;
   const mbaneExamples03 = process.env.GUIERS_MBANE_03_REFERENCE_DIR;
+  const mbaneExamples05 = process.env.GUIERS_MBANE_05_REFERENCE_DIR;
   app.get(campaigns + '/mbane-examples', async (_request, reply) => {
-    const manifests = [mbaneExamples, mbaneExamples03].flatMap(directory => {
+    const manifests = [mbaneExamples, mbaneExamples03, mbaneExamples05].flatMap(directory => {
       const manifest = directory && join(directory, 'manifest.json');
       return manifest && existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) as unknown[] : [];
     });
@@ -102,7 +103,8 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
   });
   app.get<{ Params: { id: string } }>(campaigns + '/mbane-examples/:id', async ({ params }, reply) => {
     const directory = /^MB-C02-(0[1-9]|1[0-2])$/.test(params.id) ? mbaneExamples :
-      /^MB-C03-(0[1-6]|08)$/.test(params.id) ? mbaneExamples03 : undefined;
+      /^MB-C03-(0[1-6]|08)$/.test(params.id) ? mbaneExamples03 :
+        /^MB-C05-R0[1-8]$/.test(params.id) ? mbaneExamples05 : undefined;
     const filename = directory && join(directory, params.id + '.mbane.json');
     if (!filename || !existsSync(filename))
       throw new ApiError('INVALID_MODEL', 'Campagne témoin indisponible.', 404);
@@ -128,6 +130,8 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
     clearExpired();
     const entry = prepared.get(token);
     if (!entry) throw new ApiError('INVALID_FISHING_PLAN', 'Aperçu absent ou expiré. Validez à nouveau la campagne.', 422);
+    if (entry.campaign.preview.document.resolution?.plan.quota?.accepted === false)
+      throw new ApiError('INVALID_FISHING_PLAN', 'Validez explicitement les écarts aux quotas avant l’exécution.', 422);
     return entry.campaign;
   };
   guiersExperimentRoutes(app, engine, tokenLookup);
@@ -156,12 +160,10 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
     const body = request.body as { token?: unknown } | null;
     if (!body || Object.keys(body).length !== 1 || typeof body.token !== 'string')
       throw new ApiError('INVALID_MODEL', 'Un identifiant d’aperçu est requis.', 400);
-    clearExpired();
-    const entry = prepared.get(body.token);
-    if (!entry) throw new ApiError('INVALID_FISHING_PLAN', 'Aperçu absent ou expiré. Validez à nouveau la campagne.', 422);
+    const campaign = tokenLookup(body.token);
     const profiling = process.env.GUIERS_PROFILE_HTTP === '1';
     const beforeRun = profiling ? process.memoryUsage() : undefined;
-    const result = await withClientSignal(request, reply, signal => engine.runGuiersCampaign!(entry.campaign, signal,
+    const result = await withClientSignal(request, reply, signal => engine.runGuiersCampaign!(campaign, signal,
       diagnostic => request.log.error({ requestId: request.id, ...diagnostic }, 'Native Guiers campaign failed')));
     const afterRun = profiling ? process.memoryUsage() : undefined;
     const json = JSON.stringify(result);

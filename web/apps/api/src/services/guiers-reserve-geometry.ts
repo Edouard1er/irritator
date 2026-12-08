@@ -76,7 +76,7 @@ export function reserveContains(reserve: PhysicalReserve, position: Position) {
   return reserve.polygons.some(polygon => contains(polygon, metric));
 }
 
-export function reservePieces(fromWgs84: Position, toWgs84: Position, reserves: readonly PhysicalReserve[]) {
+export function reservePieces(fromWgs84: Position, toWgs84: Position, reserves: readonly PhysicalReserve[], boundary = false) {
   const a = guiersMetricPoint(fromWgs84), b = guiersMetricPoint(toWgs84);
   const extent = box([a, b]);
   const candidates = reserves.flatMap(({ rule, polygons }) => {
@@ -85,13 +85,26 @@ export function reservePieces(fromWgs84: Position, toWgs84: Position, reserves: 
   });
   const cuts = [...new Set([0, 1, ...candidates.flatMap(reserve => reserve.polygons.flatMap(polygon => polygon.rings
     .flatMap(ring => segmentRingCuts(a, b, ring))))])].sort((x, y) => x - y);
-  return cuts.slice(1).map((to, i) => {
-    const from = cuts[i]!;
-    const mid = (from + to) / 2;
-    const point: Position = [a[0] + mid * (b[0] - a[0]), a[1] + mid * (b[1] - a[1])];
-    return { from, to, covering: candidates.filter(reserve => reserve.polygons.some(polygon => contains(polygon, point)))
-      .map(reserve => reserve.rule) };
+  const pointAt = (t: number): Position => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+  const onRing = ([x, y]: Position, ring: Position[]) => ring.slice(1).some(([bx, by], i) => {
+    const [ax, ay] = ring[i]!;
+    const dx = bx - ax, dy = by - ay;
+    const projection = ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy);
+    return projection >= -1e-12 && projection <= 1 + 1e-12 &&
+      Math.hypot(x - ax - projection * dx, y - ay - projection * dy) <= 1e-6;
   });
+  const piece = (from: number, to: number) => {
+    const point = pointAt((from + to) / 2);
+    const covering = candidates.filter(reserve => reserve.polygons.some(polygon =>
+      contains(polygon, point) || boundary && polygon.rings.some(ring => onRing(point, ring)))).map(reserve => reserve.rule);
+    return { from, to, covering };
+  };
+  const pieces = cuts.slice(1).map((to, i) => piece(cuts[i]!, to));
+  if (boundary) for (const t of cuts) {
+    const contact = piece(t, t);
+    if (contact.covering.length) pieces.push(contact);
+  }
+  return pieces;
 }
 
 type Triangle = [Position, Position, Position];

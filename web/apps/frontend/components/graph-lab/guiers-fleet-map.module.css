@@ -10,6 +10,7 @@
 .layer [role=button]:focus-visible { outline: 2px solid #d58920; }
 .layer .boat circle, .layer .cluster circle { fill: #16607b; stroke: white; stroke-width: 1.6px; }
 .layer .boat circle[data-active=false] { fill: #4b5562; }
+.layer .boat[data-prevented] circle, .layer .cluster[data-prevented] circle { fill: #a34c13; }
 .layer .boat[aria-pressed=true] circle { fill: #995415; }
 .layer .boat path { fill: white; }
 .layer .boat text, .layer .cluster text, .layer .netBadge text {

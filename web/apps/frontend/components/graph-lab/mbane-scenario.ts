@@ -29,6 +29,7 @@ export type MbaneSettings = {
 export type MbaneFleet = Pick<CampaignConfiguration, 'actors' | 'boats' | 'blockedEdges' | 'zones'> & {
   editedBoatIds?: string[];
   templateKey?: string;
+  adaptive?: CampaignConfiguration['adaptive'];
 };
 
 export function mbaneFleetTemplateKey(template: FleetTemplate) {
@@ -36,17 +37,19 @@ export function mbaneFleetTemplateKey(template: FleetTemplate) {
   return JSON.stringify(generation);
 }
 export type MbaneResult = { kind: 'biomass' | 'fishing'; result: EcologyResult;
-  campaignSha256?: string; nativeSha256?: string; runnerSha256?: string; assignments?: CampaignPreview['assignments'] };
+  campaignSha256?: string; nativeSha256?: string; runnerSha256?: string; assignments?: CampaignPreview['assignments'];
+  campaignDocument?: CampaignDocument };
 export type MbaneScenario = {
   schemaVersion: 1; id: string; updatedAt: string; status: typeof mbaneStatuses[number]; tab: MbaneTab;
   settings: MbaneSettings; template: FleetTemplate; strategy: CampaignStrategy; fleet?: MbaneFleet;
   ports: GuiersPort[]; reserves: FishingReserve[]; result?: MbaneResult; biomass?: MbaneResult; campaignKey?: string;
+  campaignDocument?: CampaignDocument;
   interactiveId?: string; interactiveArchive?: unknown; interactiveFishing: boolean; interactiveSequence?: number;
 };
 
 export const initialSettings: MbaneSettings = {
   name: 'Scénario de Mbane', description: '', author: '', resolution: 'H-1000', epoch: '2026-12-08', horizon: 7,
-  distribution: 'uniform', seed: 42, zone: [], biomass: 100_000, capacityMode: 'density', capacity: 100,
+  distribution: 'uniform', seed: 42, zone: [], biomass: 100_000, capacityMode: 'density', capacity: 800,
   growth: .1, diffusion: .05, quantum: .001, step: 1, beta: .05, price: 1500, tripCost: 1000,
 };
 export const mbaneTemplate: FleetTemplate = { ...defaultFleetTemplate, boatCount: 3, activeCount: 3, ownerCount: 3, count: 2,
@@ -108,6 +111,7 @@ export function campaignConfiguration(settings: MbaneSettings, catalog: FishingC
     actors: fleet.actors, boats: fleet.boats, blockedEdges: fleet.blockedEdges, zones: fleet.zones,
     strategy, ports: ports.filter(port => portIds.has(port.id)), ...(reserves && { reserves }),
     ...(portAssignments && { portAssignments }), ...(zoneAssignment && { zoneAssignment }),
+    ...(fleet.adaptive && { adaptive: { ...fleet.adaptive, fixedBoatIds: fleet.editedBoatIds ?? [] } }),
   };
 }
 
@@ -150,14 +154,16 @@ export function fleetResult(run: { result: EcologyResult; campaignSha256: string
   const { result, campaignSha256, nativeSha256, runnerSha256 } = run;
   if (campaignSha256 !== preview.document.sha256 || nativeSha256 !== preview.native.sha256)
     throw new Error('Le résultat ne correspond pas au programme validé.');
-  return { kind: 'fishing', result, campaignSha256, nativeSha256, runnerSha256, assignments: preview.assignments };
+  return { kind: 'fishing', result, campaignSha256, nativeSha256, runnerSha256, assignments: preview.assignments,
+    ...(preview.document.resolution && { campaignDocument: preview.document }) };
 }
 
 export type MapCollection = { features: { id?: string; properties: { node_id?: string }; geometry: GuiersReference['cells'][number]['geometry'] }[] };
 
 export function restoreCampaign(document: CampaignDocument) {
-  const { actors, boats, blockedEdges, zones, strategy, ports, reserves, endDay, epoch, portAssignments, zoneAssignment } = document.configuration;
-  return { fleet: { actors, boats, blockedEdges, zones, editedBoatIds: boats.map(boat => boat.id) }, strategy, ports: ports ?? [], reserves: reserves?.reserves ?? [],
+  const { actors, boats, blockedEdges, zones, strategy, ports, reserves, endDay, epoch, portAssignments, zoneAssignment, adaptive } = document.configuration;
+  return { fleet: { actors, boats, blockedEdges, zones, adaptive, editedBoatIds: adaptive ? adaptive.fixedBoatIds ?? [] : boats.map(boat => boat.id) },
+    strategy, ports: ports ?? [], reserves: reserves?.reserves ?? [],
     endDay, epoch, portAssignments, zoneAssignment };
 }
 

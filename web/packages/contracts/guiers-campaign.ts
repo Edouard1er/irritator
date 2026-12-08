@@ -11,6 +11,7 @@ export const campaignLimits = { boats: 306, cycles: 306, equipment: 1000, bytes:
 export type CampaignPreparationBudget = typeof campaignLimits;
 export const campaignRandomAlgorithm = 'mulberry32-v1';
 export const spatialCampaignAlgorithm = 'guiers-placement-v1';
+export const adaptiveCampaignAlgorithm = 'guiers-adaptive-v1';
 
 export function campaignRandom(seed: number) {
   return () => {
@@ -181,7 +182,16 @@ export interface CampaignConfiguration {
   strategy: CampaignStrategy;
   portAssignments?: CampaignPortAssignments;
   zoneAssignment?: CampaignZoneAssignment;
+  adaptive?: CampaignAdaptation;
 }
+
+export type CampaignAdaptation = {
+  mode: 'proximity' | 'random' | 'distance';
+  maximumKm?: number;
+  allowIncomplete?: true;
+  acceptQuotaShortfall?: string;
+  fixedBoatIds?: string[];
+};
 
 export type CampaignTarget = { mode: 'fishing' } |
   { mode: 'coupled'; betaKmPerDay: number; sampleStepDay: CoupledRequest['sampleStepDay'] } |
@@ -211,6 +221,7 @@ export interface CampaignOperation {
   operationDay: number;
   finishDay: number;
   distanceKm: number;
+  alternativeRoute?: true;
   // Optional in archives created before assisted configuration.
   navigation?: { availableDay: number; boardingDay: number; origin: string; boarding: string; destination: string;
     arrivalSite: string; repositionKm: number; outboundKm: number; returnKm: number };
@@ -218,7 +229,7 @@ export interface CampaignOperation {
 
 export type CampaignConflictCode = 'INVALID_DEPARTURE' | 'BOAT_UNAVAILABLE' | 'HAUL_TOO_SOON' |
   'HAULS_TOO_CLOSE' | 'REMOVE_TOO_SOON' | 'CYCLE_OVERLAP' | 'HORIZON_TOO_SHORT' |
-  'DESTINATION_UNREACHABLE' | 'NET_LENGTH' | 'SPATIAL_QUOTA' | 'RESERVE' | 'BUDGET' | 'INVALID_CYCLE';
+  'DESTINATION_UNREACHABLE' | 'NET_LENGTH' | 'SPATIAL_QUOTA' | 'RESERVE' | 'BUDGET' | 'INVALID_CYCLE' | 'MAX_DISTANCE';
 
 export interface CampaignConflict {
   code: CampaignConflictCode;
@@ -280,6 +291,41 @@ export interface CampaignDocument {
   schemaVersion: 1;
   sha256: string;
   configuration: CampaignConfiguration;
+  resolution?: { sha256: string; plan: CampaignResolution };
+}
+
+export interface CampaignBoatResolution {
+  boatId: string;
+  state: 'operational' | 'alternative' | 'detour' | 'regulatory' | 'temporal' | 'access' | 'placement' | 'search-limit' |
+    'inactive' | 'quota';
+  intended?: boolean;
+  nominal: { startSite: string; returnSite: string; zoneId?: string };
+  retained: CampaignBoatResolution['nominal'];
+  alternative: boolean;
+  alternativeZone: boolean;
+  detour: boolean;
+  examined: number;
+  diagnostics: CampaignConflict[];
+  cancelledCycleIds: string[];
+  sessions: { id: string; state: 'planned' | 'cancelled' | 'in-progress' }[];
+}
+
+export interface CampaignResolution {
+  algorithm: typeof adaptiveCampaignAlgorithm;
+  boats: CampaignBoatResolution[];
+  assignments: CampaignAssignment[];
+  program: FishingRequest;
+  combinations: number;
+  placements: number;
+  rejectedPlacements: number;
+  searchLimited: boolean;
+  quota?: { requested: Record<string, number>; retained: Record<string, number>; sha256: string; accepted: boolean };
+  requestedEffortKmHours: number;
+  plannedEffortKmHours: number;
+  preventedEffortKmHours: number;
+  finishDay: number;
+  navigationHours: number;
+  distanceKm: number;
 }
 
 export interface CampaignPreview {
@@ -291,6 +337,7 @@ export interface CampaignPreview {
   assignmentAlgorithm: string;
   assignments: CampaignAssignment[];
   conflicts?: CampaignConflict[];
+  suggestions?: CampaignSuggestion[];
   quotas?: Record<string, number>;
   resources: { boats: number; activeBoats: number; actors: number; equipment: number; nets: number;
     cycles: number; deploy: number; haul: number; remove: number; trips: number; stages: number; distanceKm: number;

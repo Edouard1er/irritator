@@ -148,10 +148,13 @@
 .legends > div { padding: 1px; margin: 0; border: 0; }
 .reserveKey { color: #653e84; }
 .routeKey { color: #1b5181; }
+.detourKey { color: #64277e; }
+.preventedKey { color: #8a430e; }
 .fishingZoneKey { color: #825319; }
 .fishingZone { stroke: #9a671c; fill: #dfad56; fill-opacity: .45; stroke-width: 1.5; }
 .fishingZone[data-selected="true"] { stroke: #633813; fill-opacity: .75; stroke-width: 3; }
 .routeLine { stroke: #266a9e; stroke-width: 1.6; opacity: .78; }
+.detourLine { stroke: #6f358e; stroke-width: 2.2; stroke-dasharray: 5 3; }
 .graphLine { stroke: #577b83; stroke-width: .75; opacity: .62; }
 .placementLine { stroke: #914c22; stroke-width: 3; stroke-dasharray: 4 2; }
 .timeline { padding: 4px 8px; }

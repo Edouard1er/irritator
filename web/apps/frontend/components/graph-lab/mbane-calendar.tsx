@@ -14,7 +14,7 @@ const names: Record<CampaignSuggestion['kind'], string> = {
   stay: 'Attendre auprès du filet', 'remove-haul': 'Supprimer la relève indiquée',
 };
 const clock = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'UTC' });
-const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 5 });
+const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const fmt = (value: number) => number.format(value);
 const at = (epoch: string, day: number) => clock.format(Date.parse(epoch) + Math.round(day * 86400) * 1000);
 

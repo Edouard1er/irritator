@@ -5,7 +5,7 @@ import { errorText } from '@/lib/api/client';
 import { coupledFrameAt, coupledObservationInterval, coupledShareCapture, regularObservationDates } from '../../../../packages/contracts/guiers-coupled';
 import { evaluateEconomy } from '../../../../packages/contracts/guiers-economy';
 import { economicTraceFromCoupled } from '../../../../packages/contracts/guiers-economy-trace';
-import type { CampaignBoat, CampaignPortAssignments, CampaignPreview, CampaignZone, CampaignZoneAssignment } from '../../../../packages/contracts/guiers-campaign';
+import type { CampaignBoat, CampaignBoatResolution, CampaignPortAssignments, CampaignPreview, CampaignZone, CampaignZoneAssignment } from '../../../../packages/contracts/guiers-campaign';
 import type { FishingResult } from '../../../../packages/contracts/guiers-fishing';
 import { GuiersValue } from './guiers-value';
 import { fleetNetPhase, type FleetBoat, type FleetNet } from './guiers-fleet-map';
@@ -13,6 +13,7 @@ import { operationName } from './guiers-fleet-reading';
 import { workshopEconomy } from './guiers-economy';
 import { MbanePortSelect, type MbanePortChoice } from './mbane-controls';
 import type { MbaneResult, MbaneSettings } from './mbane-scenario';
+import { boatResolutionLabels } from './mbane-generation';
 import styles from './mbane-workshop.module.css';
 
 export function useMbaneEconomy(run: MbaneResult | undefined, day: number, settings: Pick<MbaneSettings, 'price' | 'tripCost'>,
@@ -107,13 +108,14 @@ export function MbaneRevenues({ economy, settings, edit }: {
 }
 
 export function MbaneFleetTable({ boats, live, economy, choose, portName, selected, portAssignment,
-  zones, zoneAssignment, editZone, selectedFleet, toggleFleet }: {
+  zones, zoneAssignment, editZone, selectedFleet, toggleFleet, resolution }: {
   boats: CampaignBoat[]; live: FleetBoat[]; economy: Economy; choose: (id: string) => void;
   portName: (id: string) => string; selected?: string;
   portAssignment?: { rules: CampaignPortAssignments; options: Record<keyof CampaignPortAssignments, MbanePortChoice[]>;
     disabled: boolean; change: (boat: CampaignBoat) => void };
   zones: CampaignZone[]; zoneAssignment?: CampaignZoneAssignment; editZone?: (boat: CampaignBoat) => void;
   selectedFleet?: ReadonlySet<string>; toggleFleet: (id: string) => void;
+  resolution?: ReadonlyMap<string, CampaignBoatResolution>;
 }) {
   const [page, setPage] = useState(0);
   const limit = 25;
@@ -126,7 +128,10 @@ export function MbaneFleetTable({ boats, live, economy, choose, portName, select
     <div className={`${styles.table} ${styles.fleetTable}`}><table><thead><tr>
       <th scope="col">Pirogue</th><th scope="col">Pêcheur</th><th scope="col">Embarquement</th><th scope="col">Zone de pêche</th>
       <th scope="col">Débarquement</th><th scope="col">Séances</th><th scope="col">État</th><th scope="col">Captures (kg)</th>
-    </tr></thead><tbody>{boats.slice(current * limit, (current + 1) * limit).map(boat => <tr key={boat.id}>
+    </tr></thead><tbody>{boats.slice(current * limit, (current + 1) * limit).map(boat => {
+      const planned = resolution?.get(boat.id);
+      const retained = planned?.retained ?? boat;
+      return <tr key={boat.id}>
       <th scope="row">{selectedFleet && <input type="checkbox" aria-label={`Inclure ${boat.id} dans la sélection`}
         checked={selectedFleet.has(boat.id)} onChange={() => toggleFleet(boat.id)} />}
         <button type="button" aria-pressed={boat.id === selected} onClick={() => choose(boat.id)}>{boat.id}</button></th>
@@ -134,22 +139,24 @@ export function MbaneFleetTable({ boats, live, economy, choose, portName, select
       <td>{portAssignment?.rules.boarding.mode === 'personalized' ?
         <MbanePortSelect label={`Départ de ${boat.id}`} value={boat.startSite} options={portAssignment.options.boarding}
           disabled={portAssignment.disabled || boat.locked} change={startSite => portAssignment.change({ ...boat, startSite })} /> :
-        portName(boat.startSite)}</td>
+        portName(retained.startSite)}</td>
       <td>{zoneAssignment?.mode === 'personalized' ? <select aria-label={`Zone de pêche de ${boat.id}`}
         value={boat.zoneId ?? ''} disabled={!editZone || boat.locked} onChange={event =>
           editZone?.({ ...boat, zoneId: event.currentTarget.value || undefined })}>
         <option value="">Stratégie de campagne</option>
         {zones.map(zone => <option key={zone.id} value={zone.id}>{zone.name}</option>)}
-      </select> : zones.find(zone => zone.id === boat.zoneId)?.name ?? boat.zoneId ?? 'Stratégie de campagne'}</td>
+      </select> : zones.find(zone => zone.id === retained.zoneId)?.name ?? retained.zoneId ?? 'Stratégie de campagne'}</td>
       <td>{portAssignment?.rules.landing.mode === 'personalized' ?
         <MbanePortSelect label={`Débarquement de ${boat.id}`} value={boat.returnSite} options={portAssignment.options.landing}
           disabled={portAssignment.disabled || boat.locked} change={returnSite => portAssignment.change({ ...boat, returnSite })} /> :
-        portName(boat.returnSite)}</td>
+        portName(retained.returnSite)}</td>
       <td>{new Set(boat.cycles.map(cycle => cycle.sessionId ? 'session/' + cycle.sessionId : 'cycle/' + cycle.id)).size}</td>
-      <td>{boat.active !== false && boat.cycles.length ? indices.get(boat.id)?.phase ?? 'Programmée' : 'Inactive'}
+      <td>{planned ? boatResolutionLabels[planned.state] :
+        boat.active !== false && boat.cycles.length ? indices.get(boat.id)?.phase ?? 'Programmée' : 'Inactive'}
+        {planned && planned.cancelledCycleIds.length > 0 && <small> · {planned.cancelledCycleIds.length} cycle(s) annulé(s)</small>}
         {boat.locked && <small>Verrouillée</small>}</td>
-      <td><GuiersValue value={economy.caught?.get(boat.id)} /></td>
-    </tr>)}</tbody></table></div>
+      <td><GuiersValue value={economy.values ? economy.caught?.get(boat.id) ?? 0 : undefined} /></td>
+    </tr>})}</tbody></table></div>
     {pages > 1 && <div className={styles.actions}>
       <button type="button" disabled={!current} onClick={() => setPage(current - 1)}>Page précédente</button><span>{current + 1} / {pages}</span>
       <button type="button" disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Page suivante</button>

@@ -30,12 +30,12 @@ export type MbaneSelection = { kind: 'cell' | 'boat' | 'port' | 'village' | 'net
 type Layers = { boundaries: boolean; boats: boolean; nets: boolean; routes: boolean; graph: boolean; zones: boolean };
 
 export function MbaneMap({ cells, loading, colors, selection, choose, sig, ports, sites, reserveOverlay,
-  boats, nets, fleetController, edges, routes, placements, fishingZones, fishingZoneId, selectFishingZone,
+  boats, nets, fleetController, edges, routes, detourEdges, placements, fishingZones, fishingZoneId, selectFishingZone,
   zone, layers, setLayers, timeline, legend, reserveVertices, placeReserveVertex }: {
   cells: Cells; loading: boolean; colors: (id: string) => string | undefined; selection?: MbaneSelection;
   choose: (value: MbaneSelection) => void; sig: SigState; ports: PortsState; sites: NavigationSite[];
   reserveOverlay: ReturnType<typeof reserveMapLayer>; boats: FleetBoat[]; nets: FleetNet[]; fleetController: FleetController;
-  edges: NavigationEdge[]; routes: NavigationEdge[]; placements: Position[][]; zone: ReadonlySet<string>;
+  edges: NavigationEdge[]; routes: NavigationEdge[]; detourEdges: ReadonlySet<string>; placements: Position[][]; zone: ReadonlySet<string>;
   fishingZones: CampaignZone[]; fishingZoneId: string; selectFishingZone: (zoneId: string) => void;
   reserveVertices?: Position[]; placeReserveVertex: (point: Position) => void;
   layers: Layers; setLayers: (layers: Layers) => void; timeline: ReactNode; legend: ReactNode;
@@ -100,7 +100,8 @@ export function MbaneMap({ cells, loading, colors, selection, choose, sig, ports
             {layers.graph && edges.map(edge => <polyline key={edge.id} points={edge.coordinates.map(project).join(' ')}
               className={styles.graphLine} vectorEffect="non-scaling-stroke" />)}
             {layers.routes && routes.map(edge => <polyline key={edge.id} points={edge.coordinates.map(project).join(' ')}
-              className={styles.routeLine} data-nautical-edge={edge.id} vectorEffect="non-scaling-stroke" />)}
+              className={detourEdges.has(edge.id) ? styles.detourLine : styles.routeLine} data-nautical-edge={edge.id}
+              data-detour={detourEdges.has(edge.id) || undefined} vectorEffect="non-scaling-stroke" />)}
             {layers.nets && placements.map((coords, i) => <polyline key={i} points={coords.map(project).join(' ')}
               className={styles.placementLine} vectorEffect="non-scaling-stroke" />)}
             {layers.zones && fishingZones.flatMap(row => row.polygon ? <polygon key={row.id}
@@ -117,9 +118,12 @@ export function MbaneMap({ cells, loading, colors, selection, choose, sig, ports
     <div className={styles.legends}>
       {legend}
       <GuiersSigLegend sig={sig} view={geography} /><GuiersPortLegend ports={ports} />
-      {reserveOverlay?.length ? <span className={styles.reserveKey}>Hachures · réserves</span> : null}
+      {reserveOverlay?.length ? <span className={styles.reserveKey}>Hachures · réserves de pêche</span> : null}
+      {reserveOverlay?.some(row => row.navigationRestricted) && <span className={styles.preventedKey}>Contour orange · navigation interdite</span>}
       {layers.zones && fishingZones.length > 0 && <span className={styles.fishingZoneKey}>Ocre · zones de pêche expérimentales</span>}
       {layers.routes && !!routes.length && <span className={styles.routeKey}>Bleu · itinéraires nautiques</span>}
+      {layers.routes && routes.some(edge => detourEdges.has(edge.id)) && <span className={styles.detourKey}>Tirets violets · itinéraires alternatifs</span>}
+      {layers.boats && boats.some(boat => boat.prevented) && <span className={styles.preventedKey}>Pirogues orange · maintenues au port</span>}
     </div>
     {timeline}
   </SpatialFullscreen>;

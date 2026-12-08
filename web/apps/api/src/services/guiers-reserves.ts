@@ -127,6 +127,10 @@ export class ReserveManager {
   private readonly index = new Map<string, Set<FishingReserve>>();
   private readonly nodeCells: ReadonlyMap<string, string | null>;
   private readonly nodeCoordinates: ReadonlyMap<string, Position>;
+  private readonly passageCache = new Map<RouteStep, { from: number; to: number; rule: FishingReserve }[]>();
+  private readonly permanentGraphs = new WeakMap<ReadonlyMap<string, RouteStep[]>, Map<string, RouteStep[]>>();
+  private readonly permanentRoutes = new Map<string, RouteStep[] | undefined>();
+  private readonly pieceCache = new WeakMap<object, { lengthKm: number; covering: FishingReserve[] }[]>();
   readonly geographic: PhysicalReserve[];
   readonly result: ReserveResult;
   readonly restrictsNavigation: boolean;
@@ -164,16 +168,30 @@ export class ReserveManager {
   pieces(portion: { coordinates: [Position, Position]; lengthKm: number; cellId: string | null }) {
     if (!this.geographic.length)
       return [{ lengthKm: portion.lengthKm, covering: portion.cellId ? [...this.covering(portion.cellId)] : [] }];
-    return reservePieces(...portion.coordinates, this.geographic).map(({ from, to, covering }) => ({
+    const cached = this.pieceCache.get(portion);
+    if (cached) return cached;
+    const pieces = reservePieces(...portion.coordinates, this.geographic).map(({ from, to, covering }) => ({
       lengthKm: (to - from) * portion.lengthKm, covering,
     }));
+    this.pieceCache.set(portion, pieces);
+    return pieces;
   }
 
-  geometricDeployment(context: Context, portions: Parameters<ReserveManager['pieces']>[0][], day: number) {
-    if (!this.geographic.length) return;
-    const reserves = new Set(portions.flatMap(portion => this.pieces(portion).flatMap(({ covering, lengthKm }) =>
-      lengthKm > 1e-12 ? covering.filter(row => !isExperimentalReserve(row) && reserveOverlaps(row, day, day, true)) : [])));
-    if (reserves.size) throw new ReservePlanError({ ...context, reason: 'net-operation', fromDay: day, toDay: day }, [...reserves]);
+  geometricFishing(reason: 'net-operation' | 'net-immersion', context: Context,
+    portions: Parameters<ReserveManager['pieces']>[0][], from: number, to: number, includeEnd: boolean, navigation = false) {
+    if (!this.geographic.length) return [];
+    const matches = new Set<FishingReserve>();
+    for (const portion of portions) {
+      if (portion.cellId === null) continue;
+      for (const { lengthKm, covering } of this.pieces(portion)) {
+        if (lengthKm <= 1e-12) continue;
+        for (const rule of covering)
+          if ((!navigation || navigationOnly(rule)) && reserveOverlaps(rule, from, to, includeEnd)) matches.add(rule);
+      }
+    }
+    const forbidden = [...matches].filter(rule => navigation || !isExperimentalReserve(rule));
+    if (forbidden.length) throw new ReservePlanError({ ...context, reason, fromDay: from, toDay: to }, forbidden);
+    return [...matches];
   }
 
   nativePressure(): NativeReservePressure | undefined {
@@ -210,65 +228,103 @@ export class ReserveManager {
     if (covering.length) throw new ReservePlanError({ ...context, reason: 'presence', fromDay: from, toDay: to }, covering);
   }
 
-  /**
-   * Check candidate paths with their successive traversal dates. Retry without a
-   * conflicting directed passage, up to a bounded number of candidates.
-   */
   leg(context: Context, adjacent: ReadonlyMap<string, RouteStep[]>, origin: string, destination: string,
     initial: RouteStep[], speed: number, departure: (duration: number) => number) {
-    let steps = initial;
-    const excluded = new Map<string, Set<string>>();
-    let firstConflict: ReservePlanError | undefined;
-    for (let attempt = 0; attempt < 16; attempt++) {
+    const verify = (steps: RouteStep[]) => {
       const start = departure(steps.reduce((day, step) => day + segmentDays(step.edge.lengthM, speed), 0));
       let arrival = start;
-      let retry = false;
+      this.presence(context, origin, start, start);
       for (const step of steps) {
         const next = arrival + segmentDays(step.edge.lengthM, speed);
-        if (this.restrictsNavigation) {
-          const ids = step.edge.portions.filter(part => part.toM > part.fromM).map(part => part.cellId);
-          const reserves = [...new Set([...this.matching(ids, arrival, next, false, true),
-            ...this.matching([this.cell(step.from)], arrival, arrival, true, true),
-            ...this.matching([this.cell(step.to)], next, next, true, true),
-            ...this.geographicPassage(step, arrival, speed)])];
-          if (reserves.length) {
-            firstConflict ??= new ReservePlanError({ ...context, reason: 'navigation', edgeId: step.edge.id,
-              fromDay: arrival, toDay: next }, reserves);
-            const edges = excluded.get(step.from) ?? new Set<string>();
-            edges.add(step.edge.id);
-            excluded.set(step.from, edges);
-            retry = true;
-            break;
-          }
-        }
+        const reserves = this.passage(step).filter(({ from, to, rule }) =>
+          reserveOverlaps(rule, arrival + segmentDays(from, speed), arrival + segmentDays(to, speed), true));
+        if (reserves.length) throw new ReservePlanError({ ...context, reason: 'navigation', edgeId: step.edge.id,
+          fromDay: arrival, toDay: next }, [...new Set(reserves.map(row => row.rule))]);
         arrival = next;
       }
-      if (!retry) {
-        this.presence(context, origin, start, start);
-        this.presence(context, destination, arrival, arrival);
-        if (firstConflict) (this.result.navigationDetours ??= []).push(firstConflict.restriction);
-        return { steps, start, arrival };
-      }
-      const candidate = shortestRoute(new Map([...adjacent].map(([node, links]) =>
-        [node, links.filter(link => !excluded.get(node)?.has(link.edge.id))])), origin, destination);
-      if (!candidate) break;
-      steps = candidate;
+      this.presence(context, destination, arrival, arrival);
+      return { steps, start, arrival };
+    };
+    let firstConflict: ReservePlanError;
+    try { return { ...verify(initial), detour: undefined }; }
+    catch (error) {
+      if (!(error instanceof ReservePlanError)) throw error;
+      firstConflict = error;
     }
-    throw firstConflict!;
+    // Permanently closed passages can be removed independently of traversal dates.
+    // For temporary closures a later candidate may still use the same edge.
+    const permanent = (rule: FishingReserve) => rule.startDay === 0 && rule.endDay === null;
+    let graph = this.permanentGraphs.get(adjacent);
+    if (!graph) {
+      graph = new Map([...adjacent].map(([node, links]) =>
+        [node, links.filter(link => !this.passage(link).some(({ rule }) => permanent(rule)))]));
+      this.permanentGraphs.set(adjacent, graph);
+    }
+    const pair = origin + '/' + destination;
+    if (!this.permanentRoutes.has(pair)) this.permanentRoutes.set(pair, shortestRoute(graph, origin, destination));
+    let steps = this.permanentRoutes.get(pair);
+    if (!steps) throw firstConflict;
+    const accepted: RouteStep[][] = [];
+    const pending = new Map<string, { path: RouteStep[]; cost: number }>();
+    const key = (path: RouteStep[]) => path.map(step => step.edge.id + (step.reversed ? '-' : '+')).join('/');
+    const seen = new Set<string>();
+    // Enumerate loopless alternatives in increasing length, using the qualified
+    // router for each spur. Dates are recomputed for every whole path.
+    for (let attempt = 0; attempt < 16; attempt++) {
+      try {
+        const result = verify(steps);
+        (this.result.navigationDetours ??= []).push(firstConflict.restriction);
+        return { ...result, detour: firstConflict.restriction };
+      } catch (error) {
+        if (!(error instanceof ReservePlanError)) throw error;
+      }
+      accepted.push(steps);
+      seen.add(key(steps));
+      const rootNodes = new Set<string>();
+      for (const [index, step] of steps.entries()) {
+        const excluded = new Set(accepted.filter(path => steps!.slice(0, index).every((part, i) => part === path[i]))
+          .map(path => path[index]));
+        const spur = new Map([...graph].map(([node, links]) => [node,
+          rootNodes.has(node) ? [] : links.filter(link => !rootNodes.has(link.to) && (node !== step.from || !excluded.has(link)))]));
+        const suffix = shortestRoute(spur, step.from, destination);
+        rootNodes.add(step.from);
+        if (!suffix) continue;
+        const path = [...steps.slice(0, index), ...suffix];
+        const id = key(path);
+        if (!seen.has(id)) pending.set(id, { path, cost: path.reduce((sum, part) => sum + part.edge.lengthM, 0) });
+      }
+      const next = [...pending].sort((a, b) => a[1].cost - b[1].cost || a[0].localeCompare(b[0]))[0];
+      if (!next) throw firstConflict;
+      pending.delete(next[0]);
+      steps = next[1].path;
+    }
+    throw new ApiError('ROUTE_SEARCH_LIMIT', `${context.tripId ?? context.boatId} · recherche nautique interrompue après 16 chemins · ${firstConflict.message}`, 422);
   }
 
-  private geographicPassage(step: RouteStep, arrival: number, speed: number) {
-    const restricted = this.geographic.filter(reserve => navigationOnly(reserve.rule));
-    if (!restricted.length) return [];
-    const coords = step.reversed ? [...step.edge.coordinates].reverse() : step.edge.coordinates;
-    const lengths = step.reversed ? [...step.edge.legLengthsM].reverse() : step.edge.legLengthsM;
-    let day = arrival;
-    return lengths.flatMap((length, i) => {
-      const duration = segmentDays(length, speed);
-      const start = day;
-      day += duration;
-      return reservePieces(coords[i]!, coords[i + 1]!, restricted).flatMap(({ from, to, covering }) => covering
-        .filter(rule => reserveOverlaps(rule, start + from * duration, start + to * duration, true)));
-    });
+  private passage(step: RouteStep) {
+    const cached = this.passageCache.get(step);
+    if (cached) return cached;
+    const { edge, reversed } = step;
+    const restrictions: { from: number; to: number; rule: FishingReserve }[] = [];
+    const add = (from: number, to: number, rules: Iterable<FishingReserve>) => {
+      for (const rule of rules)
+        if (navigationOnly(rule)) restrictions.push(reversed ?
+          { from: edge.lengthM - to, to: edge.lengthM - from, rule } : { from, to, rule });
+    };
+    for (const part of edge.portions)
+      if (part.cellId && part.toM > part.fromM) add(part.fromM, part.toM, this.covering(part.cellId));
+    for (const [node, distance] of [[edge.from, 0], [edge.to, edge.lengthM]] as const) {
+      const cell = this.cell(node);
+      if (cell) add(distance, distance, this.covering(cell));
+    }
+    const geographic = this.geographic.filter(reserve => navigationOnly(reserve.rule));
+    let offset = 0;
+    if (geographic.length) for (const [index, metres] of edge.legLengthsM.entries()) {
+      for (const { from, to, covering } of reservePieces(edge.coordinates[index]!, edge.coordinates[index + 1]!, geographic, true))
+        add(offset + from * metres, offset + to * metres, covering);
+      offset += metres;
+    }
+    this.passageCache.set(step, restrictions);
+    return restrictions;
   }
 }

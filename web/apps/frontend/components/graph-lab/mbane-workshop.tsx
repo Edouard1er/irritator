@@ -9,7 +9,7 @@ import { prepareGuiersReference, type GuiersReference, type GuiersVariable } fro
 import { downloadFile } from '@/lib/serialization/workspace';
 import { applyCampaignSuggestion, assignCampaignPorts, assignCampaignZone, campaignFleetIssues, campaignQuotas, generateCampaignFleet,
   parseCampaignPortAssignments, parseCampaignZoneAssignment, validateCampaignPortChoices,
-  type CampaignBoat, type CampaignDocument, type CampaignPortAssignments, type CampaignPreview, type CampaignRun,
+  type CampaignAdaptation, type CampaignBoat, type CampaignDocument, type CampaignPortAssignments, type CampaignPreview, type CampaignRun,
   type CampaignStrategy, type CampaignSuggestion, type CampaignTarget, type CampaignValidation, type CampaignZoneAssignment, type FleetTemplate } from '../../../../packages/contracts/guiers-campaign';
 import { inCampaignZone } from '../../../../packages/contracts/guiers-campaign-placements';
 import { mbaneSpatial } from '../../../../packages/contracts/guiers-mbane-spatial';
@@ -33,6 +33,7 @@ import { PlaybackControls } from './playback-controls';
 import { GuiersValue } from './guiers-value';
 import { EcologyFields, MbaneObservationStep, MbanePortRules, MbaneZoneRule, ScenarioBar, ScenarioLibrary } from './mbane-controls';
 import { MbaneCalendar } from './mbane-calendar';
+import { MbaneGeneration, boatResolutionLabels } from './mbane-generation';
 import { MbaneIntervention, MbaneInteractiveTime, useMbaneInteractive } from './mbane-interactive';
 import { MbaneBalance, MbaneCell, MbaneMap, MbanePlace, useMbaneReadings, type MbaneSelection } from './mbane-map';
 import { MbaneBoat, MbaneFleetTable, MbaneRevenues, useMbaneEconomy } from './mbane-readings';
@@ -77,6 +78,7 @@ const emptyFleet: MbaneFleet = { boats: [], actors: [], blockedEdges: [],
   zones: mbaneSpatial.zones.map(({ id, name, polygon }) => ({ id, name, polygon })) };
 const fixedZoneIds = new Set(mbaneSpatial.zones.map(zone => zone.id));
 const personalizedZone: CampaignZoneAssignment = { mode: 'personalized' };
+const defaultAdaptation: CampaignAdaptation = { mode: 'proximity' };
 const demoTemplate: FleetTemplate = { ...mbaneTemplate, boatCount: 20, activeCount: 20, ownerCount: 20,
   count: 1, cyclesPerSession: 1, speedKmh: 24, stayAtSite: true,
   portAssignments: {
@@ -100,13 +102,14 @@ const nativeAssets = async (name: string, hash: string, signal: AbortSignal) => 
   return response.json();
 };
 
-export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
+export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' | '05' }) {
   const previousDemo = demo === '02';
   const [tab, setTab] = useState<MbaneTab>(previousDemo || demo === '04' ? 'Activités de pêche' : mbaneTabs[0]);
-  const [settings, setSettings] = useState(previousDemo ? { ...initialSettings, name: 'Démonstration Mbane · vingt pirogues', horizon: 14 }
+  const [settings, setSettings] = useState(previousDemo ? { ...initialSettings, name: 'Démonstration Mbane · vingt pirogues', horizon: 14, capacity: 100 }
     : demo === '04' ? { ...initialSettings, name: 'Démonstration Mbane · configuration assistée' } : initialSettings);
   const [template, setTemplate] = useState<FleetTemplate>(previousDemo ? demoTemplate : mbaneTemplate);
   const [strategy, setStrategy] = useState<CampaignStrategy>(mbaneStrategy);
+  const [policy, setPolicy] = useState<CampaignAdaptation>(defaultAdaptation);
   const [fleet, setFleet] = useState<MbaneFleet | undefined>(() => previousDemo ? { ...emptyFleet, ...regenerateMbaneFleet(
     generateCampaignFleet(demoTemplate), undefined, demoTemplate.portAssignments, demoTemplate.zoneAssignment) }
     : demo === '04' ? demo04Fleet : undefined);
@@ -126,6 +129,8 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
   const [choosing, setChoosing] = useState(false);
   const [zoneId, setZoneId] = useState('');
   const [draftPreview, setPreview] = useState<{ value: CampaignPreview; key: string }>();
+  const [restoredPlan, setRestoredPlan] = useState<{ document: CampaignDocument; key: string }>();
+  const lastResolution = useRef<CampaignDocument | undefined>(undefined);
   const [draftValidation, setValidation] = useState<{ value: CampaignValidation; key: string }>();
   const [editTarget, setEditTarget] = useState<{ id: string; cycle?: string; revision: number }>();
   const programEditor = useRef<HTMLDetailsElement>(null);
@@ -205,6 +210,9 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
   }, [fleet, strategy]);
   const biomass = biomassRun?.key === ecologyKey ? biomassRun.value : undefined;
   const campaign = result && observedEcology === ecologyKey && (!observedInput || observedInput === configurationKey) ? result : undefined;
+  const resolution = preview?.document.resolution?.plan ?? campaign?.campaignDocument?.resolution?.plan ??
+    (restoredPlan?.key === previewKey ? restoredPlan.document.resolution?.plan : undefined);
+  const resolvedBoats = useMemo(() => new Map(resolution?.boats.map(row => [row.boatId, row])), [resolution]);
   const interactive = tab === 'Simulation interactive';
   const currentSession = live.session && interactiveEcology === interactiveKey ? live.session : undefined;
   const displayed = (tab === 'Biomasse du lac' ? biomass : interactive ? undefined : campaign
@@ -279,14 +287,22 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
     }));
     if (activity) {
       const owners = activeNetOwners(nets);
-      return activity.boats.map(boat => fleetBoatAt(boat, day, network.edges, network.nodes, network.sites, owners));
+      return activity.boats.map(boat => {
+        const actual = fleetBoatAt(boat, day, network.edges, network.nodes, network.sites, owners);
+        const planned = resolvedBoats.get(boat.id);
+        const prevented = !!planned && !planned.sessions.some(row => row.state !== 'cancelled') && planned.state !== 'inactive';
+        return prevented ? { ...actual, prevented, phase: 'Maintenue au port' } : actual;
+      });
     }
     if (tab !== 'Activités de pêche' && !interactive || interactive && live.session) return [];
-    return visibleFleet.map(boat => ({
-      id: boat.id, position: network.sites.get(ports.items.find(port => port.id === boat.startSite)?.accessSiteId ?? boat.startSite)?.coordinates,
-      active: false, location: 'port', phase: 'Au port',
-    }));
-  }, [activity, day, interactive, live.fleet, live.session, nets, network, ports.items, tab, visibleFleet]);
+    return visibleFleet.map(boat => {
+      const planned = resolvedBoats.get(boat.id);
+      const startSite = planned?.retained.startSite ?? boat.startSite;
+      const prevented = !!planned && !planned.sessions.some(row => row.state !== 'cancelled') && planned.state !== 'inactive';
+      return { id: boat.id, position: network.sites.get(ports.items.find(port => port.id === startSite)?.accessSiteId ?? startSite)?.coordinates,
+        active: false, location: 'port', phase: prevented ? 'Maintenue au port' : 'Au port', prevented };
+    });
+  }, [activity, day, interactive, live.fleet, live.session, nets, network, ports.items, tab, visibleFleet, resolvedBoats]);
   const selectedBoat = selection?.kind === 'boat' ? selection.id : selection?.kind === 'net'
     ? nets.find(net => net.id === selection.id)?.boatId : undefined;
   const selectedCell = selection?.kind === 'cell' ? selection.id : '';
@@ -297,6 +313,9 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
         .flatMap(row => row.operations.flatMap(op => op.route?.map(leg => leg.edgeId) ?? [])) ?? [];
     return [...new Set(ids)].flatMap(edge => network.edges.get(edge) ?? []);
   }, [activity, assignments, network, selectedBoat]);
+  const detourEdges = useMemo(() => new Set((assignments ?? []).filter(row => !selectedBoat || row.boatId === selectedBoat)
+    .flatMap(row => row.operations.flatMap(op => op.alternativeRoute ? op.route?.map(edge => edge.edgeId) ?? [] : []))),
+  [assignments, selectedBoat]);
   const previewPlacements = useMemo(() => {
     const zone = (fleet?.zones ?? emptyFleet.zones)?.find(row => row.id === zoneId);
     const ids = activity || interactive && live.session ? [] : assignments?.map(row => row.geometryId) ?? [];
@@ -360,6 +379,14 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
   }, [demo, assets, spatial, initial, ports.ready]);
 
   useEffect(() => {
+    if (demo !== '05' || !assets || !ports.ready || demoLoaded.current) return;
+    demoLoaded.current = true;
+    void work('Chargement du témoin 05', signal => openExample('MB-C05-R01', signal));
+  // The witness is loaded once, once the port store and campaign catalogue are available.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [demo, assets, ports.ready]);
+
+  useEffect(() => {
     const details = programEditor.current;
     if (!editTarget || !details) return;
     details.open = true;
@@ -369,6 +396,7 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
 
   function invalidate() {
     setStatus('Brouillon'); setPreview(undefined); setValidation(undefined);
+    setRestoredPlan(undefined);
     clock.seek(0);
   }
 
@@ -478,9 +506,8 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
   }
 
   function generate() {
-    setError('');
-    try {
-      const problem = Object.values(templateIssues).find(Boolean) ?? lengthError;
+    void work('Génération de la flotte', async (signal, advance) => {
+      const problem = Object.values(templateIssues).find(Boolean);
       if (problem) {
         showSettings(true);
         throw new Error(problem);
@@ -491,14 +518,28 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
         ...(strategy.mode === 'spatial' && template.variation ? { variation: { ...template.variation, seed: strategy.seed } } : { variation: undefined }),
       }, budgets?.preparation);
       const generated = regenerateMbaneFleet(next, fleet, rules, zoneRule);
-      setFleet({ ...emptyFleet, ...fleet, ...generated, templateKey: mbaneFleetTemplateKey(template) });
-      setSelection(undefined); invalidate(); setNotice(`${next.boats.length} pirogues générées.`);
-    } catch (failure) { setError(errorText(failure)); }
+      const { acceptQuotaShortfall: _accepted, ...options } = policy;
+      const nextFleet = { ...emptyFleet, ...fleet, ...generated, adaptive: options, templateKey: mbaneFleetTemplateKey(template) };
+      const override = campaignConfiguration(settings, assets!.catalog, nextFleet, strategy, ports.items, reserves.configuration, rules, zoneRule);
+      const key = JSON.stringify([JSON.stringify({ ...override, name: '' }), ecologyKey]);
+      const planned = await plan(signal, true, advance, { override, key, keepPrevious: false });
+      setFleet(nextFleet); setPolicy(options); setSelection(undefined); setValidation(undefined);
+      setPreview({ value: planned, key }); setStatus('Validé');
+      setNotice(`${nextFleet.boats.length} pirogues générées.`);
+    }, validationStage);
   }
 
   function changeGenerationTemplate(next: FleetTemplate) {
     if (fleet && !fleet.templateKey) setFleet({ ...fleet, templateKey: mbaneFleetTemplateKey(template) });
     setTemplate(next);
+  }
+
+  function changePolicy(next: CampaignAdaptation) {
+    const { acceptQuotaShortfall: _accepted, ...options } = next;
+    setPolicy(options);
+    if (fleet?.adaptive) setFleet({ ...fleet, adaptive: options });
+    lastResolution.current = undefined;
+    invalidate();
   }
 
   function validatePortRules() {
@@ -564,27 +605,38 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
 
   function editBoat(next: CampaignBoat, previousId = next.id) {
     if (!fleet) return;
-    setFleet({ ...fleet, boats: fleet.boats.map(boat => boat.id === previousId ? next : boat),
+    const previous = fleet.boats.find(boat => boat.id === previousId);
+    const retained = next.locked && !previous?.locked ? resolvedBoats.get(previousId)?.retained : undefined;
+    const placements = retained ? new Map(resolution?.assignments.filter(row => row.boatId === previousId)
+      .map(row => [row.cycleId, row.geometryId])) : undefined;
+    const locked = retained ? { ...next, ...retained, cycles: next.cycles.map(cycle => {
+      const geometryId = placements?.get(cycle.id);
+      return geometryId ? { ...cycle, geometryId } : cycle;
+    }) } : next;
+    setFleet({ ...fleet, boats: fleet.boats.map(boat => boat.id === previousId ? locked : boat),
       editedBoatIds: [...new Set([...(fleet.editedBoatIds ?? []).filter(id => id !== previousId), next.id])] });
     setError(''); setNotice(''); invalidate(); setSelection({ kind: 'boat', id: next.id });
   }
 
   async function plan(signal: AbortSignal, fishing: boolean, advance?: Progress, assisted?: {
-    mode: 'complete' | 'interactive'; override?: NonNullable<typeof configuration>; key?: string;
+    mode?: 'complete' | 'interactive'; override?: NonNullable<typeof configuration>; key?: string; keepPrevious?: boolean;
   }) {
     const request = validate();
-    if (fishing && !configuration?.boats.some(boat => boat.active !== false && boat.cycles.length))
+    const draft = assisted?.override ?? configuration;
+    if (fishing && !draft?.boats.length)
       throw new Error('Générez une flotte avec au moins une pirogue active et un cycle.');
     if (fishing && reserveRestricted) throw new Error('Sélectionnez H-1000 pour appliquer les réserves de ce scénario.');
     if (!assets) throw new Error('Catalogue nautique indisponible.');
-    const body = fishing ? assisted?.override ?? configuration! : campaignConfiguration(settings, assets.catalog, emptyFleet, mbaneStrategy, [], undefined);
+    const body = fishing ? draft! : campaignConfiguration(settings, assets.catalog, emptyFleet, mbaneStrategy, [], undefined);
     const target: CampaignTarget = { mode: 'ecology', betaKmPerDay: request.betaKmPerDay, sampleStepDay: request.sampleStepDay,
       reference: request.reference, ecology: { ...request.ecology, mechanisms: { ...request.ecology.mechanisms, fishing } } };
     advance?.(preparationStage);
     const key = assisted?.key ?? previewKey;
     try {
       const planned = await postMbane<CampaignPreview>(`${campaignApi}/preview`,
-        { configuration: body, target, ...(assisted && fishing && { assistance: assisted.mode }) }, signal);
+        { configuration: body, target, ...(assisted?.mode && fishing && { assistance: assisted.mode }),
+          ...(body.adaptive && assisted?.keepPrevious !== false && lastResolution.current?.resolution && { previous: lastResolution.current }) }, signal);
+      if (planned.document.resolution) lastResolution.current = planned.document;
       if (assisted) setValidation(undefined);
       return planned;
     } catch (failure) {
@@ -601,15 +653,17 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
   }
 
   function applySuggestion(proposal: CampaignSuggestion) {
-    if (!configuration || !fleet || !validation) return;
+    if (!configuration || !fleet || !(validation || preview?.suggestions?.length)) return;
     void work('Nouvelle planification', async signal => {
       const amended = applyCampaignSuggestion(configuration, proposal);
       const nextSettings = { ...settings, horizon: amended.endDay };
-      const key = JSON.stringify([JSON.stringify({ ...amended, name: '' }), mbaneEcologyKey(nextSettings)]);
-      const planned = await plan(signal, true, undefined, { mode: 'complete', override: amended, key });
+      const editedBoatIds = [...new Set([...(fleet.editedBoatIds ?? []), ...proposal.cycles.map(row => row.id)])];
+      const override = amended.adaptive ? { ...amended, adaptive: { ...amended.adaptive, fixedBoatIds: editedBoatIds } } : amended;
+      const key = JSON.stringify([JSON.stringify({ ...override, name: '' }), mbaneEcologyKey(nextSettings)]);
+      const planned = await plan(signal, true, undefined, { mode: 'complete', override, key });
       invalidate();
       setSettings(nextSettings);
-      setFleet({ ...fleet, boats: amended.boats, editedBoatIds: [...new Set([...(fleet.editedBoatIds ?? []), ...proposal.cycles.map(row => row.id)])] });
+      setFleet({ ...fleet, boats: amended.boats, editedBoatIds });
       setPreview({ value: planned, key }); setStatus('Validé');
       setNotice('Correction appliquée · aperçu validé. La campagne peut être lancée.');
     });
@@ -618,9 +672,11 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
   function runCampaign(run: boolean) {
     const title = configuration?.reserves ? 'Campagne de pêche avec réserves' : 'Campagne de pêche';
     void work(run ? title : 'Aperçu de campagne', async (signal, advance) => {
-      const planned = await plan(signal, true, run ? advance : undefined, { mode: 'complete' });
+      const planned = await plan(signal, true, run ? advance : undefined, { mode: configuration?.adaptive ? undefined : 'complete' });
       setPreview({ value: planned, key: previewKey }); setStatus('Validé');
       if (!run) { setNotice(`Aperçu validé · ${planned.resources.cycles} cycles et ${planned.resources.trips} trajets nautiques.`); return; }
+      if (planned.document.resolution?.plan.quota?.accepted === false)
+        throw new Error('Validez explicitement les écarts aux quotas avant de lancer la campagne.');
       advance(executionStage);
       let executed: CampaignRun;
       try { executed = await postMbane<CampaignRun>(`${campaignApi}/run`, { token: planned.token }, signal); }
@@ -632,6 +688,27 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
       setStatus('Simulé'); clock.seek(0); setNotice('Campagne de pêche terminée.');
     }, run ? validationStage : undefined);
   }
+
+  function replan(mode?: 'complete', acceptQuotaShortfall?: string) {
+    if (!fleet?.adaptive || !configuration) return;
+    const next = acceptQuotaShortfall ? { ...fleet, adaptive: { ...fleet.adaptive, acceptQuotaShortfall } } : fleet;
+    const override = acceptQuotaShortfall ? { ...configuration, adaptive: { ...configuration.adaptive!, acceptQuotaShortfall } } : configuration;
+    const key = JSON.stringify([JSON.stringify({ ...override, name: '' }), ecologyKey]);
+    void work('Réévaluation de la flotte', async (signal, advance) => {
+      const planned = await plan(signal, true, advance, { mode, override, key });
+      setFleet(next); setPreview({ value: planned, key }); setStatus('Validé');
+    }, validationStage);
+  }
+
+  const reserveKey = JSON.stringify(reserves.configuration ?? null);
+  const previousReserveKey = useRef(reserveKey);
+  useEffect(() => {
+    if (previousReserveKey.current === reserveKey || processing) return;
+    previousReserveKey.current = reserveKey;
+    if (lastResolution.current && fleet?.adaptive && configuration && spatial) replan();
+  // A change to saved rules invalidates the previous preview and rechecks its programmes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reserveKey, processing]);
 
   function startInteractive() {
     void work('Initialisation interactive', async (signal, advance) => {
@@ -668,6 +745,7 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
       tab: tab === 'Scénarios enregistrés' ? currentSession ? 'Simulation interactive' : campaign ? 'Activités de pêche' : 'Biomasse du lac' : tab,
       settings: { ...settings, name: name.trim() }, template, strategy, fleet, ports: ports.items, reserves: reserves.saved,
       result: campaign, biomass, campaignKey: campaign ? configurationKey : undefined,
+      campaignDocument: preview?.document.resolution ? preview.document : campaign?.campaignDocument,
       interactiveId: currentSession?.archive.id, interactiveSequence: currentSession ? live.reply?.sequence ?? currentSession.last?.sequence : undefined,
       interactiveFishing };
   }
@@ -698,13 +776,18 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
     ports.replace(row.ports); reserves.replace(row.reserves);
     live.select(view, row.interactiveSequence); liveSamples.current.clear();
     setSettings(row.settings); setId(row.id); setStatus(row.status); setFleet(row.fleet);
+    setPolicy(row.fleet?.adaptive ?? defaultAdaptation);
+    lastResolution.current = row.campaignDocument ?? row.result?.campaignDocument;
     const key = mbaneEcologyKey(row.settings);
     const registeredReserves = reserveConfiguration(row.reserves);
+    previousReserveKey.current = JSON.stringify(registeredReserves ?? null);
     const restored = assets && row.fleet && campaignConfiguration(row.settings, assets.catalog, row.fleet, row.strategy,
       row.ports, registeredReserves, row.template.portAssignments, row.template.zoneAssignment);
     setTemplate(row.template); setStrategy(row.strategy); setBiomass(row.biomass && { value: row.biomass, key });
     const restoredKey = restored ? JSON.stringify({ ...restored, name: '' }) : row.campaignKey ?? '';
     setResult(row.result); setObservedInput(restoredKey); setObservedEcology(key);
+    const restoredDocument = row.campaignDocument ?? row.result?.campaignDocument;
+    setRestoredPlan(restoredDocument && { document: restoredDocument, key: JSON.stringify([restoredKey, key]) });
     setInteractiveEcology(view ? JSON.stringify([key, row.interactiveFishing ? restoredKey : null]) : '');
     setPreview(undefined); setInteractiveFishing(row.interactiveFishing); setNotice('Scénario chargé.');
   }
@@ -722,6 +805,7 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
     changeTab('Biomasse du lac'); ports.replace(keepPorts); reserves.replace([]);
     live.select(undefined); liveSamples.current.clear();
     setId(undefined); setSettings(initialSettings); setTemplate(mbaneTemplate); setStrategy(mbaneStrategy);
+    setPolicy(defaultAdaptation); lastResolution.current = undefined;
     setInteractiveFishing(true); setFleet(undefined); setFleetSelection(new Set()); setBiomass(undefined); setResult(undefined);
     setObservedInput(''); setObservedEcology(''); setInteractiveEcology(''); invalidate();
     setNotice(reset ? 'Paramètres réinitialisés.' : 'Nouveau scénario prêt.');
@@ -744,8 +828,18 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
         throw new Error('Sélectionnez H-1000 pour importer cette campagne avec réserves.');
       ports.replace([...new Map([...ports.items, ...next.ports].map(port => [port.id, port])).values()]);
       reserves.replace(next.reserves); setFleet(next.fleet); setStrategy(next.strategy);
+      setPolicy(next.fleet.adaptive ?? defaultAdaptation);
+      lastResolution.current = document.resolution ? document : undefined;
+      previousReserveKey.current = JSON.stringify(reserveConfiguration(next.reserves) ?? null);
       setTemplate({ ...template, portAssignments: next.portAssignments, zoneAssignment: next.zoneAssignment });
-      edit({ horizon: next.endDay, epoch: next.epoch }); setNotice('Configuration de campagne importée.');
+      const nextSettings = { ...settings, horizon: next.endDay, epoch: next.epoch };
+      edit({ horizon: next.endDay, epoch: next.epoch });
+      if (assets && document.resolution) {
+        const imported = campaignConfiguration(nextSettings, assets.catalog, next.fleet, next.strategy, next.ports,
+          reserveConfiguration(next.reserves), next.portAssignments, next.zoneAssignment);
+        setRestoredPlan({ document, key: JSON.stringify([JSON.stringify({ ...imported, name: '' }), mbaneEcologyKey(nextSettings)]) });
+      }
+      setNotice('Configuration de campagne importée.');
     });
   }
 
@@ -757,12 +851,12 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
   const latest = currentSession?.last;
   const livePaused = latest?.state === 'suspended';
   const canContinue = currentSession?.live && Boolean(latest);
-  const policy = new Set(reply?.policy.filter(([, coefficient, strict]) => strict || coefficient < 1)
+  const livePolicy = new Set(reply?.policy.filter(([, coefficient, strict]) => strict || coefficient < 1)
     .map(([index]) => live.session?.configuration.cellIds[index]));
   const overlay = reserveMapLayer(reserves, displayReserve, day, settings.resolution === 'H-1000' ? undefined : historical)?.flatMap(row => {
     if (!reply || row.state !== 'active') return [row];
-    const active = row.cells.filter(cell => policy.has(cell));
-    const open = row.cells.filter(cell => !policy.has(cell));
+    const active = row.cells.filter(cell => livePolicy.has(cell));
+    const open = row.cells.filter(cell => !livePolicy.has(cell));
     return [{ ...row, cells: active }, { ...row, id: row.id + '-ouverte', cells: open, state: 'expired' as const }];
   });
   const times = useMemo(() => [...new Set([
@@ -816,13 +910,14 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
           <button type="button" disabled={processing || editing || !spatial} onClick={() => simulate(false)}>Valider</button>
           <button type="button" className={styles.primary} disabled={processing || editing || !spatial} onClick={() => simulate(true)}>Simuler</button>
         </> : <>
-          <button type="button" disabled={editLocked || editing || !assets} onClick={generate}>Générer la flotte</button>
+          <button type="button" disabled={editLocked || editing || !assets || !spatial} onClick={generate}>Générer la flotte</button>
           <button type="button" disabled={editLocked || editing || !fleet || !spatial} onClick={() => runCampaign(false)}>Aperçu</button>
-          <button type="button" className={styles.primary} disabled={editLocked || editing || !fleet || !spatial || !!validation} onClick={() => runCampaign(true)}>Lancer la campagne</button>
+          <button type="button" className={styles.primary} disabled={editLocked || editing || !fleet || !spatial || !!validation || resolution?.quota?.accepted === false} onClick={() => runCampaign(true)}>Lancer la campagne</button>
           <button type="button" disabled={processing || editing || !campaign} onClick={() => save()}>Enregistrer la campagne</button>
           <button type="button" disabled={processing || editing || !fleet} onClick={() => save(false, true)}>Archiver</button>
           <button type="button" disabled={processing || !configuration} onClick={() => void work('Export de configuration', async signal => {
-            const doc = await postMbane<CampaignDocument>(`${campaignApi}/export`, configuration, signal);
+            const doc = configuration?.adaptive ? preview?.document ?? (await plan(signal, true)).document :
+              await postMbane<CampaignDocument>(`${campaignApi}/export`, configuration, signal);
             downloadFile(JSON.stringify(doc, null, 2), 'campagne-mbane.json');
           })}>Exporter configuration</button>
           <button type="button" disabled={processing || editing || editLocked} onClick={() => importCampaign.current?.click()}>Importer configuration</button>
@@ -867,9 +962,13 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
         {conflict && <GuiersReserveConflict conflict={conflict} />}
         {choosing && tab === 'Biomasse du lac' && <p>Cliquez sur les cellules de la zone initiale. Les autres cellules démarrent à zéro.</p>}
       </div>
+      {tab === 'Activités de pêche' && resolution && <MbaneGeneration plan={resolution} epoch={settings.epoch}
+        disabled={editLocked || editing} retry={() => replan()} assist={() => replan('complete')}
+        accept={() => replan(undefined, resolution.quota?.sha256)} />}
       {tab === 'Activités de pêche' && (validation || preview) && <MbaneCalendar
-        assignments={validation?.assignments ?? preview?.assignments ?? []} conflicts={validation?.conflicts ?? preview?.conflicts ?? []}
-        suggestions={validation?.suggestions ?? []} epoch={settings.epoch} endDay={settings.horizon}
+        assignments={validation?.assignments ?? preview?.assignments ?? []} conflicts={validation?.conflicts ?? preview?.conflicts ??
+          resolution?.boats.flatMap(row => row.diagnostics.filter(item => item.cycleId && row.cancelledCycleIds.includes(item.cycleId))) ?? []}
+        suggestions={validation?.suggestions ?? preview?.suggestions ?? []} epoch={settings.epoch} endDay={settings.horizon}
         blocked={Boolean(validation)} disabled={editLocked || editing} open={openCycle} apply={applySuggestion} />}
       {interactive && validation && <button type="button" onClick={() => changeTab('Activités de pêche')}>Consulter le calendrier et corriger la flotte</button>}
       {settingsOpen && <div id="mbane-parameters" className={styles.panel}>
@@ -878,6 +977,25 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
         {tab === 'Activités de pêche' && assets && <fieldset disabled={editLocked || editing} className={styles.configuration}>
           <legend>Configuration de campagne</legend>
           <MbaneObservationStep settings={settings} edit={edit} />
+          <fieldset className={styles.fields}>
+            <legend>Sélection des zones de pêche</legend>
+            <label>Mode de sélection <select value={policy.mode} onChange={event => {
+              const mode = event.currentTarget.value as CampaignAdaptation['mode'];
+              changePolicy({ mode, ...(mode === 'distance' && { maximumKm: 10 }), ...(policy.allowIncomplete && { allowIncomplete: true }) });
+            }}>
+              <option value="proximity">Proximité prioritaire</option>
+              <option value="random">Aléatoire parmi les destinations admissibles</option>
+              <option value="distance">Distance maximale personnalisée</option>
+            </select></label>
+            {policy.mode === 'distance' && <label>Distance nautique maximale (km) <input type="number" min={0.01} step="any"
+              value={Number.isFinite(policy.maximumKm) ? policy.maximumKm : ''}
+              onChange={event => changePolicy({ ...policy, maximumKm: event.currentTarget.valueAsNumber })} /></label>}
+            <label><input type="checkbox" checked={policy.allowIncomplete === true}
+              onChange={event => {
+                const { allowIncomplete: _allow, ...rest } = policy;
+                changePolicy({ ...rest, ...(event.currentTarget.checked && { allowIncomplete: true }) });
+              }} /> Autoriser une séance encore en cours à l’horizon</label>
+          </fieldset>
           {portAssignments ? <>
             <MbanePortRules rules={portAssignments} options={portOptions} change={changePortRules} />
             {fleet?.boats.length ? <div className={styles.actions}>
@@ -914,7 +1032,7 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
       <div className={styles.mapLayout}>
         <MbaneMap cells={cells} loading={!error && !spatial} colors={readings.colors} selection={selection} choose={choose}
           sig={sig} ports={ports} sites={assets?.catalog.sites ?? []} reserveOverlay={overlay} boats={boats} nets={nets}
-          fleetController={fleetMap} edges={assets?.network.edges ?? []} routes={routes} placements={previewPlacements}
+          fleetController={fleetMap} edges={assets?.network.edges ?? []} routes={routes} detourEdges={detourEdges} placements={previewPlacements}
           fishingZones={tab === 'Activités de pêche' ? zones : []}
           fishingZoneId={zoneId} selectFishingZone={setZoneId}
           reserveVertices={tab === 'Réserves' ? reserves.vertices : undefined}
@@ -944,6 +1062,22 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
           {selection && (selection.kind === 'port' || selection.kind === 'village') &&
             <MbanePlace selection={selection} sig={sig} ports={ports} sites={assets?.catalog.sites ?? []} />}
           {selection?.kind === 'net' && <p>Filet {selection.id} · {fleetNetPhase[nets.find(net => net.id === selection.id)?.phase ?? 'undeployed']}</p>}
+          {selectedBoat && resolvedBoats.has(selectedBoat) && (() => {
+            const resolved = resolvedBoats.get(selectedBoat)!;
+            return <details className={styles.panel} open={resolved.cancelledCycleIds.length > 0 || undefined}>
+              <summary>{boatResolutionLabels[resolved.state]} · {resolved.boatId}</summary>
+              <p>{resolved.examined} combinaisons examinées. Embarquement prévu à {portName(resolved.nominal.startSite)}
+                {resolved.alternative && <> · Embarquement retenu à {portName(resolved.retained.startSite)}
+                  {' · '}Débarquement retenu à {portName(resolved.retained.returnSite)}</>}.</p>
+              {resolved.cancelledCycleIds.length > 0 && <p>Cycles annulés · {resolved.cancelledCycleIds.join(', ')}.</p>}
+              {resolved.diagnostics.length > 0 && <ul>{resolved.diagnostics.map((row, index) => <li key={index}>
+                {[row.cycleId, row.geometryId, row.tripId].filter(Boolean).join(' · ')} {row.message}
+                {row.required !== undefined && row.unit === 'km' && <> Distance nécessaire <GuiersValue value={row.required} unit="km" />.</>}
+              </li>)}</ul>}
+              {resolved.cancelledCycleIds.length > 0 && tab === 'Activités de pêche' &&
+                <button type="button" onClick={() => openCycle(resolved.boatId, resolved.cancelledCycleIds[0])}>Examiner le programme</button>}
+            </details>;
+          })()}
           {selectedBoat && <MbaneBoat boat={boat} actual={activity?.boats.find(row => row.id === selectedBoat)}
             reading={boats.find(row => row.id === selectedBoat)} nets={nets} assignments={assignments} economy={economy}
             portName={portName} useCampaignPorts={Boolean(portAssignments)} day={day} seek={seek} />}
@@ -952,7 +1086,7 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
           {interactive && reserves.saved.length > 0 && <section aria-label="Réserves de la session">
             <details><summary>Réserves · {reserves.saved.length}</summary><ul>{reserves.saved.map(row => <li key={row.id}>
               <button type="button" onClick={() => { reserves.select(row.id); const cell = row.cellIds[0]; if (cell) choose({ kind: 'cell', id: cell }); }}>
-                {row.name}</button> · {reply ? `${row.cellIds.filter(cell => policy.has(cell)).length} cellules avec restriction` : 'configurée'}</li>)}</ul></details>
+                {row.name}</button> · {reply ? `${row.cellIds.filter(cell => livePolicy.has(cell)).length} cellules avec restriction` : 'configurée'}</li>)}</ul></details>
           </section>}
           {!selection && <MbaneBalance result={displayed} frame={readings.frame} initial={initial?.state} live={reply} history={currentSession?.history}
             capture={readings.capture} day={day} aboard={economy.values?.fleet.aboardKg}
@@ -960,13 +1094,16 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' }) {
           {activity?.pressure && <dl className={styles.metrics} aria-label="Pression de pêche">
             <div><dt>Effort nominal</dt><dd><GuiersValue value={effortAt(activity.effort.lake, day).cumulativeKmHours} unit="km·h" /></dd></div>
             <div><dt>Effort effectif</dt><dd><GuiersValue value={effectivePressureAt(activity.pressure.lake, day).cumulativeKmHours} unit="km·h" /></dd></div>
+            <div><dt>Effort supprimé par les réserves</dt><dd><GuiersValue value={Math.max(0,
+              effortAt(activity.effort.lake, day).cumulativeKmHours - effectivePressureAt(activity.pressure.lake, day).cumulativeKmHours)} unit="km·h" /></dd></div>
+            <div><dt>Pirogues effectivement parties</dt><dd>{activity.boats.filter(boat => boat.trips.some(trip => trip.startDay <= day)).length}</dd></div>
           </dl>}
         </aside>
       </div>
       {(tab === 'Activités de pêche' || interactive) && visibleFleet.length > 0 && <>
         <FleetMapPanel boats={boats} nets={nets} controller={fleetMap} onBoat={id => choose({ kind: 'boat', id })}
           onNet={id => choose({ kind: 'net', id })} />
-        <MbaneFleetTable boats={visibleFleet} live={boats} economy={economy} portName={portName} selected={selectedBoat}
+        <MbaneFleetTable boats={visibleFleet} live={boats} economy={economy} portName={portName} selected={selectedBoat} resolution={resolvedBoats}
           zones={zones} zoneAssignment={tab === 'Activités de pêche' ? zoneAssignment ?? personalizedZone : undefined}
           editZone={editLocked || editing ? undefined : editBoat}
           selectedFleet={tab === 'Activités de pêche' ? fleetSelection : undefined} toggleFleet={id => setFleetSelection(previous => {

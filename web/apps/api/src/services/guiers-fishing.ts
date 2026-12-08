@@ -40,6 +40,7 @@ export const campaignNavigationGraph: NavigationGraph = { ...navigationGraph,
 export const campaignFishingCatalog: FishingCatalog = { ...fishingCatalog,
   sites: [...fishingCatalog.sites, ...mbaneSpatial.ports],
   geometries: [...fishingCatalog.geometries, ...campaignPlacements.geometries, ...mbaneSpatial.geometries] };
+const campaignGeometryById = new Map(campaignFishingCatalog.geometries.map(net => [net.id, net]));
 
 function invalid(message: string, status = 400): never {
   throw new ApiError(status === 400 ? 'INVALID_MODEL' : 'INVALID_FISHING_PLAN', message, status);
@@ -146,17 +147,17 @@ export class FishingPlanConflict extends ApiError {
 
 export function planFishing(request: FishingRequest, graph: NavigationGraph = campaignNavigationGraph,
   catalog = campaignFishingCatalog, candidate?: { router: ReturnType<typeof mobilityRouter>; reserves?: ReserveManager;
-    availableDay: number; finalCycle: boolean }) {
+    availableDay: number; finalCycle: boolean }, adaptive = false) {
   const started = performance.now();
   const router = candidate?.router ?? mobilityRouter(graph, request.blockedEdges);
   const reserves = candidate ? candidate.reserves : request.reserves && new ReserveManager(request.reserves, graph, request.endDay);
   const experimentalIds = new Set<string>();
+  const geometryById = catalog === campaignFishingCatalog ? campaignGeometryById : new Map(catalog.geometries.map(net => [net.id, net]));
   const check: ReserveManager['assert'] = (reason, context, ids, from, to, includeEnd, navigation) => {
     reserves?.assert(reason, context, ids, from, to, includeEnd, navigation);
     if (reserves?.experimental && !navigation) for (const row of reserves.matching(ids, from, to, includeEnd))
       if (isExperimentalReserve(row)) experimentalIds.add(row.id);
   };
-  const geometryById = new Map(catalog.geometries.map(net => [net.id, net]));
   const nets = new Map(request.nets.map((net, index) => {
     const geometry = geometryById.get(net.geometryId);
     if (!geometry) invalid(net.id + ' · géométrie de filet inconnue du catalogue.', 422);
@@ -212,22 +213,27 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = ca
       let boardingDay = travel(start, repositioning);
       let arrival = travel(boardingDay, out);
       let finish = travel(arrival, back);
+      let detour = false;
       if (reserves?.restrictsNavigation) {
         if (boarding !== from) {
           if (!('startDay' in trip.timing)) invalid(trip.id + ' · réembarquement avec départ absolu requis.', 422);
           const transfer = reserves.leg(context, adjacent, from, boarding, repositioning, trip.speedKmh, () => start);
           ({ arrival: boardingDay, steps: repositioning } = transfer);
-          ({ arrival, steps: out } = reserves.leg(context, adjacent, boarding, to, out, trip.speedKmh, () => boardingDay));
+          const leg = reserves.leg(context, adjacent, boarding, to, out, trip.speedKmh, () => boardingDay);
+          ({ arrival, steps: out } = leg);
+          detour = !!(transfer.detour || leg.detour);
         } else {
           const leg = reserves.leg(context, adjacent, from, to, out, trip.speedKmh, departure);
           ({ start, arrival, steps: out } = leg);
+          detour = !!leg.detour;
         }
-        if (start >= availableDay) reserves.presence({ ...context, siteId: trip.origin }, from, availableDay, start);
+        if (!adaptive && start >= availableDay) reserves.presence({ ...context, siteId: trip.origin }, from, availableDay, start);
         if (trip.roundTrip) {
           const returning = reserves.leg({ ...context, siteId: trip.returnSite ?? trip.origin },
             adjacent, to, landing, back, trip.speedKmh, () => arrival);
           back = returning.steps;
           finish = returning.arrival;
+          detour ||= !!returning.detour;
         } else {
           finish = arrival;
         }
@@ -238,7 +244,8 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = ca
         repositionKm: distance(repositioning), outboundKm: distance(out), returnKm: distance(back) };
       out = [...repositioning, ...out];
       const timing: CampaignOperation = { tripId: trip.id, kind: trip.operation, departureDay: start,
-        operationDay: arrival, finishDay: finish, distanceKm: distance([...out, ...back]), navigation };
+        operationDay: arrival, finishDay: finish, distanceKm: distance([...out, ...back]), navigation,
+        ...(detour && { alternativeRoute: true as const }) };
       stages += out.length + back.length;
       if (stages > stageLimit) throw new ApiError('COMPUTATION_LIMIT',
         `Budget de modèles natifs dépassé au trajet ${trip.id} : ${stages} étapes nautiques, maximum ${stageLimit}.`, 422);
@@ -259,8 +266,9 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = ca
       const end = request.allowIncomplete ? guiersBudget.endDay : request.endDay;
       if (finish > end) temporal('HORIZON_TOO_SHORT', 'Fin du trajet après l’horizon.', end, finish);
       if (reserves) {
-        if (trip.operation === 'deploy' && arrival <= request.endDay)
-          reserves.geometricDeployment(context, entry.geometry.portions, arrival);
+        if (arrival <= request.endDay && (trip.operation === 'deploy' || adaptive && trip.operation === 'haul'))
+          for (const rule of reserves.geometricFishing('net-operation', context, entry.geometry.portions, arrival, arrival, true))
+            if (isExperimentalReserve(rule)) experimentalIds.add(rule.id);
         if (trip.operation !== 'remove') {
           check('destination', context, [reserves.cell(to)], arrival, arrival, true);
           check('net-operation', context, entry.cells, arrival, arrival, true);
@@ -286,7 +294,7 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = ca
       routes.push({ outbound: out, returning: back });
       schedule.push(timing);
     }
-    if (availableDay <= request.endDay && (!candidate || candidate.finalCycle))
+    if (!adaptive && availableDay <= request.endDay && (!candidate || candidate.finalCycle))
       reserves?.presence({ boatId: boat.id, siteId: lastSite }, router.positions.get(lastSite)!, availableDay, request.endDay);
   }
   for (const { net, cells, deployedAt, deployment } of nets.values()) {
@@ -308,7 +316,7 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = ca
   checkGuiersBudget('octets de configuration native de pêche', bytes, guiersBudget.nativeBytes, 'GUIERS_NATIVE_BYTES');
   const compliance = reserves?.experimental ? { regulatory: experimentalIds.size ? 'incompatible' as const : 'compliant' as const,
     experimentalReserveIds: [...experimentalIds].sort() } : undefined;
-  return { request, nets, operations, mobility, nativeRequest, reserves, compliance, schedule, routes,
+  return { request, nets, operations, mobility, nativeRequest, reserves, compliance, schedule, routes, adaptive,
     preparationMs: performance.now() - started };
 }
 

@@ -203,6 +203,7 @@ test('03E et 03F · biomasse initiale, noms accessibles et anciens scénarios', 
   await expect(page.getByRole('group', { name: 'Initialisation et paramètres', exact: true })).toBeVisible();
   const biomass = page.getByLabel('Biomasse initiale (kg)', { exact: true });
   await expect(biomass).toHaveValue('100000');
+  await page.getByLabel('Capacité K (kg/km²)', { exact: true }).fill('100');
   await expect(page.getByText(/La biomasse initiale dépasse la capacité de charge du lac/)).toBeVisible();
   await biomass.fill('12345');
   await resolution.selectOption('H-500');

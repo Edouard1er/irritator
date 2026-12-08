@@ -9,6 +9,7 @@ export type FleetBoat = {
   location: 'navigation' | 'port' | 'site' | 'unknown';
   phase: string;
   active: boolean;
+  prevented?: boolean;
 };
 export type FleetNet = {
   id: string;
@@ -91,7 +92,8 @@ export function FleetMapLayer({ boats, nets, project, unit, controller, selected
   for (const boat of showBoats ? boats : []) {
     if (!boat.position || (onlyBoat && boat.id !== onlyBoat)) continue;
     const point = project(boat.position);
-    const cluster = mode === 'individual' ? undefined : clusters.find(({ center }) =>
+    const cluster = mode === 'individual' ? undefined : clusters.find(({ center, members }) =>
+      (mode !== 'grouped' || !!members[0]!.boat.prevented === !!boat.prevented) &&
       Math.hypot(point[0] - center[0], point[1] - center[1]) <= (mode === 'grouped' ? 28 : 34) * unit);
     if (cluster) cluster.members.push({ boat, point });
     else clusters.push({ center: point, members: [{ boat, point }] });
@@ -141,11 +143,13 @@ export function FleetMapLayer({ boats, nets, project, unit, controller, selected
       const count = members.length;
       if (mode === 'grouped' && count > 1) {
         const select = () => selectGroup('boat', members.map(({ boat }) => boat.id));
-        const marker: Position = [center[0] - 26 * unit, center[1] - 12 * unit];
+        const prevented = members[0]!.boat.prevented;
+        const marker: Position = [center[0] + (prevented ? 26 : -26) * unit, center[1] - 12 * unit];
         return <g key={members[0]!.boat.id}>
           <line x1={center[0]} y1={center[1]} x2={marker[0]} y2={marker[1]} className={styles.leader}
             vectorEffect="non-scaling-stroke" />
           <g role="button" tabIndex={0} transform={position(marker)}
+            data-prevented={prevented || undefined}
             aria-label={count + ' pirogues regroupées'} data-boat-count={count} className={styles.cluster}
             onClick={select} onPointerDown={event => event.stopPropagation()} onKeyDown={event => keyboard(event, select)}>
             <circle r={count >= 100 ? 22 : 17} /><text y={5} textAnchor="middle">{count}</text>
@@ -172,6 +176,7 @@ export function FleetMapLayer({ boats, nets, project, unit, controller, selected
           {count > 1 && <line x1={point[0]} y1={point[1]} x2={marker[0]} y2={marker[1]} className={styles.leader}
             vectorEffect="non-scaling-stroke" />}
           <g data-fishing-boat={boat.id} data-boat-location={boat.location} data-phase={boat.phase}
+            data-prevented={boat.prevented || undefined}
             data-physical-position={boat.position?.join(',')} className={styles.boat}
             aria-label={'Pirogue de pêche ' + boat.id} aria-pressed={boat.id === selectedBoat}
             role="button" tabIndex={0} transform={position(marker)}
