@@ -16,7 +16,9 @@ Images A01, S01 à S07 et Projection_1920x1080.
 
 Pour L03 et L04, **Sélectionner sur la carte** puis **Terminer la sélection** permettent de préparer une zone initiale. En cas de refus numérique, rouvrir L04 et reprendre sa configuration vérifiée. Observer les densités locales et la biomasse située hors de la zone initiale.
 
-Images L01 à L09. Figure C01.
+Dans la fiche de cellule, déplacer le **Curseur temporel** pour voir la courbe se construire à mesure que les observations sont lues. À J0, seul le point initial est visible. En revenant à une date antérieure, la courbe se raccourcit. L’axe horizontal conserve l’horizon du scénario et le point coloré marque la dernière observation disponible.
+
+Images L01 à L10. Figure C01.
 
 ## Page 3 — Activités de pêche et ports
 
@@ -36,7 +38,9 @@ Images P01 à P20 et T01 à T05. Figures C02, C03 et C04.
 
 **Revenus** restitue les quantités débarquées et les comptes. Ouvrir E01, puis **Aller à la fin**. Modifier **Prix du poisson (FCFA/kg)** ou **Coût total par sortie (FCFA)**. **Afficher les cumuls** permet de lire **Par pirogue** ou **Par pêcheur**. Vérifier la date de lecture et les débarquements si un revenu est nul à l’écran.
 
-Images R01 à R08 et E01 à E04. Figures C05 à C07.
+Ouvrir P06 depuis la bibliothèque, puis **Revenus**, pour comparer plusieurs pirogues. Les graphiques montrent le brut, le revenu après coût, les débarquements et une comparaison groupée du brut, des coûts et de l’après coût. **Graphiques précédents** et **Graphiques suivants** parcourent les groupes de dix. Le tableau conserve l’ensemble des comptes. Cliquer une ligne ou une barre pour afficher les cumuls et le nombre de sorties de la pirogue ou du pêcheur. Avec le **Curseur temporel**, comparer J2 et la fin de la campagne. La courbe après coût baisse au départ lorsque les frais sont comptabilisés, puis monte au moment des ventes. Le débarqué cumulé avance par paliers aux dates des débarquements.
+
+Images R01 à R08 et E01 à E10. Figures C05 à C07.
 
 ## Page 5 — Simulation interactive
 

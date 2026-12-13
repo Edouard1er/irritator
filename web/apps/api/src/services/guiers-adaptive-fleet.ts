@@ -5,13 +5,14 @@ import {
   type CampaignConflict, type CampaignResolution,
 } from '../../../../packages/contracts/guiers-campaign.js';
 import type { FishingBoat, FishingNet } from '../../../../packages/contracts/guiers-fishing.js';
-import { guiersBudget } from './guiers-budget.js';
+import { campaignSearchBudget, campaignSearchConflict, guiersBudget } from './guiers-budget.js';
 
 type BoatPlan = { boat: CampaignBoat; program: FishingBoat; nets: FishingNet[]; assignments: CampaignAssignment[];
   diagnostics: CampaignConflict[]; ongoing: Set<string>; regulatory: number; distance: number; theoreticalDepartures?: number;
-  sessionAlternative?: boolean; intrinsicHorizonCycles: number };
+  sessionAlternative?: boolean; intrinsicHorizonCycles: number; unsearchedSessions: Set<string> };
 type Search = { combinations: number; placements: number; rejectedPlacements: number; limited: boolean };
-type Choice<T> = { plan: T; units: Record<string, number>; priority: number };
+type Choice<T> = { plan: T; units: Record<string, number>; priority: number; preserved: number };
+export type PlacementShare = { before: number; available: number; unavailable?: NonNullable<CampaignConflict['searchBudget']> };
 const sessionId = (cycle: CampaignBoat['cycles'][number]) => cycle.sessionId ?? cycle.id;
 const approximate = 1e-9;
 
@@ -58,7 +59,8 @@ function cause(rows: CampaignConflict[]): CampaignBoatResolution['state'] {
 }
 
 export function adaptFleet<T extends BoatPlan>(configuration: CampaignConfiguration, boats: CampaignBoat[],
-  planBoat: (boat: CampaignBoat, forced?: ReadonlyMap<string, string>, preferred?: ReadonlyMap<string, string>) => T,
+  planBoat: (boat: CampaignBoat, share: PlacementShare, forced?: ReadonlyMap<string, string>,
+    preferred?: readonly CampaignAssignment[]) => T,
   search: Search, geometryQuotas: Record<string, number> | undefined,
   zoneQuotas: Record<string, number> | undefined, previous?: CampaignResolution) {
   const { adaptive, portAssignments, zoneAssignment, strategy, endDay } = configuration;
@@ -71,7 +73,7 @@ export function adaptFleet<T extends BoatPlan>(configuration: CampaignConfigurat
   let activeRemaining = boats.filter(boat => boat.cycles.length).length;
   const quotaRows = quota ? Object.keys(quota).sort() : [];
   const rank = (a: Choice<T>, b: Choice<T>) => b.plan.assignments.length - a.plan.assignments.length ||
-    a.plan.regulatory - b.plan.regulatory || a.priority - b.priority;
+    a.plan.regulatory - b.plan.regulatory || b.preserved - a.preserved || a.priority - b.priority;
 
   const fleet = boats.map(boat => {
     const mutable = !boat.locked && !fixed.has(boat.id);
@@ -82,10 +84,12 @@ export function adaptFleet<T extends BoatPlan>(configuration: CampaignConfigurat
     const automatic = !nominal.zoneId && spatialIds.length > 0 &&
       nominal.cycles.some(cycle => !cycle.zoneId && !cycle.geometryId);
     if (automatic) nominal = { ...nominal, zoneId: spatialIds[Math.floor(preference(seed, boat.id) * spatialIds.length)]! };
-    const idle = planBoat({ ...nominal, cycles: [] });
+    const remaining = Math.max(1, activeRemaining);
+    const share = { before: search.placements, available: Math.floor((guiersBudget.adaptivePlacements - search.placements) / remaining) };
+    const idle = planBoat({ ...nominal, cycles: [] }, share);
     const diagnostics = new Map<string, CampaignConflict>();
     const remember = (row: CampaignConflict) => {
-      const key = JSON.stringify([row.cycleId, row.code, row.restriction?.reason]);
+      const key = JSON.stringify([row.cycleId, row.code, row.restriction?.reason, row.searchBudget?.resource]);
       const old = diagnostics.get(key);
       if (!old || (row.required ?? Infinity) < (old.required ?? Infinity)) diagnostics.set(key, row);
     };
@@ -93,23 +97,32 @@ export function adaptFleet<T extends BoatPlan>(configuration: CampaignConfigurat
     let examined = 0;
     let kept: Choice<T> | undefined;
     let prevented: T | undefined;
+    const unresolved = new Set<string>();
     const old = oldBoats.get(boat.id)?.retained;
-    const preferred = new Map(oldAssignments.get(boat.id)?.map(row => [row.cycleId, row.geometryId]));
-    const maxCombinations = Math.floor((guiersBudget.adaptiveCombinations - search.combinations) / Math.max(1, activeRemaining));
+    const prior = oldAssignments.get(boat.id);
+    const preferred = new Map(prior?.map(row => [row.cycleId, row.geometryId]));
+    const maxCombinations = Math.floor((guiersBudget.adaptiveCombinations - search.combinations) / remaining);
+    const combinationLimit = () => campaignSearchBudget('GUIERS_ADAPTIVE_COMBINATIONS', examined, maxCombinations,
+      guiersBudget.adaptiveCombinations);
     if (boat.cycles.length) activeRemaining--;
     const test = (variant: CampaignBoat, forced?: Map<string, string>, preserve = false) => {
-      if (examined >= maxCombinations || search.placements >= guiersBudget.adaptivePlacements) {
+      if (examined >= maxCombinations) {
         search.limited = true;
-        remember({ boatId: boat.id, code: 'BUDGET', category: 'budget',
-          message: 'Recherche interrompue · ' + (examined + 1) + ' combinaisons demandées, ' + maxCombinations +
-            ' disponibles pour cette pirogue (GUIERS_ADAPTIVE_COMBINATIONS) · ' + search.placements +
-            ' placements examinés sur ' + guiersBudget.adaptivePlacements + '.' });
+        remember(campaignSearchConflict(combinationLimit(), { boatId: boat.id }));
+        return undefined;
+      }
+      if (examined && search.placements - share.before >= share.available) {
+        search.limited = true;
+        if (![...diagnostics.values()].some(item => item.searchBudget?.resource === 'GUIERS_ADAPTIVE_PLACEMENTS'))
+          remember(campaignSearchConflict(campaignSearchBudget('GUIERS_ADAPTIVE_PLACEMENTS', search.placements - share.before,
+            share.available, guiersBudget.adaptivePlacements), { boatId: boat.id }));
         return undefined;
       }
       examined++;
       search.combinations++;
-      const plan = planBoat(variant, forced, preserve || boat.locked ? preferred : undefined);
+      const plan = planBoat(variant, share, forced, preserve || boat.locked ? prior : undefined);
       for (const row of plan.diagnostics) remember(row);
+      for (const id of plan.unsearchedSessions) unresolved.add(id);
       if (!plan.assignments.length) {
         prevented ??= plan;
         return plan;
@@ -123,7 +136,8 @@ export function adaptFleet<T extends BoatPlan>(configuration: CampaignConfigurat
       }
       const priority = policy.mode === 'random' ? preference(seed, boat.id, boat.generation, variant.startSite,
         variant.returnSite, variant.zoneId, ...plan.assignments.map(row => row.geometryId)) : plan.distance;
-      const choice = { plan, units, priority };
+      const choice = { plan, units, priority, preserved: preserve ?
+        plan.assignments.filter(row => preferred.get(row.cycleId) === row.geometryId).length : 0 };
       if (preserve && !quota && plan.assignments.length + plan.intrinsicHorizonCycles === plan.boat.cycles.length &&
           !plan.ongoing.size && plan.assignments.every(row => preferred.get(row.cycleId) === row.geometryId ||
             Boolean(boat.recurrence && !preferred.has(row.cycleId))))
@@ -171,6 +185,12 @@ export function adaptFleet<T extends BoatPlan>(configuration: CampaignConfigurat
           const variant = { ...rest, startSite, returnSite, ...(zoneId && { zoneId }) };
           const initial = test(variant);
           if (!initial) break searchVariants;
+          // Fixed calendars have a known coverage target. Leave admissible assignments in place
+          // once every possible departure has a compliant program under the selected locations.
+          if (!quota && policy.mode !== 'random' && zoneAssignment?.mode === 'random' &&
+              boat.cycles.some(cycle => !cycle.geometryId && !cycle.zoneId) && initial.theoreticalDepartures !== undefined && !initial.regulatory &&
+              !initial.ongoing.size && initial.assignments.length + initial.intrinsicHorizonCycles === initial.boat.cycles.length)
+            break searchVariants;
           if (geometryQuotas && !zoneId && !boat.locked) {
             for (const force of geometryOptions(boat.cycles.filter(cycle => !cycle.geometryId && !cycle.zoneId),
               quotaRows.filter(id => geometryQuotas[id]! > 0))) {
@@ -180,13 +200,19 @@ export function adaptFleet<T extends BoatPlan>(configuration: CampaignConfigurat
         }
       }
     }
-    const empty: Choice<T> = { plan: boat.recurrence ? prevented ?? idle : idle, units: {}, priority: 0 };
+    // With a zero combination share, still describe the calendar and its unknown sessions.
+    if (boat.cycles.length && !examined) {
+      prevented = planBoat(nominal, { before: search.placements, available: 0, unavailable: combinationLimit() });
+    }
+    const empty: Choice<T> = { plan: prevented ?? idle, units: {}, priority: 0, preserved: 0 };
     const choices = [...alternatives.values()].sort(rank);
-    return { nominal, choices, best: kept ?? choices[0] ?? empty, empty, diagnostics: [...diagnostics.values()], examined };
+    return { nominal, choices, best: kept ?? choices[0] ?? empty, empty, diagnostics: [...diagnostics.values()], examined,
+      placementsExamined: search.placements - share.before, unresolved };
   });
 
   let selected = fleet.map(row => row.best);
   let quotaSatisfied = true;
+  let quotaSearchBudget: CampaignResolution['quotaSearchBudget'];
   if (quota) {
     const remaining = { ...quota };
     const order = fleet.map((_, i) => i).sort((a, b) => fleet[a]!.choices.length - fleet[b]!.choices.length);
@@ -223,7 +249,10 @@ export function adaptFleet<T extends BoatPlan>(configuration: CampaignConfigurat
       lowerBound[i] = lowerBound[i + 1]! + (choices.length ? Math.min(...choices.map(choice => choice.priority)) : 0);
     }
     solve(0, 0);
-    search.limited ||= visited > guiersBudget.adaptiveQuotaNodes;
+    if (visited > guiersBudget.adaptiveQuotaNodes) {
+      search.limited = true;
+      quotaSearchBudget = campaignSearchBudget('GUIERS_ADAPTIVE_QUOTA_NODES', guiersBudget.adaptiveQuotaNodes, guiersBudget.adaptiveQuotaNodes);
+    }
     if (solution) selected = solution;
     else quotaSatisfied = false;
   }
@@ -242,15 +271,18 @@ export function adaptFleet<T extends BoatPlan>(configuration: CampaignConfigurat
     const sessions = [...groupBy(scheduled, sessionId)].map(([id, cycles]) => ({
       id, state: plan.ongoing.has(id) ? 'in-progress' as const :
         cycles.some(cycle => acceptedCycles.has(cycle.id)) ? 'planned' as const : 'cancelled' as const,
+      ...((plan.unsearchedSessions.has(id) || row.unresolved.has(id) && cycles.every(cycle => !acceptedCycles.has(cycle.id))) &&
+        { searchLimited: true }),
     }));
-    const diagnostics = plan.assignments.length ?
-      [...new Set([...plan.diagnostics, ...row.diagnostics.filter(item => item.cycleId && cancelledCycleIds.includes(item.cycleId))])] :
-      row.diagnostics;
+    const cancelled = new Set(cancelledCycleIds);
+    const diagnostics = plan.assignments.length ? [...new Set([...plan.diagnostics, ...row.diagnostics.filter(item =>
+      item.code === 'BUDGET' || item.cycleId && cancelled.has(item.cycleId))])] : [...new Set([...row.diagnostics, ...plan.diagnostics])];
+    const searchLimited = diagnostics.some(item => item.code === 'BUDGET');
     const intended = row.nominal.active !== false;
     const state = !intended || !scheduled.length ? 'inactive' : plan.assignments.length ?
       alternative ? 'alternative' : detour ? 'detour' : 'operational' : cause(diagnostics);
     return { boatId: row.nominal.id, intended, state, nominal, retained, alternative, alternativeZone, detour,
-      examined: row.examined, diagnostics, cancelledCycleIds, sessions,
+      examined: row.examined, placementsExamined: row.placementsExamined, ...(searchLimited && { searchLimited }), diagnostics, cancelledCycleIds, sessions,
       ...(plan.theoreticalDepartures !== undefined && { theoreticalDepartures: plan.theoreticalDepartures }) };
   });
   const plans = selected.map(row => row.plan);
@@ -270,6 +302,7 @@ export function adaptFleet<T extends BoatPlan>(configuration: CampaignConfigurat
     algorithm: adaptiveCampaignAlgorithm, boats: planned, assignments,
     combinations: search.combinations, placements: search.placements, rejectedPlacements: search.rejectedPlacements,
     searchLimited: search.limited || planned.some(row => row.state === 'search-limit' || row.diagnostics.some(item => item.code === 'BUDGET')),
+    ...(quotaSearchBudget && { quotaSearchBudget }),
     ...(quota && quotaSha256 && { quota: { requested: quota, retained, sha256: quotaSha256, accepted: acceptQuotaShortfall === quotaSha256 } }),
     requestedEffortKmHours, plannedEffortKmHours, preventedEffortKmHours: Math.max(0, requestedEffortKmHours - plannedEffortKmHours),
     finishDay: assignments.reduce((day, row) => Math.max(day, row.operations.at(-1)!.finishDay), 0),

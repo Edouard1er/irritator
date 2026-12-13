@@ -1,8 +1,10 @@
 # Qualification finale de l’atelier de Mbane
 
-Le kit livre **36 scénarios**. Les 31 références du banc initial sont complétées par cinq campagnes récurrentes et huit captures de l’observation cartographique. P10 et P11 sont consacrés aux grandes flottes. Les images du guide court sont repérées dans l’inventaire. Le ZIP se trouve à `D:\these\irritator\KIT_ATELIER_MBANE.zip`. Le correctif 05, au commit `09ae69328531251b45de8244ba278a21c5f5311f`, sert de référence pour le banc initial.
+Le kit livre **36 scénarios** et **250 fichiers**. Le manifeste fixe leurs tailles et leurs empreintes SHA-256. Le commit de référence du logiciel livré est `5b08b19a7ea5ec600a2fc3039fac24553db60a49` sur `atelier01`. Le banc initial du correctif 05 était associé au commit `09ae69328531251b45de8244ba278a21c5f5311f`. Les fichiers P10 et P11 sont distribués dans le ZIP. Sur un autre poste, extraire ces fichiers avec le reste du kit pour alimenter la bibliothèque locale.
 
-Les **31 rejeux natifs du banc initial** ont reproduit les séries ou les observations archivées. I01 et I02 ont en outre été importés et rejoués avec un catalogue serveur vide. I01 conserve la session quand on passe par **Revenus**. Le tableau y requiert un résultat de campagne. I03 utilise une campagne de remplacement, car la modification interactive d’une réserve géométrique est bloquée par le protocole. Le témoin localisé à diffusion 0,05 km²/j est refusé par le contrôle de domaine numérique. Les documents et la bibliothèque contiennent la variante admissible à 0,005 km²/j.
+Les **31 rejeux historiques** ont reproduit les séries ou les observations des versions initiales. Parmi les versions livrées, **36 scénarios sur 36** disposent d’un rejeu validé. Le résultat se répartit entre **18 versions initiales conservées** et **18 versions récurrentes sur 18**. Les preuves historiques sont dans `04_PREUVES_QUALIFICATION/CONTROLES_SCIENTIFIQUES/rejeux.json` et les preuves récurrentes dans `04_PREUVES_QUALIFICATION/RECURRENCE/rejeux.json`. Les preuves sont associées aux scénarios concernés dans le manifeste.
+
+Les qualifications restent partielles pour I01 et I03. I01 et I02 ont aussi été importés et rejoués avec un catalogue serveur vide. I01 conserve la session quand on passe par **Revenus**. Le tableau y requiert un résultat de campagne. I03 utilise une campagne de remplacement, car la modification interactive d’une réserve géométrique est bloquée par le protocole. Le témoin localisé à diffusion 0,05 km²/j est refusé par le contrôle de domaine numérique. Les documents et la bibliothèque contiennent la variante admissible à 0,005 km²/j.
 
 ## Fonctionnalités et parcours
 
@@ -73,7 +75,7 @@ Les valeurs par scénario sont dans `SYNTHESE_SCENARIOS.csv`. Dans les mesures i
 - [Bibliothèque de l’atelier](http://127.0.0.1:4420/guiers-natif/atelier-mbane?demo=atelier) · port 4420.
 - [Disponibilité API](http://127.0.0.1:4421/api/v1/health) et [identité du moteur](http://127.0.0.1:4421/api/v2/guiers-atelier/status) · port 4421.
 - Runner SHA-256 `6bc78c4d0ca80404266fda6567dbaf5a4ef75ddb6e3a31a965d96dd1f1b3bf8d`, protocole 1 et versions de requête 1, 2 et 3. Le runner du correctif 05 a été réutilisé.
-- Frontend Next.js et API Fastify compilés dans `D:\these\irritator\build-atelier-mbane\sessions\20261208-084223-4420-24596`. Journaux `web.log`, `api.log`, `compilation-web.log`, `compilation-api.log` et `campagne-temoin.json`. Les témoins de la session ont pour identifiants `3fe80d47-3acd-463c-b0f2-08c30c7ed786` et `3f97fe0b-f43b-4346-b029-ec5a49fcdfc6`.
+- Frontend Next.js et API Fastify compilés dans `D:\these\irritator\build-atelier-mbane\sessions\20261208-102209-4420-21404`. Journaux `web.log`, `api.log`, `compilation-web.log`, `compilation-api.log` et `campagne-temoin.json`. Les deux témoins natifs de cette session portent les identifiants `5fcceaec-4b9a-4c96-9d68-b02ddaab07f7` et `df350964-3045-4743-9e48-15e6432a32ad`.
 
 ```powershell
 Set-Location 'D:/these/irritator'
@@ -146,8 +148,12 @@ P06 à P09 ont été rejoués depuis le kit actualisé. Le rejeu a retrouvé pou
 | P10 · Vingt pirogues pendant cent jours | 20 | 100 j | 48 h | 1 000 | J98,25 |
 | P11 · Quarante pirogues pendant 120 jours | 40 | 120 j | 120 h | 960 | J115,25 |
 
-P10 reprend le résultat natif de REC13. P11 utilise H-1000 et un pas d’observation nominal de trois jours. Ses 960 filets natifs produisent 2 880 événements de pêche et 1 002 889 pas QSS physiques. Le premier calcul natif de P11 a atteint J120. Son bilan économique a rencontré le plafond historique de 100 jours emprunté à l’ancien parcours de mobilité. L’évaluation économique est désormais limitée à l’horizon déclaré par la trace physique et par le budget des écritures. La configuration et le diagnostic d’origine accompagnent le rejeu de la même expérience.
+P10 reprend le résultat natif de REC13. Le rejeu depuis le fichier livré a confirmé l’empreinte du programme natif, l’état initial, les séries de biomasse et les transferts natifs. Rejeu `3ce55777-d1c4-4b7b-a2f5-6359e52dbac1`, calcul d’origine `271e43ad-9809-4f61-9e8c-20b33a6bb222`.
+
+P11 utilise H-1000 et un pas d’observation nominal de trois jours. Ses 960 filets natifs produisent 2 880 événements de pêche et 1 002 889 pas QSS physiques. Le premier calcul natif de P11 a atteint J120. Son bilan économique a rencontré le plafond historique de 100 jours emprunté à l’ancien parcours de mobilité. L’évaluation économique est désormais limitée à l’horizon déclaré par la trace physique et par le budget des écritures. La configuration et le diagnostic d’origine accompagnent le rejeu de la même expérience.
 
 Le calcul qualifié de P11 a envoyé 5 097 187 octets au runner et produit 94 015 597 octets en HTTP en 31,10 s. L’API occupait 629 809 152 octets résidents après sérialisation. Le résidu maximal de conservation est de 3,64 × 10⁻¹⁰ kg et l’effort nominal de 46 080 km·h. Le contrôle a couvert les débarquements et le bilan économique jusqu’à J120. Le rejeu de P11 depuis le kit a reproduit les séries et les transferts natifs. Son pic de mémoire résidente du runner échantillonné est de 260 935 680 octets.
 
 La recette Chromium a ouvert et réimporté P10 et P11 avec leurs résultats et vérifié les comptes des 40 pirogues à J120. Les 34 scénarios précédents avaient été importés lors du contrôle de la bibliothèque avant ces deux ajouts. L’audit géographique final couvre 29 campagnes ou résultats réutilisés et 176 arêtes distinctes. Les sept tests Chromium du correctif et les quatorze tests API du banc sont réunis dans les preuves.
+
+La vérification finale a comparé les empreintes des 36 fichiers servis par la bibliothèque aux empreintes du kit. Chromium a affiché les 36 entrées dans les sept familles en 1366 × 768, 1920 × 1080, 2560 × 1440.

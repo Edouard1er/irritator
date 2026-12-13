@@ -9,6 +9,7 @@ type ReserveMapRow = { id: string; name: string; cells: readonly string[]; state
   geometry?: WaterGeometry | undefined; shapes?: readonly WaterGeometry[] | undefined };
 type SimulationLayer = {
   cells: readonly { id: string; geometry: WaterGeometry }[];
+  water?: WaterGeometry;
   fill: (id: string) => string | undefined;
   showBoundaries: boolean;
   focus?: { center: Position; zoom: number };
@@ -65,6 +66,7 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
   const mapElement = useRef<SVGSVGElement>(null);
   const clipId = useId();
   const simulationCells = simulation?.cells;
+  const water = simulation?.water;
   const exchanges = simulation?.exchanges;
   const links = exchanges?.links;
   const focus = simulation?.focus;
@@ -93,6 +95,7 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
     const project = projection?.project;
     return project && simulationCells?.map(({ id, geometry }) => ({ id, d: polygonPath(geometry, project) }));
   }, [projection, simulationCells]);
+  const waterPath = useMemo(() => projection && water && polygonPath(water, projection.project), [projection, water]);
   const exchangePaths = useMemo(() => projection && links?.map(({ id, coordinates: [source, target] }) => {
     const [x1, y1] = projection.project(source);
     const [x2, y2] = projection.project(target);
@@ -168,10 +171,15 @@ export function GeoAtlasMap({features, selected, onSelect, mode='browse', vertic
           <rect width="5" height="5" fill="#bcd1d9"/>
           <path d="M0 5L5 0" stroke="#8eabb7" strokeWidth="0.7"/>
         </pattern></defs>
+        {waterPath && <path className="geo-simulation-water" d={waterPath} fillRule="evenodd" pointerEvents="none" aria-hidden="true" />}
         <g className={simulation.showBoundaries ? 'geo-simulation-cells geo-simulation-boundaries' : 'geo-simulation-cells'}>
           {paths.map(({ id, d }) => <path key={id} data-feature={id} d={d} fillRule="evenodd"
             fill={simulation.fill(id) ?? `url(#${clipId})`}><title>{id}</title></path>)}
         </g>
+        {waterPath && <g fill="none" pointerEvents="none" aria-hidden="true">
+          <path className="geo-simulation-shore-halo" d={waterPath} vectorEffect="non-scaling-stroke" />
+          <path className="geo-simulation-shore" d={waterPath} vectorEffect="non-scaling-stroke" />
+        </g>}
         {simulation.reserves && <SimulationReserves paths={paths} rows={simulation.reserves} prefix={clipId} project={projection.project} />}
         {geography?.showAreas && staticAreaPaths && <SimulationAreas areas={staticAreaPaths}
           selected={geography.selected} onSelect={geography.onSelect} />}

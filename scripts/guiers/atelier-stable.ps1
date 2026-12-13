@@ -118,6 +118,8 @@ try {
         $nativeProbe = Start-Process -FilePath $Runner -ArgumentList '--guiers-coupled' -WindowStyle Hidden -PassThru `
             -RedirectStandardInput $probe -RedirectStandardOutput "$session/sonde.json" -RedirectStandardError "$session/sonde.stderr"
         try {
+            # Windows PowerShell needs an open process handle to read the exit code after the wait.
+            $null = $nativeProbe.Handle
             if (!$nativeProbe.WaitForExit(10000)) { throw "Sonde native hors délai. Voir $session/sonde.stderr." }
             if ($nativeProbe.ExitCode -ne 0) { throw "Runner incompatible. Voir $session/sonde.stderr." }
             $trace = (Get-Content -LiteralPath "$session/sonde.json" -Raw | ConvertFrom-Json).nativeSpatialChoice

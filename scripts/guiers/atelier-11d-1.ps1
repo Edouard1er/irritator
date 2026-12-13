@@ -205,7 +205,7 @@ if ($Increment -eq '11f') {
 } else { & $Node "$PSScriptRoot/$verifyScript" $Runner $ready.api $evidence }
 if ($LASTEXITCODE) { throw "La campagne native témoin a échoué. Voir $($ready.journaux)." }
 if ($Increment -eq 'mbane') {
-    $witnessDirectory = Join-Path $delivery 'correctif-05/scenarios'
+    $witnessDirectory = Join-Path $ready.journaux 'qualification-05'
     & $Node "$PSScriptRoot/verifier-mbane-05.mjs" $Runner $ready.api $witnessDirectory (Join-Path $ready.journaux 'api/packages/contracts')
     if ($LASTEXITCODE) { throw "La qualification native 05 a échoué. Voir $witnessDirectory." }
 }

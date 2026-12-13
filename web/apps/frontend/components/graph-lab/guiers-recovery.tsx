@@ -6,12 +6,18 @@ import styles from './guiers-native.module.css';
 
 interface Sample { day: number; kg: number; before?: number }
 
-export function GuiersMassChart({ label, samples, day, color, stepped = false, pointsOnly = false, unit = 'kg' }: {
+export function GuiersMassChart({ label, samples, day, color, stepped = false, pointsOnly = false, unit = 'kg', endDay }: {
   label: string; samples: Sample[]; day: number; color: string; stepped?: boolean; pointsOnly?: boolean; unit?: string;
+  endDay?: number;
 }) {
-  const stocks = samples.flatMap(row => row.before === undefined ? [row.kg] : [row.kg, row.before]);
-  const min = Math.min(...stocks), max = Math.max(...stocks);
-  const end = samples.at(-1)?.day || 1;
+  let min = Infinity, max = -Infinity;
+  for (const { kg, before = kg } of samples) {
+    min = Math.min(min, kg, before);
+    max = Math.max(max, kg, before);
+  }
+  const last = samples.at(-1);
+  if (!last) return null;
+  const end = (endDay ?? last.day) || 1;
   const y = (kg: number) => min === max ? 46 : 76 - 66 * (kg - min) / (max - min);
   const x = (t: number) => 5 + 270 * t / end;
   const path = samples.map((sample, i) => {
@@ -28,6 +34,10 @@ export function GuiersMassChart({ label, samples, day, color, stepped = false, p
       <path d="M5 10 V76 H275" stroke="currentColor" opacity=".22" fill="none" />
       <line x1={x(day)} x2={x(day)} y1="10" y2="76" stroke="currentColor" strokeDasharray="3 3" opacity=".55" />
       {!pointsOnly && <path d={path} fill="none" stroke={color} strokeWidth="2" />}
+      {!pointsOnly && last.before === undefined && (samples.length === 1 || endDay !== undefined) &&
+        <circle cx={x(last.day)} cy={y(last.kg)} r="2.4" fill={color}>
+          <title>J{formatGuiersNumber(last.day)} · {formatGuiersNumber(last.kg)} {unit}</title>
+        </circle>}
       {pointsOnly && samples.map(sample => <circle key={sample.day} cx={x(sample.day)} cy={y(sample.kg)}
         r="2.4" fill={color}><title>{formatGuiersNumber(sample.day)} j · {formatGuiersNumber(sample.kg)} {unit}</title></circle>)}
       {samples.filter(sample => sample.before !== undefined).map(sample =>
@@ -40,6 +50,7 @@ export function GuiersMassChart({ label, samples, day, color, stepped = false, p
         </g>)}
     </svg>
     <div className={styles.massChartScale}><span>0 à {formatGuiersNumber(end)} j</span>
+      {endDay !== undefined && <span>Lecture à J{formatGuiersNumber(day)}</span>}
       <span><GuiersValue value={min} /> à <GuiersValue value={max} /> {unit}</span></div>
   </figure>;
 }

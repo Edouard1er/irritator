@@ -10,6 +10,7 @@ import { coupledBalanceColumns, coupledCellColumns, coupledFrameAt, coupledObser
 import type { EcologyResult, PreparedEcology } from '../../../../packages/contracts/guiers-ecology';
 import type { InteractiveFrame, InteractiveHistory, InteractiveReply, InteractiveView } from '../../../../packages/contracts/guiers-interactive';
 import type { EcologicalTopology } from '../../../../packages/contracts/guiers-resolution';
+import type { GuiersReference as SpatialReference } from '../../../../packages/contracts/guiers-spatial';
 import type { GuiersReference, GuiersVariable } from '@/lib/graph-lab/guiers-native';
 import type { Position } from '../../../../packages/contracts/geo-atlas';
 import type { NavigationEdge, NavigationSite } from '../../../../packages/contracts/guiers-mobility';
@@ -29,10 +30,10 @@ type Cells = { id: string; geometry: GuiersReference['cells'][number]['geometry'
 export type MbaneSelection = { kind: 'cell' | 'boat' | 'port' | 'village' | 'net'; id: string };
 type Layers = { boundaries: boolean; boats: boolean; nets: boolean; routes: boolean; graph: boolean; zones: boolean };
 
-export function MbaneMap({ cells, loading, colors, selection, choose, sig, ports, sites, reserveOverlay,
+export function MbaneMap({ cells, water, loading, colors, selection, choose, sig, ports, sites, reserveOverlay,
   boats, nets, fleetController, edges, routes, detourEdges, placements, fishingZones, fishingZoneId, selectFishingZone,
   zone, layers, setLayers, timeline, legend, reserveVertices, placeReserveVertex, observation, projectionControls, summary, context }: {
-  cells: Cells; loading: boolean; colors: (id: string) => string | undefined; selection?: MbaneSelection;
+  cells: Cells; water: SpatialReference['geometry']; loading: boolean; colors: (id: string) => string | undefined; selection?: MbaneSelection;
   choose: (value: MbaneSelection) => void; sig: SigState; ports: PortsState; sites: NavigationSite[];
   reserveOverlay: ReturnType<typeof reserveMapLayer>; boats: FleetBoat[]; nets: FleetNet[]; fleetController: FleetController;
   edges: NavigationEdge[]; routes: NavigationEdge[]; detourEdges: ReadonlySet<string>; placements: Position[][]; zone: ReadonlySet<string>;
@@ -87,7 +88,7 @@ export function MbaneMap({ cells, loading, colors, selection, choose, sig, ports
       onSelect={id => choose({ kind: 'cell', id })}
       portPlacement={ports.placing ? { place: ports.place, cancel: () => ports.setPlacing(false) } : undefined}
       simulation={{
-        cells, fill: id => zone.has(id) ? '#e7a34c' : colors(id), showBoundaries: layers.boundaries,
+        cells, water, fill: id => zone.has(id) ? '#e7a34c' : colors(id), showBoundaries: layers.boundaries,
         focus: ports.focus ?? (geography.active ? sig.focus : undefined),
         geography: geography.geography && { ...geography.geography, onSelect: id => choose({ kind: 'village', id }) },
         geographyRestricted: geography.restricted, reserves: reserveOverlay,
@@ -197,6 +198,7 @@ export function useMbaneReadings({ result, live, liveCells, liveShares, previous
   }
 
   const range = live ? liveRange : resultRanges?.[metric] ?? initialRange;
+  const uniformColor = range && range.minPositive === range.max ? 'var(--mbane-lake-fill)' : undefined;
   const cellIndex = useMemo(() => new Map(topology?.cells.map((item, i) => [item.id, i])), [topology]);
   const edges = useMemo(() => {
     const map = new Map<number, EcologicalTopology['edges']>();
@@ -222,17 +224,22 @@ export function useMbaneReadings({ result, live, liveCells, liveShares, previous
         result?.series.flux[frame * (result?.edges.length ?? 0) + i];
       return flux === undefined ? [] : [(edge.from === position ? 1 : -1) * flux];
     });
-    const samples = result && index !== undefined ? result.series.dates.map((date, indexOfFrame) => ({
+    const samples = result && index !== undefined ? result.series.dates.slice(0, frame + 1).map((date, indexOfFrame) => ({
       day: date, kg: result.series.cells[(indexOfFrame * result.cells.length + index) * coupledCellColumns.length]!,
     })) : [];
-    return { area: topology.cells[position]!.areaKm2, samples, capture: index === undefined ? undefined : capture(index),
+    return { area: topology.cells[position]!.areaKm2, samples, endDay: result?.activity.endDay ?? live?.horizonDay,
+      capture: index === undefined ? undefined : capture(index),
       outgoing: fluxes.length ? fluxes.reduce((a, b) => a + b, 0) : undefined,
       neighbors: adjacent.map(edge => topology.cells[edge.from === position ? edge.to : edge.from]!.id) };
   }
 
   return {
-    frame, capture: capture(), read, cellDetails, colors: (id: string) => guiersColor(read(id, metric), range, metric) ?? '#c9e2df',
-    legend: <GuiersLegend variable={metric} scale={range} />,
+    frame, capture: capture(), read, cellDetails, colors: (id: string) => {
+      const value = read(id, metric);
+      return uniformColor && value !== undefined && value > 0 && Number.isFinite(value)
+        ? 'transparent' : guiersColor(value, range, metric) ?? '#c9e2df';
+    },
+    legend: <GuiersLegend variable={metric} scale={range} uniformColor={uniformColor} />,
   };
 }
 
@@ -252,7 +259,7 @@ export function MbaneCell({ id, day, readings, liveSamples, choose, showLake, co
 }) {
   const detail = readings.cellDetails(id);
   if (!detail) return null;
-  const samples = liveSamples?.length ? liveSamples : detail.samples;
+  const samples = liveSamples?.length ? liveSamples.filter(sample => sample.day <= day) : detail.samples;
   return <section aria-label="Fiche cellule">
     <div className={styles.actions}><h2>Cellule {id}</h2><button type="button" onClick={showLake}>Tout le lac</button></div>
     <dl className={styles.metrics}>
@@ -264,7 +271,8 @@ export function MbaneCell({ id, day, readings, liveSamples, choose, showLake, co
     {!compact && detail.outgoing !== undefined && <details><summary>Diagnostics scientifiques</summary>
       <dl className={styles.metrics}><div><dt>Flux net sortant</dt><dd><GuiersValue value={detail.outgoing} unit="kg/j" /></dd></div></dl>
     </details>}
-    {!compact && !!samples.length && <GuiersMassChart label="Biomasse de la cellule" samples={samples} day={day} color="#16756a" />}
+    {!compact && !!samples.length && <GuiersMassChart label="Biomasse de la cellule" samples={samples} day={day}
+      endDay={detail.endDay} color="#16756a" />}
     {!compact && <details><summary>Cellules voisines · {detail.neighbors.length}</summary>
       <div className={styles.actions}>{detail.neighbors.map(neighbor => <button key={neighbor}
         type="button" onClick={() => choose(neighbor)}>{neighbor}</button>)}</div></details>}

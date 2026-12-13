@@ -40,8 +40,8 @@ export function GuiersIndicators({ reference, frame }: { reference: GuiersRefere
   </dl>;
 }
 
-export function GuiersLegend({ variable, scale, measure, common = false }: {
-  variable: GuiersMetric; scale?: GuiersScale; measure?: { label: string; unit: string }; common?: boolean;
+export function GuiersLegend({ variable, scale, measure, common = false, uniformColor }: {
+  variable: GuiersMetric; scale?: GuiersScale; measure?: { label: string; unit: string }; common?: boolean; uniformColor?: string;
 }) {
   const { label, unit } = measure ?? variables[variable as keyof typeof variables];
   const min = scale?.minPositive;
@@ -53,7 +53,7 @@ export function GuiersLegend({ variable, scale, measure, common = false }: {
         : 'Échelle fixe pour toutes les dates' : 'Résultats disponibles après simulation'}</small>
     </div>
     {scale && (min === undefined ? <p>Aucune valeur positive</p> : min === scale.max
-      ? <p><i style={{ background: palette[Math.floor(palette.length / 2)] }} /> Valeur positive unique · {measurement(min, unit)}</p>
+      ? <p><i style={{ background: uniformColor ?? palette[Math.floor(palette.length / 2)] }} /> Valeur positive unique · {measurement(min, unit)}</p>
       : <>
         <div className={styles.ramp} aria-hidden="true">
           {palette.map(color => <span key={color} style={{ background: color }} />)}

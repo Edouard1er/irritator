@@ -147,9 +147,9 @@ export class FishingPlanConflict extends ApiError {
 
 export function planFishing(request: FishingRequest, graph: NavigationGraph = campaignNavigationGraph,
   catalog = campaignFishingCatalog, candidate?: { router: ReturnType<typeof mobilityRouter>; reserves?: ReserveManager;
-    availableDay: number; finalCycle: boolean }, adaptive = false) {
+    availableDay: number; finalCycle: boolean }, adaptive = false, sharedRouter?: ReturnType<typeof mobilityRouter>) {
   const started = performance.now();
-  const router = candidate?.router ?? mobilityRouter(graph, request.blockedEdges);
+  const router = candidate?.router ?? sharedRouter ?? mobilityRouter(graph, request.blockedEdges);
   const reserves = candidate ? candidate.reserves : request.reserves && new ReserveManager(request.reserves, graph, request.endDay);
   const experimentalIds = new Set<string>();
   const geometryById = catalog === campaignFishingCatalog ? campaignGeometryById : new Map(catalog.geometries.map(net => [net.id, net]));
@@ -217,20 +217,20 @@ export function planFishing(request: FishingRequest, graph: NavigationGraph = ca
       if (reserves?.restrictsNavigation) {
         if (boarding !== from) {
           if (!('startDay' in trip.timing)) invalid(trip.id + ' · réembarquement avec départ absolu requis.', 422);
-          const transfer = reserves.leg(context, adjacent, from, boarding, repositioning, trip.speedKmh, () => start);
+          const transfer = reserves.leg(context, adjacent, from, boarding, repositioning, trip.speedKmh, () => start, !candidate);
           ({ arrival: boardingDay, steps: repositioning } = transfer);
-          const leg = reserves.leg(context, adjacent, boarding, to, out, trip.speedKmh, () => boardingDay);
+          const leg = reserves.leg(context, adjacent, boarding, to, out, trip.speedKmh, () => boardingDay, !candidate);
           ({ arrival, steps: out } = leg);
           detour = !!(transfer.detour || leg.detour);
         } else {
-          const leg = reserves.leg(context, adjacent, from, to, out, trip.speedKmh, departure);
+          const leg = reserves.leg(context, adjacent, from, to, out, trip.speedKmh, departure, !candidate);
           ({ start, arrival, steps: out } = leg);
           detour = !!leg.detour;
         }
         if (!adaptive && start >= availableDay) reserves.presence({ ...context, siteId: trip.origin }, from, availableDay, start);
         if (trip.roundTrip) {
           const returning = reserves.leg({ ...context, siteId: trip.returnSite ?? trip.origin },
-            adjacent, to, landing, back, trip.speedKmh, () => arrival);
+            adjacent, to, landing, back, trip.speedKmh, () => arrival, !candidate);
           back = returning.steps;
           finish = returning.arrival;
           detour ||= !!returning.detour;

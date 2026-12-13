@@ -20,6 +20,7 @@ import { effectivePressureAt, type ReserveConflict } from '../../../../packages/
 import type { EcologicalCatalogEntry, EcologicalTopology } from '../../../../packages/contracts/guiers-resolution';
 import type { NavigationGraph } from '../../../../packages/contracts/guiers-mobility';
 import type { InteractiveView } from '../../../../packages/contracts/guiers-interactive';
+import type { GuiersReference as SpatialReference } from '../../../../packages/contracts/guiers-spatial';
 import nativeReference from '../../../../packages/contracts/guiers-native-reference.json';
 import { BoatEditor, FleetEditor, StrategyEditor, useGuiersCampaignBudgets } from './guiers-campaign';
 import { CampaignZones } from './guiers-campaign-zones';
@@ -107,7 +108,7 @@ const nativeAssets = async (name: string, hash: string, signal: AbortSignal) => 
   return response.json();
 };
 
-export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' | '05' | 'atelier' }) {
+export function MbaneWorkshop({ demo, water }: { demo?: '02' | '03' | '04' | '05' | 'atelier'; water: SpatialReference['geometry'] }) {
   const previousDemo = demo === '02';
   const [tab, setTab] = useState<MbaneTab>(demo === 'atelier' ? 'Scénarios enregistrés'
     : previousDemo || demo === '04' ? 'Activités de pêche' : mbaneTabs[0]);
@@ -912,7 +913,7 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' | '05' | 'at
 
   function showDiagnostic() {
     const target = error ? 'mbane-feedback' : resolution?.quota?.accepted === false ? 'mbane-quotas' :
-      validation || cancelledSessions > 0 ? 'mbane-validation' : 'mbane-generation';
+      resolution?.searchLimited ? 'mbane-generation' : validation || cancelledSessions > 0 ? 'mbane-validation' : 'mbane-generation';
     const goToFishing = interactive && target !== 'mbane-feedback';
     if (goToFishing) changeTab('Activités de pêche');
     observation.update({ ...(goToFishing ? { mapOnly: false } : { [mapPreference]: false }),
@@ -1134,7 +1135,7 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' | '05' | 'at
         })}
       </section>}
       <div className={styles.mapLayout} ref={mapLayout}>
-        <MbaneMap cells={cells} loading={!error && !spatial} colors={readings.colors} selection={selection} choose={choose}
+        <MbaneMap cells={cells} water={water} loading={!error && !spatial} colors={readings.colors} selection={selection} choose={choose}
           sig={sig} ports={ports} sites={assets?.catalog.sites ?? []} reserveOverlay={overlay} boats={boats} nets={nets}
           fleetController={fleetMap} edges={assets?.network.edges ?? []} routes={routes} detourEdges={detourEdges} placements={previewPlacements}
           fishingZones={tab === 'Activités de pêche' ? zones : []}
@@ -1189,7 +1190,8 @@ export function MbaneWorkshop({ demo }: { demo?: '02' | '03' | '04' | '05' | 'at
           {selectedBoat && resolvedBoats.has(selectedBoat) && (() => {
             const resolved = resolvedBoats.get(selectedBoat)!;
             return panel('boat-diagnostics', `${boatResolutionLabels[resolved.state]} · ${resolved.boatId}`, <>
-              <p>{resolved.examined} combinaisons examinées. Embarquement prévu à {portName(resolved.nominal.startSite)}
+              <p>{resolved.examined} combinaisons examinées{resolved.placementsExamined !== undefined &&
+                ` · ${resolved.placementsExamined} placements examinés`}. Embarquement prévu à {portName(resolved.nominal.startSite)}
                 {resolved.alternative && <> · Embarquement retenu à {portName(resolved.retained.startSite)}
                   {' · '}Débarquement retenu à {portName(resolved.retained.returnSite)}</>}.</p>
               {resolved.cancelledCycleIds.length > 0 && <p>Cycles annulés · {resolved.cancelledCycleIds.join(', ')}.</p>}

@@ -11,6 +11,7 @@ import { effortAt, makeFishingPreset, type FishingResult } from '../../../packag
 import geography from '../../../packages/contracts/guiers-native-reference.json' with { type: 'json' };
 import { buildApp } from '../src/app.js';
 import { readConfig } from '../src/config/index.js';
+import { guiersBudget } from '../src/services/guiers-budget.js';
 import { exportCampaign, importCampaign, prepareCampaign } from '../src/services/guiers-campaign.js';
 import { fishingCatalog } from '../src/services/guiers-fishing.js';
 import { navigationGraph } from '../src/services/guiers-mobility.js';
@@ -30,6 +31,50 @@ const ecology = { ...coupled, mode: 'ecology', ecology: { profile: 'historical',
 const close = (actual: number, expected: number, tolerance = 1e-9) => assert.ok(Math.abs(actual - expected) <= tolerance,
   `${actual} ≠ ${expected} ± ${tolerance}`);
 const plan = (configuration: CampaignConfiguration, target: CampaignTarget = fishing) => prepareCampaign({ configuration, target }).preview;
+
+test('Calendrier récurrent · partage du budget et exécution native des séances trouvées', async t => {
+  const draft = configuration({ boatCount: 3, activeCount: 3, count: 1 });
+  draft.adaptive = { mode: 'proximity' };
+  draft.boats.forEach(boat => {
+    boat.recurrence = { frequency: 'regular', intervalHours: 48, destinations: 'stable', missed: 'cancel' };
+  });
+  const original = guiersBudget.adaptivePlacements;
+  try {
+    guiersBudget.adaptivePlacements = 6;
+    const { document, program, assignments } = plan(draft);
+    const resolution = document.resolution!.plan;
+    assert.equal(resolution.placements, 6);
+    assert.equal(resolution.searchLimited, true);
+    assert.deepEqual(resolution.boats.map(boat => boat.placementsExamined), [2, 2, 2]);
+    for (const boat of resolution.boats) {
+      assert.equal(boat.state, 'operational');
+      assert.equal(boat.theoreticalDepartures, 4);
+      assert.equal(boat.sessions.filter(session => session.state === 'planned').length, 2);
+      assert.equal(boat.sessions.filter(session => session.searchLimited).length, 1);
+      const limit = boat.diagnostics.find(conflict => conflict.searchBudget);
+      assert.ok(limit?.sessionId);
+      assert.deepEqual(limit.searchBudget, { resource: 'GUIERS_ADAPTIVE_PLACEMENTS', globalLimit: 6,
+        requested: 3, available: 2, examined: 2 });
+    }
+    assert.equal(assignments.length, 6);
+    assert.equal(program.nets.length, 6);
+    assert.equal(importCampaign(document).resolution!.sha256, document.resolution!.sha256);
+    const app = buildApp(readConfig());
+    t.after(() => app.close());
+    const response = await app.inject({ method: 'POST', url: '/api/v2/guiers-campaign/preview',
+      payload: { configuration: draft, target: fishing } });
+    assert.equal(response.statusCode, 200, response.body.slice(0, 350));
+    const preview = response.json<CampaignPreview>();
+    const run = await app.inject({ method: 'POST', url: '/api/v2/guiers-campaign/run', payload: { token: preview.token } });
+    assert.equal(run.statusCode, 200, run.body.slice(0, 350));
+    const native = run.json<CampaignRun>();
+    assert.equal(native.mode, 'fishing');
+    assert.equal(native.nativeSha256, preview.native.sha256);
+    close(effortAt(native.result.effort.lake, draft.endDay).cumulativeKmHours, 6 * 48);
+  } finally {
+    guiersBudget.adaptivePlacements = original;
+  }
+});
 
 test('Génération, répartition et imports vérifiables', () => {
   const draft = configuration({ boatCount: 10, activeCount: 5, ownerCount: 2, equipmentCount: 2, count: 3, stayAtSite: true });

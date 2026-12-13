@@ -1,12 +1,14 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { errorText } from '@/lib/api/client';
+import { formatGuiersNumber } from '@/lib/graph-lab/guiers-display';
 import { coupledFrameAt, coupledObservationInterval, coupledShareCapture, regularObservationDates } from '../../../../packages/contracts/guiers-coupled';
 import { evaluateEconomy } from '../../../../packages/contracts/guiers-economy';
 import { economicTraceFromCoupled } from '../../../../packages/contracts/guiers-economy-trace';
 import type { CampaignBoat, CampaignBoatResolution, CampaignPortAssignments, CampaignPreview, CampaignZone, CampaignZoneAssignment } from '../../../../packages/contracts/guiers-campaign';
 import type { FishingResult } from '../../../../packages/contracts/guiers-fishing';
+import { GuiersMassChart } from './guiers-recovery';
 import { GuiersValue } from './guiers-value';
 import { fleetNetPhase, type FleetBoat, type FleetNet } from './guiers-fleet-map';
 import { operationName } from './guiers-fleet-reading';
@@ -51,19 +53,104 @@ export function useMbaneEconomy(run: MbaneResult | undefined, day: number, setti
         if (entry.type === 'landing') landed.set(entry.boatId,
           (landed.get(entry.boatId) ?? 0) + entry.after.ashoreKg - entry.before.ashoreKg);
       }
-      return { values, caught, period, landed };
+      return { values, caught, period, landed, endDay: trace.trace.endDay };
     } catch (failure) { return { error: errorText(failure) }; }
   }, [run, trace, day, settings.price, settings.tripCost]);
 }
 
 type Economy = ReturnType<typeof useMbaneEconomy>;
 
+type RevenueRow = { id: string; owner: string; trips: number; caught: number; landed: number;
+  revenue: number; cost: number; net: number };
+
+const revenueMeasures = {
+  revenue: { label: 'Brut', color: '#16756a' },
+  cost: { label: 'Coûts', color: '#96521e' },
+  net: { label: 'Après coût', color: '#285d91' },
+  landed: { label: 'Débarqué', color: '#387447' },
+} as const;
+type RevenueMeasure = keyof typeof revenueMeasures;
+
+function RevenueBars({ label, unit, measures, rows, visible, subject, selected, select }: {
+  label: string; unit: string; measures: RevenueMeasure[]; rows: RevenueRow[]; visible: RevenueRow[];
+  subject: string; selected?: string; select: (id: string) => void;
+}) {
+  let min = 0, max = 0;
+  for (const row of rows) for (const measure of measures) {
+    min = Math.min(min, row[measure]);
+    max = Math.max(max, row[measure]);
+  }
+  if (min === max) max = 1;
+  const position = (value: number) => 100 * (value - min) / (max - min);
+  const zero = position(0);
+  return <figure className={styles.revenueChart} aria-label={label}>
+    <figcaption>{label} ({unit})</figcaption>
+    <div className={styles.revenuePlot}>
+      <div className={styles.revenueAxis} aria-hidden="true">
+        <GuiersValue value={max} /><GuiersValue value={min} />
+      </div>
+      <div className={styles.revenueColumns}>
+        <div className={styles.revenueBaseline} style={{ bottom: `${zero}%` }} />
+        {visible.map(row => {
+          const name = `${subject} ${row.id} · ${measures.map(key => `${revenueMeasures[key].label} ${formatGuiersNumber(row[key])} ${unit}`).join(' · ')}`;
+          return <button key={row.id} type="button" className={styles.revenueColumn} aria-label={name} title={name}
+            aria-pressed={selected === row.id} aria-controls="mbane-revenue-detail" onClick={() => select(row.id)}>
+            <span className={styles.revenueBars} aria-hidden="true">
+              {measures.map(key => <span key={key}>
+                <data value={row[key]} title={`${revenueMeasures[key].label} · ${formatGuiersNumber(row[key])} ${unit}`}
+                  style={{ backgroundColor: revenueMeasures[key].color,
+                    bottom: `${Math.min(zero, position(row[key]))}%`, height: `${Math.abs(position(row[key]) - zero)}%` }} />
+              </span>)}
+            </span>
+            <span className={styles.revenueCategory}>{row.id}</span>
+          </button>;
+        })}
+      </div>
+    </div>
+    {measures.length > 1 && <ul className={styles.revenueLegend}>{measures.map(key => <li key={key}>
+      <span style={{ backgroundColor: revenueMeasures[key].color }} />{revenueMeasures[key].label}
+    </li>)}</ul>}
+  </figure>;
+}
+
+function RevenueHistory({ values, endDay, selected, grouped }: {
+  values: NonNullable<Economy['values']>; endDay: number; selected: RevenueRow; grouped: boolean;
+}) {
+  const boats = new Set(values.accounts.filter(row => grouped ? row.ownerId === selected.id : row.boatId === selected.id)
+    .map(row => row.boatId));
+  let revenue = 0, cost = 0, landed = 0;
+  let last = { day: 0, net: 0, landed: 0 };
+  const points = new Map([[0, last]]);
+  for (const entry of values.transactions) {
+    if (!boats.has(entry.boatId)) continue;
+    if (entry.type === 'sale') revenue += entry.amount ?? 0;
+    else if (entry.type === 'departure' || entry.type === 'navigation') cost += entry.amount ?? 0;
+    else if (entry.type === 'landing') landed += entry.after.ashoreKg - entry.before.ashoreKg;
+    else continue;
+    const net = revenue - cost;
+    if (last.net === net && last.landed === landed) continue;
+    last = { day: entry.day, net, landed };
+    points.set(entry.day, last);
+  }
+  const day = values.horizon;
+  points.set(day, { day, net: selected.net, landed: selected.landed });
+  const pointList = [...points.values()];
+  return <div className={styles.revenueChartGrid}>
+    <GuiersMassChart label="Revenu après coût cumulé" unit="FCFA" color={revenueMeasures.net.color} stepped
+      day={day} endDay={endDay} samples={pointList.map(point => ({ day: point.day, kg: point.net }))} />
+    <GuiersMassChart label="Débarqué cumulé" color={revenueMeasures.landed.color} stepped
+      day={day} endDay={endDay} samples={pointList.map(point => ({ day: point.day, kg: point.landed }))} />
+  </div>;
+}
+
 export function MbaneRevenues({ economy, settings, edit }: {
   economy: Economy; settings: MbaneSettings; edit: (change: Partial<MbaneSettings>) => void;
 }) {
   const [grouped, setGrouped] = useState(false);
-  const rows = new Map<string, { id: string; owner: string; trips: number; caught: number; landed: number;
-    revenue: number; cost: number; net: number }>();
+  const [selection, setSelection] = useState<string>();
+  const [page, setPage] = useState(0);
+  const detail = useRef<HTMLElement>(null);
+  const rows = new Map<string, RevenueRow>();
   for (const account of economy.values?.accounts ?? []) {
     const id = grouped ? account.ownerId : account.boatId;
     const row = rows.get(id) ?? { id, owner: account.ownerId, trips: 0, caught: 0, landed: 0, revenue: 0, cost: 0, net: 0 };
@@ -75,12 +162,25 @@ export function MbaneRevenues({ economy, settings, edit }: {
     row.net += account.margin;
     rows.set(id, row);
   }
-  const totals = [...rows.values()].reduce((sum, row) => ({
+  const ordered = [...rows.values()];
+  const subject = grouped ? 'Pêcheur' : 'Pirogue';
+  const selected = selection === undefined ? undefined : rows.get(selection);
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (selectedId) detail.current?.scrollIntoView({ block: 'nearest' });
+  }, [selectedId]);
+  const limit = 10;
+  const pageCount = Math.max(1, Math.ceil(ordered.length / limit));
+  const current = Math.min(page, pageCount - 1);
+  const visible = ordered.slice(current * limit, (current + 1) * limit);
+  const charts = { unit: 'FCFA', rows: ordered, visible, subject, selected: selectedId, select: setSelection };
+  const totals = ordered.reduce((sum, row) => ({
     ...sum, trips: sum.trips + row.trips, caught: sum.caught + row.caught, landed: sum.landed + row.landed,
     revenue: sum.revenue + row.revenue, cost: sum.cost + row.cost, net: sum.net + row.net,
   }), { id: 'Flotte', owner: '', trips: 0, caught: 0, landed: 0, revenue: 0, cost: 0, net: 0 });
-  const cells = (row: typeof totals) => <>
-    <th scope="row">{row.id}</th>{!grouped && <td>{row.owner}</td>}<td>{row.trips}</td>
+  const cells = (row: RevenueRow, selectable = false) => <>
+    <th scope="row">{selectable ? <button type="button" aria-pressed={row.id === selectedId}
+      aria-controls="mbane-revenue-detail">{row.id}</button> : row.id}</th>{!grouped && <td>{row.owner}</td>}<td>{row.trips}</td>
     {[row.caught, row.landed, row.revenue, row.cost, row.net].map((value, i) => <td key={i}><GuiersValue value={value} /></td>)}
   </>;
   return <section className={styles.panel} aria-label="Revenus de la pêche">
@@ -90,20 +190,49 @@ export function MbaneRevenues({ economy, settings, edit }: {
         onChange={event => edit({ price: event.currentTarget.valueAsNumber })} /></label>
       <label>Coût total par sortie (FCFA) <input type="number" min={0} step="any" value={Number.isFinite(settings.tripCost) ? settings.tripCost : ''}
         onChange={event => edit({ tripCost: event.currentTarget.valueAsNumber })} /></label>
-      <label>Afficher les cumuls <select value={grouped ? 'owner' : 'boat'} onChange={event => setGrouped(event.currentTarget.value === 'owner')}>
+      <label>Afficher les cumuls <select value={grouped ? 'owner' : 'boat'} onChange={event => {
+        setGrouped(event.currentTarget.value === 'owner'); setPage(0); setSelection(undefined);
+      }}>
         <option value="boat">Par pirogue</option><option value="owner">Par pêcheur</option></select></label>
     </div>
     <p>Les poissons récupérés sont comptés au débarquement puis vendus au prix saisi. Le revenu après coût couvre le coût déclaré par sortie.</p>
     {economy.error && <p role="alert">{economy.error}</p>}
-    {!economy.values ? <p>Lancez une campagne de pêche pour alimenter ce tableau.</p> : <div className={styles.table}>
+    {!economy.values ? <p>Lancez une campagne de pêche pour afficher les comptes.</p> : <>
+      {pageCount > 1 && <div className={styles.actions} aria-label="Pagination des graphiques de revenus">
+        <button type="button" disabled={!current} onClick={() => setPage(current - 1)}>Graphiques précédents</button>
+        <span>{current * limit + 1} à {current * limit + visible.length} / {ordered.length}</span>
+        <button type="button" disabled={current + 1 === pageCount} onClick={() => setPage(current + 1)}>Graphiques suivants</button>
+      </div>}
+      <div className={styles.revenueChartGrid}>
+        <RevenueBars {...charts} label="Revenu brut" measures={['revenue']} />
+        <RevenueBars {...charts} label="Revenu après coût" measures={['net']} />
+        <RevenueBars {...charts} label="Débarquements" measures={['landed']} unit="kg" />
+        <RevenueBars {...charts} label="Comparaison des revenus et des coûts" measures={['revenue', 'cost', 'net']} />
+      </div>
+      <section ref={detail} id="mbane-revenue-detail" className={styles.revenueDetail} aria-label="Détail des revenus" hidden={!selected}>
+        {selected && <>
+          <h3>{subject} {selected.id}</h3>
+          <dl className={styles.metrics}>
+            <div><dt>Captures cumulées</dt><dd><GuiersValue value={selected.caught} unit="kg" /></dd></div>
+            <div><dt>Débarqué cumulé</dt><dd><GuiersValue value={selected.landed} unit="kg" /></dd></div>
+            <div><dt>Revenu brut cumulé</dt><dd><GuiersValue value={selected.revenue} unit="FCFA" /></dd></div>
+            <div><dt>Coûts cumulés</dt><dd><GuiersValue value={selected.cost} unit="FCFA" /></dd></div>
+            <div><dt>Revenu après coût cumulé</dt><dd><GuiersValue value={selected.net} unit="FCFA" /></dd></div>
+            <div><dt>Nombre de sorties</dt><dd><GuiersValue value={selected.trips} count /></dd></div>
+          </dl>
+          <RevenueHistory values={economy.values} endDay={economy.endDay} selected={selected} grouped={grouped} />
+        </>}
+      </section>
+    <div className={`${styles.table} ${styles.revenueTable}`}>
       <table><caption>Comptes à la date lue sur la carte</caption><thead><tr>
         <th scope="col">{grouped ? 'Pêcheur' : 'Pirogue'}</th>{!grouped && <th scope="col">Pêcheur</th>}
         <th scope="col">Sorties</th><th scope="col">Captures (kg)</th><th scope="col">Débarqué (kg)</th>
         <th scope="col">Brut (FCFA)</th><th scope="col">Coûts (FCFA)</th><th scope="col">Après coût (FCFA)</th>
-      </tr></thead><tbody>{[...rows.values()].map(row => <tr key={row.id}>{cells(row)}</tr>)}</tbody>
+      </tr></thead><tbody>{ordered.map((row, index) => <tr key={row.id} data-selected={row.id === selectedId}
+        onClick={() => { setSelection(row.id); setPage(Math.floor(index / limit)); }}>{cells(row, true)}</tr>)}</tbody>
         <tfoot><tr>{cells(totals)}</tr></tfoot>
       </table>
-    </div>}
+    </div></>}
   </section>;
 }
 

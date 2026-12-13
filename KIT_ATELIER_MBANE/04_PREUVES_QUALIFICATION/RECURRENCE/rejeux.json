@@ -1,5 +1,23 @@
 [
   {
+    "id": "P02",
+    "status": "ok",
+    "runId": "27f747e0-cbd4-4a08-99ca-45493d87a530",
+    "original": "f38d92a5-8849-4d02-9a34-4d13e48063cf",
+    "nativeSha256": "1835773a7eb64d07bdd56c12edbb728ca7810f7d72d6f5e5be2db904d4e73862",
+    "physicalSteps": 360394,
+    "elapsedMs": 4062.2219
+  },
+  {
+    "id": "P03",
+    "status": "ok",
+    "runId": "e4d87541-f074-43f4-9f7e-ba6c5482b851",
+    "original": "15228c32-716e-4735-a719-467cdff4b234",
+    "nativeSha256": "608c158a22094ecb28b9ff7246719ba9a1e166d178e6358223ab0352388fe44b",
+    "physicalSteps": 373885,
+    "elapsedMs": 4449.691100000001
+  },
+  {
     "id": "P06",
     "status": "ok",
     "runId": "15138297-a408-44ec-ac88-02fbfe692f72",
@@ -36,6 +54,15 @@
     "elapsedMs": 5119.7600999999995
   },
   {
+    "id": "P10",
+    "status": "ok",
+    "runId": "3ce55777-d1c4-4b7b-a2f5-6359e52dbac1",
+    "original": "271e43ad-9809-4f61-9e8c-20b33a6bb222",
+    "nativeSha256": "1a0df5f08844c250ea18f572a40f67d5435c7a36630c7e781e2a4ec2998fe707",
+    "physicalSteps": 870957,
+    "elapsedMs": 111727.4312
+  },
+  {
     "id": "P11",
     "status": "ok",
     "runId": "267b2810-93d8-4215-a9a9-7011b51c75ae",
@@ -43,5 +70,95 @@
     "nativeSha256": "6ed7522e5befd9ce8c336707f0f31ab33b4c334accea8ea1fdf4e517ce491e03",
     "physicalSteps": 1002889,
     "elapsedMs": 34331.1377
+  },
+  {
+    "id": "D01",
+    "status": "ok",
+    "runId": "b2d36724-acc4-403c-b7ac-af1cdc80ae2a",
+    "original": "8b85a8f4-c2b2-4a3a-ac7f-50f17cba933a",
+    "nativeSha256": "1835773a7eb64d07bdd56c12edbb728ca7810f7d72d6f5e5be2db904d4e73862",
+    "physicalSteps": 360394,
+    "elapsedMs": 3893.249
+  },
+  {
+    "id": "D02",
+    "status": "ok",
+    "runId": "64324714-e8fe-4e5d-a218-98ff59c27abe",
+    "original": "504be1a9-f978-42c5-9943-4566114168d5",
+    "nativeSha256": "1513d8d8d2b29d2d851ead040b6838900d2e28869f3bea8f0ff94f7570948aa5",
+    "physicalSteps": 354440,
+    "elapsedMs": 3211.142100000001
+  },
+  {
+    "id": "D03",
+    "status": "ok",
+    "runId": "433b3820-3935-4323-8075-9e7a1ae15c40",
+    "original": "8941dbe1-79a6-4a34-8048-dbb5fc92ab6d",
+    "nativeSha256": "79cadc0f3e387602c4642395e105166c4933be5dc0314a4b2b78e10e235bdfb7",
+    "physicalSteps": 367647,
+    "elapsedMs": 4431.741199999999
+  },
+  {
+    "id": "R00",
+    "status": "ok",
+    "runId": "947f7f6f-8c16-466d-8b79-bf423326f43c",
+    "original": "829860ec-aabe-4072-9609-364f7d106386",
+    "nativeSha256": "b662f02abe98e96b732aeab5314ddfe1ed0c10587255f99962c56596e3e2b6de",
+    "physicalSteps": 76427,
+    "elapsedMs": 1442.0483999999997
+  },
+  {
+    "id": "R01",
+    "status": "ok",
+    "runId": "c50ee4c6-b611-416a-9aca-b24fcd1afbac",
+    "original": "5dc4f636-b373-4c03-93ff-8dc03ab20371",
+    "nativeSha256": "e913362a1fd0fc7168f5bdb3cd1327ca66a808f1362f6f2a2e232d4bcaa76ec3",
+    "physicalSteps": 71722,
+    "elapsedMs": 1212.6805999999997
+  },
+  {
+    "id": "R02",
+    "status": "ok",
+    "runId": "7d926f99-5390-439f-8dcc-bf9310115479",
+    "original": "635c1ee5-a3d5-4618-9420-391e64b685f2",
+    "nativeSha256": "60367bed23dce9ce4b49450b676332e762a84b359ccd22d37a36b1ef85ca8f32",
+    "physicalSteps": 73992,
+    "elapsedMs": 1403.9331000000002
+  },
+  {
+    "id": "R03",
+    "status": "ok",
+    "runId": "4b2e088d-1496-4514-9ed1-565cea35b179",
+    "original": "d82f896a-db94-4196-b3d1-897439be4232",
+    "nativeSha256": "28f6ef9d68764b2bcd759a328bc0a1429c62323eb9839b3761ef60e0a1c7310a",
+    "physicalSteps": 75037,
+    "elapsedMs": 1302.6059000000005
+  },
+  {
+    "id": "R04",
+    "status": "ok",
+    "runId": "2b46ddbf-8674-4ba1-bebf-6b0f14d6022b",
+    "original": "28984ab5-9de4-44e1-8dea-25721c2e9acb",
+    "nativeSha256": "488f5b7f2ff195f6ae5dbe0a293c33cdc6f86a9e2e9f0c6537623f44ac12de59",
+    "physicalSteps": 75934,
+    "elapsedMs": 1342.4668000000001
+  },
+  {
+    "id": "R05",
+    "status": "ok",
+    "runId": "62766261-8f9f-4817-8c08-87792d5bcee6",
+    "original": "5fec8e9d-0355-407f-80f3-2bf25f1fced2",
+    "nativeSha256": "66dfcd01101a0c5eee6ec80d2c80b4f973aa1c3ede0fac3119c63737e764f68f",
+    "physicalSteps": 76427,
+    "elapsedMs": 1272.4074
+  },
+  {
+    "id": "R06",
+    "status": "ok",
+    "runId": "58aada45-f997-4a55-8f29-0fc25b98773c",
+    "original": "689c833d-50b4-4d93-8c6d-ffe11e13eb7f",
+    "nativeSha256": "4c8931316f75709de324a5d3279d57ffc0528fac9eb8d0fe5e622a35ca99fbf9",
+    "physicalSteps": 341758,
+    "elapsedMs": 2119.3453999999983
   }
 ]

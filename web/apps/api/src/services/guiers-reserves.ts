@@ -122,6 +122,46 @@ export class ReservePlanError extends ApiError {
 }
 
 const navigationOnly = (reserve: FishingReserve) => reserve.policy === 'fishing-and-navigation';
+const routeSearchLimit = 16;
+const cachedRoutePairs = 32;
+export class ReserveRouteSearchError extends ApiError {
+  readonly examined = routeSearchLimit;
+
+  constructor(leg: string, conflict: ReservePlanError) {
+    super('ROUTE_SEARCH_LIMIT', `${leg} · recherche nautique interrompue après ${routeSearchLimit} chemins · ${conflict.message}`, 422);
+  }
+}
+
+// The loopless path order depends on the graph alone. Test each path's availability at the requested time.
+function* alternativeRoutes(graph: ReadonlyMap<string, RouteStep[]>, destination: string, first: RouteStep[]) {
+  const accepted: RouteStep[][] = [];
+  const pending = new Map<string, { path: RouteStep[]; cost: number }>();
+  const key = (path: RouteStep[]) => path.map(step => step.edge.id + (step.reversed ? '-' : '+')).join('/');
+  const seen = new Set<string>();
+  let steps = first;
+  while (true) {
+    yield steps;
+    accepted.push(steps);
+    seen.add(key(steps));
+    const rootNodes = new Set<string>();
+    for (const [index, step] of steps.entries()) {
+      const excluded = new Set(accepted.filter(path => steps.slice(0, index).every((part, i) => part === path[i]))
+        .map(path => path[index]));
+      const spur = new Map([...graph].map(([node, links]) => [node,
+        rootNodes.has(node) ? [] : links.filter(link => !rootNodes.has(link.to) && (node !== step.from || !excluded.has(link)))]));
+      const suffix = shortestRoute(spur, step.from, destination);
+      rootNodes.add(step.from);
+      if (!suffix) continue;
+      const path = [...steps.slice(0, index), ...suffix];
+      const id = key(path);
+      if (!seen.has(id)) pending.set(id, { path, cost: path.reduce((sum, part) => sum + part.edge.lengthM, 0) });
+    }
+    const next = [...pending].sort((a, b) => a[1].cost - b[1].cost || a[0].localeCompare(b[0]))[0];
+    if (!next) return;
+    pending.delete(next[0]);
+    steps = next[1].path;
+  }
+}
 
 export class ReserveManager {
   private readonly index = new Map<string, Set<FishingReserve>>();
@@ -130,6 +170,7 @@ export class ReserveManager {
   private readonly passageCache = new Map<RouteStep, { from: number; to: number; rule: FishingReserve }[]>();
   private readonly permanentGraphs = new WeakMap<ReadonlyMap<string, RouteStep[]>, Map<string, RouteStep[]>>();
   private readonly permanentRoutes = new Map<string, RouteStep[] | undefined>();
+  private readonly alternatives = new Map<string, { paths: RouteStep[][]; next: ReturnType<typeof alternativeRoutes> }>();
   private readonly pieceCache = new WeakMap<object, { lengthKm: number; covering: FishingReserve[] }[]>();
   readonly geographic: PhysicalReserve[];
   readonly result: ReserveResult;
@@ -229,7 +270,7 @@ export class ReserveManager {
   }
 
   leg(context: Context, adjacent: ReadonlyMap<string, RouteStep[]>, origin: string, destination: string,
-    initial: RouteStep[], speed: number, departure: (duration: number) => number) {
+    initial: RouteStep[], speed: number, departure: (duration: number) => number, recordDetour = true) {
     const verify = (steps: RouteStep[]) => {
       const start = departure(steps.reduce((day, step) => day + segmentDays(step.edge.lengthM, speed), 0));
       let arrival = start;
@@ -262,43 +303,30 @@ export class ReserveManager {
     }
     const pair = origin + '/' + destination;
     if (!this.permanentRoutes.has(pair)) this.permanentRoutes.set(pair, shortestRoute(graph, origin, destination));
-    let steps = this.permanentRoutes.get(pair);
-    if (!steps) throw firstConflict;
-    const accepted: RouteStep[][] = [];
-    const pending = new Map<string, { path: RouteStep[]; cost: number }>();
-    const key = (path: RouteStep[]) => path.map(step => step.edge.id + (step.reversed ? '-' : '+')).join('/');
-    const seen = new Set<string>();
-    // Enumerate loopless alternatives in increasing length, using the qualified
-    // router for each spur. Dates are recomputed for every whole path.
-    for (let attempt = 0; attempt < 16; attempt++) {
+    const first = this.permanentRoutes.get(pair);
+    if (!first) throw firstConflict;
+    const alternatives = this.alternatives.get(pair) ?? { paths: [], next: alternativeRoutes(graph, destination, first) };
+    this.alternatives.delete(pair);
+    this.alternatives.set(pair, alternatives);
+    if (this.alternatives.size > cachedRoutePairs) this.alternatives.delete(this.alternatives.keys().next().value!);
+    for (let attempt = 0; attempt <= routeSearchLimit; attempt++) {
+      let steps = alternatives.paths[attempt];
+      if (!steps) {
+        const next = alternatives.next.next();
+        if (next.done) throw firstConflict;
+        steps = next.value;
+        alternatives.paths.push(steps);
+      }
+      if (attempt === routeSearchLimit) break;
       try {
         const result = verify(steps);
-        (this.result.navigationDetours ??= []).push(firstConflict.restriction);
+        if (recordDetour) (this.result.navigationDetours ??= []).push(firstConflict.restriction);
         return { ...result, detour: firstConflict.restriction };
       } catch (error) {
         if (!(error instanceof ReservePlanError)) throw error;
       }
-      accepted.push(steps);
-      seen.add(key(steps));
-      const rootNodes = new Set<string>();
-      for (const [index, step] of steps.entries()) {
-        const excluded = new Set(accepted.filter(path => steps!.slice(0, index).every((part, i) => part === path[i]))
-          .map(path => path[index]));
-        const spur = new Map([...graph].map(([node, links]) => [node,
-          rootNodes.has(node) ? [] : links.filter(link => !rootNodes.has(link.to) && (node !== step.from || !excluded.has(link)))]));
-        const suffix = shortestRoute(spur, step.from, destination);
-        rootNodes.add(step.from);
-        if (!suffix) continue;
-        const path = [...steps.slice(0, index), ...suffix];
-        const id = key(path);
-        if (!seen.has(id)) pending.set(id, { path, cost: path.reduce((sum, part) => sum + part.edge.lengthM, 0) });
-      }
-      const next = [...pending].sort((a, b) => a[1].cost - b[1].cost || a[0].localeCompare(b[0]))[0];
-      if (!next) throw firstConflict;
-      pending.delete(next[0]);
-      steps = next[1].path;
     }
-    throw new ApiError('ROUTE_SEARCH_LIMIT', `${context.tripId ?? context.boatId} · recherche nautique interrompue après 16 chemins · ${firstConflict.message}`, 422);
+    throw new ReserveRouteSearchError(context.tripId ?? context.boatId, firstConflict);
   }
 
   private passage(step: RouteStep) {

@@ -269,6 +269,7 @@ export interface CampaignConflict {
   message: string;
   boatId?: string;
   cycleId?: string;
+  sessionId?: string;
   equipmentId?: string;
   geometryId?: string;
   zoneId?: string;
@@ -282,6 +283,7 @@ export interface CampaignConflict {
   timing?: CampaignOperation;
   previousOperations?: CampaignOperation[];
   restriction?: import('./guiers-reserves.js').ReserveConflict;
+  searchBudget?: { resource: string; requested: number; available: number; examined: number; globalLimit?: number };
 }
 
 export type CampaignCycleChange = Pick<CampaignBoat, 'id'> & {
@@ -337,9 +339,11 @@ export interface CampaignBoatResolution {
   alternativeZone: boolean;
   detour: boolean;
   examined: number;
+  placementsExamined?: number;
+  searchLimited?: boolean;
   diagnostics: CampaignConflict[];
   cancelledCycleIds: string[];
-  sessions: { id: string; state: 'planned' | 'cancelled' | 'in-progress' }[];
+  sessions: { id: string; state: 'planned' | 'cancelled' | 'in-progress'; searchLimited?: boolean }[];
   theoreticalDepartures?: number;
 }
 
@@ -352,6 +356,7 @@ export interface CampaignResolution {
   placements: number;
   rejectedPlacements: number;
   searchLimited: boolean;
+  quotaSearchBudget?: CampaignConflict['searchBudget'];
   quota?: { requested: Record<string, number>; retained: Record<string, number>; sha256: string; accepted: boolean };
   requestedEffortKmHours: number;
   plannedEffortKmHours: number;

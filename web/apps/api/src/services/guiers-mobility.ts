@@ -78,17 +78,18 @@ type Trip = { boat: BoatCommand; origin: string; stages: Stage[]; outboundCount:
 export function mobilityRouter(graph: NavigationGraph, blocked: string[]) {
   const adjacent = navigationIndex(graph, new Set(blocked));
   const positions = new Map(graph.sites.map(site => [site.id, site.nodeId]));
-  const routes = new Map<string, RouteStep[]>();
-  function route(from: string, to: string, boat: string) {
+  const routes = new Map<string, RouteStep[] | undefined>();
+  function findRoute(from: string, to: string) {
     const key = from + '/' + to;
-    const existing = routes.get(key);
-    if (existing) return existing;
-    const found = shortestRoute(adjacent, from, to);
+    if (!routes.has(key)) routes.set(key, shortestRoute(adjacent, from, to));
+    return routes.get(key);
+  }
+  function route(from: string, to: string, boat: string) {
+    const found = findRoute(from, to);
     if (!found) throw new ApiError('DESTINATION_UNREACHABLE', `${boat} · aucun passage accessible pour ce trajet.`, 422);
-    routes.set(key, found);
     return found;
   }
-  return { positions, route, adjacent };
+  return { positions, findRoute, route, adjacent };
 }
 
 export type TripRoute = { outbound: RouteStep[]; returning: RouteStep[] };

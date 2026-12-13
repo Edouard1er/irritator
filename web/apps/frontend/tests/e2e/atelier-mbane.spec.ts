@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Response } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Response } from '@playwright/test';
 import type { CampaignPreview } from '../../../../packages/contracts/guiers-campaign';
 import type { EcologyResult } from '../../../../packages/contracts/guiers-ecology';
 import type { InteractiveView } from '../../../../packages/contracts/guiers-interactive';
@@ -54,6 +54,156 @@ async function seek(page: Page, day: number) {
   }, day);
 }
 
+async function openWorkshopExample(page: Page, family: string, id: string) {
+  await open(page);
+  await tab(page, 'Scénarios enregistrés').click();
+  const library = page.getByRole('region', { name: 'Bibliothèque de l’atelier' });
+  await library.locator('summary').filter({ hasText: `${family} (` }).click();
+  const archive = page.waitForResponse(`**/api/v2/guiers-campaign/mbane-examples/${id}`);
+  await button(page, `Ouvrir ${id}`).click();
+  await expect(page.getByText('Scénario chargé.', { exact: true })).toBeVisible();
+  return (await result<{ scenario: { biomass?: { result: EcologyResult } } }>(await archive)).scenario;
+}
+
+function nativeRequests(page: Page) {
+  const native: string[] = [];
+  page.on('request', request => {
+    const { pathname } = new URL(request.url());
+    if (request.method() === 'POST' && /\/api\/v2\/guiers-(?:ecology|campaign|fishing)\/run$/.test(pathname)) native.push(pathname);
+  });
+  return native;
+}
+
+async function chartDays(chart: Locator, horizon: number) {
+  const path = await chart.locator('path[stroke-width="2"]').getAttribute('d');
+  return [...path!.matchAll(/[MLH]([\d.e+-]+)/g)].map(([, x]) => (Number(x) - 5) * horizon / 270);
+}
+
+test('CORB01 à CORB06 · la biomasse de la cellule suit la lecture', async ({ page }, info) => {
+  const native = nativeRequests(page);
+  const archive = await openWorkshopExample(page, 'Le lac', 'L01');
+  const stored = archive.biomass!.result;
+  const horizon = stored.activity.endDay;
+  const detail = page.getByRole('region', { name: 'Fiche cellule' });
+  const chart = detail.getByRole('img', { name: 'Biomasse de la cellule en fonction du temps' });
+  const chooseCell = async (id: string) => {
+    await map(page).getByLabel('Identifiant de cellule').fill(id);
+    await button(page, 'Sélectionner la cellule').click();
+    await expect(detail.getByRole('heading')).toHaveText(`Cellule ${id}`);
+  };
+  const check = async (day: number) => {
+    const expected = stored.series.dates.filter(date => date <= day);
+    await expect.poll(async () => (await chartDays(chart, horizon)).map(date => Math.round(date * 1e7) / 1e7))
+      .toEqual(expected);
+    await expect(chart.locator('circle')).toHaveCount(1);
+  };
+  await button(page, 'Couches de la carte').click();
+  await chooseCell(stored.cells[0]!.id);
+  await check(0);
+  await seek(page, 7.5);
+  await check(7.5);
+  await detail.screenshot({ path: info.outputPath('L10_Courbe_biomasse_progressive.png') });
+  await seek(page, 2);
+  await check(2);
+  await chooseCell(stored.cells[1]!.id);
+  await check(2);
+  await button(page, 'Aller à la fin').click();
+  await check(horizon);
+  await detail.getByRole('button', { name: 'Tout le lac' }).click();
+  await expect(detail).toHaveCount(0);
+  await expect(page.getByRole('img', { name: 'Biomasse du lac en fonction du temps' })).toBeVisible();
+  await expect(page.getByRole('slider', { name: 'Curseur temporel' })).toHaveValue(String(horizon));
+  expect(native).toEqual([]);
+});
+
+for (const [width, height] of dimensions) {
+  test(`CORR01 à CORR10 · graphiques, sélection et lecture · ${width} × ${height}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    const native = nativeRequests(page);
+    await openWorkshopExample(page, 'Activités de pêche', 'P06');
+    await button(page, 'Carte uniquement').click();
+    await tab(page, 'Revenus').click();
+    const revenues = page.getByRole('region', { name: 'Revenus de la pêche' });
+    const table = revenues.getByRole('table');
+    const detail = revenues.getByRole('region', { name: 'Détail des revenus' });
+    const barCharts = ['Revenu brut', 'Revenu après coût', 'Débarquements', 'Comparaison des revenus et des coûts']
+      .map(name => revenues.getByRole('figure', { name, exact: true }));
+    const [gross, net, landed, comparison] = barCharts as [Locator, Locator, Locator, Locator];
+    const netHistory = detail.getByRole('img', { name: 'Revenu après coût cumulé en fonction du temps' });
+    const landedHistory = detail.getByRole('img', { name: 'Débarqué cumulé en fonction du temps' });
+    const entry = (chart: Locator, subject: string) => chart.getByRole('button', { name: new RegExp(`^${subject} ·`) });
+    const account = (id: string) => table.getByRole('row', { name: new RegExp(`^${id} `) });
+    const amounts = (locator: Locator) => locator.locator('data').evaluateAll(data =>
+      data.map(value => Number((value as HTMLDataElement).value)));
+    const verifyBars = async (id: string, subject: string) => {
+      const [, kg, brut, costs, margin] = await amounts(account(id));
+      expect(await amounts(entry(gross, subject))).toEqual([brut]);
+      expect(await amounts(entry(net, subject))).toEqual([margin]);
+      expect(await amounts(entry(landed, subject))).toEqual([kg]);
+      expect(await amounts(entry(comparison, subject))).toEqual([brut, costs, margin]);
+    };
+    const capture = async (locator: Locator, file: string) => {
+      if (width === 1920) await locator.screenshot({ path: info.outputPath(file + '.png') });
+    };
+    const expectTimeline = async (day: number) => {
+      for (const curve of [netHistory, landedHistory]) {
+        await expect.poll(async () => (await chartDays(curve, 5)).at(-1)).toBeCloseTo(day, 8);
+        const days = await chartDays(curve, 5);
+        expect(days[0]).toBe(0);
+        expect(days.every(date => date <= day + 1e-8)).toBe(true);
+      }
+    };
+    await button(page, 'Aller à la fin').click();
+    await verifyBars('P001', 'Pirogue P001');
+    await capture(gross, 'E05_Graphique_revenu_brut_par_pirogue');
+    await capture(net, 'E06_Graphique_revenu_net_par_pirogue');
+    await account('P001').getByRole('cell').last().click();
+    await expect(detail.getByRole('heading')).toHaveText('Pirogue P001');
+    const [, kg, brut, costs, margin] = await amounts(account('P001'));
+    expect(await amounts(detail.locator('dl'))).toEqual([
+      ...(await amounts(account('P001'))), Number(await account('P001').getByRole('cell').nth(1).textContent()),
+    ]);
+    expect(brut).toBeCloseTo(kg! * 1500, 8);
+    expect(margin).toBeCloseTo(brut! - costs!, 8);
+    await expectTimeline(5);
+    const full = await chartDays(netHistory, 5);
+    expect(full.length).toBeGreaterThan(3);
+    await capture(detail, 'E08_Detail_pirogue_selectionnee');
+    await seek(page, 2);
+    await expectTimeline(2);
+    expect(await chartDays(netHistory, 5)).toEqual([...full.filter(day => day < 2), 2]);
+    await capture(detail, 'E09_Courbe_revenu_progressive_pirogue');
+    await seek(page, .5);
+    await expectTimeline(.5);
+    await verifyBars('P001', 'Pirogue P001');
+    expect((await amounts(entry(net, 'Pirogue P001')))[0]).toBeLessThan(0);
+    await button(page, 'Revenir au début').click();
+    await expectTimeline(0);
+    expect(await chartDays(netHistory, 5)).toEqual([0]);
+    await button(page, 'Graphiques suivants').click();
+    await entry(gross, 'Pirogue P011').press('Enter');
+    await expect(detail.getByRole('heading')).toHaveText('Pirogue P011');
+    await revenues.getByLabel('Afficher les cumuls').selectOption('owner');
+    await expect(detail).toBeHidden();
+    await button(page, 'Aller à la fin').click();
+    await verifyBars('U001', 'Pêcheur U001');
+    await capture(landed, 'E07_Graphique_debarque_par_pecheur');
+    await entry(landed, 'Pêcheur U001').click();
+    await expect(detail.getByRole('heading')).toHaveText('Pêcheur U001');
+    await expectTimeline(5);
+    await seek(page, 2);
+    await expectTimeline(2);
+    await capture(detail, 'E10_Courbe_revenu_progressive_pecheur');
+    await seek(page, 0);
+    await expectTimeline(0);
+    await expect(entry(comparison, 'Pêcheur U001')).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await tab(page, 'Activités de pêche').click();
+    await expect(button(page, 'Afficher les panneaux')).toBeVisible();
+    expect(native).toEqual([]);
+  });
+}
+
 async function createPort(page: Page) {
   const editor = page.getByRole('region', { name: 'Ports d’embarquement et de débarquement' });
   await tab(page, 'Ports').click();
@@ -84,6 +234,12 @@ for (const [width, height] of dimensions) {
     await expect(tab(page, 'Activités de pêche')).toBeFocused();
     await tab(page, 'Activités de pêche').press('Home');
     const svg = map(page).getByRole('group', { name: 'Carte des cellules aquatiques du lac de Guiers' });
+    const shore = svg.locator('.geo-simulation-shore');
+    await expect(svg.locator('..')).toHaveCSS('background-color', 'rgb(237, 241, 241)');
+    await expect(svg.locator('.geo-simulation-water')).toHaveCSS('fill', 'rgba(100, 180, 120, 0.15)');
+    await expect(shore).toHaveCSS('stroke', 'rgb(20, 138, 46)');
+    await expect(shore).toHaveCSS('stroke-opacity', '1');
+    await expect(shore).toHaveCSS('vector-effect', 'non-scaling-stroke');
     const box = await svg.getAttribute('viewBox');
     await svg.press('ArrowDown');
     await expect(svg).not.toHaveAttribute('viewBox', box!);
@@ -95,6 +251,7 @@ for (const [width, height] of dimensions) {
     await map(page).getByRole('button', { name: 'Plein écran · Carte de l’atelier', exact: true }).click();
     await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(true);
     await expect(svg).toBeInViewport({ ratio: .95 });
+    await expect(shore).toHaveCSS('stroke-width', '3px');
     await expect(map(page).getByLabel('Curseur temporel', { exact: true })).toBeInViewport();
     await expect(map(page).locator('.geo-native-port text').first()).toBeVisible();
     await page.screenshot({ path: info.outputPath(`projection-${width}.png`) });
@@ -206,6 +363,7 @@ test('02D · zone par pirogue, deux cycles par séance et un seul débarquement'
   await open(page);
   await tab(page, 'Activités de pêche').click();
   await button(page, 'Configurer la flotte').click();
+  await page.getByLabel('Répéter jusqu’à la fin de la simulation').uncheck();
   await page.getByLabel('Séances par pirogue active', { exact: true }).fill('1');
   await page.getByLabel('Cycles par séance', { exact: true }).fill('2');
   await page.getByLabel('Vitesse de navigation (km/h)', { exact: true }).fill('24');
@@ -348,6 +506,9 @@ test('B à E · port partagé, flotte, réserve à 25 % et revenus débarqués',
   await tab(page, 'Activités de pêche').click();
   await button(page, 'Configurer la flotte').click();
   await page.getByLabel('Port de départ commun').selectOption({ label: 'Accès témoin Mbane' });
+  await page.getByLabel('Répéter jusqu’à la fin de la simulation').uncheck();
+  await page.getByLabel('Séances par pirogue active', { exact: true }).fill('2');
+  await page.getByLabel('Nombre de pêcheurs', { exact: true }).fill('1');
   await button(page, 'Générer la flotte').click();
   await button(page, 'Configurer la flotte').click();
   const planned = page.waitForResponse('**/api/v2/guiers-campaign/preview');
@@ -392,7 +553,11 @@ test('B à E · port partagé, flotte, réserve à 25 % et revenus débarqués',
   const landed = (await fleetRow.getByRole('cell').nth(3).innerText()).replace(',', '.');
   expect(Number(landed)).toBeGreaterThan(0);
   await page.getByLabel('Afficher les cumuls').selectOption('owner');
-  await expect(table.getByRole('rowheader', { name: 'U001' })).toBeVisible();
+  const owner = table.getByRole('row', { name: /^U001 / });
+  await expect(owner).toBeVisible();
+  const ownerValues = await owner.locator('data').evaluateAll(cells => cells.map(cell => (cell as HTMLDataElement).value));
+  const fleetValues = await fleetRow.locator('data').evaluateAll(cells => cells.map(cell => (cell as HTMLDataElement).value));
+  expect(ownerValues).toEqual(fleetValues);
 });
 
 test('F et G · pause, intervention, reprise et conservation de la session native', async ({ page }) => {

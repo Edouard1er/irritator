@@ -1,6 +1,6 @@
 import { ApiError } from '../../../../packages/contracts/index.js';
 import { freemem } from 'node:os';
-import type { CampaignPreview } from '../../../../packages/contracts/guiers-campaign.js';
+import type { CampaignConflict, CampaignPreview } from '../../../../packages/contracts/guiers-campaign.js';
 
 const mib = 1024 * 1024;
 export const workshopMemoryMargin = 256 * mib;
@@ -77,4 +77,17 @@ export function checkGuiersBudget(resource: string, requested: number, available
   variable: string, layer = 'API', code = 'COMPUTATION_LIMIT') {
   if (requested > available) throw new ApiError(code,
     `${layer} · budget opérationnel (${resource}) : ${requested} demandés, ${available} disponibles. Réglage ${variable}.`, 422);
+}
+
+export function campaignSearchBudget(resource: string, examined: number, available: number, globalLimit?: number) {
+  return { resource, requested: examined + 1, available, examined, ...(globalLimit !== undefined && { globalLimit }) };
+}
+
+export function campaignSearchConflict(searchBudget: NonNullable<CampaignConflict['searchBudget']>,
+  context: Pick<CampaignConflict, 'boatId' | 'cycleId' | 'sessionId' | 'equipmentId'>): CampaignConflict {
+  const { resource, examined, requested, available, globalLimit } = searchBudget;
+  return { ...context, code: 'BUDGET', category: 'budget', searchBudget,
+    message: `${[context.boatId, context.sessionId, context.cycleId].filter(Boolean).join(' · ')} · ${resource} · ` +
+      `${examined} examinés, ${requested} demandés, ${available} disponibles pour cette pirogue` +
+      (globalLimit === undefined ? '.' : ` (plafond campagne ${globalLimit}).`) };
 }
