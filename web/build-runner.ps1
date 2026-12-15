@@ -27,7 +27,10 @@ function Invoke-Native([string]$Name,[string[]]$NativeArguments,[string]$Log) {
 Push-Location -LiteralPath $repo
 try {
     if(-not (Get-Command cl.exe -ErrorAction SilentlyContinue) -and $IsWindows -ne $false) {
-        $vsRoot='D:\Mes Programmes\Microsoft Visual Studio\2026'
+        $locator=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+        if (!(Test-Path $locator)) { throw 'Use an x64 Developer PowerShell with cl.exe and Ninja available.' }
+        $vsRoot=& $locator -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if (!$vsRoot) { throw 'Visual Studio C++ x64 required.' }
         $module=Join-Path $vsRoot 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll'
         if(-not (Test-Path -LiteralPath $module)) { throw 'Use an x64 Developer PowerShell with cl.exe and Ninja available.' }
         Import-Module $module

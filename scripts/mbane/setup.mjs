@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { web, front, build, data, kit, win, node, run, sha, read, session, server, buildId, verifyRunner, identity } from './common.mjs';
+import { join } from 'node:path';
+import { web, front, build, data, kit, win, node, run, read, session, server, buildId, verifyRunner, identity } from './common.mjs';
 import { prepareResources } from './resources.mjs';
 
 if (existsSync(session)) throw Error('Arrêtez la session avec scripts/stop avant de reconstruire.');
@@ -66,5 +66,5 @@ const compiler = read(join(engine, 'CMakeCache.txt')).match(/^CMAKE_CXX_COMPILER
 writeFileSync(join(build, 'installation.json'), JSON.stringify({ ...info,
   commit: run('git', ['rev-parse','HEAD'], undefined, true),
   dirty: Boolean(run('git', ['status','--porcelain'], undefined, true)),
-  environment: 'CMake Release / ' + (compiler || process.platform) }, null, 2));
+  environment: 'CMake Release / ' + (win ? 'MSVC' : run(compiler || 'c++', ['--version'], undefined, true).split('\n')[0]) }, null, 2));
 console.log('Installation Mbane prête', info);

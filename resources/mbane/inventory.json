@@ -408,5 +408,215 @@
     "bytes": 10493988,
     "sha256": "1fc780532733ccb63fee302555824e6633fa592abb9fdf8b7c4401a26cc625a5",
     "compressed": false
+  },
+  "archives/carte-10a.html": {
+    "bytes": 480538,
+    "sha256": "b2bb1c9b8875b61c40024047bb5b91a76cc7bd45bfd5a046a8e2161524ef39bf",
+    "compressed": true,
+    "directory": "guiers-atelier-archives"
+  },
+  "archives/carte-10b-p.html": {
+    "bytes": 373398,
+    "sha256": "7ba4992bcbce1f0c677ff424ba9cf7af8124bab4e6abd00099ee62c7c55ef776",
+    "compressed": true,
+    "directory": "guiers-atelier-archives"
+  },
+  "archives/carte-10b.html": {
+    "bytes": 260794,
+    "sha256": "7dbd456d80ebfa08c101bd097d648a4ca9cf09af6b70e50b6a5a1b4f5cd8c654",
+    "compressed": true,
+    "directory": "guiers-atelier-archives"
+  },
+  "archives/carte-10c.html": {
+    "bytes": 1724333,
+    "sha256": "efdfea1d8e84ae0369b35257fc8fd3fb74c94f2f3506cf34b4888aeaac028bdb",
+    "compressed": true,
+    "directory": "guiers-atelier-archives"
+  },
+  "archives/carte-10d.html": {
+    "bytes": 176572,
+    "sha256": "660b8522e94a1e7cb5ab5de4af9e3cf331e3ac904873f53e8886c9f2d23aa81b",
+    "compressed": true,
+    "directory": "guiers-atelier-archives"
+  },
+  "archives/carte-9b-2.html": {
+    "bytes": 97248,
+    "sha256": "f69c692b2771a2979080e9c49ba9e9d57a1bfffc3ba62774e376a9616d8a3b6b",
+    "compressed": true,
+    "directory": "guiers-atelier-archives"
+  },
+  "archives/carte-9b-3.html": {
+    "bytes": 143797,
+    "sha256": "42b4afe7b6474c40e8dddfdbc121d2ee0ff6b311db19596d7949c74e69aa2472",
+    "compressed": true,
+    "directory": "guiers-atelier-archives"
+  },
+  "archives/carte-9b-4.html": {
+    "bytes": 119591,
+    "sha256": "56f2cbdd5efae81aa933b7de3c40e460b13c27041dd33ffb23f4a0c50b90ee44",
+    "compressed": true,
+    "directory": "guiers-atelier-archives"
+  },
+  "archives/collectif-10c.json": {
+    "bytes": 4261915,
+    "sha256": "912f9524b446cbd121efa982674aba0366d07ef0ae1e63289d30606a539ac891",
+    "compressed": true,
+    "directory": "guiers-atelier-archives"
+  },
+  "archives/index.json": {
+    "bytes": 82,
+    "sha256": "f9570a43ed0f841411edca4433a96996b287cf06d5884a5d43c63b083d396231",
+    "compressed": true,
+    "directory": "guiers-atelier-archives"
+  },
+  "archives/H-ER0-30.json": {
+    "bytes": 4879641,
+    "sha256": "2e73912025f5203417ad6f69514d2f86097ef220d92b926290773966271efee3",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-ER0-7.json": {
+    "bytes": 2195376,
+    "sha256": "15629c64013ffd2abbd48911e2937950af23611501a8f4bac8b5990af115adae",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-ER2-30-sans-reserve.json": {
+    "bytes": 2802745,
+    "sha256": "c4756d540906cf5307d6175c9cc8cc4c49f35f401a5bc53b9adba70dad2b4161",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-ER2-30.json": {
+    "bytes": 2805442,
+    "sha256": "7ceabdac0cbd4ad649847fe96d2db7ad20149b904dd75f5550bd51a78d04413a",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-ER2-7-sans-reserve.json": {
+    "bytes": 1500277,
+    "sha256": "68f13b9a26a7d2f48bab98c5437843c6216fab6b296b5ea061303a3ab465f337",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-ER2-7.json": {
+    "bytes": 1505552,
+    "sha256": "6cf640546aeb28ca5c2c63c6904188d6c9934a6511558e48c7238287a6d2503f",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-ER3-30-sans-reserve.json": {
+    "bytes": 5017857,
+    "sha256": "325c91d3f3d7828d8e6217178ca10379ba2c109a05aea02b3e5ccef27248f3a1",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-ER3-30.json": {
+    "bytes": 5022941,
+    "sha256": "f83b36671cd7e77b9aeebc4d56019b4e49809bc1c27994f261706905ec9fc78f",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-ER3-60-sans-reserve.json": {
+    "bytes": 9369041,
+    "sha256": "10f1cc5069c4b0d6133ee0702e1969c0556a16c15ad6c42a834946fe96bf6ad9",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-ER3-60.json": {
+    "bytes": 9375968,
+    "sha256": "e61e5cf88db004647c54fe2ea43617a39798032b335a164c2c6bc1faf21d0a5b",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-ER3-7-sans-reserve.json": {
+    "bytes": 2293209,
+    "sha256": "4dd03a3e472b1debec033b36f765e703ac3de1216423d31d80e0fc55e2a950b3",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-ER3-7.json": {
+    "bytes": 2300455,
+    "sha256": "f62feaf4c2586c1745b3a8b08c24ea295e85d2712879bdb8403b90c0b0381e50",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-rd-30.json": {
+    "bytes": 2802081,
+    "sha256": "cc74f1ac77f5b338e7888b8bc9142a41be213d6f66d4b5b77ed3bb4addc3d001",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-rd-7.json": {
+    "bytes": 803608,
+    "sha256": "48602da4bb1bc7f8cb299cb9b4e7598874eb647cc20d171789175426eab16868",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-reference-courte-reserve-B.json": {
+    "bytes": 651299,
+    "sha256": "ede04d634a0bf842e749b0ec322e04970b88ded77b6638d9c2265c4e03d744c7",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-reference-courte-reserve.json": {
+    "bytes": 566307,
+    "sha256": "eccdad058f1a119d5fe9de0bc5e687d857807895bddb62c2a76ec50f70b32e1f",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-reference-courte.json": {
+    "bytes": 563734,
+    "sha256": "c9d34aa3eebc4e9bc72cc76576f602e7e06f8189d682776b898aa19ab09152d4",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-reference.json": {
+    "bytes": 1217201,
+    "sha256": "7738fcbf94b934ebb55839d41c64335acbe518a8ed750f10582245e0eeb82b54",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-reouverture-sans-reserve.json": {
+    "bytes": 1355775,
+    "sha256": "320a2156547380854160d158972de75b40a8ef64f9d2bb7f00bf3f40050a5169",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-reouverture.json": {
+    "bytes": 1358703,
+    "sha256": "5357deb97e6c4138ca112e185f1b4e507ce9403f34f6190842d3486ea4e4824c",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-S0.json": {
+    "bytes": 2024369,
+    "sha256": "3cf19f1bdd2bde2cc6e40628a2a175fc66c5b3aa2aa390f16009078ea7df6634",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-S1.json": {
+    "bytes": 1503719,
+    "sha256": "98c06ea51e2f20bef2cf6fbb43cf722d24044db67f84f9974546b234cf5b76a8",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-S2.json": {
+    "bytes": 2295741,
+    "sha256": "1f8368c11f878b4f3448b0ed2501fe057fe31233347ec115899391aa4e2f28b0",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/H-trois-cycles.json": {
+    "bytes": 2044720,
+    "sha256": "1932506d34b95665be2df46212caaf4793696b90bfb25bdf0944eaa3e72b997a",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
+  },
+  "archives/qualification.md": {
+    "bytes": 22875,
+    "sha256": "43d661cd06c0c69d74272ea710ed4c97802d463e5fa735bc62f91c3c4e8027c3",
+    "compressed": true,
+    "directory": "build-guiers-7d-2-ui"
   }
 }

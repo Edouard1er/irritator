@@ -7,6 +7,7 @@ export default defineConfig({
   workers: 1,
   retries: 0,
   reporter: [['list'], ['json', { outputFile: process.env.IRRITATOR_PLAYWRIGHT_REPORT ?? '../../../build-web-test5/logs/playwright.json' }]],
-  use: { ...devices['Desktop Chrome'], channel: 'chrome', baseURL: process.env.FRONTEND_URL ?? 'http://127.0.0.1:3000', viewport: { width: 1920, height: 1080 }, trace: 'retain-on-failure', screenshot: 'only-on-failure', acceptDownloads: true },
+  use: { ...devices['Desktop Chrome'], channel: process.platform === 'win32' ? 'chrome' : 'chromium',
+    baseURL: process.env.FRONTEND_URL ?? 'http://127.0.0.1:3000', viewport: { width: 1920, height: 1080 }, trace: 'retain-on-failure', screenshot: 'only-on-failure', acceptDownloads: true },
   // Start Fastify and Next.js separately. The tests exercise these real running servers.
 });

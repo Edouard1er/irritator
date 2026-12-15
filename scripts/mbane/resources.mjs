@@ -18,10 +18,12 @@ export async function prepareResources(data, kit) {
   const inventory = json('resources/mbane/inventory.json');
   for (const [name, entry] of Object.entries(inventory)) {
     const workshop = name.startsWith('kit/');
-    const path = workshop ? join(kit, name.slice(4)) : join(data, name);
+    const archive = name.startsWith('archives/');
+    const path = workshop ? join(kit, name.slice(4)) : archive ?
+      join('web/apps/frontend/public', entry.directory, name.slice(9)) : join(data, name);
     if (await matches(path, entry)) continue;
-    if (!entry.compressed || (workshop && existsSync(path)))
-      throw Error('Scénario absent ou modifié, vérifier le fichier sans écraser votre travail : ' + path);
+    if (!entry.compressed || ((workshop || archive) && existsSync(path)))
+      throw Error('Ressource absente ou modifiée, vérifier le fichier sans écraser votre travail : ' + path);
     mkdirSync(dirname(path), { recursive: true });
     const temp = path + '.' + process.pid + '.tmp';
     try {
