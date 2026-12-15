@@ -1,0 +1,49 @@
+name: Atelier Mbane
+on:
+  push:
+    branches: [atelier01]
+  pull_request:
+    branches: [atelier01]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      FRONTEND_URL: http://localhost:4420
+      CMAKE_BUILD_PARALLEL_LEVEL: '2'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.24.0'
+      - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
+      - run: bash scripts/setup.sh
+      - run: node --test web/dist/apps/api/tests/process.test.js
+      - run: bash scripts/start.sh
+      - run: node scripts/mbane/check.mjs
+      - run: |
+          bash scripts/stop.sh
+          bash scripts/start.sh
+      - working-directory: web/apps/frontend
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test atelier-mbane-finale.spec.ts --timeout=120000
+      - if: always()
+        run: bash scripts/stop.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mbane-ubuntu
+          path: |
+            build-mbane/installation.json
+            build-mbane/science.json
+            build-mbane/logs/*/temoin.json
+            build-web-test5/logs/playwright.json

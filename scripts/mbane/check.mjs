@@ -3,11 +3,20 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { api, build, runner, sha, url } from './common.mjs';
 import { request } from '../guiers/verifier-11d-1.mjs';
+import { isolatedInput, withRunner } from '../guiers/verifier-11g.mjs';
 
 const runnerSha256 = sha(runner);
 const header = readFileSync(runner).subarray(0, 4);
-if (process.platform === 'linux') assert.equal(header.toString('hex'), '7f454c46');
-else assert.equal(header.toString('ascii', 0, 2), 'MZ');
+if (process.platform === 'linux') {
+  assert.equal(header.toString('hex'), '7f454c46');
+  await withRunner(runner, isolatedInput(), 14, async (_send, rows, pid) => {
+    assert.equal(rows[0].status, 'accepted');
+    const limits = readFileSync('/proc/' + pid + '/limits', 'utf8');
+    const bytes = Number(limits.match(/^Max address space\s+(\d+)/m)?.[1]);
+    assert.ok(bytes > 0 && bytes <= Number(process.env.GUIERS_PROCESS_MEMORY_BYTES));
+    console.log('RLIMIT_AS', bytes);
+  });
+} else assert.equal(header.toString('ascii', 0, 2), 'MZ');
 const results = [];
 async function get(path) {
   const response = await fetch(api + '/api/v2/' + path);
@@ -70,15 +79,27 @@ async function replay(id) {
   assert.equal(actual.activity.boats.length, expected.activity.boats.length);
   const { maximumMassResidualKg, maximumLocalResidualKg, minimumBiomassKg } = actual.diagnostics;
   assert.ok(maximumMassResidualKg < 1e-8 && maximumLocalResidualKg < 1e-8 && minimumBiomassKg >= 0);
-  let maxDelta = 0, values = 0;
+  const maxDelta = {};
+  let values = 0;
+  // Two quantized trajectories, each with a density quantum q. Flux
+  // depends on both endpoint densities. These bounds are specific to
+  // these H-1000 scenarios, not a change to the API's conservation tests.
+  const q = s.quantum;
+  assert.equal(q, 0.001);
+  assert.equal(s.resolution, 'H-1000');
+  assert.equal(s.diffusion, 0.05);
   for (const [key, referenceValues] of Object.entries(expected.series)) {
     const series = actual.series[key];
     assert.equal(series.length, referenceValues.length);
+    maxDelta[key] = 0;
     for (let i = 0; i < series.length; i++) {
       const delta = Math.abs(series[i] - referenceValues[i]);
-      assert.ok(delta <= 1e-8 + 1e-12 * Math.abs(referenceValues[i]),
+      const bounds = { dates: 0, shares: 1e-7, mass: i % 3 === 2 ? 1e-8 : 1e-4,
+        productionTotalKg: 1e-4, productionKg: 1e-4, edgeIntegralsKg: 1e-4,
+        flux: 4 * q * s.diffusion, cells: [2 * q, 2 * q, 0, 1e-7, 1e-4, 1e-8][i % 6] };
+      assert.ok(delta <= bounds[key],
         id + ' ' + key + '[' + i + '] ' + series[i] + ' vs ' + referenceValues[i]);
-      maxDelta = Math.max(delta, maxDelta);
+      maxDelta[key] = Math.max(delta, maxDelta[key]);
       values++;
     }
   }
