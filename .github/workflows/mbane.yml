@@ -36,7 +36,7 @@ jobs:
       - working-directory: web/apps/frontend
         run: |
           npx playwright install --with-deps chromium
-          npx playwright test atelier-mbane-finale.spec.ts --timeout=120000
+          npx playwright test atelier-mbane-finale.spec.ts --timeout=120000 --trace off
       - if: always()
         run: bash scripts/stop.sh
       - if: always()
