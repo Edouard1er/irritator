@@ -94,6 +94,7 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
   const mbaneExamples03 = process.env.GUIERS_MBANE_03_REFERENCE_DIR;
   const mbaneExamples05 = process.env.GUIERS_MBANE_05_REFERENCE_DIR;
   const workshopLibrary = process.env.GUIERS_MBANE_WORKSHOP_LIBRARY;
+  const interactiveLibrary = process.env.GUIERS_MBANE_INTERACTIVE_DIR;
   function workshopScenarios(): { id: string; name: string; boats: number; reference: string; file: string;
     status: string; question: string }[] {
     const index = workshopLibrary && join(workshopLibrary, 'index.json');
@@ -113,7 +114,9 @@ export function guiersFishingRoutes(app: FastifyInstance, engine: Engine): void 
         /^MB-C05-R0[1-8]$/.test(params.id) ? mbaneExamples05 : undefined;
     const packaged = workshopLibrary && /^[LPDRTEI]\d{2}$/.test(params.id)
       ? workshopScenarios().find(scenario => scenario.id === params.id) : undefined;
-    const filename = packaged && workshopLibrary && /^[A-G]_[A-Z_]+\/[\p{L}\p{N}_]+\.mbane\.json$/u.test(packaged.file)
+    const filename = packaged && interactiveLibrary && /^I0[12]$/.test(params.id)
+      ? join(interactiveLibrary, params.id + '.mbane.json')
+      : packaged && workshopLibrary && /^[A-G]_[A-Z_]+\/[\p{L}\p{N}_]+\.mbane\.json$/u.test(packaged.file)
       ? join(workshopLibrary, packaged.file) : directory && join(directory, params.id + '.mbane.json');
     if (!filename || !existsSync(filename))
       throw new ApiError('INVALID_MODEL', 'Campagne témoin indisponible.', 404);

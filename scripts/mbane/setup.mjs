@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { web, front, build, data, kit, win, node, run, read, session, server, buildId, verifyRunner, identity } from './common.mjs';
+import { web, front, build, data, kit, win, node, run, read, session, server, buildId, verifyRunner, identity, sha } from './common.mjs';
 import { prepareResources } from './resources.mjs';
 
 if (existsSync(session)) throw Error('Arrêtez la session avec scripts/stop avant de reconstruire.');
@@ -62,6 +62,10 @@ for (const [dir, name, output] of [[web, 'api', server],[front, 'frontend', buil
   else run(node, ['scripts/prepare-assets.mjs'], front);
 }
 const info = identity();
+const interactive = ['I01', 'I02'].map(id => join(data, 'interactive', id + '.mbane.json'));
+cached('interactive', info.runner + info.contracts + sha('scripts/mbane/interactive.mjs') +
+  sha('resources/mbane/inventory.json') + read(join(build, 'api.sha256')), interactive,
+  () => run(node, ['scripts/mbane/interactive.mjs']));
 const compiler = read(join(engine, 'CMakeCache.txt')).match(/^CMAKE_CXX_COMPILER:FILEPATH=(.+)$/m)?.[1];
 writeFileSync(join(build, 'installation.json'), JSON.stringify({ ...info,
   commit: run('git', ['rev-parse','HEAD'], undefined, true),

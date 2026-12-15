@@ -5,6 +5,7 @@ const config: NextConfig = {
   reactStrictMode: true,
   // Shared contracts use NodeNext .js specifiers and ship TypeScript sources.
   experimental: {
+    ...(process.env.GUIERS_10F_ARCHIVES_ONLY === '0' ? { cpus: 2 } : {}),
     extensionAlias: { '.js': ['.ts', '.tsx', '.js'] },
     // Let Fastify return its bounded workshop timeout and typed native diagnostics.
     ...(process.env.GUIERS_10F_ARCHIVES_ONLY === '0' ? {

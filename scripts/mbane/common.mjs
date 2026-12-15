@@ -38,6 +38,8 @@ Object.assign(process.env, {
   GUIERS_REFERENTIALS_DIR: join(data, 'referentiels'),
   GUIERS_HISTORICAL_MAP: join(front, 'public/geography/guiers-native-parts.geojson'),
   GUIERS_MBANE_WORKSHOP_LIBRARY: kit, GUIERS_MBANE_REFERENCE_DIR: join(data, '02'),
+  GUIERS_MBANE_INTERACTIVE_DIR: join(data, 'interactive'),
+  GUIERS_MBANE_INTERACTIVE_DIR: join(data, 'interactive'),
   GUIERS_MBANE_03_REFERENCE_DIR: join(data, '03'), GUIERS_MBANE_05_REFERENCE_DIR: join(data, '05'),
 });
 process.env.GUIERS_EXPERIMENTS_DIR ??= resolve('.guiers-experiments');
