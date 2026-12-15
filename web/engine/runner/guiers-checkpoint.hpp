@@ -141,7 +141,7 @@ struct dump {
         models.reserve(sim.models.size());
         for (const auto& model : sim.models)
             models.emplace_back(sim.models.get_id(model), model.type);
-        irt::binary_reader reader(std::span(bytes).subspan(engine_offset, engine_size));
+        irt::binary_reader reader{ std::span(bytes).subspan(engine_offset, engine_size) };
         reader.set_allocation_limit(allocation_limit);
         graph_native::require_native(irt::read_simulation(reader, sim, false),
                                      "SNAPSHOT_ERROR", "Read native IRTD checkpoint");
@@ -155,7 +155,7 @@ struct dump {
 
     irt::binary_reader collectors() const
     {
-        irt::binary_reader reader(std::span(bytes).subspan(engine_offset + engine_size));
+        irt::binary_reader reader{ std::span(bytes).subspan(engine_offset + engine_size) };
         reader.set_allocation_limit(allocation_limit);
         return reader;
     }
