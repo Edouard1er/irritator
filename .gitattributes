@@ -1,0 +1,3 @@
+scripts/*.sh text eol=lf
+resources/mbane/**/*.gz binary
+KIT_ATELIER_MBANE/01_SCENARIOS/**/*.mbane.json -text

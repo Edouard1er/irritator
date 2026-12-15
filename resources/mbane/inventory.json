@@ -1,0 +1,412 @@
+{
+  "referentiels/H-500/manifest.json": {
+    "bytes": 2447,
+    "sha256": "90bf78493b3ceac2511782265d0af50e5b53dc978f9d07adb03378a49f1d07fc",
+    "compressed": true
+  },
+  "referentiels/H-500/graph.json": {
+    "bytes": 847848,
+    "sha256": "cee3665f09ecad0810f2493bf1120acd75bda36f5e0372aac23fe3ddfd766b8e",
+    "compressed": true
+  },
+  "referentiels/H-500/metric.json": {
+    "bytes": 490764,
+    "sha256": "0cc27fe6616291b7126b5a3592e4a8f2fada0af4745f746767b66c2e69b6763c",
+    "compressed": true
+  },
+  "referentiels/H-500/map.geojson": {
+    "bytes": 520449,
+    "sha256": "cfb370a7d5399cda6bab6be6f940566052e3f74a8c1d0267791f213ee8c51db4",
+    "compressed": true
+  },
+  "referentiels/H-250/manifest.json": {
+    "bytes": 2406,
+    "sha256": "470dc3915f77c218655af02f28aa4959f9d1397227b13b683d6ee0984c12537a",
+    "compressed": true
+  },
+  "referentiels/H-250/graph.json": {
+    "bytes": 2843165,
+    "sha256": "786fd6755966a4886d44dcbb0fda4ebc6e9045a1e303297c5ad9ac0a15fbfd00",
+    "compressed": true
+  },
+  "referentiels/H-250/metric.json": {
+    "bytes": 1517521,
+    "sha256": "2379b4847cc52a5b60d30afa91f6007e7915703aa74ec80a0db9b1fb072bbc5a",
+    "compressed": true
+  },
+  "referentiels/H-250/map.geojson": {
+    "bytes": 1606338,
+    "sha256": "80ecba548c8453208ed1686c0af7f3a456bafc67c45bf2294dd9f4ae5463b4b7",
+    "compressed": true
+  },
+  "referentiels/H-100/manifest.json": {
+    "bytes": 2406,
+    "sha256": "22a6c0826f58a33bfa4fcf9d0fb2804f8203b544e8e9aaf57600f9acf95b0112",
+    "compressed": true
+  },
+  "referentiels/H-100/graph.json": {
+    "bytes": 15518235,
+    "sha256": "272df64928ff2c47be51ce697dc51da2b3892548721e7d4afcd129cd7d66043e",
+    "compressed": true
+  },
+  "referentiels/H-100/metric.json": {
+    "bytes": 8132436,
+    "sha256": "c09967917f0ff9a484058f535a7d8188db8fee82aa0a996a4036912c3985d5c3",
+    "compressed": true
+  },
+  "referentiels/H-100/map.geojson": {
+    "bytes": 8556995,
+    "sha256": "7171f07269cafece80300fb42dfa52be2193a7af4b8fe3e16317c802873cde65",
+    "compressed": true
+  },
+  "referentiels/H-50/manifest.json": {
+    "bytes": 2388,
+    "sha256": "839c736253de17730e37c3beed65fe40a9e0e98af6a63ba4caa84a15e0970b73",
+    "compressed": true
+  },
+  "referentiels/H-50/graph.json": {
+    "bytes": 58661051,
+    "sha256": "1f69afc8133f4cea0177859c455b874168ecf6375a10f8b2e090fabcef38e6ea",
+    "compressed": true
+  },
+  "referentiels/H-50/metric.json": {
+    "bytes": 30949137,
+    "sha256": "21067ab9e035fddcc2cf339ee719e6bf45b532671756bcce4ed0dd37f79986e6",
+    "compressed": true
+  },
+  "referentiels/H-50/map.geojson": {
+    "bytes": 32310346,
+    "sha256": "f101c0eff312b8fa67a0d256ec4b08511067167fdfdd283ad3b33dcdb7dedfac",
+    "compressed": true
+  },
+  "02/manifest.json": {
+    "bytes": 55477,
+    "sha256": "336097d38311c508c4416c4f1fd5054dbef621419a9b707bff489790948cb0b4",
+    "compressed": true
+  },
+  "02/MB-C02-01.mbane.json": {
+    "bytes": 1102706,
+    "sha256": "c9a307e8fbdbd1251c9d38e9608dcadac450f7282f0437f94b51040b2984cd3b",
+    "compressed": true
+  },
+  "02/MB-C02-02.mbane.json": {
+    "bytes": 5197349,
+    "sha256": "f38b15913bc4adcb7cfbd64ade81d5100db86ac195284812339f860fa38bc0c2",
+    "compressed": true
+  },
+  "02/MB-C02-03.mbane.json": {
+    "bytes": 2064167,
+    "sha256": "f26d9626ae388dcc27f2bb53fccb497f355365a8107882dd0066d2784dba81cf",
+    "compressed": true
+  },
+  "02/MB-C02-04.mbane.json": {
+    "bytes": 13774048,
+    "sha256": "1aad3af4f9fa5b1abed71be2b4ed5b8e2faf53163d42a49d50bf35701bd4e17c",
+    "compressed": true
+  },
+  "02/MB-C02-05.mbane.json": {
+    "bytes": 869422,
+    "sha256": "cd7fbe7733a831a6897844edb1fa5f48890cb39b3fd10afa8d6ab61699c63427",
+    "compressed": true
+  },
+  "02/MB-C02-06.mbane.json": {
+    "bytes": 3940991,
+    "sha256": "5a9d72bc955dfc1ddf516e899c116391587d512b3c98ff3061844945a1761140",
+    "compressed": true
+  },
+  "02/MB-C02-07.mbane.json": {
+    "bytes": 4658949,
+    "sha256": "5570e906992dae3baf151ac685c720ebf67d400c8c6ee50135da44a23744b7fd",
+    "compressed": true
+  },
+  "02/MB-C02-08.mbane.json": {
+    "bytes": 4658356,
+    "sha256": "c8823a9e9bfb806af4e65d6ea6d41fc7ee14fc2a63cdb7ffbcbe02bd77c863c5",
+    "compressed": true
+  },
+  "02/MB-C02-09.mbane.json": {
+    "bytes": 4658337,
+    "sha256": "b40a33dc23b6398a6597e42692fa3d0bb6e6c4e665bfb556ccb5596390f4c8a6",
+    "compressed": true
+  },
+  "02/MB-C02-10.mbane.json": {
+    "bytes": 4657523,
+    "sha256": "fcc6821715a6e48730ac5e3bb2f3a05d08ecac3c4297c04dba24f46e73838a39",
+    "compressed": true
+  },
+  "02/MB-C02-11.mbane.json": {
+    "bytes": 711809,
+    "sha256": "ddde9eeaaa61d6072fbe313779d2aa36cbefa5a00f9a48c7d645eabd2eba5896",
+    "compressed": true
+  },
+  "02/MB-C02-12.mbane.json": {
+    "bytes": 4627578,
+    "sha256": "77196c54ae3c34861c2b3b2dbc0bfb59a134f0c0dfc98ab813f991310a29b50c",
+    "compressed": true
+  },
+  "03/manifest.json": {
+    "bytes": 3805,
+    "sha256": "9512a2b8790796e7fdeb5760ab26a641d7802f320699179cbe58c4b16501ff5b",
+    "compressed": true
+  },
+  "03/MB-C03-01.mbane.json": {
+    "bytes": 653650,
+    "sha256": "012a35533a68813754fecb24ac4025b6b9674b255009a08d929e22aad7376402",
+    "compressed": true
+  },
+  "03/MB-C03-02.mbane.json": {
+    "bytes": 2066245,
+    "sha256": "54f0113767db8385135c8520c4dfefdbcb75a1410dd0da7c53ea5043b95fb735",
+    "compressed": true
+  },
+  "03/MB-C03-03.mbane.json": {
+    "bytes": 3664489,
+    "sha256": "76b9be40cf0c7c77855d9f25aed8144fccc2fd07eafe03a0bcae723b6003cea5",
+    "compressed": true
+  },
+  "03/MB-C03-04.mbane.json": {
+    "bytes": 5519857,
+    "sha256": "70fb4731ca580e2232f6cea8e7ff16f5071237078daf66bafaca4b3f219f43a6",
+    "compressed": true
+  },
+  "03/MB-C03-05.mbane.json": {
+    "bytes": 5630507,
+    "sha256": "1d542a9e2d04375cd8682bfd94069cef81cd393a54eaff6a4951f367d80966e5",
+    "compressed": true
+  },
+  "03/MB-C03-06.mbane.json": {
+    "bytes": 3683661,
+    "sha256": "197bc537ecb8cc3233097b2c245a260698a7ed55f51e37974330d3fe19d68184",
+    "compressed": true
+  },
+  "03/MB-C03-08.mbane.json": {
+    "bytes": 5630516,
+    "sha256": "adbc973288be385026f138463be5312bd0d787100f7fde768bad11d3093b5e66",
+    "compressed": true
+  },
+  "05/manifest.json": {
+    "bytes": 1163,
+    "sha256": "3cc59566f368309dc1d50f5a3acf81d0a1ed1c27d7df5177e4170a071fdf66c3",
+    "compressed": true
+  },
+  "05/MB-C05-R01.mbane.json": {
+    "bytes": 2566742,
+    "sha256": "536ae7df6052e1dad92499d062ac215ccc77e8886fda6e54519b35d5f32f513e",
+    "compressed": true
+  },
+  "05/MB-C05-R02.mbane.json": {
+    "bytes": 2757050,
+    "sha256": "1cda1dbb8c4ef887882578fcbafa45e3a638ed16f045870895824ad5b41ed81e",
+    "compressed": true
+  },
+  "05/MB-C05-R03.mbane.json": {
+    "bytes": 3774821,
+    "sha256": "05996732a03d3c6610dc1456f5c625983a41262200a6ab0a9f7d213775b772b7",
+    "compressed": true
+  },
+  "05/MB-C05-R04.mbane.json": {
+    "bytes": 2848274,
+    "sha256": "b6648c9c39e9fdb5efe471991b5ec4626c784c295f03fb34ed53f1108a4bd5ac",
+    "compressed": true
+  },
+  "05/MB-C05-R05.mbane.json": {
+    "bytes": 3377238,
+    "sha256": "13a48692988dfc286f195ebb5147fef17df31cfc130f5a435442e5daac31ba46",
+    "compressed": true
+  },
+  "05/MB-C05-R06.mbane.json": {
+    "bytes": 650214,
+    "sha256": "ef2c0c68e75208cc472a006ee9c2c6d52e1821e68a236720bcea24ff961315f5",
+    "compressed": true
+  },
+  "05/MB-C05-R07.mbane.json": {
+    "bytes": 4023510,
+    "sha256": "f5ef2b6d4558c0e0128013d98a62be6b73809bfe0d9061ca08fb0799036df0f3",
+    "compressed": true
+  },
+  "05/MB-C05-R08.mbane.json": {
+    "bytes": 1481810,
+    "sha256": "380c01681c7c10bf7d9d3173214232bfc47a9ce7fead42aac0cf6c3bc1fa5a72",
+    "compressed": true
+  },
+  "kit/A_LE_LAC/L01_Croissance_naturelle_sans_peche.mbane.json": {
+    "bytes": 2479456,
+    "sha256": "ccfe626da7b9d08977064ba18fd995f6eb8622e16c482e16350f7e2fc7864b98",
+    "compressed": false
+  },
+  "kit/A_LE_LAC/L02_Poissons_repartis_inegalement.mbane.json": {
+    "bytes": 2249167,
+    "sha256": "4a1cb723557d584fd361b1fc9f1d6b1542abab405b1b9060ca8b327f1750110f",
+    "compressed": false
+  },
+  "kit/A_LE_LAC/L03_Poissons_concentres_sans_deplacement.mbane.json": {
+    "bytes": 383081,
+    "sha256": "1a8b16bb7af98c77286f7e39f17242bb188252651919e5124f0b2911b67230ee",
+    "compressed": false
+  },
+  "kit/A_LE_LAC/L04_Poissons_concentres_avec_diffusion.mbane.json": {
+    "bytes": 890013,
+    "sha256": "c6d02fe8573e05b91b7402d97ff00bf094d075c69c11270ba8ad50d31d541b29",
+    "compressed": false
+  },
+  "kit/A_LE_LAC/L05_Croissance_naturelle_sur_le_maillage_fin.mbane.json": {
+    "bytes": 7741106,
+    "sha256": "33e37cc0882ddc72d5ae5935c74ad55133eff0a603fa838eff75334adf3d57ae",
+    "compressed": false
+  },
+  "kit/B_ACTIVITES_DE_PECHE/P01_Une_pirogue_une_seance.mbane.json": {
+    "bytes": 2842717,
+    "sha256": "9d60a39bd4674b61603b92b62e8aeb084b6dbb77f8d07184eb3fb29471df00e6",
+    "compressed": false
+  },
+  "kit/B_ACTIVITES_DE_PECHE/P02_Dix_pirogues_dans_la_meme_zone.mbane.json": {
+    "bytes": 22451354,
+    "sha256": "ea9fe5044ea87ff26ebdeee47015ae1900492188eb8cb32a4c5c201cd0175a6c",
+    "compressed": false
+  },
+  "kit/B_ACTIVITES_DE_PECHE/P03_Dix_pirogues_en_deux_zones.mbane.json": {
+    "bytes": 28666881,
+    "sha256": "72c1c814bc1be7e9952c731b8592b893b4ae1fd160e57d2c70c94e370875ad71",
+    "compressed": false
+  },
+  "kit/B_ACTIVITES_DE_PECHE/P04_Attendre_aupres_du_filet.mbane.json": {
+    "bytes": 1095164,
+    "sha256": "7602c614ae7dcb2a7988758ad5b8f0c65dbf1e4eb20207628d403726b3dac6e0",
+    "compressed": false
+  },
+  "kit/B_ACTIVITES_DE_PECHE/P05_Retourner_au_port_entre_les_releves.mbane.json": {
+    "bytes": 1218325,
+    "sha256": "058ae36cbf71aa75f0bee2b06e7942716226849059c5f8630c507e83c30d9d53",
+    "compressed": false
+  },
+  "kit/B_ACTIVITES_DE_PECHE/P06_Vingt_pirogues_et_des_affectations_aleatoires.mbane.json": {
+    "bytes": 2583538,
+    "sha256": "3a5f48f900c7b0775c4d38dc7c4647b1dbf11b16dddf1ee92a35f5f6ce27f9ce",
+    "compressed": false
+  },
+  "kit/B_ACTIVITES_DE_PECHE/P07_Peche_reguliere_pendant_30_jours.mbane.json": {
+    "bytes": 22451417,
+    "sha256": "1d14b797aa456f20f5f04a22b2930e386c8be53c5aebaac83a85bb616fcb35ee",
+    "compressed": false
+  },
+  "kit/B_ACTIVITES_DE_PECHE/P08_Peche_reguliere_pendant_100_jours.mbane.json": {
+    "bytes": 79571835,
+    "sha256": "375cf235ddaa718c87b5841f2748756f61ac7d5ce5f7b8dd1edfd1187702ad9c",
+    "compressed": false
+  },
+  "kit/B_ACTIVITES_DE_PECHE/P09_Peche_quatre_fois_par_semaine.mbane.json": {
+    "bytes": 23841145,
+    "sha256": "479231b8222750f84e444e277c44b9901f06605675b8f5a93a4f2fdf3c82005c",
+    "compressed": false
+  },
+  "kit/B_ACTIVITES_DE_PECHE/P10_Vingt_pirogues_pendant_cent_jours.mbane.json": {
+    "bytes": 139484936,
+    "sha256": "649fb8cd6e90f1ef12c47fd7310f7cea5ea14041e204f86773008c9a57441f65",
+    "compressed": true
+  },
+  "kit/B_ACTIVITES_DE_PECHE/P11_Quarante_pirogues_pendant_120_jours.mbane.json": {
+    "bytes": 116083327,
+    "sha256": "925982ce38d38e0a0cf91ca37a54aedb90c39e4db8ba44ddefac3d33511476c5",
+    "compressed": true
+  },
+  "kit/C_DECISIONS_DES_PECHEURS/D01_Maintenir_les_dix_pirogues.mbane.json": {
+    "bytes": 22489429,
+    "sha256": "608dfb66e499ff12a9ab506577cfcfd988c47bad4b87e0c1cd8a2c6a7696dee2",
+    "compressed": false
+  },
+  "kit/C_DECISIONS_DES_PECHEURS/D02_Laisser_cinq_pirogues_au_port.mbane.json": {
+    "bytes": 18149547,
+    "sha256": "5c95b8120fb6e51f248e326b0e3bd68a5db516007f784759ecc3f4eed2b12dcd",
+    "compressed": false
+  },
+  "kit/C_DECISIONS_DES_PECHEURS/D03_Deplacer_cinq_pirogues_vers_le_secteur_B.mbane.json": {
+    "bytes": 25894887,
+    "sha256": "9a5c136094c40a4fefce248224cbdba5ad7ff64f80bb117d3483546d8baf7241",
+    "compressed": false
+  },
+  "kit/D_RESERVES/R00_Peche_sans_restriction.mbane.json": {
+    "bytes": 5818255,
+    "sha256": "829150a92af2a6052667b9589008287ff78e24dd6dbf1935b582670bdabd990b",
+    "compressed": false
+  },
+  "kit/D_RESERVES/R01_Reserve_stricte_de_peche.mbane.json": {
+    "bytes": 3222834,
+    "sha256": "74c618d027abfa89e0de8fbcdab896f2977962efe2f2a1bd3aecfce06343e320",
+    "compressed": false
+  },
+  "kit/D_RESERVES/R02_Reserve_avec_pression_residuelle_de_25.mbane.json": {
+    "bytes": 5828673,
+    "sha256": "254784a4e91b1a4b8daeed77c02521e98d2c7180a43bcf8da21a1840fe2f1ed5",
+    "compressed": false
+  },
+  "kit/D_RESERVES/R03_Reserve_avec_pression_residuelle_de_50.mbane.json": {
+    "bytes": 5827755,
+    "sha256": "cbe92de80dd391ff00da67536cc1d200404f7469b927182590d64ea3b7ca1188",
+    "compressed": false
+  },
+  "kit/D_RESERVES/R04_Reserve_avec_pression_residuelle_de_75.mbane.json": {
+    "bytes": 5827190,
+    "sha256": "a51d6fe1d354b73acd5aba9f56653a4fd3b0dccc70de4db0efcd537404f26352",
+    "compressed": false
+  },
+  "kit/D_RESERVES/R05_Reserve_avec_pression_residuelle_de_100.mbane.json": {
+    "bytes": 5823681,
+    "sha256": "78dcd59232de5d89a19e3ba4661698706707c7eb01d42fa285cb40322209b119",
+    "compressed": false
+  },
+  "kit/D_RESERVES/R06_Fermeture_temporaire_puis_reouverture.mbane.json": {
+    "bytes": 10482515,
+    "sha256": "43022dde58c4b2aced10067047c096ae45a494cbad4b86265ac465ac36ba3ae1",
+    "compressed": false
+  },
+  "kit/D_RESERVES/R07_Contourner_une_reserve_nautique.mbane.json": {
+    "bytes": 2025997,
+    "sha256": "5ee187c753b4e0a5123a0033ad300035faf4c17037e9bff0dd9ee3f34e2fd179",
+    "compressed": false
+  },
+  "kit/D_RESERVES/R08_Trois_pirogues_restent_au_port.mbane.json": {
+    "bytes": 3380046,
+    "sha256": "f38ca7a15a5337fcd15bbca5763540b618d3c13e40bb1937ebd4b2c856a49cf4",
+    "compressed": false
+  },
+  "kit/E_PORTS/T01_Creer_un_port_de_peche_experimental.mbane.json": {
+    "bytes": 827940,
+    "sha256": "e47ce7ad8c34355e0eff6999f0c23a5270e73a3163283ec2f28e3f2fc2eaa056",
+    "compressed": false
+  },
+  "kit/E_PORTS/T02_Embarquer_et_debarquer_dans_deux_ports_differents.mbane.json": {
+    "bytes": 2101172,
+    "sha256": "1f0f907b52ce85ddcdda17ff9b08c8182cbbbc86e4b477f343c4272fcd597651",
+    "compressed": false
+  },
+  "kit/F_REVENUS/E01_Revenus_et_couts_de_la_campagne.mbane.json": {
+    "bytes": 2842725,
+    "sha256": "574adfcb11709d4b570bfc8f4b022bc33553bf9baf7e4723787ab51c1e02ae2c",
+    "compressed": false
+  },
+  "kit/F_REVENUS/E02_Prix_du_poisson_a_2_300_FCFA_par_kg.mbane.json": {
+    "bytes": 2842729,
+    "sha256": "7d787ccf7663f3a2425794accce1fc03296bb242a4c96d07a36f6b31f15cd5eb",
+    "compressed": false
+  },
+  "kit/F_REVENUS/E03_Sortie_a_2_500_FCFA.mbane.json": {
+    "bytes": 2842713,
+    "sha256": "be4756ffeab57dcb123648faa339a647553b9ec3f7b947a06545f6b9677d1f66",
+    "compressed": false
+  },
+  "kit/G_SIMULATION_INTERACTIVE/I01_Observer_la_baisse_et_suspendre_une_pirogue.mbane.json": {
+    "bytes": 7065234,
+    "sha256": "af1e2d0a471c232ceec94d2416b76b529760e9318ca69e83eb8f0dfb451ff86c",
+    "compressed": false
+  },
+  "kit/G_SIMULATION_INTERACTIVE/I02_Suspendre_un_depart_futur_sans_effacer_les_captures.mbane.json": {
+    "bytes": 6281983,
+    "sha256": "ee8273ffac3f4409a13c3e055c0f315ec2bcec8d4d067a9987fabd27bfb9e771",
+    "compressed": false
+  },
+  "kit/G_SIMULATION_INTERACTIVE/I03_Regle_temporaire_en_mode_campagne.mbane.json": {
+    "bytes": 10493988,
+    "sha256": "1fc780532733ccb63fee302555824e6633fa592abb9fdf8b7c4401a26cc625a5",
+    "compressed": false
+  }
+}
