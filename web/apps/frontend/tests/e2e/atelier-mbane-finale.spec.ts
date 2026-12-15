@@ -167,7 +167,8 @@ test('La flotte, le calendrier et les événements natifs à des dates infrajour
   await shot('P11_Details_pirogue');
   await open(page, 'R08', 'Réserves');
   await tab(page, 'Activités de pêche').click();
-  await expect(balance).toContainText('Pirogues maintenues au port3');
+  await expect(balance).toContainText('Pirogues opérationnelles17');
+  await expect(balance).toContainText('Pirogues empêchées3');
   await balance.scrollIntoViewIfNeeded();
   await shot('P12_Pirogues_empechees');
 });
@@ -281,7 +282,7 @@ test('I01, session native portable et intervention après lecture d’une date p
     await expect(page.getByText('En pause', { exact: true })).toBeVisible();
     await shot('I03_Mettre_en_pause');
     await tab(page, 'Revenus').click();
-    await expect(page.getByText('Lancez une campagne de pêche pour alimenter ce tableau.')).toBeVisible();
+  await expect(page.getByText('Lancez une campagne de pêche pour afficher les comptes.')).toBeVisible();
     await tab(page, 'Simulation interactive').click();
     await button(page, 'Début').click();
     await page.getByLabel('Pirogue concernée').selectOption('P001');
@@ -339,12 +340,21 @@ test('S01–S03 · sauvegarde, duplication, export, import dans un profil propre
   await open(page, 'L01', 'Le lac');
   await button(page, 'Paramètres de biomasse').click();
   await expect(page.getByLabel('Pas d’observation (j)')).toHaveValue('1');
+  // Export a fresh native run so the exact replay check below compares the
+  // same executable. The portable check separately measures archive deltas.
+  const localRun = page.waitForResponse('**/api/v2/guiers-ecology/run');
+  await button(page, 'Simuler').click();
+  const local = await localRun;
+  expect(local.ok()).toBe(true);
+  const localResult = await local.json() as EcologyResult;
+  await expect(page.getByText('Simulation de biomasse terminée.')).toBeVisible();
   const exporting = page.waitForEvent('download');
   await button(page, 'Exporter').click();
   const exported = info.outputPath('S03-Croissance-native.mbane.json');
   await (await exporting).saveAs(exported);
   await shot('S05_Exporter_scenario');
   const savedDoc = JSON.parse(await readFile(exported, 'utf8'));
+  expect(savedDoc.scenario.biomass.result.runId).toBe(localResult.runId);
   const clean = await browser.newContext({ baseURL: new URL(page.url()).origin, viewport: { width: 1920, height: 1080 } });
   try {
     const other = await clean.newPage();

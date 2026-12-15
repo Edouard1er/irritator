@@ -26,7 +26,8 @@ jobs:
           node-version: '24.24.0'
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
       - run: bash scripts/setup.sh
-      - run: node --test web/dist/apps/api/tests/process.test.js
+      - working-directory: web
+        run: node --test dist/apps/api/tests/process.test.js
       - run: bash scripts/start.sh
       - run: node scripts/mbane/check.mjs
       - run: |
