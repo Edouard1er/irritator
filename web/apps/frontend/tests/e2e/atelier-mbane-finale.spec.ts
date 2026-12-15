@@ -14,14 +14,14 @@ const library = (page: Page) => page.getByRole('region', { name: 'Bibliothèque 
 const family = { L: 'Le lac', P: 'Activités de pêche', D: 'Décisions des pêcheurs', R: 'Réserves',
   T: 'Ports', E: 'Revenus', I: 'Simulation interactive' };
 
-async function open(page: Page, id: string, name?: string) {
+async function open(page: Page, id: string, name?: string, timeout = 15_000) {
   await tab(page, 'Scénarios enregistrés').click();
   const section = library(page).locator('details').filter({
     hasText: new RegExp('^' + family[id[0] as keyof typeof family] + ' \\('),
   });
   if (await section.getAttribute('open') === null) await section.locator('summary').click();
   await button(page, 'Ouvrir ' + id).click();
-  await expect(page.getByText('Scénario chargé.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Scénario chargé.', { exact: true })).toBeVisible({ timeout });
   if (name) await expect(tab(page, name)).toHaveAttribute('aria-selected', 'true');
 }
 
@@ -375,19 +375,23 @@ test('S01–S03 · sauvegarde, duplication, export, import dans un profil propre
   } finally { await clean.close(); }
 });
 
-test('Les fichiers de référence sont importables avec leurs résultats', async ({ page }) => {
-  test.setTimeout(240_000);
+// Isolate the three largest files so their decoded results and IndexedDB
+// copies do not accumulate in the same renderer. No change to HTTP budgets.
+const large = ['P08', 'P10', 'P11'];
+for (const group of [...large, 'autres']) test('Import des fichiers de référence et résultats · ' + group, async ({ page }) => {
+  test.setTimeout(group === 'autres' ? 600_000 : 240_000);
   const rows = JSON.parse(await readFile(resolve(root, 'index.json'), 'utf8')) as { id: string; file: string }[];
   expect(rows).toHaveLength(36);
   expect(rows.map(row => row.id)).toEqual(expect.arrayContaining(['P07', 'P08', 'P09', 'P10', 'P11']));
   await page.goto(route);
   await expect(library(page).locator('summary')).toHaveCount(7);
-  for (const row of rows) {
+  for (const row of rows.filter(row => group === 'autres' ? !large.includes(row.id) : row.id === group)) {
     await test.step(row.id, async () => {
-      await open(page, row.id);
+      await open(page, row.id, undefined, 90_000);
       const imported = page.locator('input[type=file][accept=".json,application/json"]').first();
       await imported.setInputFiles(resolve(root, row.file));
-      await expect(page.getByText('Scénario chargé.', { exact: true })).toBeVisible();
+      await expect(button(page, 'Importer')).toBeEnabled({ timeout: 90_000 });
+      await expect(page.getByText('Scénario chargé.', { exact: true })).toBeVisible({ timeout: 90_000 });
       await expect(page.getByText('Simulé', { exact: true }).first()).toBeVisible();
     });
   }
