@@ -227,7 +227,10 @@ export class ProcessEngine implements Engine {
           if (signal?.aborted) return reject(new RunnerProcessError(new ApiError('CANCELLED', 'Exécution annulée.', 499), code, stderr));
           resolve({value,exitCode:code,stderr});
         });
-        child.stdin.end(input);
+        // A metadata probe can exit before Node writes even an empty chunk
+        // to the POSIX pipe. Only send a payload when the command takes one.
+        if (input.length === 0) child.stdin.end();
+        else child.stdin.end(input);
       });
       this.pending.add(pending);
       try { return await pending; } finally { this.pending.delete(pending); }
